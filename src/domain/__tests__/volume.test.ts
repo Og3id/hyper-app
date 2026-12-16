@@ -7,7 +7,7 @@ import {
 } from '../volume';
 
 describe('volume', () => {
-  it('computes effective load for strength, dumbbell per_hand vs total_pair, timed, and cardio', () => {
+  it('computes effective load for strength, dumbbell (per_hand, null/undefined default, total_pair), timed, and cardio', () => {
     expect(
       getEffectiveLoadKg({ weightKg: 100 }, { trackingMode: 'strength' }),
     ).toBe(100);
@@ -17,6 +17,17 @@ describe('volume', () => {
         { weightKg: 24 },
         { trackingMode: 'dumbbell', dumbbellWeightMode: 'per_hand' },
       ),
+    ).toBe(48);
+
+    // Null or undefined dumbbellWeightMode defaults to 'per_hand' (x2)
+    expect(
+      getEffectiveLoadKg(
+        { weightKg: 24 },
+        { trackingMode: 'dumbbell', dumbbellWeightMode: null },
+      ),
+    ).toBe(48);
+    expect(
+      getEffectiveLoadKg({ weightKg: 24 }, { trackingMode: 'dumbbell' }),
     ).toBe(48);
 
     expect(
@@ -34,8 +45,58 @@ describe('volume', () => {
     ).toBe(0);
   });
 
+  it('does NOT multiply by 2 on unilateral single-side (left/right) dumbbell sets and counts them as 0.5 working sets each', () => {
+    const dbExercise = {
+      trackingMode: 'dumbbell' as const,
+      dumbbellWeightMode: 'per_hand' as const,
+      primaryMuscle: 'back_lats',
+    };
+
+    // Single arm left & right: 24 kg each (NOT 48 kg)
+    expect(
+      getEffectiveLoadKg({ weightKg: 24, side: 'left' }, dbExercise),
+    ).toBe(24);
+    expect(
+      getEffectiveLoadKg({ weightKg: 24, side: 'right' }, dbExercise),
+    ).toBe(24);
+
+    // SX (10 reps) + DX (10 reps) = 240 + 240 = 480 kg total, 0.5 + 0.5 = 1 working set
+    const metrics = calculateSessionMetrics([
+      {
+        exercise: dbExercise,
+        sets: [
+          {
+            setType: 'N',
+            weightKg: 24,
+            reps: 10,
+            isCompleted: true,
+            side: 'left',
+          },
+          {
+            setType: 'N',
+            weightKg: 24,
+            reps: 10,
+            isCompleted: true,
+            side: 'right',
+          },
+          // One extra left set -> total 1.5 working sets
+          {
+            setType: 'N',
+            weightKg: 24,
+            reps: 10,
+            isCompleted: true,
+            side: 'left',
+          },
+        ],
+      },
+    ]);
+
+    expect(metrics.totalVolumeKg).toBe(720);
+    expect(metrics.workingSetsCount).toBe(1.5);
+    expect(metrics.weeklySetsByMuscle).toEqual({ back_lats: 1.5 });
+  });
+
   it('handles bodyweight positive added load and assisted negative load (-20 kg) without negative volume', () => {
-    // User weighs 80 kg, assisted by -20 kg -> effective load 60 kg
     expect(
       getEffectiveLoadKg(
         { weightKg: -20 },
@@ -44,7 +105,6 @@ describe('volume', () => {
       ),
     ).toBe(60);
 
-    // Extreme negative assistance exceeding bodyweight -> clamped to 0, never negative
     expect(
       getEffectiveLoadKg(
         { weightKg: -95 },
@@ -53,7 +113,6 @@ describe('volume', () => {
       ),
     ).toBe(0);
 
-    // Without recorded user body weight: negative assistance produces 0, positive overload counts
     expect(
       getEffectiveLoadKg({ weightKg: -20 }, { trackingMode: 'bodyweight' }),
     ).toBe(0);
@@ -77,39 +136,7 @@ describe('volume', () => {
     ).toBe(0);
   });
 
-  it('excludes warmup sets (W), incomplete sets, and non-positive reps from set volume', () => {
-    const barbell = { trackingMode: 'strength' as const };
-
-    expect(
-      calculateSetVolumeKg(
-        { setType: 'W', weightKg: 60, reps: 10, isCompleted: true },
-        barbell,
-      ),
-    ).toBe(0);
-
-    expect(
-      calculateSetVolumeKg(
-        { setType: 'N', weightKg: 80, reps: 8, isCompleted: false },
-        barbell,
-      ),
-    ).toBe(0);
-
-    expect(
-      calculateSetVolumeKg(
-        { setType: 'N', weightKg: 80, reps: 0, isCompleted: true },
-        barbell,
-      ),
-    ).toBe(0);
-
-    expect(
-      calculateSetVolumeKg(
-        { setType: 'N', weightKg: 80, reps: 8, isCompleted: true },
-        barbell,
-      ),
-    ).toBe(640);
-  });
-
-  it('aggregates session metrics excluding W and child drop-sets (parentSetId) from workingSetsCount and weeklySetsByMuscle', () => {
+  it('excludes W, D (even without parentSetId), cardio, timed, and zero/null reps from workingSetsCount and weeklySetsByMuscle', () => {
     const metrics = calculateSessionMetrics(
       [
         {
@@ -118,11 +145,9 @@ describe('volume', () => {
             primaryMuscle: 'chest',
           },
           sets: [
-            // Warmup: completed, excluded from volume and working sets
             { setType: 'W', weightKg: 50, reps: 10, isCompleted: true },
-            // Normal working set: 80 * 8 = 640
             { setType: 'N', weightKg: 80, reps: 8, isCompleted: true },
-            // Child drop-set linked to parent: adds 60 * 10 = 600 to volume, NOT counted as extra working set
+            // Drop set WITH parentSetId
             {
               setType: 'D',
               weightKg: 60,
@@ -130,41 +155,43 @@ describe('volume', () => {
               isCompleted: true,
               parentSetId: 'parent-1',
             },
-            // Incomplete set: ignored
+            // Standalone drop set WITHOUT parentSetId -> still excluded from workingSetsCount
+            {
+              setType: 'D',
+              weightKg: 40,
+              reps: 10,
+              isCompleted: true,
+            },
+            // Zero reps & null reps -> excluded from workingSetsCount
+            { setType: 'N', weightKg: 80, reps: 0, isCompleted: true },
+            { setType: 'N', weightKg: 80, reps: null, isCompleted: true },
+            // Incomplete -> ignored everywhere
             { setType: 'N', weightKg: 80, reps: 8, isCompleted: false },
           ],
         },
         {
           exercise: {
-            trackingMode: 'dumbbell',
-            dumbbellWeightMode: 'per_hand',
-            primaryMuscle: 'chest',
+            trackingMode: 'timed',
+            primaryMuscle: 'abs',
           },
-          sets: [
-            // 20 kg per hand => 40 kg * 10 = 400
-            { setType: 'N', weightKg: 20, reps: 10, isCompleted: true },
-          ],
+          sets: [{ setType: 'N', weightKg: 10, reps: 1, isCompleted: true }],
         },
         {
           exercise: {
-            trackingMode: 'bodyweight',
-            primaryMuscle: 'back_lats',
+            trackingMode: 'cardio',
+            primaryMuscle: 'cardio_full',
           },
-          sets: [
-            // 80 kg BW - 20 kg assisted = 60 kg * 10 = 600
-            { setType: 'N', weightKg: -20, reps: 10, isCompleted: true },
-          ],
+          sets: [{ setType: 'N', weightKg: null, reps: 1, isCompleted: true }],
         },
       ],
       80,
     );
 
-    expect(metrics.totalVolumeKg).toBe(2240); // 640 + 600 + 400 + 600
-    expect(metrics.workingSetsCount).toBe(3); // 1 barbell N + 1 dumbbell N + 1 bodyweight N
-    expect(metrics.completedSetsCount).toBe(5); // includes W and D child
+    expect(metrics.totalVolumeKg).toBe(1640); // 640 + 600 + 400
+    expect(metrics.workingSetsCount).toBe(1); // Only the single barbell N set
+    expect(metrics.completedSetsCount).toBe(8);
     expect(metrics.weeklySetsByMuscle).toEqual({
-      chest: 2,
-      back_lats: 1,
+      chest: 1,
     });
   });
 });

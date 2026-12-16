@@ -4,11 +4,12 @@ import { DEFAULT_AVAILABLE_PLATES_KG } from '../plates';
 import { generateWarmupPlan } from '../warmup';
 
 describe('warmup generator', () => {
-  it('generates progressive barbell warmup sets snapped to available plates for heavy loads', () => {
+  it('generates progressive barbell warmup sets snapped to available plates for heavy barbell loads', () => {
     const plan = generateWarmupPlan({
       targetWorkingWeightKg: 120,
       targetReps: 5,
       trackingMode: 'strength',
+      equipment: 'barbell',
       barbellTareKg: 20,
       availablePlatesKg: DEFAULT_AVAILABLE_PLATES_KG,
     });
@@ -21,18 +22,46 @@ describe('warmup generator', () => {
     expect(plan.sets[2]).toMatchObject({ weightKg: 82.5, reps: 5 });
     expect(plan.sets[3]).toMatchObject({ weightKg: 100, reps: 2 });
 
-    // Strictly ascending and below working weight
     for (let i = 1; i < plan.sets.length; i += 1) {
       expect(plan.sets[i].weightKg).toBeGreaterThan(plan.sets[i - 1].weightKg);
       expect(plan.sets[i].weightKg).toBeLessThan(120);
     }
   });
 
-  it('returns empty list with clear reason for low barbell loads <= tare and for cardio/timed', () => {
+  it('does NOT apply 20 kg barbell tare to cable or machine strength exercises below 20 kg', () => {
+    const cablePlan = generateWarmupPlan({
+      targetWorkingWeightKg: 15,
+      targetReps: 12,
+      trackingMode: 'strength',
+      equipment: 'cable',
+      barbellTareKg: 20,
+    });
+
+    expect(cablePlan.reason).toBeUndefined();
+    expect(cablePlan.sets.length).toBeGreaterThanOrEqual(2);
+    expect(
+      cablePlan.sets.every(
+        (s) => s.setType === 'W' && s.weightKg > 0 && s.weightKg < 15,
+      ),
+    ).toBe(true);
+
+    const machinePlan = generateWarmupPlan({
+      targetWorkingWeightKg: 18,
+      targetReps: 10,
+      trackingMode: 'strength',
+      equipment: 'machine',
+      barbellTareKg: 20,
+    });
+    expect(machinePlan.reason).toBeUndefined();
+    expect(machinePlan.sets.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('returns empty list with clear reason for barbell loads <= tare and for cardio/timed', () => {
     const lowLoad = generateWarmupPlan({
       targetWorkingWeightKg: 20,
       targetReps: 10,
       trackingMode: 'strength',
+      equipment: 'barbell',
       barbellTareKg: 20,
     });
     expect(lowLoad.sets).toEqual([]);
@@ -60,7 +89,7 @@ describe('warmup generator', () => {
       targetWorkingWeightKg: 30,
       targetReps: 10,
       trackingMode: 'dumbbell',
-      isBarbell: false,
+      equipment: 'dumbbell',
     });
 
     expect(dbPlan.sets.length).toBeGreaterThanOrEqual(2);

@@ -30,6 +30,7 @@ export interface SupersetPeerProgress {
   readonly sessionExerciseId: string;
   readonly isSkipped: boolean;
   readonly completedWorkingSetsCount: number;
+  readonly plannedWorkingSetsCount?: number;
 }
 
 export interface AutoStartRestParams {
@@ -38,6 +39,8 @@ export interface AutoStartRestParams {
   readonly restSec: number;
   readonly warmupRestSec: number;
   readonly myoRestSec: number;
+  /** True when another linked drop-set follows immediately in the same cluster. */
+  readonly hasPendingDropChildren?: boolean;
   readonly supersetGroupId?: string | null;
   readonly currentExerciseId?: string;
   readonly currentCompletedWorkingSetsCount?: number;
@@ -47,6 +50,7 @@ export interface AutoStartRestParams {
 export type AutoStartRestReason =
   | 'disabled'
   | 'drop_set'
+  | 'drop_cluster_complete'
   | 'myo_reps'
   | 'warmup'
   | 'superset_pending_peer'
@@ -60,12 +64,24 @@ export interface AutoStartRestDecision {
   readonly reason: AutoStartRestReason;
 }
 
+function safeNonNegNumber(value: number | null | undefined, fallback = 0): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return fallback;
+  }
+  return Math.max(0, value);
+}
+
 export function createInitialClockState(params?: {
   sessionId?: string | null;
   defaultTimerSec?: number;
   nowMs?: number;
 }): ActiveClockState {
-  const defaultSec = Math.max(0, Math.round(params?.defaultTimerSec ?? 90));
+  const defaultSec = Math.round(safeNonNegNumber(params?.defaultTimerSec, 90));
+  const nowMs =
+    params?.nowMs !== undefined && Number.isFinite(params.nowMs)
+      ? params.nowMs
+      : 0;
+
   return {
     sessionId: params?.sessionId ?? null,
     mode: 'timer',
@@ -76,7 +92,7 @@ export function createInitialClockState(params?: {
     stopwatchStatus: 'idle',
     stopwatchStartedAtMs: null,
     stopwatchAccumulatedMs: 0,
-    updatedAtMs: params?.nowMs ?? 0,
+    updatedAtMs: nowMs,
   };
 }
 
@@ -85,6 +101,10 @@ export function startRestTimer(
   durationSec: number,
   nowMs: number,
 ): ActiveClockState {
+  if (!Number.isFinite(durationSec) || !Number.isFinite(nowMs)) {
+    return state;
+  }
+
   const safeDuration = Math.max(0, Math.round(durationSec));
   if (safeDuration <= 0) {
     return {
@@ -113,7 +133,12 @@ export function pauseRestTimer(
   state: ActiveClockState,
   nowMs: number,
 ): ActiveClockState {
-  if (state.timerStatus !== 'running' || state.timerTargetEndAtMs === null) {
+  if (
+    !Number.isFinite(nowMs) ||
+    state.timerStatus !== 'running' ||
+    state.timerTargetEndAtMs === null ||
+    !Number.isFinite(state.timerTargetEndAtMs)
+  ) {
     return state;
   }
 
@@ -141,11 +166,11 @@ export function resumeRestTimer(
   state: ActiveClockState,
   nowMs: number,
 ): ActiveClockState {
-  if (state.timerStatus !== 'paused') {
+  if (!Number.isFinite(nowMs) || state.timerStatus !== 'paused') {
     return state;
   }
 
-  const remainingMs = Math.max(0, state.timerPausedRemainingMs ?? 0);
+  const remainingMs = safeNonNegNumber(state.timerPausedRemainingMs, 0);
   if (remainingMs === 0) {
     return {
       ...state,
@@ -171,13 +196,22 @@ export function adjustRestTimer(
   deltaSec: number,
   nowMs: number,
 ): ActiveClockState {
-  const deltaMs = Math.round(deltaSec * 1000);
+  if (!Number.isFinite(deltaSec) || !Number.isFinite(nowMs)) {
+    return state;
+  }
 
-  if (state.timerStatus === 'running' && state.timerTargetEndAtMs !== null) {
+  const deltaMs = Math.round(deltaSec * 1000);
+  const currentTotalSec = safeNonNegNumber(state.timerTotalSec, 0);
+
+  if (
+    state.timerStatus === 'running' &&
+    state.timerTargetEndAtMs !== null &&
+    Number.isFinite(state.timerTargetEndAtMs)
+  ) {
     const currentRemainingMs = Math.max(0, state.timerTargetEndAtMs - nowMs);
     const nextRemainingMs = Math.max(0, currentRemainingMs + deltaMs);
     const nextTotalSec = Math.max(
-      state.timerTotalSec,
+      currentTotalSec,
       Math.ceil(nextRemainingMs / 1000),
     );
 
@@ -201,10 +235,10 @@ export function adjustRestTimer(
   }
 
   if (state.timerStatus === 'paused') {
-    const currentRemainingMs = Math.max(0, state.timerPausedRemainingMs ?? 0);
+    const currentRemainingMs = safeNonNegNumber(state.timerPausedRemainingMs, 0);
     const nextRemainingMs = Math.max(0, currentRemainingMs + deltaMs);
     const nextTotalSec = Math.max(
-      state.timerTotalSec,
+      currentTotalSec,
       Math.ceil(nextRemainingMs / 1000),
     );
 
@@ -227,8 +261,7 @@ export function adjustRestTimer(
     };
   }
 
-  // Idle: adjust default total duration cleanly
-  const nextTotalSec = Math.max(0, state.timerTotalSec + Math.round(deltaSec));
+  const nextTotalSec = Math.max(0, currentTotalSec + Math.round(deltaSec));
   return {
     ...state,
     timerTotalSec: nextTotalSec,
@@ -240,6 +273,10 @@ export function skipRestTimer(
   state: ActiveClockState,
   nowMs: number,
 ): ActiveClockState {
+  if (!Number.isFinite(nowMs)) {
+    return state;
+  }
+
   return {
     ...state,
     timerStatus: 'idle',
@@ -254,10 +291,15 @@ export function getTimerSnapshot(
   nowMs: number,
   warningSec = 3,
 ): TimerSnapshot {
-  const totalMs = Math.max(0, state.timerTotalSec * 1000);
-  const safeWarningMs = Math.max(0, warningSec * 1000);
+  const totalMs = safeNonNegNumber(state.timerTotalSec, 0) * 1000;
+  const safeWarningMs = safeNonNegNumber(warningSec, 3) * 1000;
 
-  if (state.timerStatus === 'running' && state.timerTargetEndAtMs !== null) {
+  if (
+    state.timerStatus === 'running' &&
+    state.timerTargetEndAtMs !== null &&
+    Number.isFinite(state.timerTargetEndAtMs) &&
+    Number.isFinite(nowMs)
+  ) {
     const remainingMs = Math.max(0, state.timerTargetEndAtMs - nowMs);
     const isFinished = remainingMs === 0;
     const isRunning = !isFinished;
@@ -277,7 +319,7 @@ export function getTimerSnapshot(
   }
 
   if (state.timerStatus === 'paused') {
-    const remainingMs = Math.max(0, state.timerPausedRemainingMs ?? 0);
+    const remainingMs = safeNonNegNumber(state.timerPausedRemainingMs, 0);
     const isFinished = remainingMs === 0;
     const progress =
       totalMs > 0 ? Math.min(1, Math.max(0, remainingMs / totalMs)) : 0;
@@ -306,6 +348,10 @@ export function startStopwatch(
   state: ActiveClockState,
   nowMs: number,
 ): ActiveClockState {
+  if (!Number.isFinite(nowMs)) {
+    return state;
+  }
+
   if (state.stopwatchStatus === 'running') {
     return {
       ...state,
@@ -327,18 +373,21 @@ export function pauseStopwatch(
   nowMs: number,
 ): ActiveClockState {
   if (
+    !Number.isFinite(nowMs) ||
     state.stopwatchStatus !== 'running' ||
-    state.stopwatchStartedAtMs === null
+    state.stopwatchStartedAtMs === null ||
+    !Number.isFinite(state.stopwatchStartedAtMs)
   ) {
     return state;
   }
 
   const deltaMs = Math.max(0, nowMs - state.stopwatchStartedAtMs);
+  const accumulated = safeNonNegNumber(state.stopwatchAccumulatedMs, 0);
   return {
     ...state,
     stopwatchStatus: 'idle',
     stopwatchStartedAtMs: null,
-    stopwatchAccumulatedMs: state.stopwatchAccumulatedMs + deltaMs,
+    stopwatchAccumulatedMs: accumulated + deltaMs,
     updatedAtMs: nowMs,
   };
 }
@@ -347,6 +396,10 @@ export function resetStopwatch(
   state: ActiveClockState,
   nowMs: number,
 ): ActiveClockState {
+  if (!Number.isFinite(nowMs)) {
+    return state;
+  }
+
   return {
     ...state,
     stopwatchStatus: 'idle',
@@ -360,21 +413,22 @@ export function getStopwatchElapsedMs(
   state: ActiveClockState,
   nowMs: number,
 ): number {
+  const accumulated = safeNonNegNumber(state.stopwatchAccumulatedMs, 0);
   if (
     state.stopwatchStatus === 'running' &&
-    state.stopwatchStartedAtMs !== null
+    state.stopwatchStartedAtMs !== null &&
+    Number.isFinite(state.stopwatchStartedAtMs) &&
+    Number.isFinite(nowMs)
   ) {
-    return (
-      state.stopwatchAccumulatedMs +
-      Math.max(0, nowMs - state.stopwatchStartedAtMs)
-    );
+    return accumulated + Math.max(0, nowMs - state.stopwatchStartedAtMs);
   }
-  return Math.max(0, state.stopwatchAccumulatedMs);
+  return accumulated;
 }
 
 /**
  * Resolves whether the rest timer should auto-start after completing a set,
- * following AGENTS.md rules for Supersets, Drop-sets ('D'), Myo-reps ('M'), and Warmup ('W').
+ * following AGENTS.md rules for Supersets (including asymmetric set counts),
+ * Drop-set clusters (mother -> child -> final child), Myo-reps ('M'), and Warmup ('W').
  */
 export function resolveAutoStartRest(
   params: AutoStartRestParams,
@@ -383,33 +437,50 @@ export function resolveAutoStartRest(
     return { shouldStart: false, durationSec: 0, reason: 'disabled' };
   }
 
-  if (params.setType === 'D') {
+  // If another drop child immediately follows (mother 'N'/'F' or intermediate 'D'), never auto-start
+  if (params.hasPendingDropChildren === true) {
+    return { shouldStart: false, durationSec: 0, reason: 'drop_set' };
+  }
+
+  // Drop-set without explicit hasPendingDropChildren === false defaults to no auto-start
+  if (params.setType === 'D' && params.hasPendingDropChildren !== false) {
     return { shouldStart: false, durationSec: 0, reason: 'drop_set' };
   }
 
   if (params.setType === 'M') {
-    const duration = Math.max(0, Math.round(params.myoRestSec));
+    const duration = Math.round(safeNonNegNumber(params.myoRestSec, 0));
     return duration > 0
       ? { shouldStart: true, durationSec: duration, reason: 'myo_reps' }
       : { shouldStart: false, durationSec: 0, reason: 'zero_duration' };
   }
 
   if (params.setType === 'W') {
-    const duration = Math.max(0, Math.round(params.warmupRestSec));
+    const duration = Math.round(safeNonNegNumber(params.warmupRestSec, 0));
     return duration > 0
       ? { shouldStart: true, durationSec: duration, reason: 'warmup' }
       : { shouldStart: false, durationSec: 0, reason: 'zero_duration' };
   }
 
-  // Superset check for working sets ('N' or 'F')
+  // Superset check for working sets ('N', 'F') and final drop-set of a cluster ('D' with hasPendingDropChildren === false)
   if (params.supersetGroupId && params.supersetPeers) {
-    const currentCount = params.currentCompletedWorkingSetsCount ?? 1;
-    const pendingPeer = params.supersetPeers.some(
-      (peer) =>
-        !peer.isSkipped &&
-        peer.sessionExerciseId !== params.currentExerciseId &&
-        peer.completedWorkingSetsCount < currentCount,
+    const currentCount = safeNonNegNumber(
+      params.currentCompletedWorkingSetsCount,
+      1,
     );
+    const pendingPeer = params.supersetPeers.some((peer) => {
+      if (peer.isSkipped || peer.sessionExerciseId === params.currentExerciseId) {
+        return false;
+      }
+      // If peer has completed all its planned working sets, it never blocks other exercises
+      if (
+        peer.plannedWorkingSetsCount !== undefined &&
+        Number.isFinite(peer.plannedWorkingSetsCount) &&
+        peer.completedWorkingSetsCount >= peer.plannedWorkingSetsCount
+      ) {
+        return false;
+      }
+      return peer.completedWorkingSetsCount < currentCount;
+    });
 
     if (pendingPeer) {
       return {
@@ -419,7 +490,7 @@ export function resolveAutoStartRest(
       };
     }
 
-    const duration = Math.max(0, Math.round(params.restSec));
+    const duration = Math.round(safeNonNegNumber(params.restSec, 0));
     return duration > 0
       ? {
           shouldStart: true,
@@ -429,8 +500,14 @@ export function resolveAutoStartRest(
       : { shouldStart: false, durationSec: 0, reason: 'zero_duration' };
   }
 
-  const duration = Math.max(0, Math.round(params.restSec));
-  return duration > 0
-    ? { shouldStart: true, durationSec: duration, reason: 'normal' }
-    : { shouldStart: false, durationSec: 0, reason: 'zero_duration' };
+  const duration = Math.round(safeNonNegNumber(params.restSec, 0));
+  if (duration <= 0) {
+    return { shouldStart: false, durationSec: 0, reason: 'zero_duration' };
+  }
+
+  return {
+    shouldStart: true,
+    durationSec: duration,
+    reason: params.setType === 'D' ? 'drop_cluster_complete' : 'normal',
+  };
 }

@@ -273,6 +273,7 @@ export function ExerciseCatalogView({
             triggerLightHaptic();
             toggleOnlyCustom();
           }}
+          hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
           accessibilityRole="button"
           accessibilityState={{ selected: filters.onlyCustom }}
           style={({ pressed }) => [
@@ -332,6 +333,7 @@ export function ExerciseCatalogView({
                 triggerLightHaptic();
                 setDiscipline(disc.key);
               }}
+              hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
               accessibilityRole="button"
               accessibilityState={{ selected }}
               style={({ pressed }) => [
@@ -380,6 +382,7 @@ export function ExerciseCatalogView({
             triggerLightHaptic();
             setOpenDrawer((prev) => (prev === 'muscle' ? null : 'muscle'));
           }}
+          hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
           accessibilityRole="button"
           accessibilityLabel="Filtra per muscolo primario"
           style={({ pressed }) => [
@@ -435,6 +438,7 @@ export function ExerciseCatalogView({
               prev === 'equipment' ? null : 'equipment',
             );
           }}
+          hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
           accessibilityRole="button"
           accessibilityLabel="Filtra per attrezzatura"
           style={({ pressed }) => [
@@ -488,6 +492,7 @@ export function ExerciseCatalogView({
               resetFilters();
               setOpenDrawer(null);
             }}
+            hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
             accessibilityRole="button"
             accessibilityLabel="Azzera tutti i filtri"
             style={({ pressed }) => [
@@ -529,6 +534,7 @@ export function ExerciseCatalogView({
                   triggerLightHaptic();
                   setPrimaryMuscle(muscle.key);
                 }}
+                hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
                 accessibilityRole="button"
                 accessibilityState={{ selected }}
                 style={({ pressed }) => [
@@ -579,6 +585,7 @@ export function ExerciseCatalogView({
                   triggerLightHaptic();
                   setEquipment(eq.key);
                 }}
+                hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
                 accessibilityRole="button"
                 accessibilityState={{ selected }}
                 style={({ pressed }) => [

@@ -1,9 +1,16 @@
 import type { SFSymbol } from 'sf-symbols-typescript';
 import { create } from 'zustand';
 
+import {
+  adjustRestTimer,
+  createInitialClockState,
+  pauseRestTimer,
+  resumeRestTimer,
+  skipRestTimer,
+  startRestTimer,
+  type ActiveClockState,
+} from '@/domain/clock';
 import type { AmbientState } from '@/theme/tokens';
-
-export type PreviewTimerStatus = 'idle' | 'running' | 'paused';
 
 export type ToastTone = 'neutral' | 'positive' | 'pr';
 
@@ -22,10 +29,7 @@ interface UiPreviewState {
   pillVisible: boolean;
   pillExerciseName: string;
   pillSetLabel: string;
-  timerStatus: PreviewTimerStatus;
-  timerTotalSec: number;
-  timerTargetEndAtMs: number | null;
-  timerPausedRemainingMs: number | null;
+  clock: ActiveClockState;
   toast: ToastBannerPayload | null;
   setAmbientState: (ambientState: AmbientState) => void;
   openPreviewPill: (durationSec?: number) => void;
@@ -43,33 +47,31 @@ export const useUiPreviewStore = create<UiPreviewState>((set, get) => ({
   pillVisible: false,
   pillExerciseName: 'Panca Piana Bilanciere',
   pillSetLabel: 'Serie 3 di 4 • Recupero',
-  timerStatus: 'idle',
-  timerTotalSec: DEFAULT_PREVIEW_COUNTDOWN_SEC,
-  timerTargetEndAtMs: null,
-  timerPausedRemainingMs: null,
+  clock: createInitialClockState({
+    defaultTimerSec: DEFAULT_PREVIEW_COUNTDOWN_SEC,
+  }),
   toast: null,
 
   setAmbientState: (ambientState) => set({ ambientState }),
 
   openPreviewPill: (durationSec = DEFAULT_PREVIEW_COUNTDOWN_SEC) => {
-    const safeDuration = Math.max(5, Math.round(durationSec));
+    const safeDuration = Number.isFinite(durationSec)
+      ? Math.max(5, Math.round(durationSec))
+      : DEFAULT_PREVIEW_COUNTDOWN_SEC;
     const nowMs = Date.now();
-    set({
+    set((state) => ({
       pillVisible: true,
-      timerStatus: 'running',
-      timerTotalSec: safeDuration,
-      timerTargetEndAtMs: nowMs + safeDuration * 1000,
-      timerPausedRemainingMs: null,
-    });
+      clock: startRestTimer(state.clock, safeDuration, nowMs),
+    }));
   },
 
-  closePreviewPill: () =>
-    set({
+  closePreviewPill: () => {
+    const nowMs = Date.now();
+    set((state) => ({
       pillVisible: false,
-      timerStatus: 'idle',
-      timerTargetEndAtMs: null,
-      timerPausedRemainingMs: null,
-    }),
+      clock: skipRestTimer(state.clock, nowMs),
+    }));
+  },
 
   togglePreviewPill: (durationSec = DEFAULT_PREVIEW_COUNTDOWN_SEC) => {
     if (get().pillVisible) {
@@ -83,73 +85,42 @@ export const useUiPreviewStore = create<UiPreviewState>((set, get) => ({
     const state = get();
     const nowMs = Date.now();
 
-    if (state.timerStatus === 'running' && state.timerTargetEndAtMs !== null) {
-      const remainingMs = Math.max(0, state.timerTargetEndAtMs - nowMs);
-      set({
-        timerStatus: 'paused',
-        timerTargetEndAtMs: null,
-        timerPausedRemainingMs: remainingMs,
-      });
+    if (state.clock.timerStatus === 'running') {
+      set({ clock: pauseRestTimer(state.clock, nowMs) });
       return;
     }
 
-    if (state.timerStatus === 'paused') {
-      const remainingMs =
-        state.timerPausedRemainingMs && state.timerPausedRemainingMs > 0
-          ? state.timerPausedRemainingMs
-          : state.timerTotalSec * 1000;
-      set({
-        timerStatus: 'running',
-        timerTargetEndAtMs: nowMs + remainingMs,
-        timerPausedRemainingMs: null,
-      });
-      return;
+    if (state.clock.timerStatus === 'paused') {
+      const resumed = resumeRestTimer(state.clock, nowMs);
+      if (resumed.timerStatus === 'running') {
+        set({ clock: resumed });
+        return;
+      }
     }
 
-    state.openPreviewPill(state.timerTotalSec);
+    const fallbackSec =
+      state.clock.timerTotalSec > 0
+        ? state.clock.timerTotalSec
+        : DEFAULT_PREVIEW_COUNTDOWN_SEC;
+    set({
+      pillVisible: true,
+      clock: startRestTimer(state.clock, fallbackSec, nowMs),
+    });
   },
 
   adjustTimerSeconds: (deltaSec) => {
-    const state = get();
-    const deltaMs = deltaSec * 1000;
     const nowMs = Date.now();
-
-    if (state.timerStatus === 'running' && state.timerTargetEndAtMs !== null) {
-      const nextRemainingMs = Math.max(
-        0,
-        state.timerTargetEndAtMs - nowMs + deltaMs,
-      );
-      const nextTotalSec = Math.max(
-        state.timerTotalSec,
-        Math.ceil(nextRemainingMs / 1000),
-      );
-      set({
-        timerTargetEndAtMs: nowMs + nextRemainingMs,
-        timerTotalSec: nextTotalSec,
-      });
-      return;
-    }
-
-    if (state.timerStatus === 'paused') {
-      const baseRemainingMs = state.timerPausedRemainingMs ?? 0;
-      const nextRemainingMs = Math.max(0, baseRemainingMs + deltaMs);
-      const nextTotalSec = Math.max(
-        state.timerTotalSec,
-        Math.ceil(nextRemainingMs / 1000),
-      );
-      set({
-        timerPausedRemainingMs: nextRemainingMs,
-        timerTotalSec: nextTotalSec,
-      });
-    }
+    set((state) => ({
+      clock: adjustRestTimer(state.clock, deltaSec, nowMs),
+    }));
   },
 
-  markCountdownFinished: () =>
-    set({
-      timerStatus: 'idle',
-      timerTargetEndAtMs: null,
-      timerPausedRemainingMs: 0,
-    }),
+  markCountdownFinished: () => {
+    const nowMs = Date.now();
+    set((state) => ({
+      clock: skipRestTimer(state.clock, nowMs),
+    }));
+  },
 
   showToast: (payload) =>
     set({
@@ -161,18 +132,3 @@ export const useUiPreviewStore = create<UiPreviewState>((set, get) => ({
 
   dismissToast: () => set({ toast: null }),
 }));
-
-export function getPreviewRemainingMs(
-  timerStatus: PreviewTimerStatus,
-  timerTargetEndAtMs: number | null,
-  timerPausedRemainingMs: number | null,
-  nowMs: number,
-): number {
-  if (timerStatus === 'running' && timerTargetEndAtMs !== null) {
-    return Math.max(0, timerTargetEndAtMs - nowMs);
-  }
-  if (timerStatus === 'paused' && timerPausedRemainingMs !== null) {
-    return Math.max(0, timerPausedRemainingMs);
-  }
-  return 0;
-}

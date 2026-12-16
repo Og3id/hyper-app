@@ -1,7 +1,7 @@
 # DATA_MODEL.md — Schema Database Locale (SQLite)
 
 Single source of truth locale tramite `expo-sqlite` (`PRAGMA journal_mode = WAL;`, `PRAGMA foreign_keys = ON;`).
-Tutti gli ID sono UUID v4 (`TEXT`) per facilitare una futura sincronizzazione cloud senza collisioni.
+Tutti gli ID creati dall'utente sono UUID v4 (`TEXT`), mentre gli esercizi precaricati nel seed (`exercises.seed.json`) usano UUID v5 deterministici per garantire idempotenza e facilitare una futura sincronizzazione cloud senza collisioni.
 Tutti i timestamp sono salvati come epoch UTC in millisecondi (`INTEGER`).
 
 ## 1. Enum di Dominio

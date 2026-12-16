@@ -204,6 +204,7 @@ export function PickerDrawer<T extends string | number = string>(
 
           <Pressable
             onPress={handleClose}
+            hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
             accessibilityRole="button"
             accessibilityLabel="Conferma e chiudi selettore"
             style={({ pressed }) => [

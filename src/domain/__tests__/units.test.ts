@@ -4,9 +4,11 @@ import {
   LB_PER_KG,
   formatWeight,
   kgToLb,
+  kmToMeters,
   lbToKg,
   metersToKm,
   metersToMi,
+  miToMeters,
   resolveExerciseWeightUnit,
   roundClean,
 } from '../units';
@@ -20,11 +22,16 @@ describe('units', () => {
     expect(lbToKg(45, 2)).toBe(20.41);
   });
 
-  it('converts meters to km and miles', () => {
+  it('converts meters <-> km and miles cleanly', () => {
     expect(metersToKm(5000)).toBe(5);
     expect(metersToKm(1250)).toBe(1.25);
     expect(metersToMi(1609.344)).toBe(1);
     expect(metersToMi(5000)).toBe(3.11);
+
+    expect(kmToMeters(5)).toBe(5000);
+    expect(kmToMeters(1.25)).toBe(1250);
+    expect(miToMeters(1)).toBe(1609.34);
+    expect(miToMeters(1, 3)).toBe(1609.344);
   });
 
   it('eliminates floating-point drift, -0, and non-finite inputs in roundClean', () => {

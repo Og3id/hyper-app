@@ -5,10 +5,21 @@ import {
 import { roundClean } from './units';
 import type { DomainTrackingMode } from './volume';
 
+export type DomainEquipment =
+  | 'barbell'
+  | 'dumbbell'
+  | 'machine'
+  | 'cable'
+  | 'bodyweight'
+  | 'kettlebell'
+  | 'cardio_machine'
+  | 'other';
+
 export interface WarmupPlanParams {
   readonly targetWorkingWeightKg: number;
   readonly targetReps: number;
   readonly trackingMode: DomainTrackingMode;
+  readonly equipment?: DomainEquipment;
   readonly barbellTareKg?: number;
   readonly availablePlatesKg?: readonly number[];
   readonly isBarbell?: boolean;
@@ -35,16 +46,18 @@ function snapToStep(value: number, step: number): number {
 
 /**
  * Generates a realistic progressive sequence of warmup ('W') sets leading up to a working load.
- * Snaps barbell warmups to real available plate combinations via calculateBarbellPlates.
+ * Applies barbell tare ONLY when equipment === 'barbell' (or isBarbell === true),
+ * never inferring barbell tare for machines or cables.
  */
 export function generateWarmupPlan(params: WarmupPlanParams): WarmupPlanResult {
   const {
     targetWorkingWeightKg,
     targetReps,
     trackingMode,
+    equipment,
     barbellTareKg = 20,
     availablePlatesKg = DEFAULT_AVAILABLE_PLATES_KG,
-    isBarbell = trackingMode === 'strength',
+    isBarbell = equipment === 'barbell',
   } = params;
 
   if (trackingMode === 'cardio' || trackingMode === 'timed') {
@@ -63,7 +76,9 @@ export function generateWarmupPlan(params: WarmupPlanParams): WarmupPlanResult {
   }
 
   const safeTare =
-    Number.isFinite(barbellTareKg) && barbellTareKg > 0 ? barbellTareKg : 0;
+    isBarbell && Number.isFinite(barbellTareKg) && barbellTareKg > 0
+      ? barbellTareKg
+      : 0;
 
   if (isBarbell && targetWorkingWeightKg <= safeTare) {
     return {
@@ -103,7 +118,10 @@ export function generateWarmupPlan(params: WarmupPlanParams): WarmupPlanResult {
         availablePlatesKg,
       ).achievableWeightKg;
     } else {
-      const increment = trackingMode === 'dumbbell' ? Math.min(smallestPlate, 2) : smallestPlate;
+      const increment =
+        trackingMode === 'dumbbell'
+          ? Math.min(smallestPlate, 2)
+          : Math.min(smallestPlate, 2.5);
       snappedWeight = snapToStep(stage.rawWeight, increment);
     }
 

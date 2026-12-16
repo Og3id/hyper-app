@@ -43,3 +43,7 @@ Leggi sempre questo file insieme a `docs/SPEC.md`, `docs/DESIGN_TOKENS.md`, `doc
 - Lavora su **una sola Milestone o sotto-task per volta**. Non modificare schermate o file fuori dallo scope richiesto.
 - Separa sempre la logica matematica pura (`src/domain/`) dai componenti UI (`src/components/`) e dall'accesso DB (`src/db/`).
 - Prima di concludere ogni task esegui `npx tsc --noEmit` (e `npm test` dalla Milestone 3 in poi) e riporta esattamente i file creati o modificati.
+
+## 5. Risparmio Contesto e Quota AI
+- **NON leggere mai per intero file dati grandi** (come `src/data/exercises.seed.json` o futuri JSON statici oltre 50 righe).
+- Per controllarne struttura, conteggio o chiavi, leggi solo le prime 30-35 righe oppure usa un comando `node -e` da una riga nel terminale.

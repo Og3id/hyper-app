@@ -131,6 +131,7 @@ export default function RoutinesScreen() {
         >
           <Pressable
             onPress={() => handleSegmentChange('routines')}
+            hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
             accessibilityRole="tab"
             accessibilityState={{ selected: segment === 'routines' }}
             style={[
@@ -158,6 +159,7 @@ export default function RoutinesScreen() {
 
           <Pressable
             onPress={() => handleSegmentChange('catalog')}
+            hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
             accessibilityRole="tab"
             accessibilityState={{ selected: segment === 'catalog' }}
             style={[

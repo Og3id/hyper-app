@@ -77,7 +77,14 @@ function mapRowToExercise(row: ExerciseRow): Exercise {
   };
 }
 
-function sanitizeCustomInput(input: CustomExerciseInput): {
+function escapeSqlLikePattern(raw: string): string {
+  return raw.replace(/[\\%_]/g, (char) => `\\${char}`);
+}
+
+function sanitizeCustomInput(
+  input: CustomExerciseInput,
+  fallbackWarmupRestSec = 60,
+): {
   name: string;
   discipline: DisciplineKey;
   trackingMode: TrackingMode;
@@ -110,7 +117,7 @@ function sanitizeCustomInput(input: CustomExerciseInput): {
   const restSec = Math.max(0, Math.min(600, Math.round(input.defaultRestSec)));
   const warmupRestSec = Math.max(
     0,
-    Math.min(300, Math.round(input.defaultWarmupRestSec ?? 60)),
+    Math.min(300, Math.round(input.defaultWarmupRestSec ?? fallbackWarmupRestSec)),
   );
 
   const cleanInstructions = input.instructions
@@ -162,20 +169,13 @@ export function listExercises(filters: ExerciseFilterParams): Exercise[] {
 
   const trimmedQuery = filters.query.trim().toLowerCase();
   if (trimmedQuery.length > 0) {
-    const likePattern = `%${trimmedQuery}%`;
-    const searchBranches: string[] = [
-      'LOWER(name) LIKE ?',
-      'LOWER(primary_muscle) LIKE ?',
-      'LOWER(secondary_muscles_json) LIKE ?',
-    ];
-    params.push(likePattern, likePattern, likePattern);
+    const escapedQuery = escapeSqlLikePattern(trimmedQuery);
+    const likePattern = `%${escapedQuery}%`;
+    const searchBranches: string[] = ["LOWER(name) LIKE ? ESCAPE '\\'"];
+    params.push(likePattern);
 
     const matchedMuscleKeys = TAXONOMY.muscles
-      .filter(
-        (muscle) =>
-          muscle.label.toLowerCase().includes(trimmedQuery) ||
-          muscle.key.toLowerCase().includes(trimmedQuery),
-      )
+      .filter((muscle) => muscle.label.toLowerCase().includes(trimmedQuery))
       .map((muscle) => muscle.key);
 
     if (matchedMuscleKeys.length > 0) {
@@ -184,8 +184,8 @@ export function listExercises(filters: ExerciseFilterParams): Exercise[] {
       params.push(...matchedMuscleKeys);
 
       for (const muscleKey of matchedMuscleKeys) {
-        searchBranches.push('secondary_muscles_json LIKE ?');
-        params.push(`%"${muscleKey}"%`);
+        searchBranches.push("secondary_muscles_json LIKE ? ESCAPE '\\'");
+        params.push(`%"${escapeSqlLikePattern(muscleKey)}"%`);
       }
     }
 
@@ -293,7 +293,7 @@ export function updateCustomExercise(
     throw new Error('Gli esercizi predefiniti del catalogo non sono modificabili.');
   }
 
-  const clean = sanitizeCustomInput(input);
+  const clean = sanitizeCustomInput(input, existing.defaultWarmupRestSec);
   const nowMs = Date.now();
 
   db.runSync(

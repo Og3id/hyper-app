@@ -11,6 +11,8 @@ export type DomainDumbbellWeightMode = 'per_hand' | 'total_pair' | null;
 
 export type DomainSetType = 'N' | 'W' | 'D' | 'F' | 'M';
 
+export type DomainSetSide = 'both' | 'left' | 'right';
+
 export interface VolumeExerciseInput {
   readonly trackingMode: DomainTrackingMode;
   readonly dumbbellWeightMode?: DomainDumbbellWeightMode;
@@ -23,6 +25,7 @@ export interface VolumeSetInput {
   readonly reps: number | null;
   readonly isCompleted: boolean;
   readonly parentSetId?: string | null;
+  readonly side?: DomainSetSide | null;
 }
 
 export interface ExerciseWithSetsInput {
@@ -37,12 +40,18 @@ export interface SessionMetrics {
   readonly weeklySetsByMuscle: Record<string, number>;
 }
 
+function isUnilateralSingleSide(side?: DomainSetSide | null): boolean {
+  return side === 'left' || side === 'right';
+}
+
 /**
  * Computes the effective load in kg for a single set based on the exercise tracking model.
- * Never returns negative values (even for assisted bodyweight loads like -20 kg).
+ * - dumbbell with null/undefined dumbbellWeightMode defaults to 'per_hand' (x2),
+ *   EXCEPT when side is 'left' or 'right' (single hand -> x1).
+ * - Never returns negative values (even for assisted bodyweight loads like -20 kg).
  */
 export function getEffectiveLoadKg(
-  set: Pick<VolumeSetInput, 'weightKg'>,
+  set: Pick<VolumeSetInput, 'weightKg' | 'side'>,
   exercise: Pick<VolumeExerciseInput, 'trackingMode' | 'dumbbellWeightMode'>,
   userBodyWeightKg?: number | null,
 ): number {
@@ -55,7 +64,10 @@ export function getEffectiveLoadKg(
 
     case 'dumbbell': {
       const base = Math.max(0, rawWeight);
-      const multiplier = exercise.dumbbellWeightMode === 'per_hand' ? 2 : 1;
+      const effectiveMode = exercise.dumbbellWeightMode ?? 'per_hand';
+      const isSingleSide = isUnilateralSingleSide(set.side);
+      const multiplier =
+        effectiveMode === 'per_hand' && !isSingleSide ? 2 : 1;
       return roundClean(base * multiplier, 4);
     }
 
@@ -107,9 +119,10 @@ export function calculateSetVolumeKg(
 /**
  * Computes aggregate metrics for a session:
  * - totalVolumeKg: sum of all completed non-'W' set volumes (including drop sets).
- * - workingSetsCount: completed sets with setType !== 'W' and no parentSetId.
- * - completedSetsCount: all completed sets (including 'W' and drops).
- * - weeklySetsByMuscle: map from primaryMuscle to workingSetsCount.
+ * - workingSetsCount: completed resistance sets (non-'W', non-'D', non-child, non-cardio/timed, reps > 0).
+ *   Unilateral single-side sets ('left' | 'right') count as 0.5 each (SX + DX = 1).
+ * - completedSetsCount: all completed sets (including 'W', 'D', cardio, timed).
+ * - weeklySetsByMuscle: map from primaryMuscle to workingSetsCount (rounded to 1 decimal).
  */
 export function calculateSessionMetrics(
   exercisesWithSets: readonly ExerciseWithSetsInput[],
@@ -118,9 +131,13 @@ export function calculateSessionMetrics(
   let totalVolumeKg = 0;
   let workingSetsCount = 0;
   let completedSetsCount = 0;
-  const weeklySetsByMuscle: Record<string, number> = {};
+  const rawWeeklySetsByMuscle: Record<string, number> = {};
 
   for (const entry of exercisesWithSets) {
+    const isResistanceTracking =
+      entry.exercise.trackingMode !== 'cardio' &&
+      entry.exercise.trackingMode !== 'timed';
+
     for (const set of entry.sets) {
       if (!set.isCompleted) {
         continue;
@@ -138,20 +155,35 @@ export function calculateSessionMetrics(
         userBodyWeightKg,
       );
 
-      const isWorkingSet = !set.parentSetId;
+      const hasPositiveReps =
+        set.reps !== null && Number.isFinite(set.reps) && set.reps > 0;
+      const isWorkingSet =
+        isResistanceTracking &&
+        hasPositiveReps &&
+        set.setType !== 'D' &&
+        !set.parentSetId;
+
       if (isWorkingSet) {
-        workingSetsCount += 1;
+        const weight = isUnilateralSingleSide(set.side) ? 0.5 : 1;
+        workingSetsCount += weight;
+
         const muscle = entry.exercise.primaryMuscle;
         if (muscle) {
-          weeklySetsByMuscle[muscle] = (weeklySetsByMuscle[muscle] ?? 0) + 1;
+          rawWeeklySetsByMuscle[muscle] =
+            (rawWeeklySetsByMuscle[muscle] ?? 0) + weight;
         }
       }
     }
   }
 
+  const weeklySetsByMuscle: Record<string, number> = {};
+  for (const [muscle, count] of Object.entries(rawWeeklySetsByMuscle)) {
+    weeklySetsByMuscle[muscle] = roundClean(count, 1);
+  }
+
   return {
     totalVolumeKg: roundClean(totalVolumeKg, 2),
-    workingSetsCount,
+    workingSetsCount: roundClean(workingSetsCount, 1),
     completedSetsCount,
     weeklySetsByMuscle,
   };

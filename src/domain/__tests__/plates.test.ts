@@ -6,7 +6,7 @@ import {
 } from '../plates';
 
 describe('plates calculator', () => {
-  it('calculates 100 kg on a 20 kg barbell accurately', () => {
+  it('calculates 100 kg on a 20 kg barbell accurately with standard plates', () => {
     const result = calculateBarbellPlates(100, 20, DEFAULT_AVAILABLE_PLATES_KG);
 
     expect(result.isExact).toBe(true);
@@ -17,6 +17,16 @@ describe('plates calculator', () => {
       { weightKg: 25, count: 1 },
       { weightKg: 15, count: 1 },
     ]);
+  });
+
+  it('finds exact optimal 20 + 20 per side for 100 kg with non-canonical plates [25, 20, 10]', () => {
+    const result = calculateBarbellPlates(100, 20, [25, 20, 10]);
+
+    expect(result.isExact).toBe(true);
+    expect(result.perSideWeightKg).toBe(40);
+    expect(result.achievableWeightKg).toBe(100);
+    expect(result.remainderKg).toBe(0);
+    expect(result.platesPerSide).toEqual([{ weightKg: 20, count: 2 }]);
   });
 
   it('handles 67.5 kg with and without 1.25 kg microplates', () => {
@@ -50,15 +60,17 @@ describe('plates calculator', () => {
     ]);
   });
 
-  it('handles target <= barbell tare and zero-tare machines', () => {
+  it('handles target <= barbell tare (explicit non-zero remainder when below tare) and zero-tare machines', () => {
     const equalTare = calculateBarbellPlates(20, 20);
     expect(equalTare.platesPerSide).toEqual([]);
     expect(equalTare.achievableWeightKg).toBe(20);
+    expect(equalTare.remainderKg).toBe(0);
     expect(equalTare.isExact).toBe(true);
 
     const belowTare = calculateBarbellPlates(15, 20);
     expect(belowTare.platesPerSide).toEqual([]);
     expect(belowTare.achievableWeightKg).toBe(20);
+    expect(belowTare.remainderKg).toBe(5);
     expect(belowTare.isExact).toBe(false);
 
     const zeroTare = calculateBarbellPlates(80, 0);

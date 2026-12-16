@@ -573,6 +573,7 @@ export default function ExerciseFormModal() {
                             triggerLightHaptic();
                             setDumbbellWeightMode('per_hand');
                           }}
+                          hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
                           accessibilityRole="tab"
                           accessibilityState={{
                             selected: dumbbellWeightMode === 'per_hand',
@@ -602,6 +603,7 @@ export default function ExerciseFormModal() {
                             triggerLightHaptic();
                             setDumbbellWeightMode('total_pair');
                           }}
+                          hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
                           accessibilityRole="tab"
                           accessibilityState={{
                             selected: dumbbellWeightMode === 'total_pair',

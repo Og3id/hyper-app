@@ -22,7 +22,6 @@ describe('clock (UTC timestamp timer & stopwatch)', () => {
     let clock = createInitialClockState({ sessionId: 's1', nowMs: T0 });
     clock = startRestTimer(clock, 90, T0);
 
-    // After +45s jump -> 45s remaining, progress 0.5
     const snap45 = getTimerSnapshot(clock, T0 + 45_000, 3);
     expect(snap45.remainingMs).toBe(45_000);
     expect(snap45.progress).toBeCloseTo(0.5, 4);
@@ -30,34 +29,28 @@ describe('clock (UTC timestamp timer & stopwatch)', () => {
     expect(snap45.isWarning).toBe(false);
     expect(snap45.isFinished).toBe(false);
 
-    // Pause at +45s, wait 20s in paused state -> still 45s remaining
     clock = pauseRestTimer(clock, T0 + 45_000);
     const snapPaused = getTimerSnapshot(clock, T0 + 65_000, 3);
     expect(snapPaused.remainingMs).toBe(45_000);
     expect(snapPaused.isPaused).toBe(true);
     expect(snapPaused.isRunning).toBe(false);
 
-    // Resume at +65s, then +15s adjustment at +65s -> 60s remaining
     clock = resumeRestTimer(clock, T0 + 65_000);
     clock = adjustRestTimer(clock, 15, T0 + 65_000);
     expect(getTimerSnapshot(clock, T0 + 65_000).remainingMs).toBe(60_000);
 
-    // Expand beyond original 90s total (+60s -> 120s remaining, total updates to 120)
     clock = adjustRestTimer(clock, 60, T0 + 65_000);
     expect(clock.timerTotalSec).toBe(120);
     expect(getTimerSnapshot(clock, T0 + 65_000).remainingMs).toBe(120_000);
 
-    // Subtract 15s -> 105s remaining
     clock = adjustRestTimer(clock, -15, T0 + 65_000);
     expect(getTimerSnapshot(clock, T0 + 65_000).remainingMs).toBe(105_000);
 
-    // Warning window (last 3 seconds)
     const snapWarning = getTimerSnapshot(clock, T0 + 65_000 + 102_500, 3);
     expect(snapWarning.remainingMs).toBe(2500);
     expect(snapWarning.isWarning).toBe(true);
     expect(snapWarning.isRunning).toBe(true);
 
-    // Background expiration (+10 minutes jump)
     const snapExpired = getTimerSnapshot(clock, T0 + 600_000, 3);
     expect(snapExpired.remainingMs).toBe(0);
     expect(snapExpired.progress).toBe(0);
@@ -65,10 +58,35 @@ describe('clock (UTC timestamp timer & stopwatch)', () => {
     expect(snapExpired.isRunning).toBe(false);
     expect(snapExpired.isWarning).toBe(false);
 
-    // Skip resets cleanly to idle
     clock = skipRestTimer(clock, T0 + 600_000);
     expect(clock.timerStatus).toBe('idle');
     expect(getTimerSnapshot(clock, T0 + 600_000).isFinished).toBe(false);
+  });
+
+  it('guards against NaN and Infinity inputs without corrupting timer or stopwatch state', () => {
+    const initial = createInitialClockState({
+      defaultTimerSec: Number.NaN,
+      nowMs: Number.NaN,
+    });
+    expect(initial.timerTotalSec).toBe(90);
+    expect(initial.updatedAtMs).toBe(0);
+
+    const running = startRestTimer(initial, 90, T0);
+    expect(startRestTimer(running, Number.NaN, T0)).toBe(running);
+    expect(startRestTimer(running, Number.POSITIVE_INFINITY, T0)).toBe(running);
+    expect(adjustRestTimer(running, Number.NaN, T0 + 1000)).toBe(running);
+    expect(pauseRestTimer(running, Number.NaN)).toBe(running);
+
+    const paused = pauseRestTimer(running, T0 + 10_000);
+    expect(resumeRestTimer(paused, Number.NaN)).toBe(paused);
+
+    const badSnapshot = getTimerSnapshot(running, Number.NaN, Number.NaN);
+    expect(badSnapshot.remainingMs).toBe(0);
+    expect(Number.isFinite(badSnapshot.progress)).toBe(true);
+
+    const swRunning = startStopwatch(initial, T0);
+    expect(getStopwatchElapsedMs(swRunning, Number.NaN)).toBe(0);
+    expect(getStopwatchElapsedMs(swRunning, Number.POSITIVE_INFINITY)).toBe(0);
   });
 
   it('clamps negative timer adjustments to 0 cleanly', () => {
@@ -84,18 +102,14 @@ describe('clock (UTC timestamp timer & stopwatch)', () => {
     let clock = createInitialClockState({ nowMs: T0 });
     clock = startStopwatch(clock, T0);
 
-    // +45s jump
     expect(getStopwatchElapsedMs(clock, T0 + 45_000)).toBe(45_000);
 
-    // Pause at +45s, wait 30s -> stays 45s
     clock = pauseStopwatch(clock, T0 + 45_000);
     expect(getStopwatchElapsedMs(clock, T0 + 75_000)).toBe(45_000);
 
-    // Resume at +75s, run 15s -> 60s total
     clock = startStopwatch(clock, T0 + 75_000);
     expect(getStopwatchElapsedMs(clock, T0 + 90_000)).toBe(60_000);
 
-    // Reset -> 0
     clock = resetStopwatch(clock, T0 + 90_000);
     expect(getStopwatchElapsedMs(clock, T0 + 100_000)).toBe(0);
   });
@@ -134,7 +148,48 @@ describe('resolveAutoStartRest rules', () => {
     ).toEqual({ shouldStart: true, durationSec: 150, reason: 'normal' });
   });
 
-  it('handles Drop-set (D), Myo-reps (M), and Warmup (W) with 0s vs 60s', () => {
+  it('handles drop-set clusters (mother -> child -> final child), Myo-reps (M), and Warmup (W)', () => {
+    // Mother set ('N') with pending drop child -> no timer
+    expect(
+      resolveAutoStartRest({
+        autoStartEnabled: true,
+        setType: 'N',
+        restSec: 120,
+        warmupRestSec: 60,
+        myoRestSec: 15,
+        hasPendingDropChildren: true,
+      }),
+    ).toEqual({ shouldStart: false, durationSec: 0, reason: 'drop_set' });
+
+    // Intermediate drop child ('D') with another pending drop -> no timer
+    expect(
+      resolveAutoStartRest({
+        autoStartEnabled: true,
+        setType: 'D',
+        restSec: 120,
+        warmupRestSec: 60,
+        myoRestSec: 15,
+        hasPendingDropChildren: true,
+      }),
+    ).toEqual({ shouldStart: false, durationSec: 0, reason: 'drop_set' });
+
+    // Final drop child ('D') with hasPendingDropChildren: false -> starts standard rest!
+    expect(
+      resolveAutoStartRest({
+        autoStartEnabled: true,
+        setType: 'D',
+        restSec: 120,
+        warmupRestSec: 60,
+        myoRestSec: 15,
+        hasPendingDropChildren: false,
+      }),
+    ).toEqual({
+      shouldStart: true,
+      durationSec: 120,
+      reason: 'drop_cluster_complete',
+    });
+
+    // Drop set without explicit flag defaults safely to no auto-start
     expect(
       resolveAutoStartRest({
         autoStartEnabled: true,
@@ -176,124 +231,101 @@ describe('resolveAutoStartRest rules', () => {
     ).toEqual({ shouldStart: true, durationSec: 60, reason: 'warmup' });
   });
 
-  it('starts rest only on the final exercise of a 2-exercise or 3-exercise superset round', () => {
-    // 2-exercise superset: Exercise 1 finishes set 1, Exercise 2 has 0 -> no timer
-    const ss2First = resolveAutoStartRest({
-      autoStartEnabled: true,
-      setType: 'N',
-      restSec: 90,
-      warmupRestSec: 60,
-      myoRestSec: 15,
-      supersetGroupId: 'ss-A',
-      currentExerciseId: 'ex-1',
-      currentCompletedWorkingSetsCount: 1,
-      supersetPeers: [
-        {
-          sessionExerciseId: 'ex-1',
-          isSkipped: false,
-          completedWorkingSetsCount: 1,
-        },
-        {
-          sessionExerciseId: 'ex-2',
-          isSkipped: false,
-          completedWorkingSetsCount: 0,
-        },
-      ],
-    });
-    expect(ss2First).toEqual({
+  it('handles 2-exercise, 3-exercise, skipped, and asymmetric (4 vs 3 sets) supersets', () => {
+    // 2-exercise superset: Ex 1 finishes set 1, Ex 2 has 0/3 -> no timer
+    expect(
+      resolveAutoStartRest({
+        autoStartEnabled: true,
+        setType: 'N',
+        restSec: 90,
+        warmupRestSec: 60,
+        myoRestSec: 15,
+        supersetGroupId: 'ss-A',
+        currentExerciseId: 'ex-1',
+        currentCompletedWorkingSetsCount: 1,
+        supersetPeers: [
+          {
+            sessionExerciseId: 'ex-1',
+            isSkipped: false,
+            completedWorkingSetsCount: 1,
+            plannedWorkingSetsCount: 4,
+          },
+          {
+            sessionExerciseId: 'ex-2',
+            isSkipped: false,
+            completedWorkingSetsCount: 0,
+            plannedWorkingSetsCount: 3,
+          },
+        ],
+      }),
+    ).toEqual({
       shouldStart: false,
       durationSec: 0,
       reason: 'superset_pending_peer',
     });
 
-    // Exercise 2 finishes set 1 -> round complete -> starts 90s rest
-    const ss2Second = resolveAutoStartRest({
-      autoStartEnabled: true,
-      setType: 'N',
-      restSec: 90,
-      warmupRestSec: 60,
-      myoRestSec: 15,
-      supersetGroupId: 'ss-A',
-      currentExerciseId: 'ex-2',
-      currentCompletedWorkingSetsCount: 1,
-      supersetPeers: [
-        {
-          sessionExerciseId: 'ex-1',
-          isSkipped: false,
-          completedWorkingSetsCount: 1,
-        },
-        {
-          sessionExerciseId: 'ex-2',
-          isSkipped: false,
-          completedWorkingSetsCount: 1,
-        },
-      ],
-    });
-    expect(ss2Second).toEqual({
+    // Asymmetric 4 vs 3 superset: Ex 1 finishes set 4 while Ex 2 already finished 3/3 planned sets -> starts rest!
+    expect(
+      resolveAutoStartRest({
+        autoStartEnabled: true,
+        setType: 'N',
+        restSec: 90,
+        warmupRestSec: 60,
+        myoRestSec: 15,
+        supersetGroupId: 'ss-A',
+        currentExerciseId: 'ex-1',
+        currentCompletedWorkingSetsCount: 4,
+        supersetPeers: [
+          {
+            sessionExerciseId: 'ex-1',
+            isSkipped: false,
+            completedWorkingSetsCount: 4,
+            plannedWorkingSetsCount: 4,
+          },
+          {
+            sessionExerciseId: 'ex-2',
+            isSkipped: false,
+            completedWorkingSetsCount: 3,
+            plannedWorkingSetsCount: 3,
+          },
+        ],
+      }),
+    ).toEqual({
       shouldStart: true,
       durationSec: 90,
       reason: 'superset_round_complete',
     });
 
-    // 3-exercise superset (triset): Ex 2 finishes while Ex 3 still behind -> no timer
-    const ss3Middle = resolveAutoStartRest({
-      autoStartEnabled: true,
-      setType: 'N',
-      restSec: 120,
-      warmupRestSec: 60,
-      myoRestSec: 15,
-      supersetGroupId: 'ss-B',
-      currentExerciseId: 'ex-2',
-      currentCompletedWorkingSetsCount: 2,
-      supersetPeers: [
-        {
-          sessionExerciseId: 'ex-1',
-          isSkipped: false,
-          completedWorkingSetsCount: 2,
-        },
-        {
-          sessionExerciseId: 'ex-2',
-          isSkipped: false,
-          completedWorkingSetsCount: 2,
-        },
-        {
-          sessionExerciseId: 'ex-3',
-          isSkipped: false,
-          completedWorkingSetsCount: 1,
-        },
-      ],
-    });
-    expect(ss3Middle.shouldStart).toBe(false);
-
-    // If Ex 3 is skipped, completing Ex 2 DOES complete the round and starts rest!
-    const ss3WithSkipped = resolveAutoStartRest({
-      autoStartEnabled: true,
-      setType: 'N',
-      restSec: 120,
-      warmupRestSec: 60,
-      myoRestSec: 15,
-      supersetGroupId: 'ss-B',
-      currentExerciseId: 'ex-2',
-      currentCompletedWorkingSetsCount: 2,
-      supersetPeers: [
-        {
-          sessionExerciseId: 'ex-1',
-          isSkipped: false,
-          completedWorkingSetsCount: 2,
-        },
-        {
-          sessionExerciseId: 'ex-2',
-          isSkipped: false,
-          completedWorkingSetsCount: 2,
-        },
-        {
-          sessionExerciseId: 'ex-3',
-          isSkipped: true,
-          completedWorkingSetsCount: 1,
-        },
-      ],
-    });
-    expect(ss3WithSkipped).toEqual({
+    // 3-exercise superset with Ex 3 skipped -> completing Ex 2 completes the round
+    expect(
+      resolveAutoStartRest({
+        autoStartEnabled: true,
+        setType: 'N',
+        restSec: 120,
+        warmupRestSec: 60,
+        myoRestSec: 15,
+        supersetGroupId: 'ss-B',
+        currentExerciseId: 'ex-2',
+        currentCompletedWorkingSetsCount: 2,
+        supersetPeers: [
+          {
+            sessionExerciseId: 'ex-1',
+            isSkipped: false,
+            completedWorkingSetsCount: 2,
+          },
+          {
+            sessionExerciseId: 'ex-2',
+            isSkipped: false,
+            completedWorkingSetsCount: 2,
+          },
+          {
+            sessionExerciseId: 'ex-3',
+            isSkipped: true,
+            completedWorkingSetsCount: 1,
+          },
+        ],
+      }),
+    ).toEqual({
       shouldStart: true,
       durationSec: 120,
       reason: 'superset_round_complete',

@@ -7,10 +7,12 @@ import {
 } from './volume';
 
 export const MAX_E1RM_REPS = 15;
+export const PR_COMPARISON_EPSILON = 1e-4;
 
 export interface HistoricalBest {
   readonly hasHistory: boolean;
-  readonly maxWeightKg: number | null;
+  /** Best historical effective load in kg (after dumbbell x2 / bodyweight calculation). */
+  readonly maxEffectiveLoadKg: number | null;
   readonly maxE1rmKg: number | null;
   readonly maxSetVolumeKg: number | null;
 }
@@ -23,6 +25,7 @@ export interface SetPREvaluation {
   readonly isPrWeight: boolean;
   readonly isPrE1rm: boolean;
   readonly isPrSetVolume: boolean;
+  readonly effectiveLoadKg: number;
   readonly e1rmKg: number | null;
   readonly setVolumeKg: number;
 }
@@ -52,7 +55,8 @@ export function estimateE1RM(weightKg: number, reps: number): number | null {
 }
 
 /**
- * Evaluates weight, estimated 1RM, and single-set volume PRs against historical bests.
+ * Evaluates effective-load, estimated 1RM, and single-set volume PRs against historical bests.
+ * Uses PR_COMPARISON_EPSILON to prevent false PRs from kg <-> lb conversion drift.
  * Always excludes warmup ('W'), incomplete, timed, and cardio sets.
  * When historicalBest.hasHistory is false, PR flags stay false unless treatFirstAsPR is true.
  */
@@ -73,6 +77,7 @@ export function evaluateSetPRs(
       isPrWeight: false,
       isPrE1rm: false,
       isPrSetVolume: false,
+      effectiveLoadKg: 0,
       e1rmKg: null,
       setVolumeKg: 0,
     };
@@ -88,6 +93,7 @@ export function evaluateSetPRs(
       isPrWeight: false,
       isPrE1rm: false,
       isPrSetVolume: false,
+      effectiveLoadKg: 0,
       e1rmKg: null,
       setVolumeKg: 0,
     };
@@ -110,30 +116,34 @@ export function evaluateSetPRs(
       isPrWeight: false,
       isPrE1rm: false,
       isPrSetVolume: false,
+      effectiveLoadKg,
       e1rmKg,
       setVolumeKg,
     };
   }
 
   const isPrWeight =
-    effectiveLoadKg > 0 &&
-    (historicalBest.maxWeightKg === null ||
-      effectiveLoadKg > historicalBest.maxWeightKg);
+    effectiveLoadKg > PR_COMPARISON_EPSILON &&
+    (historicalBest.maxEffectiveLoadKg === null ||
+      effectiveLoadKg >
+        historicalBest.maxEffectiveLoadKg + PR_COMPARISON_EPSILON);
 
   const isPrE1rm =
     e1rmKg !== null &&
-    e1rmKg > 0 &&
-    (historicalBest.maxE1rmKg === null || e1rmKg > historicalBest.maxE1rmKg);
+    e1rmKg > PR_COMPARISON_EPSILON &&
+    (historicalBest.maxE1rmKg === null ||
+      e1rmKg > historicalBest.maxE1rmKg + PR_COMPARISON_EPSILON);
 
   const isPrSetVolume =
-    setVolumeKg > 0 &&
+    setVolumeKg > PR_COMPARISON_EPSILON &&
     (historicalBest.maxSetVolumeKg === null ||
-      setVolumeKg > historicalBest.maxSetVolumeKg);
+      setVolumeKg > historicalBest.maxSetVolumeKg + PR_COMPARISON_EPSILON);
 
   return {
     isPrWeight,
     isPrE1rm,
     isPrSetVolume,
+    effectiveLoadKg,
     e1rmKg,
     setVolumeKg,
   };

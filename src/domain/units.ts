@@ -37,6 +37,14 @@ export function metersToMi(meters: number, decimals = 2): number {
   return roundClean(meters / METERS_PER_MILE, decimals);
 }
 
+export function kmToMeters(km: number, decimals = 2): number {
+  return roundClean(km * METERS_PER_KM, decimals);
+}
+
+export function miToMeters(miles: number, decimals = 2): number {
+  return roundClean(miles * METERS_PER_MILE, decimals);
+}
+
 export function formatWeight(
   weightKg: number,
   unit: WeightUnit,
@@ -48,8 +56,7 @@ export function formatWeight(
     unit === 'lb'
       ? kgToLb(safeKg, resolvedDecimals)
       : roundClean(safeKg, resolvedDecimals);
-  const formattedNumber = String(converted);
-  return `${formattedNumber} ${unit}`;
+  return `${String(converted)} ${unit}`;
 }
 
 export function resolveExerciseWeightUnit(

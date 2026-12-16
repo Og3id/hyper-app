@@ -17,11 +17,9 @@ import type { SFSymbol } from 'sf-symbols-typescript';
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { LiquidGlassSurface } from '@/components/ui/LiquidGlassSurface';
 import { MonoText } from '@/components/ui/MonoText';
+import { getTimerSnapshot } from '@/domain/clock';
 import { useAppTheme } from '@/store/themeStore';
-import {
-  getPreviewRemainingMs,
-  useUiPreviewStore,
-} from '@/store/uiPreviewStore';
+import { useUiPreviewStore } from '@/store/uiPreviewStore';
 import { layoutMetrics, radii, spacing, typography } from '@/theme/tokens';
 
 function formatCountdown(remainingMs: number): string {
@@ -35,14 +33,7 @@ function useLivePreviewCountdown() {
   const pillVisible = useUiPreviewStore((state) => state.pillVisible);
   const pillExerciseName = useUiPreviewStore((state) => state.pillExerciseName);
   const pillSetLabel = useUiPreviewStore((state) => state.pillSetLabel);
-  const timerStatus = useUiPreviewStore((state) => state.timerStatus);
-  const timerTotalSec = useUiPreviewStore((state) => state.timerTotalSec);
-  const timerTargetEndAtMs = useUiPreviewStore(
-    (state) => state.timerTargetEndAtMs,
-  );
-  const timerPausedRemainingMs = useUiPreviewStore(
-    (state) => state.timerPausedRemainingMs,
-  );
+  const clock = useUiPreviewStore((state) => state.clock);
   const toggleTimerPause = useUiPreviewStore((state) => state.toggleTimerPause);
   const closePreviewPill = useUiPreviewStore((state) => state.closePreviewPill);
   const markCountdownFinished = useUiPreviewStore(
@@ -53,7 +44,7 @@ function useLivePreviewCountdown() {
   const didNotifyFinishRef = useRef(false);
 
   useEffect(() => {
-    if (!pillVisible || timerStatus !== 'running') {
+    if (!pillVisible || clock.timerStatus !== 'running') {
       return;
     }
 
@@ -64,11 +55,8 @@ function useLivePreviewCountdown() {
       const currentMs = Date.now();
       setNowMs(currentMs);
 
-      if (
-        timerTargetEndAtMs !== null &&
-        currentMs >= timerTargetEndAtMs &&
-        !didNotifyFinishRef.current
-      ) {
+      const snapshot = getTimerSnapshot(clock, currentMs, 3);
+      if (snapshot.isFinished && !didNotifyFinishRef.current) {
         didNotifyFinishRef.current = true;
         if (Platform.OS !== 'web') {
           Haptics.notificationAsync(
@@ -82,28 +70,20 @@ function useLivePreviewCountdown() {
     return () => {
       clearInterval(interval);
     };
-  }, [pillVisible, timerStatus, timerTargetEndAtMs, markCountdownFinished]);
+  }, [pillVisible, clock, markCountdownFinished]);
 
-  const remainingMs = getPreviewRemainingMs(
-    timerStatus,
-    timerTargetEndAtMs,
-    timerPausedRemainingMs,
-    nowMs,
-  );
-  const totalMs = Math.max(1000, timerTotalSec * 1000);
-  const progressRatio = Math.min(1, Math.max(0, remainingMs / totalMs));
-  const isWarningWindow =
-    timerStatus === 'running' && remainingMs > 0 && remainingMs <= 3000;
-  const isFinished = timerStatus === 'idle' && remainingMs === 0;
+  const snapshot = getTimerSnapshot(clock, nowMs, 3);
+  const isFinished =
+    snapshot.isFinished ||
+    (clock.timerStatus === 'idle' && snapshot.remainingMs === 0);
 
   return {
     pillVisible,
     pillExerciseName,
     pillSetLabel,
-    timerStatus,
-    remainingMs,
-    progressRatio,
-    isWarningWindow,
+    timerStatus: clock.timerStatus,
+    remainingMs: snapshot.remainingMs,
+    isWarningWindow: snapshot.isWarning,
     isFinished,
     toggleTimerPause,
     closePreviewPill,
@@ -160,6 +140,7 @@ function SessionPillBody({ compact }: { compact: boolean }) {
     <View style={[styles.row, compact && styles.rowCompact]}>
       <Pressable
         onPress={handleOpenWorkout}
+        hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
         accessibilityRole="button"
         accessibilityLabel="Apri sessione attiva"
         style={({ pressed }) => [styles.infoArea, pressed && styles.pressed]}
@@ -219,6 +200,7 @@ function SessionPillBody({ compact }: { compact: boolean }) {
 
         <Pressable
           onPress={handleQuickAction}
+          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
           accessibilityRole="button"
           accessibilityLabel={
             isFinished
