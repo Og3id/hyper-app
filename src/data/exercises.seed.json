@@ -1,0 +1,4644 @@
+[
+  {
+    "id": "486d04cd-68e8-57f1-a722-382dee023e3d",
+    "slug": "barbell_bench_press",
+    "name": "Panca Piana Bilanciere",
+    "discipline": "free_weights",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "chest",
+    "secondary_muscles": [
+      "triceps",
+      "shoulders_front"
+    ],
+    "equipment": "barbell",
+    "instructions": [
+      "Sdraiati sulla panca con gli occhi sotto il bilanciere, piedi ben piantati a terra.",
+      "Adduci e deprimi le scapole creando un leggero arco toracico naturale.",
+      "Stacca il bilanciere e portalo controllato fino a sfiorare la parte bassa dello sterno.",
+      "Spingi con decisione verso l'alto e leggermente indietro fino a distendere le braccia."
+    ],
+    "tips": [
+      "Mantieni i gomiti a circa 45° rispetto al busto, non a 90°.",
+      "Non staccare i glutei dalla panca durante la spinta."
+    ],
+    "default_rest_sec": 180,
+    "default_warmup_rest_sec": 60,
+    "media_poster_key": "barbell_bench_press",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "6655bf30-eb80-5fb7-87d6-d04a9dfa2b18",
+    "slug": "incline_barbell_bench_press",
+    "name": "Panca Inclinata Bilanciere",
+    "discipline": "free_weights",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "chest",
+    "secondary_muscles": [
+      "shoulders_front",
+      "triceps"
+    ],
+    "equipment": "barbell",
+    "instructions": [
+      "Imposta la panca a 30° circa e adduci le scapole contro lo schienale.",
+      "Afferra il bilanciere leggermente più largo delle spalle e staccalo dal rack.",
+      "Scendi lentamente verso la parte alta del petto (sotto le clavicole).",
+      "Distendi le braccia mantenendo le spalle basse e stabili."
+    ],
+    "tips": [
+      "Inclinazioni oltre i 45° spostano gran parte del lavoro sui deltoidi anteriori.",
+      "Controlla la fase eccentrica per 2 secondi senza rimbalzare sul petto."
+    ],
+    "default_rest_sec": 150,
+    "default_warmup_rest_sec": 60,
+    "media_poster_key": "incline_barbell_bench_press",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "7c9e822a-91d8-5eeb-8b42-a8199337be4e",
+    "slug": "decline_barbell_bench_press",
+    "name": "Panca Declinata Bilanciere",
+    "discipline": "free_weights",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "chest",
+    "secondary_muscles": [
+      "triceps",
+      "shoulders_front"
+    ],
+    "equipment": "barbell",
+    "instructions": [
+      "Blocca saldamente le gambe sui rulli della panca declinata.",
+      "Stacca il bilanciere con presa medio-larga e scapole addotte.",
+      "Abbassa il bilanciere in controllo verso la linea inferiore del pettorale.",
+      "Risali in modo verticale senza perdere l'assetto scapolare."
+    ],
+    "tips": [
+      "Usa uno spotter o i fermi di sicurezza per lo stacco iniziale.",
+      "Evita di iperestendere i polsi tenendo il bilanciere sulla base del palmo."
+    ],
+    "default_rest_sec": 150,
+    "default_warmup_rest_sec": 60,
+    "media_poster_key": "decline_barbell_bench_press",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "46b34118-72e7-5ca3-816b-3e53017d73f2",
+    "slug": "dumbbell_bench_press",
+    "name": "Spinte Manubri Panca Piana",
+    "discipline": "free_weights",
+    "tracking_mode": "dumbbell",
+    "dumbbell_weight_mode": "per_hand",
+    "is_unilateral": false,
+    "primary_muscle": "chest",
+    "secondary_muscles": [
+      "triceps",
+      "shoulders_front"
+    ],
+    "equipment": "dumbbell",
+    "instructions": [
+      "Siediti con i manubri sulle cosce e accompagnali al petto mentre ti sdrai.",
+      "Stabilizza scapole e piedi, portando i manubri ai lati del torace con gomiti a 45°.",
+      "Spingi verso l'alto convergendo leggermente senza far sbattere i manubri.",
+      "Scendi fino a sentire un buon allungamento controllato del pettorale."
+    ],
+    "tips": [
+      "Non perdere la tensione in alto facendo urtare i manubri tra loro.",
+      "A fine serie riporta i manubri sulle ginocchia per rialzarti in sicurezza."
+    ],
+    "default_rest_sec": 150,
+    "default_warmup_rest_sec": 60,
+    "media_poster_key": "dumbbell_bench_press",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "bdff0f35-c35b-5b5d-bd97-ed31d4121fec",
+    "slug": "incline_dumbbell_bench_press",
+    "name": "Spinte Manubri Panca Inclinata",
+    "discipline": "free_weights",
+    "tracking_mode": "dumbbell",
+    "dumbbell_weight_mode": "per_hand",
+    "is_unilateral": false,
+    "primary_muscle": "chest",
+    "secondary_muscles": [
+      "shoulders_front",
+      "triceps"
+    ],
+    "equipment": "dumbbell",
+    "instructions": [
+      "Regola lo schienale a 30° e porta i manubri all'altezza delle spalle.",
+      "Tieni gli avambracci perpendicolari al pavimento nel punto più basso.",
+      "Spingi verso l'alto seguendo un arco naturale fino a quasi distendere i gomiti.",
+      "Riscendi lentamente mantenendo il petto alto."
+    ],
+    "tips": [
+      "Mantieni le spalle incollate allo schienale in chiusura.",
+      "Se avverti fastidio alle spalle, ruota leggermente i palmi verso l'interno (presa semi-neutra)."
+    ],
+    "default_rest_sec": 150,
+    "default_warmup_rest_sec": 60,
+    "media_poster_key": "incline_dumbbell_bench_press",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "69194345-712b-51c1-a690-b7bb26a8d884",
+    "slug": "chest_press_machine",
+    "name": "Chest Press Macchina",
+    "discipline": "machines_cables",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "chest",
+    "secondary_muscles": [
+      "triceps",
+      "shoulders_front"
+    ],
+    "equipment": "machine",
+    "instructions": [
+      "Regola il sedile in modo che le maniglie siano allineate alla metà dello sterno.",
+      "Appoggia schiena e testa allo schienale con scapole addotte.",
+      "Spingi in avanti fino a estendere quasi completamente i gomiti.",
+      "Torna indietro lentamente fermandoti appena prima che i pesi si appoggino."
+    ],
+    "tips": [
+      "Non anteporre le spalle a fine spinta.",
+      "Ottima per lavorare vicino al cedimento in totale sicurezza."
+    ],
+    "default_rest_sec": 120,
+    "default_warmup_rest_sec": 60,
+    "media_poster_key": "chest_press_machine",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "4800a04a-8e5c-598f-95fa-0ec47b32825e",
+    "slug": "incline_chest_press_machine",
+    "name": "Chest Press Inclinata Macchina",
+    "discipline": "machines_cables",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "chest",
+    "secondary_muscles": [
+      "shoulders_front",
+      "triceps"
+    ],
+    "equipment": "machine",
+    "instructions": [
+      "Regola l'altezza del sedile così che le maniglie partano all'altezza del petto alto.",
+      "Pianta i piedi a terra e apri bene il torace.",
+      "Spingi lungo la traiettoria convergente della macchina.",
+      "Controlla il ritorno massimizzando l'allungamento in buca."
+    ],
+    "tips": [
+      "Annota nelle note dell'esercizio il numero di foro del sedile per ripetere lo stesso setup.",
+      "Evita strappi in partenza."
+    ],
+    "default_rest_sec": 120,
+    "default_warmup_rest_sec": 60,
+    "media_poster_key": "incline_chest_press_machine",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "26824ed8-5d74-58eb-84ee-69650a2c9cba",
+    "slug": "smith_incline_bench_press",
+    "name": "Panca Inclinata Multipower",
+    "discipline": "machines_cables",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "chest",
+    "secondary_muscles": [
+      "shoulders_front",
+      "triceps"
+    ],
+    "equipment": "machine",
+    "instructions": [
+      "Posiziona la panca a 30° centrata sotto la barra del Multipower.",
+      "Sgancia la barra e scendi lentamente verso la parte alta del petto.",
+      "Fai una breve pausa controllata in basso e rispingi verso l'alto."
+    ],
+    "tips": [
+      "Imposta la tara corretta del bilanciere guidato nel calcolatore dischi.",
+      "Assicurati che la traiettoria cada sulla parte alta dello sterno e non sul collo."
+    ],
+    "default_rest_sec": 120,
+    "default_warmup_rest_sec": 60,
+    "media_poster_key": "smith_incline_bench_press",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "d178fe63-be3c-56c1-a45d-36069d01a0b7",
+    "slug": "pec_deck_fly",
+    "name": "Pectoral Machine (Pec Deck)",
+    "discipline": "machines_cables",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "chest",
+    "secondary_muscles": [
+      "shoulders_front"
+    ],
+    "equipment": "machine",
+    "instructions": [
+      "Regola il sedile affinché le maniglie siano all'altezza del centro del petto.",
+      "Tieni i gomiti leggermente flessi e bloccati per tutto il movimento.",
+      "Chiudi le braccia davanti al torace contraendo forte i pettorali per 1 secondo.",
+      "Apri lentamente fino a un allungamento confortevole senza forzare la spalla."
+    ],
+    "tips": [
+      "Pensa ad avvicinare i bicipiti tra loro, non solo le mani.",
+      "Mantieni le spalle basse lontano dalle orecchie."
+    ],
+    "default_rest_sec": 90,
+    "default_warmup_rest_sec": 45,
+    "media_poster_key": "pec_deck_fly",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "f21edb81-e923-5baf-8051-4e2973f3ea27",
+    "slug": "cable_fly_mid",
+    "name": "Croci ai Cavi Altezze Medie",
+    "discipline": "machines_cables",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "chest",
+    "secondary_muscles": [
+      "shoulders_front"
+    ],
+    "equipment": "cable",
+    "instructions": [
+      "Posiziona le carrucole all'altezza delle spalle e afferra le maniglie.",
+      "Fai un passo avanti con busto leggermente inclinato e core stabile.",
+      "Porta le mani a incontrarsi davanti allo sterno mantenendo i gomiti morbidi.",
+      "Riapri controllando la tensione fino ad allineare i gomiti col busto."
+    ],
+    "tips": [
+      "Mantieni sempre lo stesso angolo al gomito evitando di trasformarlo in una spinta.",
+      "Usa un passo sfalsato con i piedi per maggiore stabilità."
+    ],
+    "default_rest_sec": 90,
+    "default_warmup_rest_sec": 45,
+    "media_poster_key": "cable_fly_mid",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "5d6a0886-fe45-5a68-b278-0003f82d5760",
+    "slug": "cable_fly_high_to_low",
+    "name": "Croci ai Cavi dall'Alto al Basso",
+    "discipline": "machines_cables",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "chest",
+    "secondary_muscles": [
+      "shoulders_front"
+    ],
+    "equipment": "cable",
+    "instructions": [
+      "Imposta le carrucole nella posizione più alta.",
+      "Inclinati leggermente in avanti con petto aperto e scapole stabili.",
+      "Chiudi le mani verso il basso davanti al bacino contraendo i fasci inferiori.",
+      "Ritorna verso l'alto e l'esterno in modo lento e controllato."
+    ],
+    "tips": [
+      "Evita di chiudere le spalle in avanti nel punto di massima contrazione.",
+      "Controlla il peso senza farti trascinare indietro dai cavi."
+    ],
+    "default_rest_sec": 90,
+    "default_warmup_rest_sec": 45,
+    "media_poster_key": "cable_fly_high_to_low",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "1e570708-9323-50c6-9ec6-c6908e477235",
+    "slug": "cable_fly_low_to_high",
+    "name": "Croci ai Cavi dal Basso all'Alto",
+    "discipline": "machines_cables",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "chest",
+    "secondary_muscles": [
+      "shoulders_front"
+    ],
+    "equipment": "cable",
+    "instructions": [
+      "Imposta le carrucole in basso e posizionati leggermente avanti rispetto alla linea dei cavi.",
+      "Con i palmi rivolti verso l'alto e gomiti leggermente flessi, porta le mani verso l'altezza delle clavicole.",
+      "Mantieni la contrazione per 1 secondo nel punto superiore.",
+      "Riscendi lentamente mantenendo tensione costante."
+    ],
+    "tips": [
+      "Non oscillare con la schiena per slanciare il carico.",
+      "Ottimo complemento per i fasci clavicolari del pettorale."
+    ],
+    "default_rest_sec": 90,
+    "default_warmup_rest_sec": 45,
+    "media_poster_key": "cable_fly_low_to_high",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "ecc3e19c-15dd-503d-b2b3-6fa45268d2f2",
+    "slug": "dumbbell_fly_flat",
+    "name": "Croci con Manubri Panca Piana",
+    "discipline": "free_weights",
+    "tracking_mode": "dumbbell",
+    "dumbbell_weight_mode": "per_hand",
+    "is_unilateral": false,
+    "primary_muscle": "chest",
+    "secondary_muscles": [
+      "shoulders_front"
+    ],
+    "equipment": "dumbbell",
+    "instructions": [
+      "Sdraiati su panca piana con i manubri sopra il petto e palmi rivolti l'uno verso l'altro.",
+      "Apri le braccia ad arco tenendo una leggera flessione fissa ai gomiti.",
+      "Scendi fino a sentire un buon allungamento pettorale senza dolore anteriore alla spalla.",
+      "Richiudi portando i manubri sopra il torace."
+    ],
+    "tips": [
+      "Usa un carico moderato che ti permetta il pieno controllo in basso.",
+      "Non scendere con i gomiti troppo sotto il piano della panca."
+    ],
+    "default_rest_sec": 90,
+    "default_warmup_rest_sec": 45,
+    "media_poster_key": "dumbbell_fly_flat",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "5a0780e4-fe42-511f-9328-710ff691bfa0",
+    "slug": "dumbbell_pullover",
+    "name": "Pullover con Manubrio",
+    "discipline": "free_weights",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "chest",
+    "secondary_muscles": [
+      "back_lats",
+      "triceps"
+    ],
+    "equipment": "dumbbell",
+    "instructions": [
+      "Sdraiati sulla panca impugnando un singolo manubrio a due mani sopra il petto.",
+      "Con gomiti leggermente piegati, porta il manubrio dietro la testa in controllo.",
+      "Fermati al limite della tua mobilità scapolare senza inarcare eccessivamente i lombari.",
+      "Riporta il manubrio sopra il petto contraendo pettorali e dorsali."
+    ],
+    "tips": [
+      "Tieni l'addome attivo per evitare di spanciare in basso.",
+      "Inserisci il peso del singolo manubrio impugnato con entrambe le mani."
+    ],
+    "default_rest_sec": 90,
+    "default_warmup_rest_sec": 45,
+    "media_poster_key": "dumbbell_pullover",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "3e84aa13-32fb-52ee-bcaa-ea04fda0be80",
+    "slug": "chest_dips",
+    "name": "Dip alle Parallele (Focus Petto)",
+    "discipline": "bodyweight",
+    "tracking_mode": "bodyweight",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "chest",
+    "secondary_muscles": [
+      "triceps",
+      "shoulders_front"
+    ],
+    "equipment": "bodyweight",
+    "instructions": [
+      "Sali sulle parallele con presa leggermente più larga delle spalle.",
+      "Inclina il busto in avanti di circa 20–30° e porta le ginocchia leggermente indietro.",
+      "Scendi lentamente finché le spalle arrivano circa all'altezza dei gomiti.",
+      "Spingi verso l'alto mantenendo l'inclinazione del busto."
+    ],
+    "tips": [
+      "Puoi registrare carico positivo con cintura o negativo se usi la macchina assistita.",
+      "Evita di incassare le spalle verso le orecchie in risalita."
+    ],
+    "default_rest_sec": 150,
+    "default_warmup_rest_sec": 60,
+    "media_poster_key": "chest_dips",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "6e07f571-32c7-56c8-aa68-ec72fc03a751",
+    "slug": "assisted_dips",
+    "name": "Dip Assistiti alla Macchina",
+    "discipline": "machines_cables",
+    "tracking_mode": "bodyweight",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "chest",
+    "secondary_muscles": [
+      "triceps",
+      "shoulders_front"
+    ],
+    "equipment": "machine",
+    "instructions": [
+      "Seleziona il contrappeso di assistenza e poggia le ginocchia sulla pedana.",
+      "Inclina leggermente il busto in avanti per enfatizzare il petto (o resta dritto per i tricipiti).",
+      "Scendi in controllo fino a un angolo di 90° al gomito.",
+      "Risali distendendo quasi completamente le braccia."
+    ],
+    "tips": [
+      "Registra l'assistenza come valore negativo (es. -25 kg) per tracciare i progressi verso lo 0.",
+      "Controlla la discesa senza lasciarti spingere su dalla pedana."
+    ],
+    "default_rest_sec": 120,
+    "default_warmup_rest_sec": 45,
+    "media_poster_key": "assisted_dips",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "a75700fc-0b32-5bf8-aee1-4019191a7455",
+    "slug": "push_ups",
+    "name": "Piegamenti sulle Braccia (Push-Up)",
+    "discipline": "bodyweight",
+    "tracking_mode": "bodyweight",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "chest",
+    "secondary_muscles": [
+      "triceps",
+      "shoulders_front",
+      "abs"
+    ],
+    "equipment": "bodyweight",
+    "instructions": [
+      "Posiziona le mani leggermente più larghe delle spalle con corpo in linea retta.",
+      "Attiva glutei e addome per evitare di far cedere il bacino.",
+      "Scendi controllato fino a sfiorare il pavimento con il petto.",
+      "Spingi forte fino a estendere le braccia."
+    ],
+    "tips": [
+      "Tieni i gomiti a circa 45° dal busto.",
+      "Per i neofiti è possibile eseguirli inclinati con mani su rialzo."
+    ],
+    "default_rest_sec": 90,
+    "default_warmup_rest_sec": 45,
+    "media_poster_key": "push_ups",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "8cce988b-5c2d-596c-b8a2-e801ac431164",
+    "slug": "incline_push_ups",
+    "name": "Piegamenti Inclinati su Rialzo",
+    "discipline": "bodyweight",
+    "tracking_mode": "bodyweight",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "chest",
+    "secondary_muscles": [
+      "triceps",
+      "shoulders_front",
+      "abs"
+    ],
+    "equipment": "bodyweight",
+    "instructions": [
+      "Appoggia le mani su una panca o barra stabile all'altezza del petto.",
+      "Mantieni il corpo rigido dai talloni alle spalle.",
+      "Scendi fino a portare lo sterno vicino al bordo del supporto.",
+      "Spingi con controllo fino a completa estensione."
+    ],
+    "tips": [
+      "Più basso è il supporto, più l'esercizio diventa impegnativo.",
+      "Ideale come progressione verso i piegamenti a terra."
+    ],
+    "default_rest_sec": 75,
+    "default_warmup_rest_sec": 45,
+    "media_poster_key": "incline_push_ups",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "fe222f49-24d5-58f5-b228-10d5928e86c7",
+    "slug": "pull_ups",
+    "name": "Trazioni alla Sbarra (Presa Prona)",
+    "discipline": "bodyweight",
+    "tracking_mode": "bodyweight",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "back_lats",
+    "secondary_muscles": [
+      "biceps",
+      "back_upper",
+      "forearms"
+    ],
+    "equipment": "bodyweight",
+    "instructions": [
+      "Afferra la sbarra con presa prona leggermente più larga delle spalle.",
+      "Parti da braccia distese deprimendo le scapole prima di piegare i gomiti.",
+      "Tira il petto verso la sbarra portando i gomiti verso i fianchi.",
+      "Scendi lentamente fino a distensione completa senza dondolare."
+    ],
+    "tips": [
+      "Usa carico negativo per elastici/assistenza o positivo per zavorra.",
+      "Evita di allungare il collo per superare la sbarra con il mento."
+    ],
+    "default_rest_sec": 180,
+    "default_warmup_rest_sec": 60,
+    "media_poster_key": "pull_ups",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "17fd2274-38a5-5eb5-8082-e8dd91268936",
+    "slug": "chin_ups",
+    "name": "Trazioni alla Sbarra (Presa Supina)",
+    "discipline": "bodyweight",
+    "tracking_mode": "bodyweight",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "back_lats",
+    "secondary_muscles": [
+      "biceps",
+      "back_upper",
+      "forearms"
+    ],
+    "equipment": "bodyweight",
+    "instructions": [
+      "Impugna la sbarra con palmi rivolti verso di te a larghezza spalle.",
+      "Attiva le scapole verso il basso e tira fino a portare il petto vicino alla sbarra.",
+      "Controlla la fase di discesa per 2–3 secondi fino a braccia tese."
+    ],
+    "tips": [
+      "Maggiore reclutamento dei bicipiti rispetto alla presa prona.",
+      "Mantieni le gambe ferme e l'addome compatto."
+    ],
+    "default_rest_sec": 150,
+    "default_warmup_rest_sec": 60,
+    "media_poster_key": "chin_ups",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "e1d0e686-f60e-5c22-a8e2-eee936a81ecf",
+    "slug": "assisted_pull_ups",
+    "name": "Trazioni Assistite alla Macchina",
+    "discipline": "machines_cables",
+    "tracking_mode": "bodyweight",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "back_lats",
+    "secondary_muscles": [
+      "biceps",
+      "back_upper"
+    ],
+    "equipment": "machine",
+    "instructions": [
+      "Imposta il carico di assistenza e sali con le ginocchia sulla pedana.",
+      "Scegli la presa desiderata (prona, neutra o supina).",
+      "Tira portando i gomiti verso il basso fino al mento oltre le maniglie.",
+      "Scendi lentamente fino al pieno allungamento dei dorsali."
+    ],
+    "tips": [
+      "Inserisci l'assistenza come carico negativo (es. -30 kg) per vedere chiaramente il miglioramento.",
+      "Non slanciare il busto in partenza."
+    ],
+    "default_rest_sec": 120,
+    "default_warmup_rest_sec": 45,
+    "media_poster_key": "assisted_pull_ups",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "fc9f9f94-942c-5634-a370-06dc867b3ea3",
+    "slug": "lat_pulldown_wide",
+    "name": "Lat Machine Presa Larga",
+    "discipline": "machines_cables",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "back_lats",
+    "secondary_muscles": [
+      "biceps",
+      "back_upper"
+    ],
+    "equipment": "cable",
+    "instructions": [
+      "Blocca bene le cosce sotto i cuscinetti e afferra la barra con presa prona ampia.",
+      "Inclina leggermente il busto indietro (10–15°) aprendo il torace.",
+      "Tira la barra fino alla parte alta del petto guidando con i gomiti verso il basso.",
+      "Risali lentamente lasciando allungare i dorsali senza perdere il controllo."
+    ],
+    "tips": [
+      "Non tirare la barra dietro la nuca.",
+      "Evita di dondolare eccessivamente indietro con la zona lombare."
+    ],
+    "default_rest_sec": 120,
+    "default_warmup_rest_sec": 45,
+    "media_poster_key": "lat_pulldown_wide",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "73a90bb0-f17a-59be-be9f-125e17c37658",
+    "slug": "lat_pulldown_neutral",
+    "name": "Lat Machine Presa Neutra / Triangolo",
+    "discipline": "machines_cables",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "back_lats",
+    "secondary_muscles": [
+      "biceps",
+      "back_upper"
+    ],
+    "equipment": "cable",
+    "instructions": [
+      "Aggancia il triangolo o la barra a presa neutra stretta.",
+      "Siediti bloccando le cosce e mantieni il petto alto.",
+      "Tira i gomiti vicino al busto portando la maniglia verso lo sterno.",
+      "Rilascia lentamente verso l'alto fino al massimo allungamento."
+    ],
+    "tips": [
+      "Ottima per enfasi sui fasci bassi del gran dorsale.",
+      "Fai una breve pausa di 1 secondo in basso per sentire la contrazione."
+    ],
+    "default_rest_sec": 120,
+    "default_warmup_rest_sec": 45,
+    "media_poster_key": "lat_pulldown_neutral",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "56bf6d6f-bed7-548f-9bcf-0eca997e852b",
+    "slug": "single_arm_cable_pulldown",
+    "name": "Lat Pulldown Unilaterale al Cavo",
+    "discipline": "machines_cables",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": true,
+    "primary_muscle": "back_lats",
+    "secondary_muscles": [
+      "biceps",
+      "back_upper"
+    ],
+    "equipment": "cable",
+    "instructions": [
+      "Siediti o inginocchiati di fronte a un cavo alto con maniglia singola.",
+      "Parti con il braccio disteso in alto lungo la linea delle fibre del dorsale.",
+      "Tira il gomito verso l'anca mantenendo la spalla depressa.",
+      "Torna lentamente in allungamento completo."
+    ],
+    "tips": [
+      "Inizia sempre dal lato più debole.",
+      "Tieni il busto fermo evitando rotazioni eccessive."
+    ],
+    "default_rest_sec": 90,
+    "default_warmup_rest_sec": 45,
+    "media_poster_key": "single_arm_cable_pulldown",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "18d59219-84ad-5c0c-9d2f-b7fe9a1e6af9",
+    "slug": "straight_arm_cable_pulldown",
+    "name": "Pulldown Braccia Tese al Cavo (Pullover Cavo)",
+    "discipline": "machines_cables",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "back_lats",
+    "secondary_muscles": [
+      "triceps",
+      "abs"
+    ],
+    "equipment": "cable",
+    "instructions": [
+      "Aggancia una corda o barra dritta al cavo alto e arretra di due passi.",
+      "Inclina il busto avanti di circa 30° con gomiti quasi distesi e bloccati.",
+      "Porta la barra ad arco fino alle cosce contraendo forte i dorsali.",
+      "Risali lentamente fin sopra l'altezza della testa."
+    ],
+    "tips": [
+      "Non piegare e distendere i gomiti come in un pushdown per tricipiti.",
+      "Mantieni le spalle basse durante tutta la tirata."
+    ],
+    "default_rest_sec": 90,
+    "default_warmup_rest_sec": 45,
+    "media_poster_key": "straight_arm_cable_pulldown",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "3eda8844-e144-57ca-9655-bea2fe6a0b30",
+    "slug": "barbell_bent_over_row",
+    "name": "Rematore con Bilanciere",
+    "discipline": "free_weights",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "back_upper",
+    "secondary_muscles": [
+      "back_lats",
+      "biceps",
+      "lower_back"
+    ],
+    "equipment": "barbell",
+    "instructions": [
+      "Afferra il bilanciere a larghezza spalle e inclina il busto a circa 45° con schiena neutra.",
+      "Tieni il peso vicino alle cosce e il core ben contratto.",
+      "Tira il bilanciere verso l'ombelico o la parte bassa dello sterno avvicinando le scapole.",
+      "Abbassa il bilanciere in controllo senza arrotondare la schiena."
+    ],
+    "tips": [
+      "Più porti i gomiti vicini al busto, più coinvolgi i dorsali; più larghi, più lavori il centro schiena.",
+      "Non usare strattoni con i lombari per alzare il peso."
+    ],
+    "default_rest_sec": 150,
+    "default_warmup_rest_sec": 60,
+    "media_poster_key": "barbell_bent_over_row",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "bb57b715-4450-5993-90a0-78f56abe434d",
+    "slug": "pendlay_row",
+    "name": "Rematore Pendlay",
+    "discipline": "free_weights",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "back_upper",
+    "secondary_muscles": [
+      "back_lats",
+      "lower_back",
+      "biceps"
+    ],
+    "equipment": "barbell",
+    "instructions": [
+      "Posiziona il bilanciere a terra e piega il busto quasi parallelo al pavimento.",
+      "Mantieni la schiena perfettamente piatta e tira il bilanciere in modo esplosivo verso lo sterno.",
+      "Riappoggia completamente il bilanciere a terra a ogni ripetizione.",
+      "Resetta la schiena prima della ripetizione successiva."
+    ],
+    "tips": [
+      "Usa dischi di diametro standard (20 kg o bumper) per partire all'altezza corretta.",
+      "Evita di alzare il busto mentre tiri."
+    ],
+    "default_rest_sec": 150,
+    "default_warmup_rest_sec": 60,
+    "media_poster_key": "pendlay_row",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "f9b7d417-745f-59ec-8b9a-a08148dafaa0",
+    "slug": "dumbbell_single_arm_row",
+    "name": "Rematore Manubrio Unilaterale",
+    "discipline": "free_weights",
+    "tracking_mode": "dumbbell",
+    "dumbbell_weight_mode": "per_hand",
+    "is_unilateral": true,
+    "primary_muscle": "back_lats",
+    "secondary_muscles": [
+      "back_upper",
+      "biceps"
+    ],
+    "equipment": "dumbbell",
+    "instructions": [
+      "Appoggia una mano e un ginocchio su una panca piana mantenendo la schiena neutra.",
+      "Con l'altro braccio lascia scendere il manubrio in pieno allungamento.",
+      "Tira il manubrio verso l'anca descrivendo un leggero arco indietro.",
+      "Abbassa lentamente senza ruotare il busto."
+    ],
+    "tips": [
+      "Pensa a portare il gomito in tasca, non verso il soffitto.",
+      "Lavora prima il lato meno forte."
+    ],
+    "default_rest_sec": 90,
+    "default_warmup_rest_sec": 45,
+    "media_poster_key": "dumbbell_single_arm_row",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "af1067a9-8440-57ad-8015-2c90ac5d184b",
+    "slug": "chest_supported_dumbbell_row",
+    "name": "Rematore Manubri su Panca Inclinata",
+    "discipline": "free_weights",
+    "tracking_mode": "dumbbell",
+    "dumbbell_weight_mode": "per_hand",
+    "is_unilateral": false,
+    "primary_muscle": "back_upper",
+    "secondary_muscles": [
+      "back_lats",
+      "shoulders_rear",
+      "biceps"
+    ],
+    "equipment": "dumbbell",
+    "instructions": [
+      "Appoggia il petto su una panca inclinata a 30–45° con i manubri penzoloni.",
+      "Tira i manubri verso i fianchi o leggermente più larghi in base al focus.",
+      "Stringi le scapole in cima per 1 secondo.",
+      "Riscendi lentamente fino a completa distensione."
+    ],
+    "tips": [
+      "Elimina lo stress sui lombari e impedisce il cheating.",
+      "Tieni il petto aderente allo schienale durante tutta la serie."
+    ],
+    "default_rest_sec": 120,
+    "default_warmup_rest_sec": 45,
+    "media_poster_key": "chest_supported_dumbbell_row",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "cc4c55c3-6538-59a8-97db-5ee67cb57e43",
+    "slug": "seated_cable_row_narrow",
+    "name": "Pulley Basso Presa Stretta",
+    "discipline": "machines_cables",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "back_lats",
+    "secondary_muscles": [
+      "back_upper",
+      "biceps"
+    ],
+    "equipment": "cable",
+    "instructions": [
+      "Siediti con piedi sulle pedane, ginocchia leggermente flesse e schiena dritta.",
+      "Afferra il triangolo e parti lasciando allungare le scapole in avanti con controllo.",
+      "Tira verso l'addome tenendo i gomiti radenti al busto.",
+      "Controlla il ritorno senza curvare eccessivamente i lombari."
+    ],
+    "tips": [
+      "Non piegarti troppo indietro a fine tirata.",
+      "Mantieni le spalle basse durante tutto il movimento."
+    ],
+    "default_rest_sec": 120,
+    "default_warmup_rest_sec": 45,
+    "media_poster_key": "seated_cable_row_narrow",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "6deb1cbc-d711-5313-af9d-ff0567ba632d",
+    "slug": "seated_cable_row_wide",
+    "name": "Pulley Basso Presa Larga (Upper Back)",
+    "discipline": "machines_cables",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "back_upper",
+    "secondary_muscles": [
+      "shoulders_rear",
+      "back_lats",
+      "biceps"
+    ],
+    "equipment": "cable",
+    "instructions": [
+      "Usa una barra larga a presa prona o neutra larga.",
+      "Tira la barra verso la parte bassa dello sterno tenendo i gomiti a circa 45–60°.",
+      "Adduci bene le scapole nel punto di massima contrazione.",
+      "Ritorna lentamente lasciando protrarre le scapole in avanti."
+    ],
+    "tips": [
+      "Ideale per romboidi, trapezio medio e deltoidi posteriori.",
+      "Tieni il busto verticale e stabile."
+    ],
+    "default_rest_sec": 120,
+    "default_warmup_rest_sec": 45,
+    "media_poster_key": "seated_cable_row_wide",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "ed9830f5-4b68-50b4-8d14-d45f36b7ac97",
+    "slug": "t_bar_row",
+    "name": "T-Bar Row (Rematore con T-Bar)",
+    "discipline": "free_weights",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "back_upper",
+    "secondary_muscles": [
+      "back_lats",
+      "lower_back",
+      "biceps"
+    ],
+    "equipment": "barbell",
+    "instructions": [
+      "Posizionati a cavalcioni sulla barra o sul supporto T-Bar con schiena neutra.",
+      "Afferra la maniglia e stacca leggermente il peso estendendo le gambe.",
+      "Tira verso il petto o l'addome mantenendo il busto fermo.",
+      "Scendi in controllo fino a estendere completamente le braccia."
+    ],
+    "tips": [
+      "Se usi la versione chest-supported (con appoggio petto), azzeri il carico lombare.",
+      "Non accorciare il movimento in basso."
+    ],
+    "default_rest_sec": 150,
+    "default_warmup_rest_sec": 60,
+    "media_poster_key": "t_bar_row",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "1d9b5d07-3ef9-577c-99d4-daff1e5fe703",
+    "slug": "machine_row_chest_supported",
+    "name": "Low Row / Rematore Macchina",
+    "discipline": "machines_cables",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "back_upper",
+    "secondary_muscles": [
+      "back_lats",
+      "biceps"
+    ],
+    "equipment": "machine",
+    "instructions": [
+      "Regola il sedile e il supporto pettorale per raggiungere le maniglie in allungamento.",
+      "Tieni il petto saldamente appoggiato al cuscinetto.",
+      "Tira indietro i gomiti contraendo intensamente la schiena.",
+      "Rilascia lentamente senza staccare il torace."
+    ],
+    "tips": [
+      "Puoi eseguirlo anche un braccio alla volta per aumentare l'escursione.",
+      "Segna il foro del sedile nelle note ricorrenti."
+    ],
+    "default_rest_sec": 120,
+    "default_warmup_rest_sec": 45,
+    "media_poster_key": "machine_row_chest_supported",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "a49524ea-fc5b-5f3e-9173-7c12c62868d6",
+    "slug": "inverted_row",
+    "name": "Australian Pull-Up (Rematore Inverso)",
+    "discipline": "bodyweight",
+    "tracking_mode": "bodyweight",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "back_upper",
+    "secondary_muscles": [
+      "back_lats",
+      "biceps",
+      "abs"
+    ],
+    "equipment": "bodyweight",
+    "instructions": [
+      "Posizionati sotto una sbarra bassa o anelli con corpo rigido in linea retta.",
+      "Afferra la sbarra poco oltre la larghezza spalle.",
+      "Tira il petto verso la sbarra avvicinando le scapole.",
+      "Scendi lentamente fino a braccia completamente distese."
+    ],
+    "tips": [
+      "Più il corpo è orizzontale, più l'esercizio diventa intenso.",
+      "Non far cadere i fianchi durante la tirata."
+    ],
+    "default_rest_sec": 90,
+    "default_warmup_rest_sec": 45,
+    "media_poster_key": "inverted_row",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "dd8906b7-373e-526e-aed1-e7405220dc24",
+    "slug": "conventional_deadlift",
+    "name": "Stacco da Terra Convenzionale",
+    "discipline": "free_weights",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "lower_back",
+    "secondary_muscles": [
+      "glutes",
+      "hamstrings",
+      "back_upper",
+      "quads",
+      "forearms"
+    ],
+    "equipment": "barbell",
+    "instructions": [
+      "Posiziona i piedi a larghezza bacino con il bilanciere sopra la metà del piede.",
+      "Piega le ginocchia finché le tibie toccano la barra e afferra appena fuori dalle gambe.",
+      "Metti in tensione la barra (togli il gioco), apri il petto e blocca l'addome.",
+      "Spingi il pavimento con le gambe mantenendo il bilanciere aderente al corpo fino alla chiusura."
+    ],
+    "tips": [
+      "Non strattonare il bilanciere da fermo: crea sempre tensione prima di staccare.",
+      "Chiudi contraendo i glutei senza iperestendere la zona lombare."
+    ],
+    "default_rest_sec": 210,
+    "default_warmup_rest_sec": 90,
+    "media_poster_key": "conventional_deadlift",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "44815127-944d-51ca-83d0-e9c65be35350",
+    "slug": "sumo_deadlift",
+    "name": "Stacco da Terra Sumo",
+    "discipline": "free_weights",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "glutes",
+    "secondary_muscles": [
+      "quads",
+      "hamstrings",
+      "adductors",
+      "lower_back"
+    ],
+    "equipment": "barbell",
+    "instructions": [
+      "Apri i piedi molto oltre le spalle con punte ruotate verso l'esterno (30–45°).",
+      "Afferra il bilanciere all'interno delle ginocchia con braccia verticali.",
+      "Spingi le ginocchia in fuori allineandole alle punte dei piedi e tieni il busto più verticale.",
+      "Estendi gambe e anche simultaneamente tenendo la barra attaccata alle tibie."
+    ],
+    "tips": [
+      "Richiede buona mobilità d'anca per evitare che le ginocchia collassino verso l'interno.",
+      "Controlla la discesa accompagnando sempre il bilanciere a terra."
+    ],
+    "default_rest_sec": 210,
+    "default_warmup_rest_sec": 90,
+    "media_poster_key": "sumo_deadlift",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "e37ad662-b16b-596a-8ac1-7fc37aac68b3",
+    "slug": "trap_bar_deadlift",
+    "name": "Stacco con Trap Bar (Quad Bar)",
+    "discipline": "free_weights",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "quads",
+    "secondary_muscles": [
+      "glutes",
+      "hamstrings",
+      "lower_back",
+      "back_upper"
+    ],
+    "equipment": "barbell",
+    "instructions": [
+      "Entra al centro della Trap Bar con piedi a larghezza spalle.",
+      "Afferra le maniglie al centro, abbassa il bacino e mantieni il petto aperto.",
+      "Spingi con le gambe mantenendo il baricentro centrato fino a completa estensione.",
+      "Riappoggia con controllo a ogni ripetizione."
+    ],
+    "tips": [
+      "Riduce lo stress lombare rispetto allo stacco classico grazie al carico allineato al baricentro.",
+      "Indica nelle note se usi le maniglie alte o basse."
+    ],
+    "default_rest_sec": 180,
+    "default_warmup_rest_sec": 60,
+    "media_poster_key": "trap_bar_deadlift",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "2568bc3a-1c18-53e2-b5b3-13461ef1c339",
+    "slug": "back_extension_45",
+    "name": "Hyperextension a 45° (Estensioni Schiena)",
+    "discipline": "bodyweight",
+    "tracking_mode": "bodyweight",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "lower_back",
+    "secondary_muscles": [
+      "glutes",
+      "hamstrings"
+    ],
+    "equipment": "machine",
+    "instructions": [
+      "Regola il cuscinetto appena sotto le creste iliache per permettere la flessione dell'anca.",
+      "Scendi lentamente con la schiena controllata verso il basso.",
+      "Risali contraendo lombari e glutei fino a formare una linea dritta col corpo.",
+      "Evita di iperestendere oltre la linea neutra."
+    ],
+    "tips": [
+      "Puoi tenere un disco al petto per aggiungere sovraccarico.",
+      "Arrotondando leggermente la parte alta della schiena sposti il focus sui glutei."
+    ],
+    "default_rest_sec": 90,
+    "default_warmup_rest_sec": 45,
+    "media_poster_key": "back_extension_45",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "98db9af7-b839-5f50-b787-d05734088190",
+    "slug": "barbell_shrug",
+    "name": "Scrollate con Bilanciere (Shrug)",
+    "discipline": "free_weights",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "back_upper",
+    "secondary_muscles": [
+      "forearms"
+    ],
+    "equipment": "barbell",
+    "instructions": [
+      "In piedi, impugna il bilanciere davanti alle cosce a larghezza spalle.",
+      "Solleva le spalle verticalmente verso le orecchie senza piegare i gomiti.",
+      "Mantieni la contrazione in alto per 1 secondo.",
+      "Abbassa completamente le spalle in pieno allungamento."
+    ],
+    "tips": [
+      "Non ruotare le spalle: il movimento è esclusivamente verticale.",
+      "Usa fasce (straps) se la presa cede prima del trapezio."
+    ],
+    "default_rest_sec": 90,
+    "default_warmup_rest_sec": 45,
+    "media_poster_key": "barbell_shrug",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "7d03af73-e282-54e7-8e2c-3f53e5513599",
+    "slug": "dumbbell_shrug",
+    "name": "Scrollate con Manubri",
+    "discipline": "free_weights",
+    "tracking_mode": "dumbbell",
+    "dumbbell_weight_mode": "per_hand",
+    "is_unilateral": false,
+    "primary_muscle": "back_upper",
+    "secondary_muscles": [
+      "forearms"
+    ],
+    "equipment": "dumbbell",
+    "instructions": [
+      "In piedi con un manubrio per mano lungo i fianchi e braccia distese.",
+      "Eleva le spalle verso l'alto e leggermente indietro.",
+      "Fai una breve pausa in contrazione e rilascia lentamente."
+    ],
+    "tips": [
+      "Mantieni il collo neutro senza spingere la testa in avanti.",
+      "Evita carichi eccessivi che accorciano il movimento."
+    ],
+    "default_rest_sec": 90,
+    "default_warmup_rest_sec": 45,
+    "media_poster_key": "dumbbell_shrug",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "0c8bd632-94d8-5b49-bba5-b5e88b8db623",
+    "slug": "cable_face_pull",
+    "name": "Face Pull al Cavo",
+    "discipline": "machines_cables",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "shoulders_rear",
+    "secondary_muscles": [
+      "back_upper"
+    ],
+    "equipment": "cable",
+    "instructions": [
+      "Posiziona la corda all'altezza del viso o poco sopra.",
+      "Tira la corda verso la fronte aprendo le mani verso l'esterno e ruotando esternamente le spalle.",
+      "A fine corsa i polsi devono trovarsi indietro quanto i gomiti (doppia posa bicipiti).",
+      "Ritorna lentamente mantenendo tensione continua."
+    ],
+    "tips": [
+      "Usa carichi medio-leggeri: la qualità della rotazione esterna è prioritaria.",
+      "Fondamentale per salute delle spalle e postura."
+    ],
+    "default_rest_sec": 90,
+    "default_warmup_rest_sec": 45,
+    "media_poster_key": "cable_face_pull",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "31469119-3477-5ab9-815a-768028fffaf8",
+    "slug": "reverse_pec_deck",
+    "name": "Aperture Posteriori alla Macchina (Reverse Pec Deck)",
+    "discipline": "machines_cables",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "shoulders_rear",
+    "secondary_muscles": [
+      "back_upper"
+    ],
+    "equipment": "machine",
+    "instructions": [
+      "Siediti rivolto verso lo schienale con il petto appoggiato.",
+      "Afferra le maniglie con presa neutra o prona e gomiti leggermente flessi.",
+      "Spingi le braccia indietro ad arco fino ad allinearle al piano delle spalle.",
+      "Torna in avanti lentamente senza far toccare i pesi."
+    ],
+    "tips": [
+      "Pensa a spingere lontano verso l'esterno, non a schiacciare troppo le scapole.",
+      "Mantieni le spalle basse durante tutto l'arco."
+    ],
+    "default_rest_sec": 90,
+    "default_warmup_rest_sec": 45,
+    "media_poster_key": "reverse_pec_deck",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "c1bfd466-365e-51f3-91a6-019e46c9f81d",
+    "slug": "barbell_overhead_press",
+    "name": "Military Press (Lento Avanti Bilanciere)",
+    "discipline": "free_weights",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "shoulders_front",
+    "secondary_muscles": [
+      "triceps",
+      "shoulders_side",
+      "abs"
+    ],
+    "equipment": "barbell",
+    "instructions": [
+      "Stacca il bilanciere dal rack all'altezza delle clavicole con presa poco più larga delle spalle.",
+      "Contrai glutei e addome per bloccare il bacino.",
+      "Spingi il bilanciere verticalmente sfiorando il viso e porta la testa leggermente avanti appena la barra supera la fronte.",
+      "Riscendi in controllo fino alle clavicole."
+    ],
+    "tips": [
+      "Tieni i gomiti leggermente davanti al bilanciere in posizione di partenza.",
+      "Non inarcare la bassa schiena per compensare carichi troppo pesanti."
+    ],
+    "default_rest_sec": 180,
+    "default_warmup_rest_sec": 60,
+    "media_poster_key": "barbell_overhead_press",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "a76c762b-ff9b-5d1b-a052-2cee1a4b4c62",
+    "slug": "seated_dumbbell_shoulder_press",
+    "name": "Spinte Spalle Manubri da Seduto",
+    "discipline": "free_weights",
+    "tracking_mode": "dumbbell",
+    "dumbbell_weight_mode": "per_hand",
+    "is_unilateral": false,
+    "primary_muscle": "shoulders_front",
+    "secondary_muscles": [
+      "shoulders_side",
+      "triceps"
+    ],
+    "equipment": "dumbbell",
+    "instructions": [
+      "Imposta lo schienale quasi verticale (75–85°) e porta i manubri all'altezza delle orecchie.",
+      "Tieni i gomiti leggermente avanti rispetto al piano delle spalle (piano scapolare).",
+      "Spingi verso l'alto fino a quasi distendere le braccia senza far sbattere i manubri.",
+      "Scendi in controllo fino all'altezza del mento/orecchie."
+    ],
+    "tips": [
+      "Uno schienale leggermente inclinato (80°) è più confortevole per le spalle rispetto ai 90° rigidi.",
+      "Mantieni i lombari aderenti allo schienale."
+    ],
+    "default_rest_sec": 150,
+    "default_warmup_rest_sec": 60,
+    "media_poster_key": "seated_dumbbell_shoulder_press",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "2b4b9137-210e-5257-9e77-6ec66d5bed22",
+    "slug": "arnold_press",
+    "name": "Arnold Press con Manubri",
+    "discipline": "free_weights",
+    "tracking_mode": "dumbbell",
+    "dumbbell_weight_mode": "per_hand",
+    "is_unilateral": false,
+    "primary_muscle": "shoulders_front",
+    "secondary_muscles": [
+      "shoulders_side",
+      "triceps"
+    ],
+    "equipment": "dumbbell",
+    "instructions": [
+      "Siediti con i manubri davanti alle spalle e palmi rivolti verso di te.",
+      "Mentre spingi verso l'alto, ruota fluidamente i polsi portando i palmi in avanti.",
+      "Distendi quasi completamente le braccia sopra la testa.",
+      "Inverti la rotazione durante la discesa controllata."
+    ],
+    "tips": [
+      "Non forzare la rotazione in modo brusco: il movimento deve essere fluido.",
+      "Usa un carico leggermente inferiore rispetto alle spinte classiche."
+    ],
+    "default_rest_sec": 120,
+    "default_warmup_rest_sec": 45,
+    "media_poster_key": "arnold_press",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "ba58d078-f9d2-56c3-b674-d34e539e4556",
+    "slug": "shoulder_press_machine",
+    "name": "Shoulder Press Macchina",
+    "discipline": "machines_cables",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "shoulders_front",
+    "secondary_muscles": [
+      "shoulders_side",
+      "triceps"
+    ],
+    "equipment": "machine",
+    "instructions": [
+      "Regola il sedile in modo che le maniglie partano all'altezza delle spalle/orecchie.",
+      "Appoggia bene schiena e testa allo schienale.",
+      "Spingi verso l'alto in modo fluido senza bloccare violentemente i gomiti.",
+      "Riscendi lentamente mantenendo tensione costante."
+    ],
+    "tips": [
+      "Se la macchina ha doppia presa, quella neutra riduce spesso lo stress articolare.",
+      "Ottima per progressioni sicure vicino al cedimento."
+    ],
+    "default_rest_sec": 120,
+    "default_warmup_rest_sec": 45,
+    "media_poster_key": "shoulder_press_machine",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "344717cf-7b28-5f89-9ca4-74e739734ce4",
+    "slug": "smith_shoulder_press",
+    "name": "Lento Avanti al Multipower",
+    "discipline": "machines_cables",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "shoulders_front",
+    "secondary_muscles": [
+      "triceps",
+      "shoulders_side"
+    ],
+    "equipment": "machine",
+    "instructions": [
+      "Posiziona la panca inclinata a 80° in modo che la barra scenda davanti al viso verso le clavicole.",
+      "Sgancia la barra e controlla la discesa fino al livello del mento/clavicole.",
+      "Spingi verso l'alto mantenendo spalle basse e schiena stabile."
+    ],
+    "tips": [
+      "Controlla sempre l'allineamento della panca con un movimento a vuoto prima di caricare.",
+      "Imposta la tara corretta del Multipower nel calcolatore dischi."
+    ],
+    "default_rest_sec": 120,
+    "default_warmup_rest_sec": 60,
+    "media_poster_key": "smith_shoulder_press",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "04f0a7d7-8f45-5ea4-9e28-97fb2fb67424",
+    "slug": "dumbbell_lateral_raise",
+    "name": "Alzate Laterali con Manubri",
+    "discipline": "free_weights",
+    "tracking_mode": "dumbbell",
+    "dumbbell_weight_mode": "per_hand",
+    "is_unilateral": false,
+    "primary_muscle": "shoulders_side",
+    "secondary_muscles": [
+      "back_upper"
+    ],
+    "equipment": "dumbbell",
+    "instructions": [
+      "In piedi con un manubrio per mano, busto stabile e gomiti leggermente flessi.",
+      "Solleva le braccia sul piano scapolare (leggermente avanti di 15–20°) fino all'altezza delle spalle.",
+      "Guida il movimento con i gomiti e il lato esterno della mano.",
+      "Scendi lentamente contrastando la gravità."
+    ],
+    "tips": [
+      "Evita di slanciare il busto o alzare le spalle verso le orecchie.",
+      "Non ruotare i pollici verso il basso (evita la posa 'versare la brocca')."
+    ],
+    "default_rest_sec": 75,
+    "default_warmup_rest_sec": 30,
+    "media_poster_key": "dumbbell_lateral_raise",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "d323fffc-87fc-59d8-9609-69cae555051e",
+    "slug": "seated_dumbbell_lateral_raise",
+    "name": "Alzate Laterali Manubri da Seduto",
+    "discipline": "free_weights",
+    "tracking_mode": "dumbbell",
+    "dumbbell_weight_mode": "per_hand",
+    "is_unilateral": false,
+    "primary_muscle": "shoulders_side",
+    "secondary_muscles": [
+      "back_upper"
+    ],
+    "equipment": "dumbbell",
+    "instructions": [
+      "Siediti sul bordo di una panca con busto eretto e piedi ben piantati.",
+      "Parti con i manubri ai lati delle cosce senza slancio.",
+      "Eleva le braccia fino a portarle parallele al pavimento.",
+      "Controlla la fase di discesa."
+    ],
+    "tips": [
+      "La posizione seduta elimina la spinta delle gambe e rende il movimento più rigoroso.",
+      "Scegli un carico gestibile per 12–20 ripetizioni pulite."
+    ],
+    "default_rest_sec": 75,
+    "default_warmup_rest_sec": 30,
+    "media_poster_key": "seated_dumbbell_lateral_raise",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "43e115e3-a20e-5365-84be-81ef24c05ddf",
+    "slug": "cable_lateral_raise",
+    "name": "Alzate Laterali al Cavo Singolo",
+    "discipline": "machines_cables",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": true,
+    "primary_muscle": "shoulders_side",
+    "secondary_muscles": [
+      "back_upper"
+    ],
+    "equipment": "cable",
+    "instructions": [
+      "Posiziona la carrucola all'altezza del polso (o in basso) e mettiti di fianco al cavo.",
+      "Afferra la maniglia con la mano opposta passando davanti o dietro le cosce.",
+      "Solleva il braccio lateralmente fino all'altezza della spalla.",
+      "Riscendi lentamente mantenendo tensione costante anche in basso."
+    ],
+    "tips": [
+      "Regolare la carrucola all'altezza dell'anca massimizza la tensione in allungamento.",
+      "Inizia sempre dal braccio più debole."
+    ],
+    "default_rest_sec": 60,
+    "default_warmup_rest_sec": 30,
+    "media_poster_key": "cable_lateral_raise",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "f95ae643-02db-568d-b7eb-54bb357e0a9b",
+    "slug": "machine_lateral_raise",
+    "name": "Alzate Laterali alla Macchina",
+    "discipline": "machines_cables",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "shoulders_side",
+    "secondary_muscles": [
+      "back_upper"
+    ],
+    "equipment": "machine",
+    "instructions": [
+      "Regola il sedile allineando l'articolazione della spalla al perno di rotazione della macchina.",
+      "Spingi contro i cuscinetti con i gomiti e gli avambracci.",
+      "Solleva fino all'altezza delle spalle con breve pausa in alto.",
+      "Abbassa lentamente senza appoggiare i pesi."
+    ],
+    "tips": [
+      "Non rilassare le braccia tra una ripetizione e l'altra.",
+      "Ottima per tecniche di intensità come Drop-set e Myo-reps."
+    ],
+    "default_rest_sec": 75,
+    "default_warmup_rest_sec": 30,
+    "media_poster_key": "machine_lateral_raise",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "fe996860-7ece-5a9f-b870-696ac169a8d0",
+    "slug": "leaning_dumbbell_lateral_raise",
+    "name": "Alzate Laterali Inclinate con Manubrio",
+    "discipline": "free_weights",
+    "tracking_mode": "dumbbell",
+    "dumbbell_weight_mode": "per_hand",
+    "is_unilateral": true,
+    "primary_muscle": "shoulders_side",
+    "secondary_muscles": [
+      "back_upper"
+    ],
+    "equipment": "dumbbell",
+    "instructions": [
+      "Afferra un montante stabile con una mano e inclina il corpo lateralmente.",
+      "Con l'altra mano solleva il manubrio fino a superare leggermente la linea orizzontale.",
+      "Riscendi in controllo mantenendo tensione sul deltoide laterale."
+    ],
+    "tips": [
+      "L'inclinazione mantiene tensione nella parte iniziale del movimento.",
+      "Tieni la spalla libera bassa e rilassata."
+    ],
+    "default_rest_sec": 60,
+    "default_warmup_rest_sec": 30,
+    "media_poster_key": "leaning_dumbbell_lateral_raise",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "e95b76fb-656e-5cc2-80d6-bac3daafec10",
+    "slug": "dumbbell_rear_delt_fly",
+    "name": "Alzate a 90° con Manubri (Deltoidi Posteriori)",
+    "discipline": "free_weights",
+    "tracking_mode": "dumbbell",
+    "dumbbell_weight_mode": "per_hand",
+    "is_unilateral": false,
+    "primary_muscle": "shoulders_rear",
+    "secondary_muscles": [
+      "back_upper"
+    ],
+    "equipment": "dumbbell",
+    "instructions": [
+      "Inclina il busto quasi parallelo al suolo (o poggia il petto su panca inclinata a 30°).",
+      "Con gomiti leggermente piegati, apri le braccia verso l'esterno e leggermente indietro.",
+      "Fermati all'altezza della schiena senza chiudere eccessivamente le scapole.",
+      "Riscendi lentamente controllando il peso."
+    ],
+    "tips": [
+      "Usa carichi leggeri per non coinvolgere eccessivamente il trapezio.",
+      "La versione con appoggio petto su panca elimina lo sforzo lombare."
+    ],
+    "default_rest_sec": 75,
+    "default_warmup_rest_sec": 30,
+    "media_poster_key": "dumbbell_rear_delt_fly",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "e49dc005-3220-53d9-a70c-1c947bc85b63",
+    "slug": "cable_rear_delt_fly",
+    "name": "Croci Inverse ai Cavi Incrociati",
+    "discipline": "machines_cables",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "shoulders_rear",
+    "secondary_muscles": [
+      "back_upper"
+    ],
+    "equipment": "cable",
+    "instructions": [
+      "Imposta due cavi all'altezza delle spalle senza maniglie (o con maniglie singole).",
+      "Afferra il cavo sinistro con la mano destra e il destro con la sinistra.",
+      "Apri le braccia diagonalmente indietro fino all'allineamento con le spalle.",
+      "Torna in posizione iniziale in pieno controllo."
+    ],
+    "tips": [
+      "Tieni le spalle basse e i gomiti quasi distesi.",
+      "Tensione uniforme lungo tutto il movimento."
+    ],
+    "default_rest_sec": 75,
+    "default_warmup_rest_sec": 30,
+    "media_poster_key": "cable_rear_delt_fly",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "50feabc3-c227-5fa4-89f7-d9c3a1e09d4a",
+    "slug": "barbell_upright_row",
+    "name": "Tirate al Mento con Bilanciere (Presa Media)",
+    "discipline": "free_weights",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "shoulders_side",
+    "secondary_muscles": [
+      "back_upper",
+      "biceps"
+    ],
+    "equipment": "barbell",
+    "instructions": [
+      "Impugna il bilanciere (o barra EZ) con presa larga circa quanto le spalle.",
+      "Tira la barra lungo il corpo guidando con i gomiti verso l'alto e l'esterno.",
+      "Fermati quando la barra raggiunge la parte alta del petto (gomiti all'altezza delle spalle).",
+      "Scendi lentamente in controllo."
+    ],
+    "tips": [
+      "Evita prese troppo strette che possono comprimere l'articolazione della spalla.",
+      "Se senti fastidio, sostituiscilo con le alzate laterali ai cavi."
+    ],
+    "default_rest_sec": 90,
+    "default_warmup_rest_sec": 45,
+    "media_poster_key": "barbell_upright_row",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "d54e8ee4-0686-5154-9fb3-1ffcc7eae672",
+    "slug": "cable_upright_row",
+    "name": "Tirate al Mento al Cavo Basso",
+    "discipline": "machines_cables",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "shoulders_side",
+    "secondary_muscles": [
+      "back_upper",
+      "biceps"
+    ],
+    "equipment": "cable",
+    "instructions": [
+      "Aggancia una corda o barra dritta al cavo basso.",
+      "Tira verso la linea del petto aprendo i gomiti verso l'esterno.",
+      "Controlla la fase di discesa mantenendo tensione costante."
+    ],
+    "tips": [
+      "La corda permette ai polsi una traiettoria più naturale e comoda.",
+      "Non iperestendere la schiena in chiusura."
+    ],
+    "default_rest_sec": 90,
+    "default_warmup_rest_sec": 45,
+    "media_poster_key": "cable_upright_row",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "b95d367a-c21e-5938-99ca-02487d1b301b",
+    "slug": "dumbbell_front_raise",
+    "name": "Alzate Frontali con Manubri",
+    "discipline": "free_weights",
+    "tracking_mode": "dumbbell",
+    "dumbbell_weight_mode": "per_hand",
+    "is_unilateral": false,
+    "primary_muscle": "shoulders_front",
+    "secondary_muscles": [
+      "chest"
+    ],
+    "equipment": "dumbbell",
+    "instructions": [
+      "In piedi, tieni i manubri davanti alle cosce con presa prona o neutra.",
+      "Solleva un braccio alla volta (o entrambi) fino all'altezza delle spalle.",
+      "Abbassa lentamente senza dondolare col busto."
+    ],
+    "tips": [
+      "La presa neutra (a martello) è spesso più gentile sulla spalla.",
+      "Se fai già molte spinte e panca, bastano poche serie di isolamento frontale."
+    ],
+    "default_rest_sec": 75,
+    "default_warmup_rest_sec": 30,
+    "media_poster_key": "dumbbell_front_raise",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "04593de2-f5ee-5b30-b509-b6748a78aab2",
+    "slug": "plate_front_raise",
+    "name": "Alzate Frontali con Disco",
+    "discipline": "free_weights",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "shoulders_front",
+    "secondary_muscles": [
+      "abs"
+    ],
+    "equipment": "other",
+    "instructions": [
+      "Impugna un disco ai lati (ore 9 e ore 3) davanti alle cosce.",
+      "Solleva il disco con braccia quasi tese fino all'altezza degli occhi.",
+      "Scendi lentamente mantenendo l'addome contratto."
+    ],
+    "tips": [
+      "Evita di slanciare il bacino in avanti per partire.",
+      "Ottimo per lavorare con ripetizioni controllate."
+    ],
+    "default_rest_sec": 75,
+    "default_warmup_rest_sec": 30,
+    "media_poster_key": "plate_front_raise",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "d95994d8-048f-5015-a631-d9e4315480d4",
+    "slug": "pike_push_ups",
+    "name": "Pike Push-Up (Piegamenti a V)",
+    "discipline": "bodyweight",
+    "tracking_mode": "bodyweight",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "shoulders_front",
+    "secondary_muscles": [
+      "triceps",
+      "shoulders_side"
+    ],
+    "equipment": "bodyweight",
+    "instructions": [
+      "Mettiti in posizione a V rovesciata con bacino alto e mani poco più larghe delle spalle.",
+      "Piega i gomiti portando la sommità della testa avanti rispetto alla linea delle mani (formando un triangolo).",
+      "Sfiora il pavimento e spingi forte tornando in posizione a V."
+    ],
+    "tips": [
+      "Appoggia i piedi su una panca per aumentare la difficoltà.",
+      "Guarda verso i piedi, non in avanti."
+    ],
+    "default_rest_sec": 120,
+    "default_warmup_rest_sec": 45,
+    "media_poster_key": "pike_push_ups",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "91100336-f882-5461-a993-60993695b160",
+    "slug": "kettlebell_overhead_press",
+    "name": "Military Press con Kettlebell (Singolo)",
+    "discipline": "free_weights",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": true,
+    "primary_muscle": "shoulders_front",
+    "secondary_muscles": [
+      "triceps",
+      "abs",
+      "shoulders_side"
+    ],
+    "equipment": "kettlebell",
+    "instructions": [
+      "Porta il kettlebell in rack position appoggiato sull'avambraccio con polso dritto.",
+      "Contrai addome e glutei e spingi il kettlebell verticalmente sopra la testa.",
+      "Allinea il bicipite vicino all'orecchio in cima, poi riscendi in controllo."
+    ],
+    "tips": [
+      "Mantieni il busto verticale senza piegarti dal lato opposto.",
+      "Inizia sempre dal braccio più debole."
+    ],
+    "default_rest_sec": 90,
+    "default_warmup_rest_sec": 45,
+    "media_poster_key": "kettlebell_overhead_press",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "08f4f4c8-4b2d-5d29-9669-a51d5d878b57",
+    "slug": "barbell_curl",
+    "name": "Curl con Bilanciere Dritto",
+    "discipline": "free_weights",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "biceps",
+    "secondary_muscles": [
+      "forearms"
+    ],
+    "equipment": "barbell",
+    "instructions": [
+      "In piedi, impugna il bilanciere con presa supina a larghezza spalle.",
+      "Tieni i gomiti vicini ai fianchi e il busto fermo.",
+      "Fletti gli avambracci portando il bilanciere verso le spalle.",
+      "Scendi lentamente fino a quasi estendere del tutto i gomiti."
+    ],
+    "tips": [
+      "Non dondolare con la schiena per superare il punto morto.",
+      "Se senti fastidio ai polsi, passa al bilanciere EZ."
+    ],
+    "default_rest_sec": 90,
+    "default_warmup_rest_sec": 45,
+    "media_poster_key": "barbell_curl",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "bb580e08-43f1-5b5c-83f7-8f8b60324524",
+    "slug": "ez_bar_curl",
+    "name": "Curl con Bilanciere EZ",
+    "discipline": "free_weights",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "biceps",
+    "secondary_muscles": [
+      "forearms"
+    ],
+    "equipment": "barbell",
+    "instructions": [
+      "Afferra il bilanciere EZ sull'impugnatura angolata più comoda per i tuoi polsi.",
+      "Stabilizza le spalle indietro e tieni i gomiti vicino al busto.",
+      "Solleva la barra contraendo forte i bicipiti in cima.",
+      "Controlla la discesa per 2 secondi."
+    ],
+    "tips": [
+      "Riduce lo stress su polsi e gomiti rispetto alla barra dritta.",
+      "Imposta la tara corretta (spesso 8–10 kg) nel calcolatore dischi."
+    ],
+    "default_rest_sec": 90,
+    "default_warmup_rest_sec": 45,
+    "media_poster_key": "ez_bar_curl",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "412d9f8c-6772-5347-8e6e-39082a69cbdf",
+    "slug": "dumbbell_alternating_curl",
+    "name": "Curl Alternato con Manubri",
+    "discipline": "free_weights",
+    "tracking_mode": "dumbbell",
+    "dumbbell_weight_mode": "per_hand",
+    "is_unilateral": false,
+    "primary_muscle": "biceps",
+    "secondary_muscles": [
+      "forearms"
+    ],
+    "equipment": "dumbbell",
+    "instructions": [
+      "In piedi o seduto, tieni i manubri lungo i fianchi con presa neutra.",
+      "Solleva un braccio ruotando il palmo verso l'alto (supinazione) durante la salita.",
+      "Contrai il bicipite in alto e scendi lentamente prima di passare all'altro braccio."
+    ],
+    "tips": [
+      "Tieni il gomito fermo vicino al fianco senza portarlo eccessivamente avanti.",
+      "Evita di inclinare il busto lateralmente."
+    ],
+    "default_rest_sec": 90,
+    "default_warmup_rest_sec": 30,
+    "media_poster_key": "dumbbell_alternating_curl",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "513bc35a-cf5e-57ee-8b0d-324174489f58",
+    "slug": "incline_dumbbell_curl",
+    "name": "Curl Manubri su Panca Inclinata",
+    "discipline": "free_weights",
+    "tracking_mode": "dumbbell",
+    "dumbbell_weight_mode": "per_hand",
+    "is_unilateral": false,
+    "primary_muscle": "biceps",
+    "secondary_muscles": [
+      "forearms"
+    ],
+    "equipment": "dumbbell",
+    "instructions": [
+      "Imposta la panca a 45–60° e appoggia bene schiena e testa.",
+      "Lascia pendere le braccia verticalmente dietro il piano del busto.",
+      "Fletti i gomiti mantenendoli arretrati fino a piena contrazione.",
+      "Riscendi lentamente fino al completo allungamento."
+    ],
+    "tips": [
+      "Enfatizza il capo lungo del bicipite grazie al pre-allungamento.",
+      "Non slanciare i gomiti in avanti mentre sali."
+    ],
+    "default_rest_sec": 90,
+    "default_warmup_rest_sec": 30,
+    "media_poster_key": "incline_dumbbell_curl",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "26e3c14a-8f1a-5f1c-bf7d-9c801a1815b1",
+    "slug": "hammer_curl_dumbbell",
+    "name": "Hammer Curl (Curl a Martello)",
+    "discipline": "free_weights",
+    "tracking_mode": "dumbbell",
+    "dumbbell_weight_mode": "per_hand",
+    "is_unilateral": false,
+    "primary_muscle": "biceps",
+    "secondary_muscles": [
+      "forearms"
+    ],
+    "equipment": "dumbbell",
+    "instructions": [
+      "Impugna i manubri con presa neutra (pollici rivolti in avanti) lungo i fianchi.",
+      "Solleva i manubri mantenendo i polsi dritti e gomiti bloccati ai fianchi.",
+      "Fai una breve pausa in alto e riscendi lentamente."
+    ],
+    "tips": [
+      "Ottimo per brachiale e brachioradiale (spessore braccio e avambraccio).",
+      "Puoi eseguirlo sia simultaneo che alternato."
+    ],
+    "default_rest_sec": 90,
+    "default_warmup_rest_sec": 30,
+    "media_poster_key": "hammer_curl_dumbbell",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "0a89af2b-22af-5200-84bc-00fd2f025e94",
+    "slug": "preacher_curl_ez",
+    "name": "Curl su Panca Scott (Bilanciere EZ)",
+    "discipline": "free_weights",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "biceps",
+    "secondary_muscles": [
+      "forearms"
+    ],
+    "equipment": "barbell",
+    "instructions": [
+      "Regola il sedile così che le ascelle poggino comodamente sul bordo superiore del cuscinetto.",
+      "Distendi le braccia quasi completamente controllando bene gli ultimi gradi.",
+      "Fletti i gomiti portando la barra verso la fronte senza staccare le braccia dal supporto."
+    ],
+    "tips": [
+      "Non lasciar cadere il peso di colpo in basso per proteggere il tendine distale del bicipite.",
+      "Fermati leggermente prima che l'avambraccio diventi verticale in alto per non perdere tensione."
+    ],
+    "default_rest_sec": 90,
+    "default_warmup_rest_sec": 45,
+    "media_poster_key": "preacher_curl_ez",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "3beb5079-2bd2-5f2c-9a58-8703d0e6f7c1",
+    "slug": "preacher_curl_machine",
+    "name": "Curl alla Macchina (Preacher Machine)",
+    "discipline": "machines_cables",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "biceps",
+    "secondary_muscles": [
+      "forearms"
+    ],
+    "equipment": "machine",
+    "instructions": [
+      "Allinea i gomiti al perno di rotazione della macchina appoggiando i tricipiti sul cuscinetto.",
+      "Impugna le maniglie e fletti i gomiti in modo controllato.",
+      "Rilascia lentamente senza staccare le spalle dal sedile."
+    ],
+    "tips": [
+      "Tensione continua anche nel punto di massima chiusura.",
+      "Perfetta per lavorare in sicurezza fino a RIR 0–1."
+    ],
+    "default_rest_sec": 90,
+    "default_warmup_rest_sec": 30,
+    "media_poster_key": "preacher_curl_machine",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "9f7f09d8-2748-5a4b-9cf2-1bb47a15c802",
+    "slug": "concentration_curl",
+    "name": "Curl Concentrato con Manubrio",
+    "discipline": "free_weights",
+    "tracking_mode": "dumbbell",
+    "dumbbell_weight_mode": "per_hand",
+    "is_unilateral": true,
+    "primary_muscle": "biceps",
+    "secondary_muscles": [
+      "forearms"
+    ],
+    "equipment": "dumbbell",
+    "instructions": [
+      "Siediti sulla panca con gambe divaricate e appoggia il retro del gomito contro l'interno coscia.",
+      "Parti con il braccio teso verso il pavimento.",
+      "Fletti il gomito portando il manubrio verso la spalla.",
+      "Scendi lentamente senza ruotare il busto."
+    ],
+    "tips": [
+      "Isolamento puro senza possibilità di cheating.",
+      "Inizia sempre dal braccio meno forte."
+    ],
+    "default_rest_sec": 60,
+    "default_warmup_rest_sec": 30,
+    "media_poster_key": "concentration_curl",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "13468929-26be-508b-8107-ddc097d2661d",
+    "slug": "cable_bar_curl",
+    "name": "Curl al Cavo Basso con Barra",
+    "discipline": "machines_cables",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "biceps",
+    "secondary_muscles": [
+      "forearms"
+    ],
+    "equipment": "cable",
+    "instructions": [
+      "Aggancia una barra dritta o EZ al cavo basso.",
+      "Fai un passo indietro per avere tensione già a braccia distese.",
+      "Fletti i gomiti tenendoli aderenti al busto e contrai 1 secondo in alto.",
+      "Riscendi lentamente contrastando il cavo."
+    ],
+    "tips": [
+      "Il cavo garantisce tensione costante rispetto ai manubri.",
+      "Tieni i polsi in linea con gli avambracci."
+    ],
+    "default_rest_sec": 75,
+    "default_warmup_rest_sec": 30,
+    "media_poster_key": "cable_bar_curl",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "cd1bfc39-f942-53fa-868a-7fea02416bce",
+    "slug": "cable_rope_hammer_curl",
+    "name": "Hammer Curl al Cavo Basso con Corda",
+    "discipline": "machines_cables",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "biceps",
+    "secondary_muscles": [
+      "forearms"
+    ],
+    "equipment": "cable",
+    "instructions": [
+      "Aggancia la corda al cavo basso e impugna i capi con presa neutra.",
+      "Tira verso le spalle mantenendo i gomiti fermi ai fianchi.",
+      "Rilascia lentamente fino a piena estensione."
+    ],
+    "tips": [
+      "Mantieni le spalle aperte e ferme.",
+      "Ottimo per brachiale e avambracci con tensione fluida."
+    ],
+    "default_rest_sec": 75,
+    "default_warmup_rest_sec": 30,
+    "media_poster_key": "cable_rope_hammer_curl",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "95813d10-3c0f-54f9-8ec6-a8a58e56a463",
+    "slug": "bayesian_cable_curl",
+    "name": "Bayesian Curl al Cavo Singolo",
+    "discipline": "machines_cables",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": true,
+    "primary_muscle": "biceps",
+    "secondary_muscles": [
+      "forearms"
+    ],
+    "equipment": "cable",
+    "instructions": [
+      "Posiziona il cavo in basso, dai le spalle alla torre e fai un passo avanti.",
+      "Il braccio parte esteso dietro il piano del busto in pieno allungamento.",
+      "Fletti il gomito mantenendolo dietro al corpo fino a completa contrazione.",
+      "Ritorna lentamente nella posizione di massimo stretch."
+    ],
+    "tips": [
+      "Uno degli esercizi migliori per stimolare il bicipite in allungamento con curva di resistenza ottimale.",
+      "Non ruotare la spalla in avanti mentre sali."
+    ],
+    "default_rest_sec": 75,
+    "default_warmup_rest_sec": 30,
+    "media_poster_key": "bayesian_cable_curl",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "2d935820-6d2c-5cd4-8b83-fd2dfad888f0",
+    "slug": "spider_curl",
+    "name": "Spider Curl su Panca Inclinata",
+    "discipline": "free_weights",
+    "tracking_mode": "dumbbell",
+    "dumbbell_weight_mode": "per_hand",
+    "is_unilateral": false,
+    "primary_muscle": "biceps",
+    "secondary_muscles": [
+      "forearms"
+    ],
+    "equipment": "dumbbell",
+    "instructions": [
+      "Appoggia il petto su una panca inclinata a 45° lasciando penzolare le braccia verticali davanti.",
+      "Fletti i gomiti portando i manubri verso le spalle.",
+      "Mantieni 1 secondo in cima e scendi in controllo."
+    ],
+    "tips": [
+      "Massima tensione nel punto di accorciamento del bicipite.",
+      "Non lasciare che i gomiti scivolino indietro."
+    ],
+    "default_rest_sec": 75,
+    "default_warmup_rest_sec": 30,
+    "media_poster_key": "spider_curl",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "b403e457-a560-50e0-b2cf-ed9460ad4e10",
+    "slug": "reverse_ez_curl",
+    "name": "Curl Inverso con Bilanciere EZ",
+    "discipline": "free_weights",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "forearms",
+    "secondary_muscles": [
+      "biceps"
+    ],
+    "equipment": "barbell",
+    "instructions": [
+      "Impugna il bilanciere EZ con presa prona (palmi verso il basso).",
+      "Mantieni i polsi neutri e fletti i gomiti portando la barra verso le spalle.",
+      "Scendi lentamente controllando il peso."
+    ],
+    "tips": [
+      "Colpisce intensamente brachioradiale ed estensori dell'avambraccio.",
+      "Usa un carico moderato per non flettere i polsi."
+    ],
+    "default_rest_sec": 75,
+    "default_warmup_rest_sec": 30,
+    "media_poster_key": "reverse_ez_curl",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "b4648c87-b9ea-5f47-9d37-2848f9dfd420",
+    "slug": "wrist_curl_barbell",
+    "name": "Flessioni Polsi con Bilanciere (Wrist Curl)",
+    "discipline": "free_weights",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "forearms",
+    "secondary_muscles": [],
+    "equipment": "barbell",
+    "instructions": [
+      "Siediti appoggiando gli avambracci sulle cosce o su una panca con i polsi sporgenti e palmi in alto.",
+      "Lascia scendere leggermente il bilanciere sulle dita in controllo.",
+      "Chiudi le dita e fletti i polsi verso l'alto contraendo gli avambracci."
+    ],
+    "tips": [
+      "Movimento breve ma controllato: evita strappi.",
+      "Ottimo per rafforzare la presa."
+    ],
+    "default_rest_sec": 60,
+    "default_warmup_rest_sec": 30,
+    "media_poster_key": "wrist_curl_barbell",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "dc5b572c-30bb-5b54-89f9-e66703a07e84",
+    "slug": "dead_hang",
+    "name": "Dead Hang (Sospensione Passiva alla Sbarra)",
+    "discipline": "bodyweight",
+    "tracking_mode": "timed",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "forearms",
+    "secondary_muscles": [
+      "back_lats"
+    ],
+    "equipment": "bodyweight",
+    "instructions": [
+      "Afferra la sbarra con presa prona a larghezza spalle e stacca i piedi da terra.",
+      "Mantieni la presa salda lasciando allungare spalle e colonna senza dolore.",
+      "Resisti per il tempo target respirando in modo calmo e regolare."
+    ],
+    "tips": [
+      "Esercizio a tempo: ottimo per forza di presa e decompressione delle spalle.",
+      "Per la variante attiva, tieni le scapole leggermente depresse."
+    ],
+    "default_rest_sec": 90,
+    "default_warmup_rest_sec": 30,
+    "media_poster_key": "dead_hang",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "3ed3f7b1-bf37-56fc-85f8-3e243288ca01",
+    "slug": "close_grip_bench_press",
+    "name": "Panca Piana Presa Stretta",
+    "discipline": "free_weights",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "triceps",
+    "secondary_muscles": [
+      "chest",
+      "shoulders_front"
+    ],
+    "equipment": "barbell",
+    "instructions": [
+      "Sdraiati su panca piana e afferra il bilanciere a larghezza spalle (non mani unite).",
+      "Adduci le scapole e scendi tenendo i gomiti vicini al busto verso la parte bassa dello sterno.",
+      "Spingi con decisione estendendo completamente i gomiti."
+    ],
+    "tips": [
+      "Una presa troppo stretta sovraccarica i polsi senza aumentare l'attivazione dei tricipiti.",
+      "Ottimo multiarticolare pesante per i tricipiti."
+    ],
+    "default_rest_sec": 150,
+    "default_warmup_rest_sec": 60,
+    "media_poster_key": "close_grip_bench_press",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "12fd896c-1682-5383-964e-5c03cbfddda6",
+    "slug": "ez_bar_skullcrusher",
+    "name": "French Press Panca Piana (Bilanciere EZ)",
+    "discipline": "free_weights",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "triceps",
+    "secondary_muscles": [],
+    "equipment": "barbell",
+    "instructions": [
+      "Sdraiati su panca piana con il bilanciere EZ sopra il petto e braccia leggermente inclinate indietro.",
+      "Tenendo fissi i gomiti, piega gli avambracci portando la barra dietro la fronte/sommità della testa.",
+      "Estendi i gomiti tornando sopra il viso mantenendo tensione costante."
+    ],
+    "tips": [
+      "Inclinare leggermente le braccia indietro mantiene tensione anche in cima.",
+      "Se avverti fastidio ai gomiti, scalda bene prima con un pushdown al cavo."
+    ],
+    "default_rest_sec": 120,
+    "default_warmup_rest_sec": 45,
+    "media_poster_key": "ez_bar_skullcrusher",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "554b9c7b-3a9e-54a6-ac0b-72e0c9528452",
+    "slug": "incline_ez_skullcrusher",
+    "name": "French Press su Panca Inclinata",
+    "discipline": "free_weights",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "triceps",
+    "secondary_muscles": [],
+    "equipment": "barbell",
+    "instructions": [
+      "Sdraiati su panca inclinata a 30–45° con barra EZ sopra la testa.",
+      "Abbassa la barra dietro la nuca in pieno allungamento del capo lungo.",
+      "Estendi gli avambracci mantenendo i gomiti relativamente stretti."
+    ],
+    "tips": [
+      "Enfatizza l'allungamento del capo lungo del tricipite.",
+      "Controlla sempre la fase eccentrica."
+    ],
+    "default_rest_sec": 120,
+    "default_warmup_rest_sec": 45,
+    "media_poster_key": "incline_ez_skullcrusher",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "45855bfb-2f06-56c1-a860-e64fcef5f81b",
+    "slug": "cable_rope_pushdown",
+    "name": "Pushdown Tricipiti al Cavo con Corda",
+    "discipline": "machines_cables",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "triceps",
+    "secondary_muscles": [],
+    "equipment": "cable",
+    "instructions": [
+      "Aggancia la corda al cavo alto e posizionati vicino alla torre con busto leggermente inclinato.",
+      "Blocca i gomiti ai fianchi e spingi verso il basso aprendo leggermente le mani in chiusura.",
+      "Risali lentamente fino a flettere completamente il gomito senza spostare le spalle."
+    ],
+    "tips": [
+      "Non usare il peso del corpo per schiacciare la corda verso il basso.",
+      "Ottimo esercizio di apertura per riscaldare i gomiti."
+    ],
+    "default_rest_sec": 75,
+    "default_warmup_rest_sec": 30,
+    "media_poster_key": "cable_rope_pushdown",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "265731be-a01d-581e-ba23-d78192dcba3a",
+    "slug": "cable_bar_pushdown",
+    "name": "Pushdown Tricipiti al Cavo con Barra",
+    "discipline": "machines_cables",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "triceps",
+    "secondary_muscles": [],
+    "equipment": "cable",
+    "instructions": [
+      "Aggancia una barra dritta o a V al cavo alto con presa prona.",
+      "Tieni i gomiti fermi accanto al busto ed estendi completamente gli avambracci.",
+      "Torna in alto in controllo fino a oltre 90° di flessione del gomito."
+    ],
+    "tips": [
+      "Permette carichi leggermente superiori rispetto alla corda.",
+      "Mantieni i polsi neutri, non piegati indietro."
+    ],
+    "default_rest_sec": 75,
+    "default_warmup_rest_sec": 30,
+    "media_poster_key": "cable_bar_pushdown",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "56a954c3-d275-5c59-9fcd-656e0defeda2",
+    "slug": "cable_overhead_rope_extension",
+    "name": "Estensioni Tricipiti sopra la Testa al Cavo",
+    "discipline": "machines_cables",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "triceps",
+    "secondary_muscles": [],
+    "equipment": "cable",
+    "instructions": [
+      "Aggancia la corda al cavo medio-basso, voltati di spalle alla torre e fai un passo avanti.",
+      "Porta i gomiti ai lati della testa con busto leggermente inclinato in avanti.",
+      "Estendi gli avambracci in avanti e verso l'alto senza allargare troppo i gomiti.",
+      "Ritorna lentamente in pieno allungamento dietro la nuca."
+    ],
+    "tips": [
+      "Uno degli esercizi più efficaci per l'ipertrofia del capo lungo del tricipite.",
+      "Tieni l'addome compatto per stabilizzare la schiena."
+    ],
+    "default_rest_sec": 90,
+    "default_warmup_rest_sec": 30,
+    "media_poster_key": "cable_overhead_rope_extension",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "4f60e26e-50b4-5404-9dfe-8a9235b0fca1",
+    "slug": "single_arm_cable_pushdown",
+    "name": "Pushdown Unilaterale al Cavo",
+    "discipline": "machines_cables",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": true,
+    "primary_muscle": "triceps",
+    "secondary_muscles": [],
+    "equipment": "cable",
+    "instructions": [
+      "Impugna direttamente il fermo del cavo alto o una maniglia singola.",
+      "Tieni il gomito stabile al fianco (o leggermente arretrato) ed estendi il braccio verso il basso.",
+      "Controlla la risalita fino a completa flessione."
+    ],
+    "tips": [
+      "Permette di allineare perfettamente il braccio alla linea del cavo.",
+      "Lavora prima il braccio più debole."
+    ],
+    "default_rest_sec": 60,
+    "default_warmup_rest_sec": 30,
+    "media_poster_key": "single_arm_cable_pushdown",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "cf2e201b-8188-567f-bd3e-f7534956b42d",
+    "slug": "overhead_dumbbell_extension",
+    "name": "French Press Seduto a 1 Manubrio",
+    "discipline": "free_weights",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "triceps",
+    "secondary_muscles": [],
+    "equipment": "dumbbell",
+    "instructions": [
+      "Siediti con schienale basso e impugna un singolo manubrio a due mani dietro la testa.",
+      "Mantieni i gomiti rivolti verso l'alto e relativamente vicini alle tempie.",
+      "Estendi completamente le braccia verso il soffitto.",
+      "Scendi lentamente dietro la nuca in pieno allungamento."
+    ],
+    "tips": [
+      "Inserisci il peso del singolo manubrio usato con entrambe le mani.",
+      "Evita di inarcare la bassa schiena."
+    ],
+    "default_rest_sec": 90,
+    "default_warmup_rest_sec": 45,
+    "media_poster_key": "overhead_dumbbell_extension",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "bbe822ec-d0fd-568a-a629-670ba295c96c",
+    "slug": "single_arm_overhead_dumbbell_ext",
+    "name": "Estensione sopra la Testa Manubrio Singolo",
+    "discipline": "free_weights",
+    "tracking_mode": "dumbbell",
+    "dumbbell_weight_mode": "per_hand",
+    "is_unilateral": true,
+    "primary_muscle": "triceps",
+    "secondary_muscles": [],
+    "equipment": "dumbbell",
+    "instructions": [
+      "Siediti e porta un manubrio sopra la testa con una mano, sostenendo leggermente il braccio libero.",
+      "Abbassa il manubrio dietro la testa controllando la traiettoria.",
+      "Estendi il gomito tornando verticalmente in alto."
+    ],
+    "tips": [
+      "Ottimo per correggere differenze di forza tra destra e sinistra.",
+      "Mantieni il collo dritto senza spingere la testa in avanti."
+    ],
+    "default_rest_sec": 75,
+    "default_warmup_rest_sec": 30,
+    "media_poster_key": "single_arm_overhead_dumbbell_ext",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "089019c3-6b8d-5d7d-81fa-95e0465e14d2",
+    "slug": "tricep_dips_upright",
+    "name": "Dip alle Parallele (Focus Tricipiti)",
+    "discipline": "bodyweight",
+    "tracking_mode": "bodyweight",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "triceps",
+    "secondary_muscles": [
+      "chest",
+      "shoulders_front"
+    ],
+    "equipment": "bodyweight",
+    "instructions": [
+      "Sali sulle parallele con presa stretta (larghezza spalle) e busto il più verticale possibile.",
+      "Scendi tenendo i gomiti aderenti ai fianchi fino a circa 90°.",
+      "Spingi fino a completa estensione contraendo i tricipiti."
+    ],
+    "tips": [
+      "Supporta zavorre positive o assistenza negativa.",
+      "Non incassare la testa tra le spalle."
+    ],
+    "default_rest_sec": 150,
+    "default_warmup_rest_sec": 60,
+    "media_poster_key": "tricep_dips_upright",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "781dabd9-39c8-5f68-a711-1d28a3b5c966",
+    "slug": "tricep_dip_machine",
+    "name": "Dip Machine (Seduto)",
+    "discipline": "machines_cables",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "triceps",
+    "secondary_muscles": [
+      "chest",
+      "shoulders_front"
+    ],
+    "equipment": "machine",
+    "instructions": [
+      "Siediti, regola il sedile e blocca la cintura o i cuscinetti se presenti.",
+      "Afferra le maniglie con gomiti stretti e spingi verso il basso fino a completa estensione.",
+      "Risali lentamente fino a 90° al gomito."
+    ],
+    "tips": [
+      "Permette carichi elevati con grande stabilità.",
+      "Mantieni le spalle depresse per tutta la serie."
+    ],
+    "default_rest_sec": 90,
+    "default_warmup_rest_sec": 45,
+    "media_poster_key": "tricep_dip_machine",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "d12b5867-e518-5c9b-84ba-7dd25ca239b7",
+    "slug": "cable_tricep_kickback",
+    "name": "Kickback Tricipiti al Cavo",
+    "discipline": "machines_cables",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": true,
+    "primary_muscle": "triceps",
+    "secondary_muscles": [],
+    "equipment": "cable",
+    "instructions": [
+      "Imposta il cavo all'altezza dell'anca, inclina il busto avanti e porta il gomito in linea con la schiena.",
+      "Estendi completamente il braccio indietro contraendo il tricipite.",
+      "Torna a 90° di flessione senza far scendere il gomito."
+    ],
+    "tips": [
+      "Molto superiore alla versione con manubrio perché mantiene tensione lungo tutta la corsa.",
+      "Tieni la spalla ferma per tutto l'esercizio."
+    ],
+    "default_rest_sec": 60,
+    "default_warmup_rest_sec": 30,
+    "media_poster_key": "cable_tricep_kickback",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "2cb15316-2508-5086-84ab-f16b25176d30",
+    "slug": "diamond_push_ups",
+    "name": "Piegamenti a Diamante (Diamond Push-Up)",
+    "discipline": "bodyweight",
+    "tracking_mode": "bodyweight",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "triceps",
+    "secondary_muscles": [
+      "chest",
+      "shoulders_front",
+      "abs"
+    ],
+    "equipment": "bodyweight",
+    "instructions": [
+      "Posiziona le mani vicine sotto lo sterno formando un triangolo con pollici e indici.",
+      "Mantieni il corpo rigido e scendi tenendo i gomiti vicino al busto.",
+      "Spingi forte fino a distendere le braccia."
+    ],
+    "tips": [
+      "Se i polsi soffrono, allarga leggermente le mani mantenendo i gomiti stretti.",
+      "Ottimo esercizio a corpo libero ad alta attivazione tricipitale."
+    ],
+    "default_rest_sec": 90,
+    "default_warmup_rest_sec": 45,
+    "media_poster_key": "diamond_push_ups",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "a50481e7-0de0-5aa5-9b82-7f6851dd7547",
+    "slug": "barbell_back_squat",
+    "name": "Squat con Bilanciere (Back Squat)",
+    "discipline": "free_weights",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "quads",
+    "secondary_muscles": [
+      "glutes",
+      "hamstrings",
+      "lower_back",
+      "abs"
+    ],
+    "equipment": "barbell",
+    "instructions": [
+      "Posiziona il bilanciere sui trapezi, stacca dal rack e fai due passi indietro.",
+      "Piedi poco oltre la larghezza spalle, punte leggermente extraruotate.",
+      "Inspira nel core (bracing), scendi controllato portando le ginocchia in linea con le punte almeno fino al parallelo.",
+      "Spingi con tutta la pianta del piede risalendo in modo fluido."
+    ],
+    "tips": [
+      "Mantieni il peso centrato sul mesopiede, evitando di sollevare i talloni.",
+      "Usa sempre le barre di sicurezza nel rack."
+    ],
+    "default_rest_sec": 210,
+    "default_warmup_rest_sec": 90,
+    "media_poster_key": "barbell_back_squat",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "b209ee2b-d791-5ef2-9ba6-a58ff69ececf",
+    "slug": "barbell_front_squat",
+    "name": "Front Squat con Bilanciere",
+    "discipline": "free_weights",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "quads",
+    "secondary_muscles": [
+      "glutes",
+      "abs",
+      "back_upper"
+    ],
+    "equipment": "barbell",
+    "instructions": [
+      "Appoggia il bilanciere sui deltoidi anteriori con presa clean o a braccia incrociate.",
+      "Tieni i gomiti alti durante tutta la discesa per non far rotolare la barra avanti.",
+      "Scendi in profondità mantenendo il busto molto verticale.",
+      "Risali spingendo i gomiti verso l'alto."
+    ],
+    "tips": [
+      "Enfatizza maggiormente i quadricipiti e riduce il taglio lombare.",
+      "Un leggero rialzo sotto i talloni può aiutare se la mobilità di caviglia è limitata."
+    ],
+    "default_rest_sec": 180,
+    "default_warmup_rest_sec": 75,
+    "media_poster_key": "barbell_front_squat",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "c75ded6f-7e7d-534f-bff4-d0a68ea800a2",
+    "slug": "goblet_squat",
+    "name": "Goblet Squat con Manubrio/Kettlebell",
+    "discipline": "free_weights",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "quads",
+    "secondary_muscles": [
+      "glutes",
+      "abs"
+    ],
+    "equipment": "dumbbell",
+    "instructions": [
+      "Impugna verticalmente un manubrio o kettlebell davanti al petto con gomiti vicini al corpo.",
+      "Scendi in squat profondo aprendo le ginocchia verso l'esterno con il busto dritto.",
+      "Spingi sui piedi risalendo fino a completa estensione."
+    ],
+    "tips": [
+      "Ottimo per neofiti per apprendere la meccanica dello squat.",
+      "Inserisci il peso del singolo manubrio impugnato con entrambe le mani."
+    ],
+    "default_rest_sec": 120,
+    "default_warmup_rest_sec": 45,
+    "media_poster_key": "goblet_squat",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "b9622647-36b0-55a1-bcc4-342da65dfb55",
+    "slug": "hack_squat_machine",
+    "name": "Hack Squat Macchina",
+    "discipline": "machines_cables",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "quads",
+    "secondary_muscles": [
+      "glutes"
+    ],
+    "equipment": "machine",
+    "instructions": [
+      "Appoggia bene schiena e spalle ai cuscinetti, posizionando i piedi medio-bassi sulla pedana.",
+      "Sgancia i fermi e scendi lentamente fino alla massima flessione di ginocchio confortevole.",
+      "Spingi con forza mantenendo i glutei e la schiena sempre incollati allo schienale."
+    ],
+    "tips": [
+      "Non staccare i talloni dalla pedana nel punto più basso.",
+      "Controlla la risalita senza iperestendere di scatto le ginocchia."
+    ],
+    "default_rest_sec": 180,
+    "default_warmup_rest_sec": 60,
+    "media_poster_key": "hack_squat_machine",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "97c2d2d3-8d47-5bdc-b974-2a80913fe336",
+    "slug": "pendulum_squat",
+    "name": "Pendulum Squat",
+    "discipline": "machines_cables",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "quads",
+    "secondary_muscles": [
+      "glutes"
+    ],
+    "equipment": "machine",
+    "instructions": [
+      "Posiziona spalle e schiena sul supporto e piedi stabili sulla pedana.",
+      "Scendi seguendo la curva ad arco della macchina fino a massima profondità.",
+      "Risali con spinta continua dei quadricipiti."
+    ],
+    "tips": [
+      "Permette una grandissima flessione del ginocchio con minimo stress sulla schiena.",
+      "Regola il fermo inferiore alla tua reale mobilità."
+    ],
+    "default_rest_sec": 180,
+    "default_warmup_rest_sec": 60,
+    "media_poster_key": "pendulum_squat",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "9929212d-4ffa-5be8-bd3c-b26af895129d",
+    "slug": "leg_press_45",
+    "name": "Leg Press 45°",
+    "discipline": "machines_cables",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "quads",
+    "secondary_muscles": [
+      "glutes",
+      "hamstrings"
+    ],
+    "equipment": "machine",
+    "instructions": [
+      "Siediti con glutei e bassa schiena ben aderenti allo schienale e afferra le maniglie laterali.",
+      "Posiziona i piedi sulla pedana (più in basso per focus quadricipiti, più in alto per glutei/femorali).",
+      "Scendi controllato fermandoti appena prima che il bacino si sollevi dallo schienale.",
+      "Spingi estendendo le gambe senza bloccare rigidamente le ginocchia."
+    ],
+    "tips": [
+      "Non spingere mai con le mani sulle ginocchia.",
+      "Registra il peso dei dischi caricati in modo coerente in ogni sessione."
+    ],
+    "default_rest_sec": 150,
+    "default_warmup_rest_sec": 60,
+    "media_poster_key": "leg_press_45",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "abf5da06-c7d1-5de0-ae82-c903831ac800",
+    "slug": "horizontal_leg_press",
+    "name": "Leg Press Orizzontale",
+    "discipline": "machines_cables",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "quads",
+    "secondary_muscles": [
+      "glutes"
+    ],
+    "equipment": "machine",
+    "instructions": [
+      "Regola la distanza del sedile per partire con le ginocchia flesse a circa 90–100°.",
+      "Spingi con tutta la pianta del piede mantenendo le ginocchia allineate alle punte.",
+      "Ritorna lentamente senza far sbattere il pacco pesi."
+    ],
+    "tips": [
+      "Ottima alternativa ad alta sicurezza per principianti o alto volume.",
+      "Annota la tacca del sedile nelle note."
+    ],
+    "default_rest_sec": 120,
+    "default_warmup_rest_sec": 45,
+    "media_poster_key": "horizontal_leg_press",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "98c13c00-8d85-5648-8eef-a85d4de5748a",
+    "slug": "smith_machine_squat",
+    "name": "Squat al Multipower",
+    "discipline": "machines_cables",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "quads",
+    "secondary_muscles": [
+      "glutes"
+    ],
+    "equipment": "machine",
+    "instructions": [
+      "Posiziona la barra sui trapezi e porta i piedi leggermente avanti rispetto alla verticale della barra.",
+      "Scendi lentamente in profondità sfruttando la stabilità della guida.",
+      "Risali spingendo in modo verticale sui quadricipiti."
+    ],
+    "tips": [
+      "Imposta la tara corretta del Multipower nel calcolatore dischi.",
+      "Permette un forte isolamento dei quadricipiti."
+    ],
+    "default_rest_sec": 150,
+    "default_warmup_rest_sec": 60,
+    "media_poster_key": "smith_machine_squat",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "8a6bac04-65fa-506c-aadb-a937afba48f2",
+    "slug": "leg_extension",
+    "name": "Leg Extension",
+    "discipline": "machines_cables",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "quads",
+    "secondary_muscles": [],
+    "equipment": "machine",
+    "instructions": [
+      "Regola lo schienale allineando le ginocchia al perno della macchina e il rullo sopra le caviglie.",
+      "Afferra saldamente le maniglie laterali per bloccare il bacino.",
+      "Estendi le gambe fino a contrazione completa, fermandoti mezzo secondo in cima.",
+      "Scendi lentamente controllando la fase negativa."
+    ],
+    "tips": [
+      "Evita di slanciare il carico di colpo in partenza.",
+      "Ottimo per stimolare il retto femorale, poco sollecitato dagli squat."
+    ],
+    "default_rest_sec": 90,
+    "default_warmup_rest_sec": 45,
+    "media_poster_key": "leg_extension",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "038441ad-73a9-5dd9-93d4-a64946688192",
+    "slug": "bulgarian_split_squat",
+    "name": "Bulgarian Split Squat con Manubri",
+    "discipline": "free_weights",
+    "tracking_mode": "dumbbell",
+    "dumbbell_weight_mode": "per_hand",
+    "is_unilateral": true,
+    "primary_muscle": "quads",
+    "secondary_muscles": [
+      "glutes",
+      "hamstrings"
+    ],
+    "equipment": "dumbbell",
+    "instructions": [
+      "Appoggia il dorso del piede posteriore su una panca dietro di te.",
+      "Scendi verticalmente piegando il ginocchio anteriore fino a portare la coscia parallela al suolo.",
+      "Spingi forte con il piede anteriore per risalire."
+    ],
+    "tips": [
+      "Busto più verticale = focus quadricipiti; busto leggermente inclinato = focus glutei.",
+      "Inizia sempre dalla gamba più debole."
+    ],
+    "default_rest_sec": 120,
+    "default_warmup_rest_sec": 45,
+    "media_poster_key": "bulgarian_split_squat",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "a6e0a6a6-876f-5ec7-9dcf-9e2d6b5875a9",
+    "slug": "dumbbell_walking_lunges",
+    "name": "Affondi Camminati con Manubri",
+    "discipline": "free_weights",
+    "tracking_mode": "dumbbell",
+    "dumbbell_weight_mode": "per_hand",
+    "is_unilateral": true,
+    "primary_muscle": "quads",
+    "secondary_muscles": [
+      "glutes",
+      "hamstrings"
+    ],
+    "equipment": "dumbbell",
+    "instructions": [
+      "Tieni un manubrio per mano e fai un passo ampio in avanti.",
+      "Scendi piegando entrambe le ginocchia finché il ginocchio posteriore sfiora il pavimento.",
+      "Spingi con la gamba anteriore per avanzare direttamente al passo successivo."
+    ],
+    "tips": [
+      "Mantieni il busto stabile e controlla che il ginocchio anteriore non ceda verso l'interno.",
+      "Indica se conti le ripetizioni per singola gamba."
+    ],
+    "default_rest_sec": 120,
+    "default_warmup_rest_sec": 45,
+    "media_poster_key": "dumbbell_walking_lunges",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "10e0dcb2-884f-551d-8590-ca04223725eb",
+    "slug": "dumbbell_reverse_lunges",
+    "name": "Affondi Indietro con Manubri",
+    "discipline": "free_weights",
+    "tracking_mode": "dumbbell",
+    "dumbbell_weight_mode": "per_hand",
+    "is_unilateral": true,
+    "primary_muscle": "quads",
+    "secondary_muscles": [
+      "glutes",
+      "hamstrings"
+    ],
+    "equipment": "dumbbell",
+    "instructions": [
+      "In piedi con i manubri lungo i fianchi, fai un passo indietro controllato.",
+      "Abbassa il ginocchio posteriore verso terra mantenendo il peso sulla gamba anteriore.",
+      "Spingi con il tallone anteriore per tornare in posizione eretta."
+    ],
+    "tips": [
+      "Più gentili sulle ginocchia rispetto agli affondi in avanti.",
+      "Ottimo equilibrio e controllo del movimento."
+    ],
+    "default_rest_sec": 120,
+    "default_warmup_rest_sec": 45,
+    "media_poster_key": "dumbbell_reverse_lunges",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "4bc84023-1992-58cc-a17c-fb0e473e9563",
+    "slug": "dumbbell_step_up",
+    "name": "Step-Up su Box con Manubri",
+    "discipline": "free_weights",
+    "tracking_mode": "dumbbell",
+    "dumbbell_weight_mode": "per_hand",
+    "is_unilateral": true,
+    "primary_muscle": "quads",
+    "secondary_muscles": [
+      "glutes"
+    ],
+    "equipment": "dumbbell",
+    "instructions": [
+      "Appoggia un piede su un box o panca stabile (altezza ginocchio o poco sotto).",
+      "Spingi esclusivamente con la gamba sul box per salire fino in cima senza darti spinta col piede a terra.",
+      "Scendi lentamente controllando la frenata con la stessa gamba."
+    ],
+    "tips": [
+      "Controlla la discesa senza lasciarti cadere di colpo.",
+      "Inizia dal lato più debole."
+    ],
+    "default_rest_sec": 90,
+    "default_warmup_rest_sec": 45,
+    "media_poster_key": "dumbbell_step_up",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "1701630f-88a2-5ea6-adf2-2000d94095f9",
+    "slug": "sissy_squat",
+    "name": "Sissy Squat",
+    "discipline": "bodyweight",
+    "tracking_mode": "bodyweight",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "quads",
+    "secondary_muscles": [
+      "abs"
+    ],
+    "equipment": "bodyweight",
+    "instructions": [
+      "Tieniti a un supporto stabile con una mano (o usa l'apposita panca Sissy Squat).",
+      "Solleva i talloni, porta le ginocchia avanti e inclina il busto indietro mantenendo anche estese.",
+      "Scendi fino a un allungamento profondo ma privo di dolore ai tendini.",
+      "Risali contraendo forte i quadricipiti."
+    ],
+    "tips": [
+      "Inizia sempre a corpo libero e con escursione graduale.",
+      "Mantieni linea retta da ginocchia a spalle."
+    ],
+    "default_rest_sec": 90,
+    "default_warmup_rest_sec": 30,
+    "media_poster_key": "sissy_squat",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "897e6a0d-f8a8-5066-9ad4-ccd46c968269",
+    "slug": "pistol_squat",
+    "name": "Pistol Squat (Squat su Una Gamba)",
+    "discipline": "bodyweight",
+    "tracking_mode": "bodyweight",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": true,
+    "primary_muscle": "quads",
+    "secondary_muscles": [
+      "glutes",
+      "abs"
+    ],
+    "equipment": "bodyweight",
+    "instructions": [
+      "In equilibrio su una gamba, distendi l'altra gamba dritta davanti a te.",
+      "Scendi lentamente fino in accosciata completa tenendo le braccia avanti per bilanciarti.",
+      "Spingi con tutta la pianta del piede per tornare in piedi."
+    ],
+    "tips": [
+      "Richiede ottima mobilità di caviglia e forza unilaterale.",
+      "Puoi usare un rialzo sotto il tallone o un box dietro come progressione."
+    ],
+    "default_rest_sec": 120,
+    "default_warmup_rest_sec": 45,
+    "media_poster_key": "pistol_squat",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "8e331400-cc2b-5a33-9c56-6841196f6c73",
+    "slug": "wall_sit",
+    "name": "Wall Sit (Isometria al Muro)",
+    "discipline": "bodyweight",
+    "tracking_mode": "timed",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "quads",
+    "secondary_muscles": [
+      "glutes"
+    ],
+    "equipment": "bodyweight",
+    "instructions": [
+      "Appoggia tutta la schiena al muro e scivola giù fino a formare angoli di 90° a ginocchia e anche.",
+      "Tieni i piedi alla larghezza delle spalle e le mani fuori dalle cosce.",
+      "Mantieni la posizione per tutta la durata target respirando regolarmente."
+    ],
+    "tips": [
+      "Non appoggiare le mani sulle gambe per aiutarti.",
+      "Puoi tenere un disco in grembo per aggiungere sovraccarico."
+    ],
+    "default_rest_sec": 90,
+    "default_warmup_rest_sec": 30,
+    "media_poster_key": "wall_sit",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "d21ed5bc-023b-53c2-b813-8faaf437361c",
+    "slug": "barbell_romanian_deadlift",
+    "name": "Stacco Rumeno con Bilanciere (RDL)",
+    "discipline": "free_weights",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "hamstrings",
+    "secondary_muscles": [
+      "glutes",
+      "lower_back",
+      "forearms"
+    ],
+    "equipment": "barbell",
+    "instructions": [
+      "Parti in piedi con il bilanciere in mano, piedi a larghezza bacino e ginocchia leggermente sbloccate.",
+      "Spingi il bacino indietro (hip hinge) mantenendo la schiena neutra e il bilanciere rasente alle cosce/tibie.",
+      "Scendi finché il bacino smette di arretrare (di solito sotto le ginocchia o metà tibia).",
+      "Risali spingendo le anche in avanti contraendo glutei e femorali."
+    ],
+    "tips": [
+      "Non scendere oltre la tua mobilità arrotondando la zona lombare.",
+      "Le ginocchia mantengono lo stesso leggero angolo fisso per tutta la ripetizione."
+    ],
+    "default_rest_sec": 180,
+    "default_warmup_rest_sec": 60,
+    "media_poster_key": "barbell_romanian_deadlift",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "2545a070-70b3-5baf-a985-72e20c24f493",
+    "slug": "dumbbell_romanian_deadlift",
+    "name": "Stacco Rumeno con Manubri (RDL)",
+    "discipline": "free_weights",
+    "tracking_mode": "dumbbell",
+    "dumbbell_weight_mode": "per_hand",
+    "is_unilateral": false,
+    "primary_muscle": "hamstrings",
+    "secondary_muscles": [
+      "glutes",
+      "lower_back"
+    ],
+    "equipment": "dumbbell",
+    "instructions": [
+      "Tieni i manubri davanti o leggermente ai lati delle cosce con spalle depresse.",
+      "Arretra il bacino mantenendo la schiena piatta e il carico vicino alle gambe.",
+      "Senti il forte allungamento dei femorali e risali contraendo i glutei."
+    ],
+    "tips": [
+      "Non guardare allo specchio alzando il mento: tieni il collo in linea con la schiena.",
+      "Usa fasce per la presa se gli avambracci cedono prima dei femorali."
+    ],
+    "default_rest_sec": 120,
+    "default_warmup_rest_sec": 45,
+    "media_poster_key": "dumbbell_romanian_deadlift",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "08130aaf-eb16-5eb8-8504-39fe0c48caf0",
+    "slug": "single_leg_dumbbell_rdl",
+    "name": "Stacco Rumeno Unilaterale con Manubrio",
+    "discipline": "free_weights",
+    "tracking_mode": "dumbbell",
+    "dumbbell_weight_mode": "per_hand",
+    "is_unilateral": true,
+    "primary_muscle": "hamstrings",
+    "secondary_muscles": [
+      "glutes",
+      "abs"
+    ],
+    "equipment": "dumbbell",
+    "instructions": [
+      "In piedi su una gamba con ginocchio leggermente flesso, tieni il manubrio nella mano opposta (o entrambe).",
+      "Inclina il busto avanti mentre l'altra gamba si estende indietro in linea col tronco.",
+      "Mantieni il bacino parallelo al pavimento senza ruotarlo di lato.",
+      "Risali spingendo il piede d'appoggio a terra."
+    ],
+    "tips": [
+      "Puoi appoggiare leggermente la punta del piede dietro a terra (versione B-Stance) per maggiore stabilità e carico.",
+      "Inizia dal lato meno forte."
+    ],
+    "default_rest_sec": 90,
+    "default_warmup_rest_sec": 30,
+    "media_poster_key": "single_leg_dumbbell_rdl",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "6e48bbf8-da84-5031-978e-5516801eb343",
+    "slug": "stiff_leg_deadlift",
+    "name": "Stacco a Gambe Semitese",
+    "discipline": "free_weights",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "hamstrings",
+    "secondary_muscles": [
+      "glutes",
+      "lower_back"
+    ],
+    "equipment": "barbell",
+    "instructions": [
+      "Parti con il bilanciere da terra (o da rialzi bassi) con bacino più alto rispetto allo stacco classico.",
+      "Con ginocchia quasi distese e schiena neutra, stacca il carico estendendo l'anca.",
+      "Riporta il bilanciere fino a sfiorare terra controllando l'allungamento dei femorali."
+    ],
+    "tips": [
+      "Richiede controllo scrupoloso della zona lombare.",
+      "Non iperestendere le ginocchia bloccandole indietro."
+    ],
+    "default_rest_sec": 180,
+    "default_warmup_rest_sec": 60,
+    "media_poster_key": "stiff_leg_deadlift",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "eb2c399c-a6d9-545f-b1cb-1d20c488c033",
+    "slug": "barbell_good_morning",
+    "name": "Good Morning con Bilanciere",
+    "discipline": "free_weights",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "hamstrings",
+    "secondary_muscles": [
+      "lower_back",
+      "glutes"
+    ],
+    "equipment": "barbell",
+    "instructions": [
+      "Posiziona il bilanciere sui trapezi come nello squat, dentro al rack con barre di sicurezza.",
+      "Sblocca leggermente le ginocchia e spingi il bacino indietro inclinando il busto a schiena piatta.",
+      "Fermati appena prima del parallelo al pavimento e risali estendendo le anche."
+    ],
+    "tips": [
+      "Inizia con carichi molto leggeri per padroneggiare la leva.",
+      "Mantieni sempre l'addome ben compatto."
+    ],
+    "default_rest_sec": 150,
+    "default_warmup_rest_sec": 60,
+    "media_poster_key": "barbell_good_morning",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "dc4cd1a5-4d22-5ae2-a7b1-1bd5f990fea0",
+    "slug": "lying_leg_curl",
+    "name": "Leg Curl Sdraiato (Prone)",
+    "discipline": "machines_cables",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "hamstrings",
+    "secondary_muscles": [
+      "calves"
+    ],
+    "equipment": "machine",
+    "instructions": [
+      "Sdraiati prono allineando le ginocchia al perno della macchina e il rullo dietro le caviglie.",
+      "Tieni i fianchi schiacciati contro la panca per tutta la serie.",
+      "Fletti le ginocchia portando il rullo verso i glutei con pausa di mezzo secondo.",
+      "Rilascia lentamente fino a quasi estendere le gambe."
+    ],
+    "tips": [
+      "Non sollevare il bacino dalla panca quando il carico diventa pesante.",
+      "Mantieni i piedi in posizione neutra o leggermente flessi."
+    ],
+    "default_rest_sec": 90,
+    "default_warmup_rest_sec": 45,
+    "media_poster_key": "lying_leg_curl",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "4672b98a-c126-5d72-a3a9-57152ddcf10e",
+    "slug": "seated_leg_curl",
+    "name": "Leg Curl Seduto",
+    "discipline": "machines_cables",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "hamstrings",
+    "secondary_muscles": [
+      "calves"
+    ],
+    "equipment": "machine",
+    "instructions": [
+      "Regola lo schienale e blocca bene il cuscinetto sopra le cosce per immobilizzare le gambe.",
+      "Allinea le ginocchia al perno della macchina.",
+      "Spingi il rullo sotto la sedia fino a massima flessione del ginocchio.",
+      "Torna lentamente fino alla piena estensione."
+    ],
+    "tips": [
+      "La posizione seduta pre-allunga i femorali all'anca, rendendolo molto efficace per l'ipertrofia.",
+      "Inclinare leggermente il busto in avanti aumenta ulteriormente lo stretch."
+    ],
+    "default_rest_sec": 90,
+    "default_warmup_rest_sec": 45,
+    "media_poster_key": "seated_leg_curl",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "4dedf997-6663-557b-a497-5eb73d0198d9",
+    "slug": "standing_single_leg_curl",
+    "name": "Leg Curl in Piedi Unilaterale",
+    "discipline": "machines_cables",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": true,
+    "primary_muscle": "hamstrings",
+    "secondary_muscles": [],
+    "equipment": "machine",
+    "instructions": [
+      "Appoggia la coscia sul supporto della macchina con il ginocchio allineato al perno.",
+      "Fletti il ginocchio portando il tallone verso il gluteo senza inarcare la schiena.",
+      "Scendi in controllo mantenendo tensione continua."
+    ],
+    "tips": [
+      "Ottimo per eliminare asimmetrie tra gamba destra e sinistra.",
+      "Tieni il bacino fermo contro l'appoggio."
+    ],
+    "default_rest_sec": 75,
+    "default_warmup_rest_sec": 30,
+    "media_poster_key": "standing_single_leg_curl",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "167923a4-c37d-5dd9-8673-b6691af62792",
+    "slug": "nordic_hamstring_curl",
+    "name": "Nordic Hamstring Curl",
+    "discipline": "bodyweight",
+    "tracking_mode": "bodyweight",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "hamstrings",
+    "secondary_muscles": [
+      "glutes",
+      "abs"
+    ],
+    "equipment": "bodyweight",
+    "instructions": [
+      "Inginocchiati su un tappetino bloccando saldamente le caviglie sotto un supporto o con un partner.",
+      "Mantieni una linea retta da ginocchia a spalle (senza piegarti alle anche).",
+      "Scendi in avanti il più lentamente possibile frenando con i femorali finché cedi, ammortizzando con le mani.",
+      "Spingiti leggermente con le mani per risalire tirando con i femorali."
+    ],
+    "tips": [
+      "Esercizio eccentrico molto intenso: inizia con poche ripetizioni e massima cautela.",
+      "Puoi usare un elastico legato dietro per facilitare la discesa."
+    ],
+    "default_rest_sec": 120,
+    "default_warmup_rest_sec": 45,
+    "media_poster_key": "nordic_hamstring_curl",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "02c8bb82-38a0-5dc7-9022-0f52bc7865b4",
+    "slug": "barbell_hip_thrust",
+    "name": "Hip Thrust con Bilanciere",
+    "discipline": "free_weights",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "glutes",
+    "secondary_muscles": [
+      "hamstrings",
+      "quads"
+    ],
+    "equipment": "barbell",
+    "instructions": [
+      "Appoggia la parte bassa delle scapole su una panca stabile e posiziona il bilanciere (con pad) sulla piega dell'anca.",
+      "Piedi a larghezza spalle in modo che in cima le tibie siano verticali (90° al ginocchio).",
+      "Spingi sui talloni portando il bacino in linea con spalle e ginocchia, contraendo forte i glutei.",
+      "Scendi controllato mantenendo il mento leggermente chiuso verso lo sterno."
+    ],
+    "tips": [
+      "Non iperestendere la bassa schiena in cima: ruota leggermente il bacino (retroversione) stringendo i glutei.",
+      "Usa un cuscinetto spesso sul bilanciere."
+    ],
+    "default_rest_sec": 150,
+    "default_warmup_rest_sec": 60,
+    "media_poster_key": "barbell_hip_thrust",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "b191032f-44f4-5920-b8ed-ad81dd2295e4",
+    "slug": "hip_thrust_machine",
+    "name": "Hip Thrust Macchina (Glute Drive)",
+    "discipline": "machines_cables",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "glutes",
+    "secondary_muscles": [
+      "hamstrings",
+      "quads"
+    ],
+    "equipment": "machine",
+    "instructions": [
+      "Siediti, allaccia la cintura o posiziona il supporto sull'anca e pianta i piedi sulla pedana.",
+      "Spingi il bacino verso l'alto fino a completa estensione dell'anca con 1 secondo di pausa.",
+      "Scendi controllato senza appoggiare il carico tra una ripetizione e l'altra."
+    ],
+    "tips": [
+      "Setup molto più rapido e stabile rispetto al bilanciere.",
+      "Tieni le ginocchia leggermente spinte verso l'esterno."
+    ],
+    "default_rest_sec": 120,
+    "default_warmup_rest_sec": 45,
+    "media_poster_key": "hip_thrust_machine",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "3d804fc5-a86d-5bdd-be9e-992d52a606a8",
+    "slug": "glute_bridge_barbell",
+    "name": "Glute Bridge a Terra con Bilanciere",
+    "discipline": "free_weights",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "glutes",
+    "secondary_muscles": [
+      "hamstrings"
+    ],
+    "equipment": "barbell",
+    "instructions": [
+      "Sdraiati supino a terra con ginocchia piegate e bilanciere (con pad) sopra le anche.",
+      "Spingi sui talloni sollevando il bacino fino a linea retta spalle-ginocchia.",
+      "Mantieni 1 secondo la contrazione dei glutei e riscendi."
+    ],
+    "tips": [
+      "Escursione più corta rispetto all'Hip Thrust ma carico molto diretto sui glutei.",
+      "Tieni le costole basse per non inarcare la schiena."
+    ],
+    "default_rest_sec": 120,
+    "default_warmup_rest_sec": 45,
+    "media_poster_key": "glute_bridge_barbell",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "6ec746be-deba-556c-8476-bc4490ba7bc7",
+    "slug": "cable_glute_kickback",
+    "name": "Slanci Glutei al Cavo (Cable Kickback)",
+    "discipline": "machines_cables",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": true,
+    "primary_muscle": "glutes",
+    "secondary_muscles": [
+      "hamstrings"
+    ],
+    "equipment": "cable",
+    "instructions": [
+      "Indossa la cavigliera collegata al cavo basso e appoggia le mani alla struttura inclinando leggermente il busto.",
+      "Estendi la gamba indietro e leggermente verso l'esterno contraendo il gluteo.",
+      "Fermati prima che la zona lombare inizi a inarcarsi.",
+      "Ritorna in avanti in controllo."
+    ],
+    "tips": [
+      "Movimento guidato dal gluteo, non dalla schiena.",
+      "Lavora prima il lato più debole."
+    ],
+    "default_rest_sec": 75,
+    "default_warmup_rest_sec": 30,
+    "media_poster_key": "cable_glute_kickback",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "4a28ad3b-6430-5b3a-b337-85b4200869fb",
+    "slug": "cable_pull_through",
+    "name": "Cable Pull-Through",
+    "discipline": "machines_cables",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "glutes",
+    "secondary_muscles": [
+      "hamstrings",
+      "lower_back"
+    ],
+    "equipment": "cable",
+    "instructions": [
+      "Aggancia la corda al cavo basso, mettiti di spalle alla torre con la corda tra le gambe.",
+      "Fai due passi avanti, sblocca le ginocchia e porta il bacino indietro con schiena neutra.",
+      "Estendi energicamente le anche stringendo i glutei fino a tornare eretto."
+    ],
+    "tips": [
+      "Tieni le braccia rilassate e tese: non tirare con spalle o bicipiti.",
+      "Ottimo per insegnare il movimento di hip hinge."
+    ],
+    "default_rest_sec": 90,
+    "default_warmup_rest_sec": 45,
+    "media_poster_key": "cable_pull_through",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "7eeca2bb-d1a5-594a-9f5d-ce834e768984",
+    "slug": "kettlebell_swing",
+    "name": "Kettlebell Swing (Russo)",
+    "discipline": "free_weights",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "glutes",
+    "secondary_muscles": [
+      "hamstrings",
+      "lower_back",
+      "abs",
+      "cardio_full"
+    ],
+    "equipment": "kettlebell",
+    "instructions": [
+      "Piedi leggermente oltre le spalle, impugna il kettlebell a due mani e portalo tra le cosce piegando le anche.",
+      "Estendi esplosivamente anche e glutei proiettando il kettlebell fino all'altezza del petto.",
+      "Lascia ricadere il kettlebell e assorbi il movimento piegando le anche solo all'ultimo istante."
+    ],
+    "tips": [
+      "È una spinta d'anca esplosiva, NON uno squat e NON un'alzata frontale di spalle.",
+      "Mantieni sempre la schiena neutra e l'addome rigido."
+    ],
+    "default_rest_sec": 90,
+    "default_warmup_rest_sec": 45,
+    "media_poster_key": "kettlebell_swing",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "cc141d20-7bb3-5e76-a367-9f1ccd95ac30",
+    "slug": "glute_focused_hyperextension",
+    "name": "Hyperextension a 45° (Focus Glutei)",
+    "discipline": "bodyweight",
+    "tracking_mode": "bodyweight",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "glutes",
+    "secondary_muscles": [
+      "hamstrings",
+      "lower_back"
+    ],
+    "equipment": "machine",
+    "instructions": [
+      "Posiziona il cuscinetto basso sotto le anche e ruota leggermente le punte dei piedi in fuori.",
+      "Arrotonda leggermente la parte alta della schiena mantenendo il mento vicino al petto.",
+      "Risali spingendo il bacino contro il cuscinetto e contraendo forte i glutei senza iperestendere la schiena."
+    ],
+    "tips": [
+      "Tieni un manubrio o disco vicino al corpo per progredire nel carico.",
+      "Concentrati sullo strizzare i glutei in salita."
+    ],
+    "default_rest_sec": 90,
+    "default_warmup_rest_sec": 45,
+    "media_poster_key": "glute_focused_hyperextension",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "3d2e9567-efc8-5062-8c80-29089858994d",
+    "slug": "frog_pump",
+    "name": "Frog Pump",
+    "discipline": "bodyweight",
+    "tracking_mode": "bodyweight",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "glutes",
+    "secondary_muscles": [],
+    "equipment": "bodyweight",
+    "instructions": [
+      "Sdraiati supino, unisci le piante dei piedi tra loro lasciando aprire le ginocchia verso l'esterno.",
+      "Appoggia i gomiti a terra per stabilità e spingi il bacino verso l'alto contraendo i glutei.",
+      "Scendi controllato e ripeti a ritmo costante."
+    ],
+    "tips": [
+      "Ottimo finisher metabolico ad alte ripetizioni (20–30 rip).",
+      "Puoi appoggiare un manubrio sulle anche."
+    ],
+    "default_rest_sec": 60,
+    "default_warmup_rest_sec": 30,
+    "media_poster_key": "frog_pump",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "0360d618-798e-5751-8f65-7fa6a89a7572",
+    "slug": "reverse_hyperextension",
+    "name": "Reverse Hyperextension",
+    "discipline": "machines_cables",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "glutes",
+    "secondary_muscles": [
+      "hamstrings",
+      "lower_back"
+    ],
+    "equipment": "machine",
+    "instructions": [
+      "Sdraiati prono sulla panca della macchina con le gambe penzoloni e le caviglie nei cinturini.",
+      "Solleva le gambe indietro estendendo le anche fino ad allinearle col busto.",
+      "Controlla il ritorno evitando di oscillare con slancio eccessivo."
+    ],
+    "tips": [
+      "Rafforza la catena posteriore decomprimendo la zona lombare.",
+      "Contrai i glutei nel punto più alto."
+    ],
+    "default_rest_sec": 90,
+    "default_warmup_rest_sec": 45,
+    "media_poster_key": "reverse_hyperextension",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "08b44550-a8f6-5325-98de-960922c499a9",
+    "slug": "standing_calf_raise_machine",
+    "name": "Calf in Piedi alla Macchina",
+    "discipline": "machines_cables",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "calves",
+    "secondary_muscles": [],
+    "equipment": "machine",
+    "instructions": [
+      "Appoggia gli avampiedi sul gradino e le spalle sotto i cuscinetti con ginocchia quasi distese.",
+      "Scendi lentamente fino al massimo allungamento dei polpacci facendo una pausa di 1–2 secondi in basso.",
+      "Spingi forte sulle punte fino alla massima contrazione in alto."
+    ],
+    "tips": [
+      "La pausa in basso elimina il rimbalzo del tendine d'Achille e moltiplica lo stimolo.",
+      "Esegui il movimento completo senza molleggiare."
+    ],
+    "default_rest_sec": 75,
+    "default_warmup_rest_sec": 30,
+    "media_poster_key": "standing_calf_raise_machine",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "656cc3cd-e51b-59ae-b3bf-307836b76193",
+    "slug": "seated_calf_raise",
+    "name": "Calf Seduto alla Macchina",
+    "discipline": "machines_cables",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "calves",
+    "secondary_muscles": [],
+    "equipment": "machine",
+    "instructions": [
+      "Siediti, blocca il cuscinetto appena sopra le ginocchia e appoggia gli avampiedi sulla pedana.",
+      "Abbassa i talloni in pieno allungamento con breve pausa.",
+      "Solleva i talloni il più in alto possibile contraendo il soleo."
+    ],
+    "tips": [
+      "A ginocchio flesso lavora prevalentemente il muscolo soleo.",
+      "Evita rimbalzi veloci."
+    ],
+    "default_rest_sec": 75,
+    "default_warmup_rest_sec": 30,
+    "media_poster_key": "seated_calf_raise",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "6b32b138-d7ef-56bb-9ad7-d0e014f740f0",
+    "slug": "leg_press_calf_raise",
+    "name": "Calf alla Leg Press",
+    "discipline": "machines_cables",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "calves",
+    "secondary_muscles": [],
+    "equipment": "machine",
+    "instructions": [
+      "Posiziona solo gli avampiedi sul bordo inferiore della pedana con gambe quasi tese (non bloccate).",
+      "Lascia flettere le caviglie fino a pieno allungamento con breve fermo.",
+      "Spingi la pedana estendendo completamente le caviglie."
+    ],
+    "tips": [
+      "Tieni sempre i fermi di sicurezza inseriti nel caso i piedi scivolino.",
+      "Usa scarpe con buona aderenza."
+    ],
+    "default_rest_sec": 75,
+    "default_warmup_rest_sec": 30,
+    "media_poster_key": "leg_press_calf_raise",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "e92e2575-5194-5e82-87a9-746bc9d09b80",
+    "slug": "smith_calf_raise",
+    "name": "Calf in Piedi al Multipower",
+    "discipline": "machines_cables",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "calves",
+    "secondary_muscles": [],
+    "equipment": "machine",
+    "instructions": [
+      "Posiziona uno step stabile sotto la barra del Multipower e appoggia il bilanciere sui trapezi.",
+      "Appoggia gli avampiedi sul bordo dello step lasciando scendere lentamente i talloni in pieno allungamento.",
+      "Fai una pausa di 1 secondo in basso e spingi fino alla massima estensione delle caviglie."
+    ],
+    "tips": [
+      "Pausa di 1 secondo in basso a ogni ripetizione per evitare il rimbalzo elastico.",
+      "Imposta la tara corretta della barra guidata nel calcolatore dischi."
+    ],
+    "default_rest_sec": 75,
+    "default_warmup_rest_sec": 30,
+    "media_poster_key": "smith_calf_raise",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "0932eeba-6e09-5e16-92a8-76bd85bb7910",
+    "slug": "single_leg_dumbbell_calf_raise",
+    "name": "Calf Unilaterale su Gradino con Manubrio",
+    "discipline": "free_weights",
+    "tracking_mode": "dumbbell",
+    "dumbbell_weight_mode": "per_hand",
+    "is_unilateral": true,
+    "primary_muscle": "calves",
+    "secondary_muscles": [],
+    "equipment": "dumbbell",
+    "instructions": [
+      "Sali su un gradino con un solo avampiede, tenendo un manubrio dallo stesso lato e l'altra mano su un appoggio.",
+      "Scendi lentamente col tallone sotto il livello del gradino mantenendo il ginocchio quasi disteso.",
+      "Fai una breve pausa in allungamento e risali completamente sulla punta."
+    ],
+    "tips": [
+      "Grande escursione di movimento anche con carichi contenuti.",
+      "Inizia dal polpaccio più debole."
+    ],
+    "default_rest_sec": 60,
+    "default_warmup_rest_sec": 30,
+    "media_poster_key": "single_leg_dumbbell_calf_raise",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "61c677d2-aa66-514e-8f85-7a490e90b4ee",
+    "slug": "hip_adduction_machine",
+    "name": "Adductor Machine (Adduttori)",
+    "discipline": "machines_cables",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "adductors",
+    "secondary_muscles": [],
+    "equipment": "machine",
+    "instructions": [
+      "Regola l'apertura iniziale in base alla tua mobilità senza forzare.",
+      "Siediti con schiena ben appoggiata e chiudi lentamente le cosce fino al contatto.",
+      "Riapri controllando la resistenza fino al pieno allungamento."
+    ],
+    "tips": [
+      "Non lasciar cadere le gambe verso l'esterno in apertura.",
+      "Gli adduttori contribuiscono notevolmente al volume della coscia."
+    ],
+    "default_rest_sec": 90,
+    "default_warmup_rest_sec": 30,
+    "media_poster_key": "hip_adduction_machine",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "860f29d0-123a-5317-b53d-5cd0aa0341e4",
+    "slug": "hip_abduction_machine",
+    "name": "Abductor Machine (Abduttori / Medio Gluteo)",
+    "discipline": "machines_cables",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "abductors",
+    "secondary_muscles": [
+      "glutes"
+    ],
+    "equipment": "machine",
+    "instructions": [
+      "Siediti con schiena appoggiata (o leggermente inclinata in avanti) e cuscinetti all'esterno delle ginocchia.",
+      "Spingi le ginocchia verso l'esterno contraendo il lato esterno dei glutei per 1 secondo.",
+      "Chiudi lentamente senza far toccare i pesi."
+    ],
+    "tips": [
+      "Controlla bene il ritorno: è dove si perde più spesso tensione.",
+      "Ottimo per stabilità dell'anca e forma del medio gluteo."
+    ],
+    "default_rest_sec": 75,
+    "default_warmup_rest_sec": 30,
+    "media_poster_key": "hip_abduction_machine",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "c7ac7c88-6aaa-563b-99e2-e9c67f33cf38",
+    "slug": "copenhagen_plank",
+    "name": "Copenhagen Plank (Adduttori Isometrico)",
+    "discipline": "bodyweight",
+    "tracking_mode": "timed",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": true,
+    "primary_muscle": "adductors",
+    "secondary_muscles": [
+      "obliques",
+      "abs"
+    ],
+    "equipment": "bodyweight",
+    "instructions": [
+      "Mettiti su un fianco appoggiando l'interno del ginocchio o della caviglia superiore su una panca.",
+      "Solleva il bacino formando una linea retta dalla testa ai piedi.",
+      "Mantieni la posizione per la durata stabilita, poi cambia lato."
+    ],
+    "tips": [
+      "Appoggiare il ginocchio (leva corta) è molto più accessibile rispetto alla caviglia (leva lunga).",
+      "Eccellente per prevenzione infortuni agli adduttori."
+    ],
+    "default_rest_sec": 75,
+    "default_warmup_rest_sec": 30,
+    "media_poster_key": "copenhagen_plank",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "79dc8ee4-98fb-57b9-95ab-86045447f7d3",
+    "slug": "tibialis_raise",
+    "name": "Tibialis Raise al Muro",
+    "discipline": "bodyweight",
+    "tracking_mode": "bodyweight",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "calves",
+    "secondary_muscles": [],
+    "equipment": "bodyweight",
+    "instructions": [
+      "Appoggia la schiena al muro con i piedi avanzati di circa 40–60 cm e gambe tese.",
+      "Solleva le punte dei piedi il più possibile verso le tibie contraendo il tibiale anteriore.",
+      "Abbassa lentamente fino a sfiorare il pavimento."
+    ],
+    "tips": [
+      "Più porti i piedi avanti, più l'esercizio diventa intenso.",
+      "Utile per la salute di caviglie e ginocchia (soprattutto per chi corre)."
+    ],
+    "default_rest_sec": 60,
+    "default_warmup_rest_sec": 30,
+    "media_poster_key": "tibialis_raise",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "bd398128-891d-5e54-8353-35b34253bfa9",
+    "slug": "cable_crunch",
+    "name": "Crunch al Cavo Alto (In Ginocchio)",
+    "discipline": "core_mobility",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "abs",
+    "secondary_muscles": [
+      "obliques"
+    ],
+    "equipment": "cable",
+    "instructions": [
+      "Inginocchiati di fronte al cavo alto tenendo la corda ai lati della testa/tempie.",
+      "Blocca le anche (non sederti sui talloni) e fletti la colonna portando lo sterno verso il pube.",
+      "Espira a fondo contraendo l'addome, poi risali lentamente estendendo la colonna."
+    ],
+    "tips": [
+      "Il movimento è una flessione spinale, non un semplice inchino delle anche.",
+      "Uno dei migliori esercizi per sovraccaricare progressivamente gli addominali."
+    ],
+    "default_rest_sec": 75,
+    "default_warmup_rest_sec": 30,
+    "media_poster_key": "cable_crunch",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "d09e6db0-3a9f-53c7-aa05-58a23eac1e34",
+    "slug": "hanging_leg_raise",
+    "name": "Hanging Leg Raise (Alzate Gambe alla Sbarra)",
+    "discipline": "core_mobility",
+    "tracking_mode": "bodyweight",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "abs",
+    "secondary_muscles": [
+      "forearms",
+      "obliques"
+    ],
+    "equipment": "bodyweight",
+    "instructions": [
+      "Appenditi alla sbarra a braccia tese stabilizzando il corpo senza oscillare.",
+      "Solleva le gambe tese (o ginocchia al petto) ruotando il bacino verso l'alto in chiusura.",
+      "Scendi lentamente frenando ogni dondolio."
+    ],
+    "tips": [
+      "Alzare solo le gambe a 90° lavora soprattutto i flessori dell'anca: arrotola il bacino per attivare davvero l'addome.",
+      "Puoi usare fasce o la Captain's Chair se la presa cede prima."
+    ],
+    "default_rest_sec": 90,
+    "default_warmup_rest_sec": 30,
+    "media_poster_key": "hanging_leg_raise",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "007ffb4e-95df-5ed3-8d28-981474e5b5a4",
+    "slug": "hanging_knee_raise",
+    "name": "Alzate Ginocchia alla Sbarra / Parallele",
+    "discipline": "core_mobility",
+    "tracking_mode": "bodyweight",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "abs",
+    "secondary_muscles": [
+      "obliques"
+    ],
+    "equipment": "bodyweight",
+    "instructions": [
+      "Appenditi alla sbarra o appoggia gli avambracci sugli appoggi della torre addominali.",
+      "Porta le ginocchia verso il petto arrotolando leggermente la bassa schiena.",
+      "Scendi in controllo senza oscillare."
+    ],
+    "tips": [
+      "Progressione ideale prima delle alzate a gambe tese.",
+      "Espira mentre chiudi verso l'alto."
+    ],
+    "default_rest_sec": 75,
+    "default_warmup_rest_sec": 30,
+    "media_poster_key": "hanging_knee_raise",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "aeac7522-8b58-5b51-8e9b-8f1afd5527f8",
+    "slug": "ab_wheel_rollout",
+    "name": "Ab Wheel Rollout (Ruota Addominali)",
+    "discipline": "core_mobility",
+    "tracking_mode": "bodyweight",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "abs",
+    "secondary_muscles": [
+      "back_lats",
+      "shoulders_front"
+    ],
+    "equipment": "other",
+    "instructions": [
+      "Parti in ginocchio impugnando l'Ab Wheel con bacino leggermente in retroversione (glutei contratti).",
+      "Fai rotolare la ruota in avanti tenendo le braccia tese fin dove riesci a mantenere la schiena neutra.",
+      "Tira indietro contraendo forte l'addome per tornare in partenza."
+    ],
+    "tips": [
+      "Fermati subito prima che la bassa schiena inizi a inarcarsi.",
+      "Puoi iniziare limitando la corsa contro un muro."
+    ],
+    "default_rest_sec": 90,
+    "default_warmup_rest_sec": 30,
+    "media_poster_key": "ab_wheel_rollout",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "e3c8c145-7fe0-587e-87de-fb39c832848c",
+    "slug": "machine_ab_crunch",
+    "name": "Crunch alla Macchina",
+    "discipline": "core_mobility",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "abs",
+    "secondary_muscles": [],
+    "equipment": "machine",
+    "instructions": [
+      "Siediti, blocca piedi e maniglie e arrotonda il busto verso le ginocchia.",
+      "Fai una breve pausa in contrazione espirando.",
+      "Torna indietro lentamente senza far poggiare il pacco pesi."
+    ],
+    "tips": [
+      "Tira con l'addome, non con le braccia.",
+      "Facile da progredire di carico nel tempo."
+    ],
+    "default_rest_sec": 75,
+    "default_warmup_rest_sec": 30,
+    "media_poster_key": "machine_ab_crunch",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "09fbe3cf-f887-5857-bb74-5ecd15638655",
+    "slug": "decline_sit_up",
+    "name": "Crunch / Sit-Up su Panca Declinata",
+    "discipline": "core_mobility",
+    "tracking_mode": "bodyweight",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "abs",
+    "secondary_muscles": [],
+    "equipment": "bodyweight",
+    "instructions": [
+      "Blocca le caviglie sui rulli della panca declinata con mani al petto o dietro la nuca senza tirare il collo.",
+      "Scendi controllato tenendo l'addome sempre attivo.",
+      "Risali arrotolando la colonna verso le ginocchia."
+    ],
+    "tips": [
+      "Puoi tenere un disco al petto per aggiungere sovraccarico.",
+      "Evita di strappare con il collo."
+    ],
+    "default_rest_sec": 75,
+    "default_warmup_rest_sec": 30,
+    "media_poster_key": "decline_sit_up",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "ab696e0a-27e3-53af-8db5-490759e19808",
+    "slug": "plank",
+    "name": "Plank Isometrico sugli Avambracci",
+    "discipline": "core_mobility",
+    "tracking_mode": "timed",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "abs",
+    "secondary_muscles": [
+      "obliques",
+      "glutes",
+      "shoulders_front"
+    ],
+    "equipment": "bodyweight",
+    "instructions": [
+      "Appoggia gli avambracci con i gomiti sotto le spalle e i piedi uniti o a larghezza bacino.",
+      "Contrai glutei e addome formando una linea perfettamente dritta dalla testa ai talloni.",
+      "Mantieni la tensione respirando in modo controllato fino allo scadere del tempo."
+    ],
+    "tips": [
+      "Evita di far cedere i fianchi verso il pavimento o di alzare troppo il sedere.",
+      "Meglio 45 secondi ad altissima tensione che 3 minuti passivi."
+    ],
+    "default_rest_sec": 60,
+    "default_warmup_rest_sec": 30,
+    "media_poster_key": "plank",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "28b89196-cef2-54b4-be6c-60fc47efe18c",
+    "slug": "side_plank",
+    "name": "Side Plank (Plank Laterale)",
+    "discipline": "core_mobility",
+    "tracking_mode": "timed",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": true,
+    "primary_muscle": "obliques",
+    "secondary_muscles": [
+      "abs",
+      "abductors"
+    ],
+    "equipment": "bodyweight",
+    "instructions": [
+      "Sdraiati su un fianco appoggiando il gomito esattamente sotto la spalla.",
+      "Solleva il bacino allineando caviglie, anche e spalle in linea retta.",
+      "Mantieni la tenuta per il tempo target e ripeti sull'altro lato."
+    ],
+    "tips": [
+      "Tieni il bacino perpendicolare al pavimento senza ruotarlo avanti o indietro.",
+      "Ottimo per stabilità laterale del core."
+    ],
+    "default_rest_sec": 60,
+    "default_warmup_rest_sec": 30,
+    "media_poster_key": "side_plank",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "92a9d1a3-599b-5c96-be37-5dffa02687c6",
+    "slug": "pallof_press",
+    "name": "Pallof Press al Cavo (Anti-Rotazione)",
+    "discipline": "core_mobility",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": true,
+    "primary_muscle": "obliques",
+    "secondary_muscles": [
+      "abs"
+    ],
+    "equipment": "cable",
+    "instructions": [
+      "Imposta il cavo all'altezza dello sterno, mettiti di fianco alla torre e porta la maniglia al centro del petto.",
+      "Distendi le braccia dritte davanti a te resistendo alla rotazione del cavo.",
+      "Mantieni 1–2 secondi a braccia tese, poi riporta al petto."
+    ],
+    "tips": [
+      "Mantieni ginocchia morbide, glutei attivi e busto immobile.",
+      "Ripeti su entrambi i lati."
+    ],
+    "default_rest_sec": 60,
+    "default_warmup_rest_sec": 30,
+    "media_poster_key": "pallof_press",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "cbce4309-0b9b-5950-a196-f7f16590ed6b",
+    "slug": "cable_woodchopper",
+    "name": "Woodchopper al Cavo (Rotazioni Core)",
+    "discipline": "core_mobility",
+    "tracking_mode": "strength",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": true,
+    "primary_muscle": "obliques",
+    "secondary_muscles": [
+      "abs",
+      "shoulders_front"
+    ],
+    "equipment": "cable",
+    "instructions": [
+      "Posiziona il cavo in alto (o in basso), afferra la maniglia a due mani mettendoti di fianco.",
+      "Ruota il busto in diagonale portando la maniglia verso il fianco opposto con braccia quasi tese.",
+      "Controlla il ritorno resistendo alla trazione del cavo."
+    ],
+    "tips": [
+      "Ruota leggermente il piede posteriore per proteggere le ginocchia.",
+      "Genera la rotazione dal core, non solo dalle braccia."
+    ],
+    "default_rest_sec": 75,
+    "default_warmup_rest_sec": 30,
+    "media_poster_key": "cable_woodchopper",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "a660843a-f262-5387-aeca-40fdbfb1ab57",
+    "slug": "dead_bug",
+    "name": "Dead Bug",
+    "discipline": "core_mobility",
+    "tracking_mode": "bodyweight",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "abs",
+    "secondary_muscles": [
+      "obliques"
+    ],
+    "equipment": "bodyweight",
+    "instructions": [
+      "Sdraiati supino con braccia tese al soffitto e ginocchia piegate a 90° sopra le anche.",
+      "Schiaccia la bassa schiena contro il pavimento attivando l'addome.",
+      "Estendi lentamente braccio destro e gamba sinistra sfiorando terra senza staccare i lombari.",
+      "Torna al centro e alterna."
+    ],
+    "tips": [
+      "Se la bassa schiena si inarca, riduci l'escursione della gamba.",
+      "Esercizio eccellente per controllo motorio del core."
+    ],
+    "default_rest_sec": 60,
+    "default_warmup_rest_sec": 30,
+    "media_poster_key": "dead_bug",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "3b43059d-77eb-500f-957e-f895950d7901",
+    "slug": "hollow_body_hold",
+    "name": "Hollow Body Hold",
+    "discipline": "core_mobility",
+    "tracking_mode": "timed",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "abs",
+    "secondary_muscles": [
+      "quads"
+    ],
+    "equipment": "bodyweight",
+    "instructions": [
+      "Sdraiati supino, schiaccia bene i lombari a terra e solleva spalle e gambe tese di qualche centimetro.",
+      "Porta le braccia tese oltre la testa (o lungo i fianchi per renderlo più facile).",
+      "Mantieni la forma 'a barchetta' per il tempo target."
+    ],
+    "tips": [
+      "Appena la bassa schiena si stacca da terra, piega leggermente le ginocchia o ferma la serie.",
+      "Fondamentale nel calisthenics."
+    ],
+    "default_rest_sec": 60,
+    "default_warmup_rest_sec": 30,
+    "media_poster_key": "hollow_body_hold",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "0f608fef-72ff-5266-8a2c-f5c4ef769566",
+    "slug": "russian_twist",
+    "name": "Russian Twist",
+    "discipline": "core_mobility",
+    "tracking_mode": "bodyweight",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "obliques",
+    "secondary_muscles": [
+      "abs"
+    ],
+    "equipment": "bodyweight",
+    "instructions": [
+      "Siediti a terra inclinando il busto a 45° con schiena neutra e piedi sollevati o appoggiati.",
+      "Ruota il torace da un lato all'altro toccando il pavimento accanto ai fianchi.",
+      "Mantieni il movimento controllato senza dondolare le gambe."
+    ],
+    "tips": [
+      "Puoi impugnare un disco o kettlebell per aumentare il carico.",
+      "Ruota le spalle, non solo le mani."
+    ],
+    "default_rest_sec": 60,
+    "default_warmup_rest_sec": 30,
+    "media_poster_key": "russian_twist",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "fa4ef592-b02d-58ae-b52b-2b37aca1c981",
+    "slug": "farmer_walk",
+    "name": "Farmer's Walk (Camminata del Contadino)",
+    "discipline": "core_mobility",
+    "tracking_mode": "timed",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "forearms",
+    "secondary_muscles": [
+      "abs",
+      "obliques",
+      "back_upper",
+      "glutes"
+    ],
+    "equipment": "dumbbell",
+    "instructions": [
+      "Impugna due manubri o kettlebell pesanti lungo i fianchi con spalle depresse e petto aperto.",
+      "Cammina a passo deciso e controllato mantenendo il busto perfettamente verticale.",
+      "Prosegui per la durata (o distanza) prevista prima di riappoggiare in sicurezza piegando le gambe."
+    ],
+    "tips": [
+      "Evita di ondeggiare lateralmente con le spalle.",
+      "Esercizio a tempo + carico straordinario per core, trapezi e presa."
+    ],
+    "default_rest_sec": 120,
+    "default_warmup_rest_sec": 45,
+    "media_poster_key": "farmer_walk",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "f42aa92a-b1bb-5b7b-8021-e9abac83698b",
+    "slug": "thoracic_mobility_open_book",
+    "name": "Mobilità Toracica (Open Book)",
+    "discipline": "core_mobility",
+    "tracking_mode": "bodyweight",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": true,
+    "primary_muscle": "back_upper",
+    "secondary_muscles": [
+      "chest",
+      "obliques"
+    ],
+    "equipment": "bodyweight",
+    "instructions": [
+      "Sdraiati su un fianco con le ginocchia piegate a 90° davanti a te e braccia distese in avanti.",
+      "Apri il braccio superiore descrivendo un semicerchio fino a portare la spalla verso il pavimento dietro di te.",
+      "Segui la mano con lo sguardo espirando profondamente, poi richiudi."
+    ],
+    "tips": [
+      "Tieni le ginocchia ferme e incollate tra loro per isolare la rotazione toracica.",
+      "Ottimo nel riscaldamento prima di spinte o squat."
+    ],
+    "default_rest_sec": 30,
+    "default_warmup_rest_sec": 0,
+    "media_poster_key": "thoracic_mobility_open_book",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "029dca7d-804e-5bc9-a46f-56fa371e319d",
+    "slug": "treadmill_run",
+    "name": "Corsa su Tapis Roulant",
+    "discipline": "cardio",
+    "tracking_mode": "cardio",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "cardio_full",
+    "secondary_muscles": [
+      "quads",
+      "hamstrings",
+      "calves"
+    ],
+    "equipment": "cardio_machine",
+    "instructions": [
+      "Imposta una pendenza minima dell'1% per simulare la resistenza dell'aria all'aperto.",
+      "Mantieni postura eretta, sguardo avanti e appoggio leggero sotto il baricentro.",
+      "Registra durata, distanza percorsa e velocità/pendenza media."
+    ],
+    "tips": [
+      "Inizia con 3–5 minuti di camminata veloce come riscaldamento.",
+      "Evita di aggrapparti ai corrimano mentre corri."
+    ],
+    "default_rest_sec": 60,
+    "default_warmup_rest_sec": 0,
+    "media_poster_key": "treadmill_run",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "195d3c08-033c-5ba4-9394-f12771341167",
+    "slug": "treadmill_incline_walk",
+    "name": "Camminata in Salita (Tapis Roulant)",
+    "discipline": "cardio",
+    "tracking_mode": "cardio",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "cardio_full",
+    "secondary_muscles": [
+      "glutes",
+      "calves",
+      "hamstrings"
+    ],
+    "equipment": "cardio_machine",
+    "instructions": [
+      "Imposta una pendenza medio-alta (es. 8–12%) e una velocità sostenibile (4–5.5 km/h).",
+      "Cammina con falcata naturale senza appoggiarti ai corrimano.",
+      "Mantieni una respirazione costante in Zona 2."
+    ],
+    "tips": [
+      "Basso impatto articolare ed elevato dispendio energetico.",
+      "Registra la pendenza % nel campo intensità."
+    ],
+    "default_rest_sec": 60,
+    "default_warmup_rest_sec": 0,
+    "media_poster_key": "treadmill_incline_walk",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "2643e14f-e8be-5ce5-808b-cb8d86d55774",
+    "slug": "stationary_bike",
+    "name": "Cyclette / Bike Erg",
+    "discipline": "cardio",
+    "tracking_mode": "cardio",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "cardio_full",
+    "secondary_muscles": [
+      "quads",
+      "calves"
+    ],
+    "equipment": "cardio_machine",
+    "instructions": [
+      "Regola l'altezza della sella in modo che nel punto inferiore del pedale il ginocchio resti leggermente flesso.",
+      "Imposta la resistenza desiderata e mantieni una cadenza regolare (75–95 RPM).",
+      "Traccia durata, distanza e livello di resistenza."
+    ],
+    "tips": [
+      "Eccellente per cardio a basso impatto dopo allenamenti pesanti di gambe.",
+      "Evita di dondolare con il bacino sulla sella."
+    ],
+    "default_rest_sec": 60,
+    "default_warmup_rest_sec": 0,
+    "media_poster_key": "stationary_bike",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "98b09ae1-7e72-5d85-939c-7198db3e3e8d",
+    "slug": "air_bike",
+    "name": "Assault / Air Bike",
+    "discipline": "cardio",
+    "tracking_mode": "cardio",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "full_body",
+    "secondary_muscles": [
+      "quads",
+      "chest",
+      "back_upper",
+      "cardio_full"
+    ],
+    "equipment": "cardio_machine",
+    "instructions": [
+      "Regola la sella correttamente e coordina spinta/tirata delle braccia con la pedalata.",
+      "Perfetta per intervalli brevi ad alta intensità (HIIT) o lavoro aerobico costante.",
+      "Registra durata, distanza o watt/livello."
+    ],
+    "tips": [
+      "La resistenza aumenta esponenzialmente con la velocità: gestisci bene il ritmo all'inizio.",
+      "Mantieni le spalle rilassate."
+    ],
+    "default_rest_sec": 90,
+    "default_warmup_rest_sec": 0,
+    "media_poster_key": "air_bike",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "1d91d03e-c971-5ffe-ac7f-f438d0b88af6",
+    "slug": "rowing_machine",
+    "name": "Vogatore (Concept2 / Rowing)",
+    "discipline": "cardio",
+    "tracking_mode": "cardio",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "full_body",
+    "secondary_muscles": [
+      "back_lats",
+      "quads",
+      "hamstrings",
+      "cardio_full"
+    ],
+    "equipment": "cardio_machine",
+    "instructions": [
+      "Imposta il damper (resistenza aria) tra 3 e 5 per una sensazione realistica.",
+      "Esegui la passata nell'ordine: spinta gambe -> apertura busto -> tirata braccia allo sterno.",
+      "Ritorna nell'ordine inverso: braccia -> busto -> gambe."
+    ],
+    "tips": [
+      "Il 60% della potenza viene dalle gambe, non dalle braccia.",
+      "Non impostare il damper a 10 se non sei un atleta esperto: sovraccarica inutilmente la schiena."
+    ],
+    "default_rest_sec": 90,
+    "default_warmup_rest_sec": 0,
+    "media_poster_key": "rowing_machine",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "2b02adde-66b5-5090-bf0d-7ee8bc982c65",
+    "slug": "stairmaster",
+    "name": "StairMaster / Scala Mobile",
+    "discipline": "cardio",
+    "tracking_mode": "cardio",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "cardio_full",
+    "secondary_muscles": [
+      "glutes",
+      "quads",
+      "calves"
+    ],
+    "equipment": "cardio_machine",
+    "instructions": [
+      "Sali i gradini con postura eretta appoggiando tutta la pianta del piede.",
+      "Usa i corrimano solo con un tocco leggero per l'equilibrio, senza scaricarci il peso sopra.",
+      "Registra durata e livello di velocità."
+    ],
+    "tips": [
+      "Appoggiarsi pesantemente sui gomiti riduce drasticamente il lavoro reale.",
+      "Ottimo stimolo aerobico e per i glutei."
+    ],
+    "default_rest_sec": 60,
+    "default_warmup_rest_sec": 0,
+    "media_poster_key": "stairmaster",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "3198c504-cea2-51ae-b10e-52977b0e9fb3",
+    "slug": "elliptical",
+    "name": "Ellittica",
+    "discipline": "cardio",
+    "tracking_mode": "cardio",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "cardio_full",
+    "secondary_muscles": [
+      "quads",
+      "glutes",
+      "shoulders_front"
+    ],
+    "equipment": "cardio_machine",
+    "instructions": [
+      "Posiziona i piedi stabili sui pedali e impugna le leve mobili.",
+      "Mantieni un movimento fluido coordinando spinta e tirata delle braccia.",
+      "Registra durata, distanza e livello di resistenza."
+    ],
+    "tips": [
+      "Impatto articolare quasi nullo su ginocchia e caviglie.",
+      "Tieni i talloni appoggiati per non sovraccaricare gli avampiedi."
+    ],
+    "default_rest_sec": 60,
+    "default_warmup_rest_sec": 0,
+    "media_poster_key": "elliptical",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "90b81b14-6ea1-5eee-8edb-f859e7b42c84",
+    "slug": "skierg",
+    "name": "SkiErg",
+    "discipline": "cardio",
+    "tracking_mode": "cardio",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "full_body",
+    "secondary_muscles": [
+      "back_lats",
+      "abs",
+      "triceps",
+      "cardio_full"
+    ],
+    "equipment": "cardio_machine",
+    "instructions": [
+      "Posizionati davanti allo SkiErg, afferra le maniglie in alto e fletti leggermente le ginocchia.",
+      "Tira verso il basso sfruttando core, dorsali e flessione d'anca fino a portare le mani oltre i fianchi.",
+      "Risali fluidamente estendendo anche e braccia."
+    ],
+    "tips": [
+      "Usa il peso del corpo e l'addome, non solo i tricipiti.",
+      "Ottimo cardio parte alta anche quando le gambe sono affaticate."
+    ],
+    "default_rest_sec": 90,
+    "default_warmup_rest_sec": 0,
+    "media_poster_key": "skierg",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "0ed52b4c-3322-53b3-88b1-47cf05280628",
+    "slug": "jump_rope",
+    "name": "Salto con la Corda",
+    "discipline": "cardio",
+    "tracking_mode": "timed",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "cardio_full",
+    "secondary_muscles": [
+      "calves",
+      "shoulders_side"
+    ],
+    "equipment": "other",
+    "instructions": [
+      "Tieni i gomiti vicini ai fianchi e fai ruotare la corda usando principalmente i polsi.",
+      "Esegui piccoli salti elastici sugli avampiedi di pochi centimetri.",
+      "Mantieni un ritmo costante per il tempo target."
+    ],
+    "tips": [
+      "Evita di saltare troppo in alto o piegare eccessivamente le ginocchia.",
+      "Ottimo per riscaldamento dinamico o circuiti HIIT."
+    ],
+    "default_rest_sec": 60,
+    "default_warmup_rest_sec": 0,
+    "media_poster_key": "jump_rope",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "cc204c21-8f5a-5bab-81bd-6e4d7dddd771",
+    "slug": "sled_push",
+    "name": "Sled Push (Spinta Slitta)",
+    "discipline": "cardio",
+    "tracking_mode": "timed",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "full_body",
+    "secondary_muscles": [
+      "quads",
+      "glutes",
+      "calves",
+      "cardio_full"
+    ],
+    "equipment": "other",
+    "instructions": [
+      "Impugna i montanti della slitta (alti per velocità, bassi per forza) inclinando il corpo a 45°.",
+      "Blocca braccia e core e spingi con passi potenti e continui.",
+      "Registra carico + durata o distanza percorsa."
+    ],
+    "tips": [
+      "Quasi zero danno muscolare eccentrico: ottimo condizionamento che non rovina il recupero.",
+      "Mantieni la schiena dritta senza inarcarla."
+    ],
+    "default_rest_sec": 120,
+    "default_warmup_rest_sec": 30,
+    "media_poster_key": "sled_push",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "19781839-4af6-5882-a8ea-a7baf87792ed",
+    "slug": "sled_pull",
+    "name": "Sled Pull (Traino Slitta Indietro)",
+    "discipline": "cardio",
+    "tracking_mode": "timed",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "quads",
+    "secondary_muscles": [
+      "glutes",
+      "back_upper",
+      "cardio_full"
+    ],
+    "equipment": "other",
+    "instructions": [
+      "Collega una cinghia o corda alla slitta e cammina all'indietro a passi controllati.",
+      "Spingi ogni passo estendendo completamente il ginocchio anteriore.",
+      "Mantieni tensione costante sulla corda per tutta la durata."
+    ],
+    "tips": [
+      "Eccellente per forza dei quadricipiti e salute delle ginocchia.",
+      "Usa una presa salda o una cintura in vita."
+    ],
+    "default_rest_sec": 120,
+    "default_warmup_rest_sec": 30,
+    "media_poster_key": "sled_pull",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "bd49bb3b-127f-59c6-98a2-5164d927df9f",
+    "slug": "battle_ropes",
+    "name": "Battle Ropes (Onde con Funi)",
+    "discipline": "cardio",
+    "tracking_mode": "timed",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "full_body",
+    "secondary_muscles": [
+      "shoulders_front",
+      "abs",
+      "forearms",
+      "cardio_full"
+    ],
+    "equipment": "other",
+    "instructions": [
+      "Mettiti in mezzo squat stabile con core attivo e impugna le estremità delle funi.",
+      "Genera onde rapide e continue (alternate o simultanee) fino al punto di ancoraggio.",
+      "Mantieni il ritmo per tutta la durata dell'intervallo."
+    ],
+    "tips": [
+      "Non rialzare il busto a fine serie: resta solido sulle gambe.",
+      "Perfetto per intervalli 20–40 secondi."
+    ],
+    "default_rest_sec": 60,
+    "default_warmup_rest_sec": 0,
+    "media_poster_key": "battle_ropes",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "c597e239-9e74-5b7d-8e8c-055e44ac2ed9",
+    "slug": "burpees",
+    "name": "Burpees",
+    "discipline": "cardio",
+    "tracking_mode": "bodyweight",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "full_body",
+    "secondary_muscles": [
+      "chest",
+      "quads",
+      "abs",
+      "cardio_full"
+    ],
+    "equipment": "bodyweight",
+    "instructions": [
+      "Da in piedi scendi in accosciata appoggiando le mani a terra e salta indietro in posizione plank.",
+      "Scendi col petto a terra (o mantieni il plank nella variante base), poi riporta i piedi vicino alle mani.",
+      "Concludi con un salto verticale portando le mani sopra la testa."
+    ],
+    "tips": [
+      "Gestisci la respirazione fin dalle prime ripetizioni.",
+      "Per ridurre l'impatto, esegui i passi uno alla volta invece di saltare."
+    ],
+    "default_rest_sec": 75,
+    "default_warmup_rest_sec": 0,
+    "media_poster_key": "burpees",
+    "media_video_url": null,
+    "is_custom": false
+  },
+  {
+    "id": "226a599f-6088-527f-92b2-5e3482585d4e",
+    "slug": "box_jumps",
+    "name": "Box Jump (Salti su Box)",
+    "discipline": "cardio",
+    "tracking_mode": "bodyweight",
+    "dumbbell_weight_mode": null,
+    "is_unilateral": false,
+    "primary_muscle": "quads",
+    "secondary_muscles": [
+      "glutes",
+      "calves",
+      "cardio_full"
+    ],
+    "equipment": "other",
+    "instructions": [
+      "Posiziona davanti a te un box stabile, carica leggermente le anche e porta le braccia indietro.",
+      "Salta esplosivamente atterrando morbido con entrambi i piedi al centro del box.",
+      "Distendi completamente le anche in cima, poi scendi un piede alla volta."
+    ],
+    "tips": [
+      "Scendi sempre facendo un passo indietro (step-down), mai saltando giù a rimbalzo per proteggere il tendine d'Achille.",
+      "Scegli un'altezza sicura che ti permetta un atterraggio silenzioso."
+    ],
+    "default_rest_sec": 90,
+    "default_warmup_rest_sec": 30,
+    "media_poster_key": "box_jumps",
+    "media_video_url": null,
+    "is_custom": false
+  }
+]

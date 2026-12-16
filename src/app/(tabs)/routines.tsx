@@ -1,15 +1,35 @@
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import * as Haptics from 'expo-haptics';
+import { useRouter } from 'expo-router';
+import { useState } from 'react';
+import {
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { SFSymbol } from 'sf-symbols-typescript';
 
+import { ExerciseCatalogView } from '@/components/exercises/ExerciseCatalogView';
 import { AppSymbol } from '@/components/ui/AppSymbol';
-import { IconButton } from '@/components/ui/IconButton';
+import { LiquidGlassButton } from '@/components/ui/LiquidGlassButton';
 import { MonoText } from '@/components/ui/MonoText';
 import { ScreenBackground } from '@/components/ui/ScreenBackground';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
+import { useExerciseStore } from '@/store/exerciseStore';
 import { useAppTheme } from '@/store/themeStore';
 import { useUiPreviewStore } from '@/store/uiPreviewStore';
-import { layoutMetrics, spacing, typography } from '@/theme/tokens';
+import {
+  layoutMetrics,
+  radii,
+  spacing,
+  touchTargets,
+  typography,
+} from '@/theme/tokens';
+
+type RoutinesSegment = 'routines' | 'catalog';
 
 const PRESET_PREVIEW: readonly {
   title: string;
@@ -34,159 +54,314 @@ const PRESET_PREVIEW: readonly {
 ];
 
 export default function RoutinesScreen() {
+  const router = useRouter();
   const insets = useSafeAreaInsets();
   const { theme } = useAppTheme();
+
+  const totalCount = useExerciseStore((state) => state.totalCount);
   const pillVisible = useUiPreviewStore((state) => state.pillVisible);
+
+  const [segment, setSegment] = useState<RoutinesSegment>('catalog');
 
   const bottomPadding =
     insets.bottom +
     layoutMetrics.nativeTabBarClearance +
     (pillVisible ? layoutMetrics.accessoryClearance : spacing.lg);
 
+  const handleSegmentChange = (next: RoutinesSegment) => {
+    if (next === segment) {
+      return;
+    }
+    if (Platform.OS !== 'web') {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    }
+    setSegment(next);
+  };
+
+  const handleOpenCreateExercise = () => {
+    router.push('/exercise-form-modal');
+  };
+
+  const handleOpenExerciseDetail = (id: string) => {
+    router.push({
+      pathname: '/exercise-detail-modal',
+      params: { id },
+    });
+  };
+
   return (
     <ScreenBackground glowPlacement="none">
-      <ScrollView
-        contentContainerStyle={[
-          styles.scrollContent,
+      <View
+        style={[
+          styles.topArea,
           {
             paddingTop: insets.top + spacing.md,
-            paddingBottom: bottomPadding,
           },
         ]}
-        showsVerticalScrollIndicator={false}
       >
         <View style={styles.headerRow}>
           <View style={styles.headerTextBlock}>
             <Text style={[typography.micro, { color: theme.text.secondary }]}>
-              PROGRAMMAZIONE
+              {segment === 'catalog' ? 'DATABASE LOCALE' : 'PROGRAMMAZIONE'}
             </Text>
             <Text style={[typography.h1, { color: theme.text.primary }]}>
-              Schede
+              {segment === 'catalog' ? 'Catalogo' : 'Schede'}
             </Text>
           </View>
 
-          <IconButton
+          <LiquidGlassButton
+            variant="circle"
+            tone="success"
             icon="plus"
-            accessibilityLabel="Nuova scheda (disponibile dalla Milestone 5)"
-            variant="glass"
-            size="md"
-            iconColor={theme.accent.positive}
-            disabled
+            iconWeight="bold"
+            accessibilityLabel="Crea nuovo esercizio personalizzato"
+            onPress={handleOpenCreateExercise}
           />
         </View>
 
-        <SurfaceCard>
-          <Text style={[typography.micro, { color: theme.text.secondary }]}>
-            SCHEDE PRONTE
-          </Text>
-          <Text
+        <View
+          style={[
+            styles.segmentedControl,
+            {
+              backgroundColor: theme.surface.card,
+              borderColor: theme.surface.border,
+              borderWidth: theme.surface.borderWidth,
+            },
+          ]}
+        >
+          <Pressable
+            onPress={() => handleSegmentChange('routines')}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: segment === 'routines' }}
             style={[
-              typography.caption,
-              styles.sectionSubtitle,
-              { color: theme.text.secondary },
+              styles.segmentTab,
+              segment === 'routines' && {
+                backgroundColor: theme.button.primaryBg,
+              },
             ]}
           >
-            Scheletro Milestone 1. Database locale, editor schede e catalogo
-            esercizi arriveranno nelle Milestone 2 e 5.
-          </Text>
+            <Text
+              style={[
+                typography.caption,
+                styles.segmentLabel,
+                {
+                  color:
+                    segment === 'routines'
+                      ? theme.button.primaryText
+                      : theme.text.secondary,
+                },
+              ]}
+            >
+              Le mie Schede
+            </Text>
+          </Pressable>
 
-          <View style={styles.listStack}>
-            {PRESET_PREVIEW.map((item, index) => (
-              <View
-                key={item.title}
-                style={[
-                  styles.previewItem,
-                  index > 0 && {
-                    borderTopWidth: theme.surface.borderWidth,
-                    borderTopColor: theme.surface.border,
-                    paddingTop: spacing.md,
-                  },
-                ]}
-              >
-                <View
-                  style={[
-                    styles.itemIcon,
-                    { backgroundColor: theme.surface.cardSubtle },
-                  ]}
-                >
-                  <AppSymbol
-                    name={item.symbol}
-                    size={16}
-                    color={theme.text.primary}
-                    weight="semibold"
-                  />
-                </View>
-                <View style={styles.itemText}>
-                  <Text
-                    style={[typography.body, { color: theme.text.primary }]}
-                  >
-                    {item.title}
-                  </Text>
-                  <MonoText variant="caption" color={theme.text.secondary}>
-                    {item.meta}
-                  </MonoText>
-                </View>
-                <AppSymbol
-                  name="chevron.right"
-                  size={13}
-                  color={theme.text.muted}
-                  weight="semibold"
-                />
-              </View>
-            ))}
-          </View>
-        </SurfaceCard>
-
-        <SurfaceCard>
-          <View style={styles.catalogHeader}>
+          <Pressable
+            onPress={() => handleSegmentChange('catalog')}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: segment === 'catalog' }}
+            style={[
+              styles.segmentTab,
+              segment === 'catalog' && {
+                backgroundColor: theme.button.primaryBg,
+              },
+            ]}
+          >
+            <Text
+              style={[
+                typography.caption,
+                styles.segmentLabel,
+                {
+                  color:
+                    segment === 'catalog'
+                      ? theme.button.primaryText
+                      : theme.text.secondary,
+                },
+              ]}
+            >
+              Catalogo Esercizi
+            </Text>
             <View
               style={[
-                styles.itemIcon,
-                { backgroundColor: theme.accent.positiveSoft },
+                styles.countPill,
+                {
+                  backgroundColor:
+                    segment === 'catalog'
+                      ? theme.isDark
+                        ? 'rgba(0, 0, 0, 0.14)'
+                        : 'rgba(255, 255, 255, 0.22)'
+                      : theme.surface.cardSubtle,
+                },
+              ]}
+            >
+              <MonoText
+                variant="micro"
+                color={
+                  segment === 'catalog'
+                    ? theme.button.primaryText
+                    : theme.text.secondary
+                }
+              >
+                {totalCount}
+              </MonoText>
+            </View>
+          </Pressable>
+        </View>
+      </View>
+
+      {segment === 'catalog' ? (
+        <ExerciseCatalogView
+          onSelectExercise={handleOpenExerciseDetail}
+          onCreateCustom={handleOpenCreateExercise}
+          bottomPadding={bottomPadding}
+        />
+      ) : (
+        <ScrollView
+          contentContainerStyle={[
+            styles.scrollContent,
+            { paddingBottom: bottomPadding },
+          ]}
+          showsVerticalScrollIndicator={false}
+        >
+          <SurfaceCard>
+            <Text style={[typography.micro, { color: theme.text.secondary }]}>
+              IN ARRIVO • MILESTONE 5
+            </Text>
+            <Text
+              style={[
+                typography.h2,
+                styles.sectionTitle,
+                { color: theme.text.primary },
+              ]}
+            >
+              Le mie Schede & Preset
+            </Text>
+            <Text style={[typography.caption, { color: theme.text.secondary }]}>
+              L&apos;editor schede e i 5 programmi pronti per l&apos;onboarding
+              saranno attivati nella Milestone 5. Intanto il catalogo SQLite da{' '}
+              {totalCount} esercizi è già operativo.
+            </Text>
+
+            <View style={styles.listStack}>
+              {PRESET_PREVIEW.map((item, index) => (
+                <View
+                  key={item.title}
+                  style={[
+                    styles.previewItem,
+                    index > 0 && {
+                      borderTopWidth: theme.surface.borderWidth,
+                      borderTopColor: theme.surface.border,
+                      paddingTop: spacing.md,
+                    },
+                  ]}
+                >
+                  <View
+                    style={[
+                      styles.itemIcon,
+                      { backgroundColor: theme.surface.cardSubtle },
+                    ]}
+                  >
+                    <AppSymbol
+                      name={item.symbol}
+                      size={16}
+                      color={theme.text.primary}
+                      weight="semibold"
+                    />
+                  </View>
+                  <View style={styles.itemText}>
+                    <Text
+                      style={[typography.body, { color: theme.text.primary }]}
+                    >
+                      {item.title}
+                    </Text>
+                    <MonoText variant="caption" color={theme.text.secondary}>
+                      {item.meta}
+                    </MonoText>
+                  </View>
+                </View>
+              ))}
+            </View>
+
+            <Pressable
+              onPress={() => handleSegmentChange('catalog')}
+              accessibilityRole="button"
+              style={({ pressed }) => [
+                styles.openCatalogButton,
+                {
+                  backgroundColor: theme.button.primaryBg,
+                  opacity: pressed ? 0.86 : 1,
+                },
               ]}
             >
               <AppSymbol
                 name="books.vertical.fill"
-                size={16}
-                color={theme.accent.positive}
+                size={15}
+                color={theme.button.primaryText}
                 weight="semibold"
               />
-            </View>
-            <View style={styles.itemText}>
-              <Text style={[typography.h2, { color: theme.text.primary }]}>
-                Catalogo Esercizi
-              </Text>
               <Text
-                style={[typography.caption, { color: theme.text.secondary }]}
+                style={[
+                  typography.body,
+                  styles.openCatalogLabel,
+                  { color: theme.button.primaryText },
+                ]}
               >
-                Milestone 2: 150–200 esercizi offline con filtri combinabili ed
-                esercizi personalizzati.
+                Esplora Catalogo ({totalCount})
               </Text>
-            </View>
-          </View>
-        </SurfaceCard>
-      </ScrollView>
+            </Pressable>
+          </SurfaceCard>
+        </ScrollView>
+      )}
     </ScreenBackground>
   );
 }
 
 const styles = StyleSheet.create({
-  scrollContent: {
+  topArea: {
     paddingHorizontal: layoutMetrics.screenPaddingHorizontal,
-    gap: spacing.lg,
+    gap: spacing.md,
+    paddingBottom: spacing.md,
   },
   headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: spacing.md,
-    marginBottom: spacing.xs,
   },
   headerTextBlock: {
     gap: 2,
   },
-  sectionSubtitle: {
-    marginTop: spacing.xs,
+  segmentedControl: {
+    flexDirection: 'row',
+    borderRadius: radii.pill,
+    padding: 4,
+    gap: 4,
+  },
+  segmentTab: {
+    flex: 1,
+    minHeight: 40,
+    borderRadius: radii.pill,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: spacing.sm,
+  },
+  segmentLabel: {
+    fontWeight: '600',
+  },
+  countPill: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: radii.pill,
+  },
+  scrollContent: {
+    paddingHorizontal: layoutMetrics.screenPaddingHorizontal,
+    gap: spacing.lg,
+  },
+  sectionTitle: {
+    marginTop: 4,
+    marginBottom: spacing.xs,
   },
   listStack: {
     marginTop: spacing.lg,
@@ -208,9 +383,16 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: 2,
   },
-  catalogHeader: {
+  openCatalogButton: {
+    marginTop: spacing.xl,
+    minHeight: touchTargets.sessionControl,
+    borderRadius: radii.pill,
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: spacing.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm,
+  },
+  openCatalogLabel: {
+    fontWeight: '700',
   },
 });

@@ -1,0 +1,200 @@
+{
+  "disciplines": [
+    {
+      "key": "free_weights",
+      "label": "Pesi Liberi",
+      "sfSymbol": "dumbbell.fill"
+    },
+    {
+      "key": "machines_cables",
+      "label": "Macchine & Cavi",
+      "sfSymbol": "gearshape.2.fill"
+    },
+    {
+      "key": "bodyweight",
+      "label": "Corpo Libero",
+      "sfSymbol": "figure.strengthtraining.functional"
+    },
+    {
+      "key": "core_mobility",
+      "label": "Core & Mobilità",
+      "sfSymbol": "figure.core.training"
+    },
+    {
+      "key": "cardio",
+      "label": "Cardio",
+      "sfSymbol": "figure.run"
+    }
+  ],
+  "equipment": [
+    {
+      "key": "barbell",
+      "label": "Bilanciere",
+      "sfSymbol": "dumbbell.fill"
+    },
+    {
+      "key": "dumbbell",
+      "label": "Manubri",
+      "sfSymbol": "dumbbell"
+    },
+    {
+      "key": "machine",
+      "label": "Macchina",
+      "sfSymbol": "slider.horizontal.3"
+    },
+    {
+      "key": "cable",
+      "label": "Cavi",
+      "sfSymbol": "arrow.up.and.down.circle"
+    },
+    {
+      "key": "bodyweight",
+      "label": "Corpo Libero",
+      "sfSymbol": "figure.stand"
+    },
+    {
+      "key": "kettlebell",
+      "label": "Kettlebell",
+      "sfSymbol": "scalemass.fill"
+    },
+    {
+      "key": "cardio_machine",
+      "label": "Cardio",
+      "sfSymbol": "heart.circle.fill"
+    },
+    {
+      "key": "other",
+      "label": "Accessori",
+      "sfSymbol": "circle.grid.2x2"
+    }
+  ],
+  "muscles": [
+    {
+      "key": "chest",
+      "label": "Petto",
+      "group": "upper_push"
+    },
+    {
+      "key": "back_lats",
+      "label": "Dorsali",
+      "group": "upper_pull"
+    },
+    {
+      "key": "back_upper",
+      "label": "Centro Schiena & Trapezio",
+      "group": "upper_pull"
+    },
+    {
+      "key": "lower_back",
+      "label": "Lombari",
+      "group": "posterior_chain"
+    },
+    {
+      "key": "shoulders_front",
+      "label": "Deltoidi Anteriori",
+      "group": "upper_push"
+    },
+    {
+      "key": "shoulders_side",
+      "label": "Deltoidi Laterali",
+      "group": "upper_push"
+    },
+    {
+      "key": "shoulders_rear",
+      "label": "Deltoidi Posteriori",
+      "group": "upper_pull"
+    },
+    {
+      "key": "biceps",
+      "label": "Bicipiti",
+      "group": "upper_pull"
+    },
+    {
+      "key": "triceps",
+      "label": "Tricipiti",
+      "group": "upper_push"
+    },
+    {
+      "key": "forearms",
+      "label": "Avambracci",
+      "group": "upper_pull"
+    },
+    {
+      "key": "quads",
+      "label": "Quadricipiti",
+      "group": "lower"
+    },
+    {
+      "key": "hamstrings",
+      "label": "Femorali",
+      "group": "lower"
+    },
+    {
+      "key": "glutes",
+      "label": "Glutei",
+      "group": "lower"
+    },
+    {
+      "key": "adductors",
+      "label": "Adduttori",
+      "group": "lower"
+    },
+    {
+      "key": "abductors",
+      "label": "Abduttori",
+      "group": "lower"
+    },
+    {
+      "key": "calves",
+      "label": "Polpacci",
+      "group": "lower"
+    },
+    {
+      "key": "abs",
+      "label": "Addome",
+      "group": "core"
+    },
+    {
+      "key": "obliques",
+      "label": "Obliqui",
+      "group": "core"
+    },
+    {
+      "key": "cardio_full",
+      "label": "Cardio",
+      "group": "cardio"
+    },
+    {
+      "key": "full_body",
+      "label": "Full Body",
+      "group": "cardio"
+    }
+  ],
+  "trackingModes": [
+    {
+      "key": "strength",
+      "label": "Forza (Carico + Rip)",
+      "description": "Bilancieri, macchine, cavi o carico singolo"
+    },
+    {
+      "key": "dumbbell",
+      "label": "Manubri (Per mano / Coppia)",
+      "description": "Traccia il peso del singolo manubrio (×2 nel volume) o la coppia"
+    },
+    {
+      "key": "bodyweight",
+      "label": "Corpo Libero (+ / - Carico)",
+      "description": "Supporta sovraccarico positivo o assistenza negativa (es. -20 kg)"
+    },
+    {
+      "key": "timed",
+      "label": "A Tempo (Isometria / Durata)",
+      "description": "Durata in secondi con eventuale sovraccarico opzionale"
+    },
+    {
+      "key": "cardio",
+      "label": "Cardio Indoor",
+      "description": "Durata, distanza manuale e intensità/pendenza"
+    }
+  ]
+}

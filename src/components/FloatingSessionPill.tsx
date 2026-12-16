@@ -142,7 +142,7 @@ function SessionPillBody({ compact }: { compact: boolean }) {
     if (Platform.OS !== 'web') {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     }
-    router.navigate('/(tabs)/index');
+    router.navigate('/');
   };
 
   const handleQuickAction = () => {

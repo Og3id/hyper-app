@@ -1,20 +1,49 @@
 import { create } from 'zustand';
 
+import {
+  getPersistedThemeMode,
+  persistThemeMode,
+} from '@/db/repositories/settingsRepository';
 import { themes, type ThemeMode, type ThemeTokens } from '@/theme/tokens';
 
 interface ThemeState {
   mode: ThemeMode;
+  hydrateTheme: () => void;
   setMode: (mode: ThemeMode) => void;
   toggleMode: () => void;
 }
 
-export const useThemeStore = create<ThemeState>((set) => ({
+export const useThemeStore = create<ThemeState>((set, get) => ({
   mode: 'obsidian',
-  setMode: (mode) => set({ mode }),
-  toggleMode: () =>
-    set((state) => ({
-      mode: state.mode === 'obsidian' ? 'highContrast' : 'obsidian',
-    })),
+
+  hydrateTheme: () => {
+    try {
+      const persisted = getPersistedThemeMode();
+      set({ mode: persisted });
+    } catch {
+      set({ mode: 'obsidian' });
+    }
+  },
+
+  setMode: (mode) => {
+    set({ mode });
+    try {
+      persistThemeMode(mode);
+    } catch {
+      // Ignore write failures prior to DB initialization
+    }
+  },
+
+  toggleMode: () => {
+    const nextMode: ThemeMode =
+      get().mode === 'obsidian' ? 'highContrast' : 'obsidian';
+    set({ mode: nextMode });
+    try {
+      persistThemeMode(nextMode);
+    } catch {
+      // Ignore write failures prior to DB initialization
+    }
+  },
 }));
 
 export function useAppTheme(): {

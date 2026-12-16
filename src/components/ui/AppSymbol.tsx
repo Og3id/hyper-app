@@ -1,7 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import { SymbolView, type SymbolWeight } from 'expo-symbols';
 import type { ComponentProps } from 'react';
-import { Platform, type ColorValue, type StyleProp, type ViewStyle } from 'react-native';
+import {
+  Platform,
+  type ColorValue,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native';
 import type { SFSymbol } from 'sf-symbols-typescript';
 
 type FallbackGlyph = ComponentProps<typeof Ionicons>['name'];
@@ -9,6 +14,7 @@ type FallbackGlyph = ComponentProps<typeof Ionicons>['name'];
 const NON_IOS_FALLBACK_MAP: Partial<Record<SFSymbol, FallbackGlyph>> = {
   plus: 'add',
   xmark: 'close',
+  'xmark.circle.fill': 'close-circle',
   'play.fill': 'play',
   'pause.fill': 'pause',
   'stop.fill': 'stop',
@@ -18,22 +24,43 @@ const NON_IOS_FALLBACK_MAP: Partial<Record<SFSymbol, FallbackGlyph>> = {
   'forward.end.fill': 'play-skip-forward',
   'slider.horizontal.3': 'options-outline',
   'checkmark.circle.fill': 'checkmark-circle',
+  circle: 'ellipse-outline',
   'chevron.right': 'chevron-forward',
+  'chevron.down': 'chevron-down',
+  'chevron.up': 'chevron-up',
+  'chevron.up.chevron.down': 'chevron-expand-outline',
   'flame.fill': 'flame',
   'trophy.fill': 'trophy',
   'sun.max': 'sunny-outline',
   'moon.fill': 'moon',
   'circle.lefthalf.filled': 'contrast-outline',
+  dumbbell: 'barbell-outline',
   'dumbbell.fill': 'barbell',
   'square.grid.2x2.fill': 'grid',
+  'circle.grid.2x2': 'grid-outline',
   'person.crop.circle': 'person-circle-outline',
   'bell.badge.fill': 'notifications',
-  'calendar': 'calendar-outline',
+  calendar: 'calendar-outline',
   'figure.arms.open': 'body-outline',
-  'gearshape': 'settings-outline',
+  'figure.strengthtraining.functional': 'body-outline',
+  'figure.core.training': 'fitness-outline',
+  'figure.run': 'walk-outline',
+  'figure.stand': 'accessibility-outline',
+  gearshape: 'settings-outline',
+  'gearshape.2.fill': 'cog-outline',
+  'arrow.up.and.down.circle': 'swap-vertical-outline',
+  'scalemass.fill': 'barbell-outline',
+  'heart.circle.fill': 'heart-circle-outline',
   'books.vertical.fill': 'library-outline',
-  'sparkles': 'sparkles-outline',
+  sparkles: 'sparkles-outline',
   'bolt.fill': 'flash',
+  magnifyingglass: 'search',
+  ellipsis: 'ellipsis-horizontal',
+  'lightbulb.fill': 'bulb-outline',
+  'play.rectangle.fill': 'play-circle-outline',
+  'star.fill': 'star',
+  'line.3.horizontal.decrease': 'filter-outline',
+  'arrow.left.arrow.right': 'swap-horizontal-outline',
 };
 
 export interface AppSymbolProps {

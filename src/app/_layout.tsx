@@ -1,22 +1,63 @@
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
-import { StyleSheet } from 'react-native';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { LiquidGlassToast } from '@/components/ui/LiquidGlassToast';
-import { useAppTheme } from '@/store/themeStore';
+import { initializeDatabase } from '@/db/seed';
+import { useExerciseStore } from '@/store/exerciseStore';
+import { useAppTheme, useThemeStore } from '@/store/themeStore';
+import { spacing, typography } from '@/theme/tokens';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 export default function RootLayout() {
   const { theme } = useAppTheme();
+  const [dbReady, setDbReady] = useState(false);
+  const [bootError, setBootError] = useState<string | null>(null);
 
   useEffect(() => {
-    SplashScreen.hideAsync().catch(() => {});
+    try {
+      initializeDatabase();
+      useThemeStore.getState().hydrateTheme();
+      useExerciseStore.getState().refreshExercises();
+      setDbReady(true);
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : 'Errore durante inizializzazione database locale.';
+      setBootError(message);
+    } finally {
+      SplashScreen.hideAsync().catch(() => {});
+    }
   }, []);
+
+  if (bootError) {
+    return (
+      <View style={styles.bootContainer}>
+        <StatusBar style="light" />
+        <Text style={[typography.h2, styles.bootErrorTitle]}>
+          Errore avvio database
+        </Text>
+        <Text style={[typography.caption, styles.bootErrorBody]}>
+          {bootError}
+        </Text>
+      </View>
+    );
+  }
+
+  if (!dbReady) {
+    return (
+      <View style={styles.bootContainer}>
+        <StatusBar style="light" />
+        <ActivityIndicator size="small" color="#FFFFFF" />
+      </View>
+    );
+  }
 
   return (
     <GestureHandlerRootView
@@ -42,6 +83,28 @@ export default function RootLayout() {
               contentStyle: { backgroundColor: theme.bg.canvas },
             }}
           />
+          <Stack.Screen
+            name="exercise-detail-modal"
+            options={{
+              presentation: 'formSheet',
+              sheetAllowedDetents: [0.86, 1.0],
+              sheetGrabberVisible: true,
+              sheetCornerRadius: 32,
+              headerShown: false,
+              contentStyle: { backgroundColor: theme.bg.canvas },
+            }}
+          />
+          <Stack.Screen
+            name="exercise-form-modal"
+            options={{
+              presentation: 'formSheet',
+              sheetAllowedDetents: [0.92, 1.0],
+              sheetGrabberVisible: true,
+              sheetCornerRadius: 32,
+              headerShown: false,
+              contentStyle: { backgroundColor: theme.bg.canvas },
+            }}
+          />
         </Stack>
         <LiquidGlassToast />
       </SafeAreaProvider>
@@ -52,5 +115,21 @@ export default function RootLayout() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
+  },
+  bootContainer: {
+    flex: 1,
+    backgroundColor: '#000000',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: spacing.xl,
+    gap: spacing.sm,
+  },
+  bootErrorTitle: {
+    color: '#FFFFFF',
+    textAlign: 'center',
+  },
+  bootErrorBody: {
+    color: '#9A9AA3',
+    textAlign: 'center',
   },
 });
