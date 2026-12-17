@@ -2,6 +2,7 @@ import type { SQLiteBindValue } from 'expo-sqlite';
 
 import { getDatabase } from '@/db/client';
 import { getExerciseById } from '@/db/repositories/exerciseRepository';
+import { getSetting } from '@/db/repositories/settingsRepository';
 import {
   createInitialClockState,
   type ActiveClockState,
@@ -258,6 +259,15 @@ function touchSessionUpdatedAt(sessionId: string, nowMs: number): void {
 }
 
 export function getLatestBodyWeightKg(): number | null {
+  const settingWeight = getSetting('user_bodyweight_kg');
+  if (
+    settingWeight !== null &&
+    Number.isFinite(settingWeight) &&
+    settingWeight > 0
+  ) {
+    return settingWeight;
+  }
+
   const db = getDatabase();
   const row = db.getFirstSync<BodyWeightRow>(
     `SELECT body_weight_kg
@@ -576,9 +586,10 @@ export function startEmptySession(name?: string): HydratedActiveSession {
   const sessionId = generateUuidV4();
   const nowMs = Date.now();
   const trimmedTitle = name?.trim() || 'Allenamento Libero';
+  const defaultRestSec = getSetting('default_rest_sec');
   const initialClock = createInitialClockState({
     sessionId,
-    defaultTimerSec: 90,
+    defaultTimerSec: defaultRestSec > 0 ? defaultRestSec : 120,
     nowMs,
   });
 

@@ -38,6 +38,7 @@ interface BasePickerDrawerProps {
   visible: boolean;
   title: string;
   onClose: () => void;
+  extraBottomPadding?: number;
 }
 
 export interface WheelPickerDrawerProps<T extends string | number = string>
@@ -77,7 +78,7 @@ function triggerSelectionHaptic(): void {
 export function PickerDrawer<T extends string | number = string>(
   props: PickerDrawerProps<T>,
 ) {
-  const { visible, title, onClose } = props;
+  const { visible, title, onClose, extraBottomPadding = 0 } = props;
   const insets = useSafeAreaInsets();
   const { theme, isHighContrast } = useAppTheme();
 
@@ -147,7 +148,10 @@ export function PickerDrawer<T extends string | number = string>(
     <View
       style={[
         styles.innerContainer,
-        { paddingBottom: Math.max(insets.bottom, spacing.lg) },
+        {
+          paddingBottom:
+            Math.max(insets.bottom, spacing.lg) + extraBottomPadding,
+        },
       ]}
     >
       {/* Top Toolbar */}

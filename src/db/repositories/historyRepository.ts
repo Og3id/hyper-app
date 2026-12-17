@@ -15,6 +15,10 @@ import {
   type ExerciseProgressSetInput,
   type WeeklyMuscleVolumeItem,
 } from '@/domain/history';
+import {
+  calculateWeeklyStreak,
+  type LifetimeProfileStats,
+} from '@/domain/profileStats';
 import type { WeightUnit } from '@/domain/units';
 import { evaluateSetPRs } from '@/domain/prs';
 import {
@@ -1005,5 +1009,58 @@ export function getExerciseHistoryAndProgress(
   return {
     exercise,
     ...computed,
+  };
+}
+
+/**
+ * Returns lifetime workout stats for the Profile header card:
+ * completed sessions count, lifetime total volume (kg), total PR count,
+ * and consecutive local calendar-week streak.
+ */
+export function getLifetimeProfileStats(
+  referenceDateMs = Date.now(),
+): LifetimeProfileStats {
+  const db = getDatabase();
+
+  const summaryRow = db.getFirstSync<{
+    sessions_count: number;
+    total_volume_kg: number;
+  }>(
+    `SELECT
+       COUNT(*) AS sessions_count,
+       COALESCE(SUM(total_volume_kg), 0) AS total_volume_kg
+     FROM workout_sessions
+     WHERE status = 'completed';`,
+  );
+
+  const prRow = db.getFirstSync<{ pr_count: number }>(
+    `SELECT COUNT(*) AS pr_count
+     FROM session_sets ss
+     INNER JOIN session_exercises se ON se.id = ss.session_exercise_id
+     INNER JOIN workout_sessions ws ON ws.id = se.session_id
+     WHERE ws.status = 'completed'
+       AND se.is_skipped = 0
+       AND ss.is_completed = 1
+       AND ss.set_type != 'W'
+       AND (ss.is_pr_weight = 1 OR ss.is_pr_e1rm = 1 OR ss.is_pr_set_volume = 1);`,
+  );
+
+  const sessionDates = db.getAllSync<{ started_at_ms: number }>(
+    `SELECT started_at_ms
+     FROM workout_sessions
+     WHERE status = 'completed'
+     ORDER BY started_at_ms DESC;`,
+  );
+
+  const weeklyStreakWeeks = calculateWeeklyStreak(
+    sessionDates.map((row) => row.started_at_ms),
+    referenceDateMs,
+  );
+
+  return {
+    completedSessionsCount: summaryRow?.sessions_count ?? 0,
+    totalVolumeKg: Math.round((summaryRow?.total_volume_kg ?? 0) * 100) / 100,
+    totalPrCount: prRow?.pr_count ?? 0,
+    weeklyStreakWeeks,
   };
 }

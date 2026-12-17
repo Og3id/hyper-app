@@ -1,0 +1,770 @@
+export const BACKUP_FORMAT = 'hyper-backup' as const;
+export const BACKUP_SCHEMA_VERSION = 1 as const;
+
+export interface BackupAppSettingRow {
+  readonly key: string;
+  readonly value_json: string;
+  readonly updated_at_ms: number;
+}
+
+export interface BackupExerciseRow {
+  readonly id: string;
+  readonly name: string;
+  readonly discipline: string;
+  readonly tracking_mode: string;
+  readonly dumbbell_weight_mode: string | null;
+  readonly is_unilateral: number;
+  readonly primary_muscle: string;
+  readonly secondary_muscles_json: string;
+  readonly equipment: string;
+  readonly instructions_json: string;
+  readonly tips_json: string;
+  readonly default_rest_sec: number;
+  readonly default_warmup_rest_sec: number;
+  readonly media_poster_key: string | null;
+  readonly media_video_url: string | null;
+  readonly is_custom: number;
+  readonly created_at_ms: number;
+  readonly updated_at_ms: number;
+}
+
+export interface BackupWorkoutTemplateRow {
+  readonly id: string;
+  readonly name: string;
+  readonly description: string | null;
+  readonly category: string;
+  readonly is_active: number;
+  readonly is_preset: number;
+  readonly archived_at_ms: number | null;
+  readonly created_at_ms: number;
+  readonly updated_at_ms: number;
+}
+
+export interface BackupTemplateDayRow {
+  readonly id: string;
+  readonly template_id: string;
+  readonly name: string;
+  readonly sort_order: number;
+  readonly last_completed_at_ms: number | null;
+  readonly created_at_ms: number;
+  readonly updated_at_ms: number;
+}
+
+export interface BackupTemplateExerciseRow {
+  readonly id: string;
+  readonly template_day_id: string;
+  readonly exercise_id: string;
+  readonly sort_order: number;
+  readonly superset_group_id: string | null;
+  readonly rest_sec: number;
+  readonly warmup_rest_sec: number;
+  readonly myo_rest_sec: number;
+  readonly weight_unit_override: string | null;
+  readonly recurring_notes: string | null;
+  readonly target_sets_json: string;
+}
+
+export interface BackupWorkoutSessionRow {
+  readonly id: string;
+  readonly template_id: string | null;
+  readonly template_day_id: string | null;
+  readonly title: string;
+  readonly status: 'completed';
+  readonly started_at_ms: number;
+  readonly ended_at_ms: number | null;
+  readonly manual_duration_sec: number | null;
+  readonly total_volume_kg: number;
+  readonly working_sets_count: number;
+  readonly notes: string | null;
+  readonly updated_at_ms: number;
+}
+
+export interface BackupSessionExerciseRow {
+  readonly id: string;
+  readonly session_id: string;
+  readonly exercise_id: string;
+  readonly sort_order: number;
+  readonly superset_group_id: string | null;
+  readonly rest_sec: number;
+  readonly warmup_rest_sec: number;
+  readonly myo_rest_sec: number;
+  readonly weight_unit_override: string | null;
+  readonly notes: string | null;
+  readonly is_skipped: number;
+}
+
+export interface BackupSessionSetRow {
+  readonly id: string;
+  readonly session_exercise_id: string;
+  readonly parent_set_id: string | null;
+  readonly set_order: number;
+  readonly set_type: string;
+  readonly side: string;
+  readonly weight_kg: number | null;
+  readonly reps: number | null;
+  readonly rir: number | null;
+  readonly duration_sec: number | null;
+  readonly distance_m: number | null;
+  readonly intensity_value: number | null;
+  readonly is_completed: number;
+  readonly completed_at_ms: number | null;
+  readonly is_pr_weight: number;
+  readonly is_pr_e1rm: number;
+  readonly is_pr_set_volume: number;
+}
+
+export interface BackupBodyMeasurementRow {
+  readonly id: string;
+  readonly recorded_at_ms: number;
+  readonly body_weight_kg: number | null;
+  readonly chest_cm: number | null;
+  readonly waist_cm: number | null;
+  readonly hips_cm: number | null;
+  readonly arm_left_cm: number | null;
+  readonly arm_right_cm: number | null;
+  readonly thigh_left_cm: number | null;
+  readonly thigh_right_cm: number | null;
+  readonly notes: string | null;
+}
+
+export interface HyperBackupData {
+  readonly app_settings: readonly BackupAppSettingRow[];
+  readonly custom_exercises: readonly BackupExerciseRow[];
+  readonly workout_templates: readonly BackupWorkoutTemplateRow[];
+  readonly template_days: readonly BackupTemplateDayRow[];
+  readonly template_exercises: readonly BackupTemplateExerciseRow[];
+  readonly workout_sessions: readonly BackupWorkoutSessionRow[];
+  readonly session_exercises: readonly BackupSessionExerciseRow[];
+  readonly session_sets: readonly BackupSessionSetRow[];
+  readonly body_measurements: readonly BackupBodyMeasurementRow[];
+}
+
+export interface HyperBackupPayload {
+  readonly format: typeof BACKUP_FORMAT;
+  readonly schemaVersion: typeof BACKUP_SCHEMA_VERSION;
+  readonly exportedAt: string;
+  readonly appVersion: string;
+  readonly data: HyperBackupData;
+}
+
+export interface BackupSummaryCounts {
+  readonly customExercisesCount: number;
+  readonly routinesCount: number;
+  readonly sessionsCount: number;
+  readonly setsCount: number;
+}
+
+export type BackupValidationResult =
+  | {
+      readonly ok: true;
+      readonly payload: HyperBackupPayload;
+      readonly summary: BackupSummaryCounts;
+    }
+  | {
+      readonly ok: false;
+      readonly error: string;
+    };
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
+function isNullableString(value: unknown): value is string | null {
+  return value === null || typeof value === 'string';
+}
+
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
+function isNullableFiniteNumber(value: unknown): value is number | null {
+  return value === null || isFiniteNumber(value);
+}
+
+function isBinaryFlag(value: unknown): value is number {
+  return value === 0 || value === 1;
+}
+
+function validateUniqueIds(
+  rows: readonly { readonly id: string }[],
+  tableName: string,
+): Set<string> | string {
+  const ids = new Set<string>();
+  for (const row of rows) {
+    if (ids.has(row.id)) {
+      return `ID duplicato "${row.id}" nella tabella ${tableName}.`;
+    }
+    ids.add(row.id);
+  }
+  return ids;
+}
+
+/**
+ * Pure validator for HYPER JSON backup files.
+ * Enforces format, schemaVersion, row shapes, and internal referential integrity.
+ */
+export function validateBackupPayload(raw: unknown): BackupValidationResult {
+  if (!isRecord(raw)) {
+    return { ok: false, error: 'Il file di backup non è un oggetto JSON valido.' };
+  }
+
+  if (raw.format !== BACKUP_FORMAT) {
+    return {
+      ok: false,
+      error: 'Formato file non riconosciuto: non è un backup HYPER.',
+    };
+  }
+
+  if (!isFiniteNumber(raw.schemaVersion)) {
+    return { ok: false, error: 'Versione schema del backup mancante o non valida.' };
+  }
+
+  if (raw.schemaVersion !== BACKUP_SCHEMA_VERSION) {
+    return {
+      ok: false,
+      error: `Versione schema backup non supportata (v${raw.schemaVersion}). Versione supportata: v${BACKUP_SCHEMA_VERSION}.`,
+    };
+  }
+
+  if (!isNonEmptyString(raw.exportedAt) || Number.isNaN(Date.parse(raw.exportedAt))) {
+    return { ok: false, error: 'Data di esportazione del backup non valida.' };
+  }
+
+  const appVersion =
+    typeof raw.appVersion === 'string' && raw.appVersion.trim().length > 0
+      ? raw.appVersion.trim()
+      : '1.0.0';
+
+  if (!isRecord(raw.data)) {
+    return { ok: false, error: 'Sezione dati mancante nel file di backup.' };
+  }
+
+  const data = raw.data;
+
+  const requiredArrays = [
+    'app_settings',
+    'custom_exercises',
+    'workout_templates',
+    'template_days',
+    'template_exercises',
+    'workout_sessions',
+    'session_exercises',
+    'session_sets',
+  ] as const;
+
+  for (const key of requiredArrays) {
+    if (!Array.isArray(data[key])) {
+      return {
+        ok: false,
+        error: `Tabella "${key}" mancante o corrotta nel backup.`,
+      };
+    }
+  }
+
+  const bodyMeasurementsRaw =
+    data.body_measurements === undefined ? [] : data.body_measurements;
+  if (!Array.isArray(bodyMeasurementsRaw)) {
+    return {
+      ok: false,
+      error: 'Tabella "body_measurements" corrotta nel backup.',
+    };
+  }
+
+  // Validate app_settings
+  const appSettings: BackupAppSettingRow[] = [];
+  for (const item of data.app_settings as unknown[]) {
+    if (
+      !isRecord(item) ||
+      !isNonEmptyString(item.key) ||
+      typeof item.value_json !== 'string' ||
+      !isFiniteNumber(item.updated_at_ms)
+    ) {
+      return { ok: false, error: 'Voce non valida in "app_settings".' };
+    }
+    try {
+      JSON.parse(item.value_json);
+    } catch {
+      return {
+        ok: false,
+        error: `JSON non valido nell'impostazione "${item.key}".`,
+      };
+    }
+    appSettings.push({
+      key: item.key,
+      value_json: item.value_json,
+      updated_at_ms: item.updated_at_ms,
+    });
+  }
+
+  // Validate custom_exercises
+  const customExercises: BackupExerciseRow[] = [];
+  for (const item of data.custom_exercises as unknown[]) {
+    if (
+      !isRecord(item) ||
+      !isNonEmptyString(item.id) ||
+      !isNonEmptyString(item.name) ||
+      !isNonEmptyString(item.discipline) ||
+      !isNonEmptyString(item.tracking_mode) ||
+      !isNullableString(item.dumbbell_weight_mode) ||
+      !isBinaryFlag(item.is_unilateral) ||
+      !isNonEmptyString(item.primary_muscle) ||
+      typeof item.secondary_muscles_json !== 'string' ||
+      !isNonEmptyString(item.equipment) ||
+      typeof item.instructions_json !== 'string' ||
+      typeof item.tips_json !== 'string' ||
+      !isFiniteNumber(item.default_rest_sec) ||
+      !isFiniteNumber(item.default_warmup_rest_sec) ||
+      !isNullableString(item.media_poster_key) ||
+      !isNullableString(item.media_video_url) ||
+      !isFiniteNumber(item.created_at_ms) ||
+      !isFiniteNumber(item.updated_at_ms)
+    ) {
+      return { ok: false, error: 'Voce non valida in "custom_exercises".' };
+    }
+    customExercises.push({
+      id: item.id,
+      name: item.name,
+      discipline: item.discipline,
+      tracking_mode: item.tracking_mode,
+      dumbbell_weight_mode: item.dumbbell_weight_mode,
+      is_unilateral: item.is_unilateral,
+      primary_muscle: item.primary_muscle,
+      secondary_muscles_json: item.secondary_muscles_json,
+      equipment: item.equipment,
+      instructions_json: item.instructions_json,
+      tips_json: item.tips_json,
+      default_rest_sec: item.default_rest_sec,
+      default_warmup_rest_sec: item.default_warmup_rest_sec,
+      media_poster_key: item.media_poster_key,
+      media_video_url: item.media_video_url,
+      is_custom: 1,
+      created_at_ms: item.created_at_ms,
+      updated_at_ms: item.updated_at_ms,
+    });
+  }
+  const customExerciseIds = validateUniqueIds(customExercises, 'custom_exercises');
+  if (typeof customExerciseIds === 'string') {
+    return { ok: false, error: customExerciseIds };
+  }
+
+  // Validate workout_templates
+  const workoutTemplates: BackupWorkoutTemplateRow[] = [];
+  for (const item of data.workout_templates as unknown[]) {
+    if (
+      !isRecord(item) ||
+      !isNonEmptyString(item.id) ||
+      !isNonEmptyString(item.name) ||
+      !isNullableString(item.description) ||
+      !isNonEmptyString(item.category) ||
+      !isBinaryFlag(item.is_active) ||
+      !isBinaryFlag(item.is_preset) ||
+      !isNullableFiniteNumber(item.archived_at_ms) ||
+      !isFiniteNumber(item.created_at_ms) ||
+      !isFiniteNumber(item.updated_at_ms)
+    ) {
+      return { ok: false, error: 'Voce non valida in "workout_templates".' };
+    }
+    workoutTemplates.push({
+      id: item.id,
+      name: item.name,
+      description: item.description,
+      category: item.category,
+      is_active: item.is_active,
+      is_preset: item.is_preset,
+      archived_at_ms: item.archived_at_ms,
+      created_at_ms: item.created_at_ms,
+      updated_at_ms: item.updated_at_ms,
+    });
+  }
+  const templateIds = validateUniqueIds(workoutTemplates, 'workout_templates');
+  if (typeof templateIds === 'string') {
+    return { ok: false, error: templateIds };
+  }
+
+  // Validate template_days
+  const templateDays: BackupTemplateDayRow[] = [];
+  for (const item of data.template_days as unknown[]) {
+    if (
+      !isRecord(item) ||
+      !isNonEmptyString(item.id) ||
+      !isNonEmptyString(item.template_id) ||
+      !isNonEmptyString(item.name) ||
+      !isFiniteNumber(item.sort_order) ||
+      !isNullableFiniteNumber(item.last_completed_at_ms) ||
+      !isFiniteNumber(item.created_at_ms) ||
+      !isFiniteNumber(item.updated_at_ms)
+    ) {
+      return { ok: false, error: 'Voce non valida in "template_days".' };
+    }
+    if (!templateIds.has(item.template_id)) {
+      return {
+        ok: false,
+        error: `Riferimento cartella mancante ("${item.template_id}") in "template_days".`,
+      };
+    }
+    templateDays.push({
+      id: item.id,
+      template_id: item.template_id,
+      name: item.name,
+      sort_order: item.sort_order,
+      last_completed_at_ms: item.last_completed_at_ms,
+      created_at_ms: item.created_at_ms,
+      updated_at_ms: item.updated_at_ms,
+    });
+  }
+  const templateDayIds = validateUniqueIds(templateDays, 'template_days');
+  if (typeof templateDayIds === 'string') {
+    return { ok: false, error: templateDayIds };
+  }
+
+  // Validate template_exercises
+  const templateExercises: BackupTemplateExerciseRow[] = [];
+  for (const item of data.template_exercises as unknown[]) {
+    if (
+      !isRecord(item) ||
+      !isNonEmptyString(item.id) ||
+      !isNonEmptyString(item.template_day_id) ||
+      !isNonEmptyString(item.exercise_id) ||
+      !isFiniteNumber(item.sort_order) ||
+      !isNullableString(item.superset_group_id) ||
+      !isFiniteNumber(item.rest_sec) ||
+      !isFiniteNumber(item.warmup_rest_sec) ||
+      !isFiniteNumber(item.myo_rest_sec) ||
+      !isNullableString(item.weight_unit_override) ||
+      !isNullableString(item.recurring_notes) ||
+      typeof item.target_sets_json !== 'string'
+    ) {
+      return { ok: false, error: 'Voce non valida in "template_exercises".' };
+    }
+    if (!templateDayIds.has(item.template_day_id)) {
+      return {
+        ok: false,
+        error: `Riferimento scheda mancante ("${item.template_day_id}") in "template_exercises".`,
+      };
+    }
+    templateExercises.push({
+      id: item.id,
+      template_day_id: item.template_day_id,
+      exercise_id: item.exercise_id,
+      sort_order: item.sort_order,
+      superset_group_id: item.superset_group_id,
+      rest_sec: item.rest_sec,
+      warmup_rest_sec: item.warmup_rest_sec,
+      myo_rest_sec: item.myo_rest_sec,
+      weight_unit_override: item.weight_unit_override,
+      recurring_notes: item.recurring_notes,
+      target_sets_json: item.target_sets_json,
+    });
+  }
+  const templateExerciseIds = validateUniqueIds(
+    templateExercises,
+    'template_exercises',
+  );
+  if (typeof templateExerciseIds === 'string') {
+    return { ok: false, error: templateExerciseIds };
+  }
+
+  // Validate workout_sessions (only completed sessions are valid in backups)
+  const workoutSessions: BackupWorkoutSessionRow[] = [];
+  for (const item of data.workout_sessions as unknown[]) {
+    if (
+      !isRecord(item) ||
+      !isNonEmptyString(item.id) ||
+      !isNullableString(item.template_id) ||
+      !isNullableString(item.template_day_id) ||
+      !isNonEmptyString(item.title) ||
+      item.status !== 'completed' ||
+      !isFiniteNumber(item.started_at_ms) ||
+      !isNullableFiniteNumber(item.ended_at_ms) ||
+      !isNullableFiniteNumber(item.manual_duration_sec) ||
+      !isFiniteNumber(item.total_volume_kg) ||
+      !isFiniteNumber(item.working_sets_count) ||
+      !isNullableString(item.notes) ||
+      !isFiniteNumber(item.updated_at_ms)
+    ) {
+      return { ok: false, error: 'Voce non valida in "workout_sessions".' };
+    }
+    workoutSessions.push({
+      id: item.id,
+      template_id:
+        item.template_id !== null && templateIds.has(item.template_id)
+          ? item.template_id
+          : null,
+      template_day_id:
+        item.template_day_id !== null && templateDayIds.has(item.template_day_id)
+          ? item.template_day_id
+          : null,
+      title: item.title,
+      status: 'completed',
+      started_at_ms: item.started_at_ms,
+      ended_at_ms: item.ended_at_ms,
+      manual_duration_sec: item.manual_duration_sec,
+      total_volume_kg: item.total_volume_kg,
+      working_sets_count: item.working_sets_count,
+      notes: item.notes,
+      updated_at_ms: item.updated_at_ms,
+    });
+  }
+  const sessionIds = validateUniqueIds(workoutSessions, 'workout_sessions');
+  if (typeof sessionIds === 'string') {
+    return { ok: false, error: sessionIds };
+  }
+
+  // Validate session_exercises
+  const sessionExercises: BackupSessionExerciseRow[] = [];
+  for (const item of data.session_exercises as unknown[]) {
+    if (
+      !isRecord(item) ||
+      !isNonEmptyString(item.id) ||
+      !isNonEmptyString(item.session_id) ||
+      !isNonEmptyString(item.exercise_id) ||
+      !isFiniteNumber(item.sort_order) ||
+      !isNullableString(item.superset_group_id) ||
+      !isFiniteNumber(item.rest_sec) ||
+      !isFiniteNumber(item.warmup_rest_sec) ||
+      !isFiniteNumber(item.myo_rest_sec) ||
+      !isNullableString(item.weight_unit_override) ||
+      !isNullableString(item.notes) ||
+      !isBinaryFlag(item.is_skipped)
+    ) {
+      return { ok: false, error: 'Voce non valida in "session_exercises".' };
+    }
+    if (!sessionIds.has(item.session_id)) {
+      return {
+        ok: false,
+        error: `Riferimento sessione mancante ("${item.session_id}") in "session_exercises".`,
+      };
+    }
+    sessionExercises.push({
+      id: item.id,
+      session_id: item.session_id,
+      exercise_id: item.exercise_id,
+      sort_order: item.sort_order,
+      superset_group_id: item.superset_group_id,
+      rest_sec: item.rest_sec,
+      warmup_rest_sec: item.warmup_rest_sec,
+      myo_rest_sec: item.myo_rest_sec,
+      weight_unit_override: item.weight_unit_override,
+      notes: item.notes,
+      is_skipped: item.is_skipped,
+    });
+  }
+  const sessionExerciseIds = validateUniqueIds(
+    sessionExercises,
+    'session_exercises',
+  );
+  if (typeof sessionExerciseIds === 'string') {
+    return { ok: false, error: sessionExerciseIds };
+  }
+
+  // Validate session_sets
+  const sessionSets: BackupSessionSetRow[] = [];
+  for (const item of data.session_sets as unknown[]) {
+    if (
+      !isRecord(item) ||
+      !isNonEmptyString(item.id) ||
+      !isNonEmptyString(item.session_exercise_id) ||
+      !isNullableString(item.parent_set_id) ||
+      !isFiniteNumber(item.set_order) ||
+      !isNonEmptyString(item.set_type) ||
+      !isNonEmptyString(item.side) ||
+      !isNullableFiniteNumber(item.weight_kg) ||
+      !isNullableFiniteNumber(item.reps) ||
+      !isNullableFiniteNumber(item.rir) ||
+      !isNullableFiniteNumber(item.duration_sec) ||
+      !isNullableFiniteNumber(item.distance_m) ||
+      !isNullableFiniteNumber(item.intensity_value) ||
+      !isBinaryFlag(item.is_completed) ||
+      !isNullableFiniteNumber(item.completed_at_ms) ||
+      !isBinaryFlag(item.is_pr_weight) ||
+      !isBinaryFlag(item.is_pr_e1rm) ||
+      !isBinaryFlag(item.is_pr_set_volume)
+    ) {
+      return { ok: false, error: 'Voce non valida in "session_sets".' };
+    }
+    if (!sessionExerciseIds.has(item.session_exercise_id)) {
+      return {
+        ok: false,
+        error: `Riferimento esercizio sessione mancante ("${item.session_exercise_id}") in "session_sets".`,
+      };
+    }
+    sessionSets.push({
+      id: item.id,
+      session_exercise_id: item.session_exercise_id,
+      parent_set_id: item.parent_set_id,
+      set_order: item.set_order,
+      set_type: item.set_type,
+      side: item.side,
+      weight_kg: item.weight_kg,
+      reps: item.reps,
+      rir: item.rir,
+      duration_sec: item.duration_sec,
+      distance_m: item.distance_m,
+      intensity_value: item.intensity_value,
+      is_completed: item.is_completed,
+      completed_at_ms: item.completed_at_ms,
+      is_pr_weight: item.is_pr_weight,
+      is_pr_e1rm: item.is_pr_e1rm,
+      is_pr_set_volume: item.is_pr_set_volume,
+    });
+  }
+  const sessionSetIds = validateUniqueIds(sessionSets, 'session_sets');
+  if (typeof sessionSetIds === 'string') {
+    return { ok: false, error: sessionSetIds };
+  }
+  for (const s of sessionSets) {
+    if (s.parent_set_id !== null && !sessionSetIds.has(s.parent_set_id)) {
+      return {
+        ok: false,
+        error: `Riferimento parent_set_id mancante ("${s.parent_set_id}") in "session_sets".`,
+      };
+    }
+  }
+
+  // Validate body_measurements
+  const bodyMeasurements: BackupBodyMeasurementRow[] = [];
+  for (const item of bodyMeasurementsRaw as unknown[]) {
+    if (
+      !isRecord(item) ||
+      !isNonEmptyString(item.id) ||
+      !isFiniteNumber(item.recorded_at_ms) ||
+      !isNullableFiniteNumber(item.body_weight_kg) ||
+      !isNullableFiniteNumber(item.chest_cm) ||
+      !isNullableFiniteNumber(item.waist_cm) ||
+      !isNullableFiniteNumber(item.hips_cm) ||
+      !isNullableFiniteNumber(item.arm_left_cm) ||
+      !isNullableFiniteNumber(item.arm_right_cm) ||
+      !isNullableFiniteNumber(item.thigh_left_cm) ||
+      !isNullableFiniteNumber(item.thigh_right_cm) ||
+      !isNullableString(item.notes)
+    ) {
+      return { ok: false, error: 'Voce non valida in "body_measurements".' };
+    }
+    bodyMeasurements.push({
+      id: item.id,
+      recorded_at_ms: item.recorded_at_ms,
+      body_weight_kg: item.body_weight_kg,
+      chest_cm: item.chest_cm,
+      waist_cm: item.waist_cm,
+      hips_cm: item.hips_cm,
+      arm_left_cm: item.arm_left_cm,
+      arm_right_cm: item.arm_right_cm,
+      thigh_left_cm: item.thigh_left_cm,
+      thigh_right_cm: item.thigh_right_cm,
+      notes: item.notes,
+    });
+  }
+  const measurementIds = validateUniqueIds(bodyMeasurements, 'body_measurements');
+  if (typeof measurementIds === 'string') {
+    return { ok: false, error: measurementIds };
+  }
+
+  const payload: HyperBackupPayload = {
+    format: BACKUP_FORMAT,
+    schemaVersion: BACKUP_SCHEMA_VERSION,
+    exportedAt: raw.exportedAt,
+    appVersion,
+    data: {
+      app_settings: appSettings,
+      custom_exercises: customExercises,
+      workout_templates: workoutTemplates,
+      template_days: templateDays,
+      template_exercises: templateExercises,
+      workout_sessions: workoutSessions,
+      session_exercises: sessionExercises,
+      session_sets: sessionSets,
+      body_measurements: bodyMeasurements,
+    },
+  };
+
+  return {
+    ok: true,
+    payload,
+    summary: {
+      customExercisesCount: customExercises.length,
+      routinesCount: templateDays.length,
+      sessionsCount: workoutSessions.length,
+      setsCount: sessionSets.length,
+    },
+  };
+}
+
+export interface HistoryCsvRow {
+  readonly date: string;
+  readonly sessionName: string;
+  readonly exerciseName: string;
+  readonly setType: string;
+  readonly weight: number | null;
+  readonly unit: string;
+  readonly reps: number | null;
+  readonly durationSec: number | null;
+  readonly distanceM: number | null;
+  readonly rir: number | null;
+  readonly notes: string | null;
+}
+
+export const HISTORY_CSV_HEADERS = [
+  'Data',
+  'Sessione',
+  'Esercizio',
+  'Tipo Serie',
+  'Peso',
+  'Unità',
+  'Ripetizioni',
+  'Durata (s)',
+  'Distanza (m)',
+  'RIR',
+  'Note',
+] as const;
+
+/**
+ * RFC 4180 CSV field escaping: wraps fields containing commas, double quotes,
+ * or line breaks in double quotes and doubles internal quotes.
+ */
+export function escapeCsvField(
+  value: string | number | null | undefined,
+): string {
+  if (value === null || value === undefined) {
+    return '';
+  }
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? String(value) : '';
+  }
+  if (/[",\r\n]/.test(value)) {
+    return `"${value.replace(/"/g, '""')}"`;
+  }
+  return value;
+}
+
+/**
+ * Generates a well-formed UTF-8 CSV document for completed workout sets.
+ */
+export function generateHistoryCsv(rows: readonly HistoryCsvRow[]): string {
+  const lines: string[] = [
+    HISTORY_CSV_HEADERS.map((header) => escapeCsvField(header)).join(','),
+  ];
+
+  for (const row of rows) {
+    lines.push(
+      [
+        escapeCsvField(row.date),
+        escapeCsvField(row.sessionName),
+        escapeCsvField(row.exerciseName),
+        escapeCsvField(row.setType),
+        escapeCsvField(row.weight),
+        escapeCsvField(row.unit),
+        escapeCsvField(row.reps),
+        escapeCsvField(row.durationSec),
+        escapeCsvField(row.distanceM),
+        escapeCsvField(row.rir),
+        escapeCsvField(row.notes),
+      ].join(','),
+    );
+  }
+
+  return lines.join('\n');
+}

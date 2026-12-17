@@ -19,8 +19,6 @@ import { LiquidGlassButton } from '@/components/ui/LiquidGlassButton';
 import { MonoText } from '@/components/ui/MonoText';
 import { ScreenBackground } from '@/components/ui/ScreenBackground';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
-import { getSetting } from '@/db/repositories/settingsRepository';
-import { DEFAULT_AVAILABLE_PLATES_KG } from '@/domain/plates';
 import {
   formatWeightInputDisplay,
   getQuickWeightStep,
@@ -33,6 +31,7 @@ import {
 } from '@/domain/units';
 import { generateWarmupPlan } from '@/domain/warmup';
 import { useActiveSessionStore } from '@/store/activeSessionStore';
+import { useSettingsStore } from '@/store/settingsStore';
 import { useAppTheme } from '@/store/themeStore';
 import { useUiPreviewStore } from '@/store/uiPreviewStore';
 import {
@@ -128,31 +127,12 @@ export default function WarmupGeneratorModal() {
 
   const [replaceExisting, setReplaceExisting] = useState<boolean>(true);
 
-  const [{ barbellTareKg, availablePlatesKg }] = useState<{
-    readonly barbellTareKg: number;
-    readonly availablePlatesKg: readonly number[];
-  }>(() => {
-    const rawTare = getSetting('barbell_tare_kg');
-    const safeTare =
-      typeof rawTare === 'number' && Number.isFinite(rawTare) && rawTare >= 0
-        ? rawTare
-        : 20;
-
-    const rawPlates = getSetting('available_plates_kg');
-    const safePlates = Array.isArray(rawPlates)
-      ? rawPlates
-          .filter(
-            (p): p is number =>
-              typeof p === 'number' && Number.isFinite(p) && p > 0,
-          )
-          .sort((a, b) => b - a)
-      : DEFAULT_AVAILABLE_PLATES_KG;
-
-    return {
-      barbellTareKg: safeTare,
-      availablePlatesKg: safePlates,
-    };
-  });
+  const barbellTareKg = useSettingsStore(
+    (state) => state.settings.barbell_tare_kg,
+  );
+  const availablePlatesKg = useSettingsStore(
+    (state) => state.settings.available_plates_kg,
+  );
 
   const parsedWeight = parseWeightInputToKg(weightText, effectiveUnit, false);
   const targetWorkingWeightKg =

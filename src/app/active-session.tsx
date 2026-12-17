@@ -1,4 +1,8 @@
 import * as Haptics from 'expo-haptics';
+import {
+  activateKeepAwakeAsync,
+  deactivateKeepAwake,
+} from 'expo-keep-awake';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -38,6 +42,7 @@ import {
 import { formatWeight } from '@/domain/units';
 import { useActiveSessionStore } from '@/store/activeSessionStore';
 import { useRoutineStore } from '@/store/routineStore';
+import { useSettingsStore } from '@/store/settingsStore';
 import { useAppTheme } from '@/store/themeStore';
 import { useUiPreviewStore } from '@/store/uiPreviewStore';
 import {
@@ -48,6 +53,8 @@ import {
   typography,
 } from '@/theme/tokens';
 import { getMuscleLabel } from '@/types/domain';
+
+const ACTIVE_SESSION_KEEP_AWAKE_TAG = 'hyper-active-session';
 
 const REST_PRESET_SECONDS: readonly number[] = [
   0, 30, 45, 60, 75, 90, 105, 120, 150, 180, 210, 240, 300,
@@ -94,6 +101,9 @@ export default function ActiveSessionScreen() {
   );
   const globalDistanceUnit = useActiveSessionStore(
     (state) => state.globalDistanceUnit,
+  );
+  const keepAwakeEnabled = useSettingsStore(
+    (state) => state.settings.keep_awake_enabled,
   );
   const lastFinishedSummary = useActiveSessionStore(
     (state) => state.lastFinishedSummary,
@@ -183,6 +193,18 @@ export default function ActiveSessionScreen() {
       };
     }, [setSessionScreenOpen]),
   );
+
+  useEffect(() => {
+    if (!keepAwakeEnabled || !session || Platform.OS === 'web') {
+      deactivateKeepAwake(ACTIVE_SESSION_KEEP_AWAKE_TAG).catch(() => {});
+      return;
+    }
+
+    activateKeepAwakeAsync(ACTIVE_SESSION_KEEP_AWAKE_TAG).catch(() => {});
+    return () => {
+      deactivateKeepAwake(ACTIVE_SESSION_KEEP_AWAKE_TAG).catch(() => {});
+    };
+  }, [keepAwakeEnabled, session]);
 
   useEffect(() => {
     if (!session) {

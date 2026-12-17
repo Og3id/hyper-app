@@ -12,7 +12,8 @@ import { initializeDatabase } from '@/db/seed';
 import { useActiveSessionStore } from '@/store/activeSessionStore';
 import { useExerciseStore } from '@/store/exerciseStore';
 import { useRoutineStore } from '@/store/routineStore';
-import { useAppTheme, useThemeStore } from '@/store/themeStore';
+import { useSettingsStore } from '@/store/settingsStore';
+import { useAppTheme } from '@/store/themeStore';
 import { spacing, typography } from '@/theme/tokens';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -25,7 +26,7 @@ export default function RootLayout() {
   useEffect(() => {
     try {
       initializeDatabase();
-      useThemeStore.getState().hydrateTheme();
+      useSettingsStore.getState().hydrateSettings();
       useExerciseStore.getState().refreshExercises();
       useRoutineStore.getState().hydrateRoutines();
       useActiveSessionStore.getState().hydrateActiveSession();

@@ -39,7 +39,6 @@ import {
   type SessionPrFlagsPatch,
   type SessionSetUpdatePatch,
 } from '@/db/repositories/sessionRepository';
-import { getSetting } from '@/db/repositories/settingsRepository';
 import type { WeeklyMuscleVolumeItem } from '@/domain/history';
 import {
   adjustRestTimer,
@@ -76,7 +75,13 @@ import {
   type SessionMetrics,
   type VolumeExerciseInput,
 } from '@/domain/volume';
+import {
+  cancelRestTimerNotification,
+  playTimerCompleteFeedback,
+  scheduleRestTimerNotification,
+} from '@/services/timerFeedback';
 import { useRoutineStore } from '@/store/routineStore';
+import { useSettingsStore } from '@/store/settingsStore';
 import { useUiPreviewStore } from '@/store/uiPreviewStore';
 import type {
   ActiveWorkoutSession,
@@ -613,12 +618,16 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
     lastFinishedSummary: null,
 
     hydrateActiveSession: () => {
-      const globalWeightUnit = getSetting('weight_unit');
-      const globalDistanceUnit = getSetting('distance_unit');
-      const autoStartRest = getSetting('auto_start_rest');
-      const hapticsEnabled = getSetting('haptics_enabled');
-      const restWarningSec = getSetting('rest_countdown_warning_sec');
-      const userBodyWeightKg = getLatestBodyWeightKg();
+      const settings = useSettingsStore.getState().settings;
+      const globalWeightUnit = settings.weight_unit;
+      const globalDistanceUnit = settings.distance_unit;
+      const autoStartRest = settings.auto_start_rest;
+      const hapticsEnabled = settings.haptics_enabled;
+      const restWarningSec = settings.rest_countdown_warning_sec;
+      const defaultRestSec =
+        settings.default_rest_sec > 0 ? settings.default_rest_sec : 120;
+      const userBodyWeightKg =
+        settings.user_bodyweight_kg ?? getLatestBodyWeightKg();
 
       const hydrated = getActiveSession();
       const recentSessions = getRecentCompletedSessions(5);
@@ -626,9 +635,10 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
       const weeklyMuscleVolume = getWeeklyMuscleVolume();
 
       if (!hydrated) {
+        cancelRestTimerNotification().catch(() => {});
         set({
           session: null,
-          clock: createInitialClockState({ defaultTimerSec: 90 }),
+          clock: createInitialClockState({ defaultTimerSec: defaultRestSec }),
           metrics: EMPTY_METRICS,
           isHydrated: true,
           recentSessions,
@@ -651,7 +661,15 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
         if (snapshot.isFinished) {
           resolvedClock = skipRestTimer(resolvedClock, nowMs);
           saveClockState(resolvedClock);
+          cancelRestTimerNotification().catch(() => {});
+        } else {
+          scheduleRestTimerNotification(
+            resolvedClock.timerTargetEndAtMs,
+            settings.notifications_enabled,
+          ).catch(() => {});
         }
+      } else {
+        cancelRestTimerNotification().catch(() => {});
       }
 
       const metrics = computeMetricsForSession(
@@ -1470,6 +1488,14 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
         clock: nextClock,
       });
 
+      if (shouldPersistClock && nextClock.timerStatus === 'running') {
+        const { notifications_enabled } = useSettingsStore.getState().settings;
+        scheduleRestTimerNotification(
+          nextClock.timerTargetEndAtMs,
+          notifications_enabled,
+        ).catch(() => {});
+      }
+
       const prLabels: string[] = [];
       if (prEval.isPrWeight) {
         prLabels.push('Peso Max');
@@ -1517,27 +1543,36 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
 
     startTimer: (durationSec) => {
       const state = get();
+      const settings = useSettingsStore.getState().settings;
       const nowMs = Date.now();
+      const defaultRestSec =
+        settings.default_rest_sec > 0 ? settings.default_rest_sec : 120;
       const targetSec =
         durationSec !== undefined
           ? durationSec
           : state.clock.timerTotalSec > 0
             ? state.clock.timerTotalSec
-            : 90;
+            : defaultRestSec;
       const nextClock = startRestTimer(
         { ...state.clock, sessionId: state.session?.id ?? state.clock.sessionId },
         targetSec,
         nowMs,
       );
       persistClock(nextClock);
+      scheduleRestTimerNotification(
+        nextClock.timerTargetEndAtMs,
+        settings.notifications_enabled,
+      ).catch(() => {});
     },
 
     toggleTimerPause: () => {
       const state = get();
+      const settings = useSettingsStore.getState().settings;
       const nowMs = Date.now();
 
       if (state.clock.timerStatus === 'running') {
         persistClock(pauseRestTimer(state.clock, nowMs));
+        cancelRestTimerNotification().catch(() => {});
         return;
       }
 
@@ -1545,26 +1580,36 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
         const resumed = resumeRestTimer(state.clock, nowMs);
         if (resumed.timerStatus === 'running') {
           persistClock(resumed);
+          scheduleRestTimerNotification(
+            resumed.timerTargetEndAtMs,
+            settings.notifications_enabled,
+          ).catch(() => {});
           return;
         }
       }
 
+      const defaultRestSec =
+        settings.default_rest_sec > 0 ? settings.default_rest_sec : 120;
       const fallbackSec =
-        state.clock.timerTotalSec > 0 ? state.clock.timerTotalSec : 90;
-      persistClock(
-        startRestTimer(
-          {
-            ...state.clock,
-            sessionId: state.session?.id ?? state.clock.sessionId,
-          },
-          fallbackSec,
-          nowMs,
-        ),
+        state.clock.timerTotalSec > 0 ? state.clock.timerTotalSec : defaultRestSec;
+      const started = startRestTimer(
+        {
+          ...state.clock,
+          sessionId: state.session?.id ?? state.clock.sessionId,
+        },
+        fallbackSec,
+        nowMs,
       );
+      persistClock(started);
+      scheduleRestTimerNotification(
+        started.timerTargetEndAtMs,
+        settings.notifications_enabled,
+      ).catch(() => {});
     },
 
     adjustTimer: (deltaSec) => {
       const state = get();
+      const settings = useSettingsStore.getState().settings;
       const nowMs = Date.now();
       if (state.clock.timerStatus === 'idle') {
         const nextTotal = Math.max(5, state.clock.timerTotalSec + deltaSec);
@@ -1575,7 +1620,16 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
         });
         return;
       }
-      persistClock(adjustRestTimer(state.clock, deltaSec, nowMs));
+      const adjusted = adjustRestTimer(state.clock, deltaSec, nowMs);
+      persistClock(adjusted);
+      if (adjusted.timerStatus === 'running') {
+        scheduleRestTimerNotification(
+          adjusted.timerTargetEndAtMs,
+          settings.notifications_enabled,
+        ).catch(() => {});
+      } else {
+        cancelRestTimerNotification().catch(() => {});
+      }
     },
 
     skipTimer: (resetToSec) => {
@@ -1587,6 +1641,7 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
           ? { ...skipped, timerTotalSec: Math.max(5, Math.round(resetToSec)) }
           : skipped;
       persistClock(nextClock);
+      cancelRestTimerNotification().catch(() => {});
     },
 
     completeTimerCountdown: () => {
@@ -1594,14 +1649,17 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
       if (state.clock.timerStatus !== 'running') {
         return;
       }
+      const settings = useSettingsStore.getState().settings;
       const nowMs = Date.now();
       const nextClock = skipRestTimer(state.clock, nowMs);
       persistClock(nextClock);
+      cancelRestTimerNotification().catch(() => {});
 
-      triggerNotificationHaptic(
-        state.hapticsEnabled,
-        Haptics.NotificationFeedbackType.Warning,
-      );
+      playTimerCompleteFeedback({
+        soundEnabled: settings.sound_enabled,
+        audioDuckingEnabled: settings.audio_ducking_enabled,
+        hapticsEnabled: settings.haptics_enabled,
+      });
       useUiPreviewStore.getState().showToast({
         title: 'Recupero completato',
         subtitle: 'Pronto per la prossima serie',
@@ -1649,9 +1707,13 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
       const weeklySummary = getWeeklyCompletedSummary();
       const weeklyMuscleVolume = getWeeklyMuscleVolume();
 
+      const defaultRestSec =
+        useSettingsStore.getState().settings.default_rest_sec || 120;
+      cancelRestTimerNotification().catch(() => {});
+
       set({
         session: null,
-        clock: createInitialClockState({ defaultTimerSec: 90 }),
+        clock: createInitialClockState({ defaultTimerSec: defaultRestSec }),
         metrics: EMPTY_METRICS,
         recentSessions,
         weeklySummary,
@@ -1713,13 +1775,82 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
         return;
       }
       discardSession(state.session.id);
+      const defaultRestSec =
+        useSettingsStore.getState().settings.default_rest_sec || 120;
+      cancelRestTimerNotification().catch(() => {});
 
       set({
         session: null,
-        clock: createInitialClockState({ defaultTimerSec: 90 }),
+        clock: createInitialClockState({ defaultTimerSec: defaultRestSec }),
         metrics: EMPTY_METRICS,
         lastFinishedSummary: null,
       });
     },
   };
+});
+
+// Keep activeSessionStore reactively synchronized with centralized settingsStore.
+useSettingsStore.subscribe((nextSettingsState, prevSettingsState) => {
+  const next = nextSettingsState.settings;
+  const prev = prevSettingsState.settings;
+  const sessionState = useActiveSessionStore.getState();
+
+  const effectiveBodyWeightKg =
+    next.user_bodyweight_kg !== null
+      ? next.user_bodyweight_kg
+      : next.user_bodyweight_kg !== prev.user_bodyweight_kg
+        ? getLatestBodyWeightKg()
+        : sessionState.userBodyWeightKg;
+
+  const patch: Partial<ActiveSessionState> = {};
+  let hasChanges = false;
+
+  if (sessionState.globalWeightUnit !== next.weight_unit) {
+    patch.globalWeightUnit = next.weight_unit;
+    hasChanges = true;
+  }
+  if (sessionState.globalDistanceUnit !== next.distance_unit) {
+    patch.globalDistanceUnit = next.distance_unit;
+    hasChanges = true;
+  }
+  if (sessionState.autoStartRest !== next.auto_start_rest) {
+    patch.autoStartRest = next.auto_start_rest;
+    hasChanges = true;
+  }
+  if (sessionState.hapticsEnabled !== next.haptics_enabled) {
+    patch.hapticsEnabled = next.haptics_enabled;
+    hasChanges = true;
+  }
+  if (sessionState.restWarningSec !== next.rest_countdown_warning_sec) {
+    patch.restWarningSec = next.rest_countdown_warning_sec;
+    hasChanges = true;
+  }
+  if (sessionState.userBodyWeightKg !== effectiveBodyWeightKg) {
+    patch.userBodyWeightKg = effectiveBodyWeightKg;
+    if (sessionState.session) {
+      patch.metrics = computeMetricsForSession(
+        sessionState.session,
+        effectiveBodyWeightKg,
+      );
+    }
+    hasChanges = true;
+  }
+
+  if (hasChanges) {
+    useActiveSessionStore.setState(patch);
+  }
+
+  if (next.notifications_enabled !== prev.notifications_enabled) {
+    if (!next.notifications_enabled) {
+      cancelRestTimerNotification().catch(() => {});
+    } else if (
+      sessionState.clock.timerStatus === 'running' &&
+      sessionState.clock.timerTargetEndAtMs !== null
+    ) {
+      scheduleRestTimerNotification(
+        sessionState.clock.timerTargetEndAtMs,
+        true,
+      ).catch(() => {});
+    }
+  }
 });

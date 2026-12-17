@@ -195,12 +195,16 @@ export interface AppSettingsMap {
   theme_mode: ThemeMode;
   weight_unit: 'kg' | 'lb';
   distance_unit: 'km' | 'mi';
+  user_bodyweight_kg: number | null;
+  default_rest_sec: number;
+  default_warmup_rest_sec: number;
   beginner_guide_enabled: boolean;
   show_rir_column: boolean;
   auto_start_rest: boolean;
   rest_countdown_warning_sec: number;
   sound_enabled: boolean;
   audio_ducking_enabled: boolean;
+  notifications_enabled: boolean;
   haptics_enabled: boolean;
   keep_awake_enabled: boolean;
   prefill_mode: 'last_session' | 'previous_set' | 'empty';
@@ -218,12 +222,16 @@ export const DEFAULT_APP_SETTINGS: AppSettingsMap = {
   theme_mode: 'obsidian',
   weight_unit: 'kg',
   distance_unit: 'km',
+  user_bodyweight_kg: null,
+  default_rest_sec: 120,
+  default_warmup_rest_sec: 60,
   beginner_guide_enabled: true,
   show_rir_column: true,
   auto_start_rest: true,
   rest_countdown_warning_sec: 3,
   sound_enabled: true,
   audio_ducking_enabled: true,
+  notifications_enabled: true,
   haptics_enabled: true,
   keep_awake_enabled: true,
   prefill_mode: 'last_session',

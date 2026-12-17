@@ -19,13 +19,10 @@ import { LiquidGlassButton } from '@/components/ui/LiquidGlassButton';
 import { MonoText } from '@/components/ui/MonoText';
 import { ScreenBackground } from '@/components/ui/ScreenBackground';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
-import { getSetting, setSetting } from '@/db/repositories/settingsRepository';
-import {
-  DEFAULT_AVAILABLE_PLATES_KG,
-  calculateBarbellPlates,
-} from '@/domain/plates';
+import { calculateBarbellPlates } from '@/domain/plates';
 import { roundClean } from '@/domain/units';
 import { useActiveSessionStore } from '@/store/activeSessionStore';
+import { useSettingsStore } from '@/store/settingsStore';
 import { useAppTheme } from '@/store/themeStore';
 import { useUiPreviewStore } from '@/store/uiPreviewStore';
 import {
@@ -165,25 +162,16 @@ export default function PlateCalculatorModal() {
     params.setId,
   );
 
-  const [barbellTareKg, setBarbellTareKg] = useState<number>(() => {
-    const saved = getSetting('barbell_tare_kg');
-    return typeof saved === 'number' && Number.isFinite(saved) && saved >= 0
-      ? saved
-      : 20;
-  });
-
-  const [availablePlatesKg, setAvailablePlatesKg] = useState<number[]>(() => {
-    const saved = getSetting('available_plates_kg');
-    if (Array.isArray(saved)) {
-      return saved
-        .filter(
-          (p): p is number =>
-            typeof p === 'number' && Number.isFinite(p) && p > 0,
-        )
-        .sort((a, b) => b - a);
-    }
-    return [...DEFAULT_AVAILABLE_PLATES_KG];
-  });
+  const barbellTareKg = useSettingsStore(
+    (state) => state.settings.barbell_tare_kg,
+  );
+  const availablePlatesKg = useSettingsStore(
+    (state) => state.settings.available_plates_kg,
+  );
+  const setBarbellTareKg = useSettingsStore((state) => state.setBarbellTareKg);
+  const toggleAvailablePlateKg = useSettingsStore(
+    (state) => state.toggleAvailablePlateKg,
+  );
 
   const [targetWeightText, setTargetWeightText] = useState<string>(() =>
     String(
@@ -208,17 +196,11 @@ export default function PlateCalculatorModal() {
   const handleSelectTare = (tare: number) => {
     triggerLightHaptic();
     setBarbellTareKg(tare);
-    setSetting('barbell_tare_kg', tare);
   };
 
   const handleTogglePlate = (plateKg: number) => {
     triggerLightHaptic();
-    const exists = availablePlatesKg.some((p) => Math.abs(p - plateKg) < 1e-4);
-    const nextPlates = exists
-      ? availablePlatesKg.filter((p) => Math.abs(p - plateKg) >= 1e-4)
-      : [...availablePlatesKg, plateKg].sort((a, b) => b - a);
-    setAvailablePlatesKg(nextPlates);
-    setSetting('available_plates_kg', nextPlates);
+    toggleAvailablePlateKg(plateKg);
   };
 
   const handleStepTarget = (deltaKg: number) => {

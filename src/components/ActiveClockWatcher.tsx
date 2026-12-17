@@ -4,6 +4,7 @@ import { AppState, Platform } from 'react-native';
 
 import { getTimerSnapshot } from '@/domain/clock';
 import { useActiveSessionStore } from '@/store/activeSessionStore';
+import { useSettingsStore } from '@/store/settingsStore';
 
 /**
  * Single foreground observer for the persisted UTC rest timer.
@@ -12,8 +13,12 @@ import { useActiveSessionStore } from '@/store/activeSessionStore';
  */
 export function ActiveClockWatcher() {
   const clock = useActiveSessionStore((state) => state.clock);
-  const hapticsEnabled = useActiveSessionStore((state) => state.hapticsEnabled);
-  const restWarningSec = useActiveSessionStore((state) => state.restWarningSec);
+  const hapticsEnabled = useSettingsStore(
+    (state) => state.settings.haptics_enabled,
+  );
+  const restWarningSec = useSettingsStore(
+    (state) => state.settings.rest_countdown_warning_sec,
+  );
   const completeTimerCountdown = useActiveSessionStore(
     (state) => state.completeTimerCountdown,
   );

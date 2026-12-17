@@ -1,9 +1,6 @@
 import { create } from 'zustand';
 
-import {
-  getPersistedThemeMode,
-  persistThemeMode,
-} from '@/db/repositories/settingsRepository';
+import { useSettingsStore } from '@/store/settingsStore';
 import { themes, type ThemeMode, type ThemeTokens } from '@/theme/tokens';
 
 interface ThemeState {
@@ -13,38 +10,30 @@ interface ThemeState {
   toggleMode: () => void;
 }
 
-export const useThemeStore = create<ThemeState>((set, get) => ({
-  mode: 'obsidian',
+export const useThemeStore = create<ThemeState>(() => ({
+  mode: useSettingsStore.getState().settings.theme_mode,
 
   hydrateTheme: () => {
-    try {
-      const persisted = getPersistedThemeMode();
-      set({ mode: persisted });
-    } catch {
-      set({ mode: 'obsidian' });
-    }
+    const loaded = useSettingsStore.getState().hydrateSettings();
+    useThemeStore.setState({ mode: loaded.theme_mode });
   },
 
   setMode: (mode) => {
-    set({ mode });
-    try {
-      persistThemeMode(mode);
-    } catch {
-      // Ignore write failures prior to DB initialization
-    }
+    useSettingsStore.getState().setThemeMode(mode);
   },
 
   toggleMode: () => {
-    const nextMode: ThemeMode =
-      get().mode === 'obsidian' ? 'highContrast' : 'obsidian';
-    set({ mode: nextMode });
-    try {
-      persistThemeMode(nextMode);
-    } catch {
-      // Ignore write failures prior to DB initialization
-    }
+    useSettingsStore.getState().toggleThemeMode();
   },
 }));
+
+// Keep legacy useThemeStore mirrored with the centralized settingsStore.
+useSettingsStore.subscribe((state) => {
+  const nextMode = state.settings.theme_mode;
+  if (useThemeStore.getState().mode !== nextMode) {
+    useThemeStore.setState({ mode: nextMode });
+  }
+});
 
 export function useAppTheme(): {
   mode: ThemeMode;
@@ -53,9 +42,9 @@ export function useAppTheme(): {
   setMode: (mode: ThemeMode) => void;
   toggleMode: () => void;
 } {
-  const mode = useThemeStore((state) => state.mode);
-  const setMode = useThemeStore((state) => state.setMode);
-  const toggleMode = useThemeStore((state) => state.toggleMode);
+  const mode = useSettingsStore((state) => state.settings.theme_mode);
+  const setMode = useSettingsStore((state) => state.setThemeMode);
+  const toggleMode = useSettingsStore((state) => state.toggleThemeMode);
 
   return {
     mode,
