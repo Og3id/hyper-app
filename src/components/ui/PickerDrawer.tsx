@@ -1,4 +1,3 @@
-import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import * as Haptics from 'expo-haptics';
 import { useEffect, useState } from 'react';
 import {
@@ -69,9 +68,9 @@ export type PickerDrawerProps<T extends string | number = string> =
   | MultiSelectPickerDrawerProps<Extract<T, string>>;
 
 /** Soglia verticale intenzionale (pt) per chiudere con swipe-down dalla fascia superiore. */
-export const DRAWER_DISMISS_DISTANCE_PT = 70;
+export const DRAWER_DISMISS_DISTANCE_PT = 60;
 /** Velocità minima (pt/s) verso il basso per chiudere con un flick deciso. */
-export const DRAWER_DISMISS_VELOCITY = 900;
+export const DRAWER_DISMISS_VELOCITY = 600;
 
 function triggerLightHaptic(): void {
   if (Platform.OS !== 'web') {
@@ -93,27 +92,35 @@ export function PickerDrawer<T extends string | number = string>(
   const { theme, isHighContrast } = useAppTheme();
 
   const [reduceMotion, setReduceMotion] = useState(false);
-  const [reduceTransparency, setReduceTransparency] = useState(false);
   const translateY = useSharedValue(0);
 
   useEffect(() => {
     translateY.value = 0;
   }, [visible, translateY]);
 
+  const handleClose = () => {
+    triggerLightHaptic();
+    onClose();
+  };
+
   const topPanGesture = Gesture.Pan()
-    .activeOffsetY([-8, 8])
-    .failOffsetX([-24, 24])
+    .activeOffsetY(10)
     .onUpdate((event) => {
       translateY.value = Math.max(0, event.translationY);
     })
     .onEnd((event) => {
       if (
         event.translationY >= DRAWER_DISMISS_DISTANCE_PT ||
-        (event.velocityY >= DRAWER_DISMISS_VELOCITY && event.translationY > 24)
+        event.velocityY >= DRAWER_DISMISS_VELOCITY
       ) {
-        runOnJS(onClose)();
+        runOnJS(handleClose)();
       } else {
-        translateY.value = withTiming(0, { duration: 160 });
+        translateY.value = withTiming(0, { duration: 180 });
+      }
+    })
+    .onFinalize((_, success) => {
+      if (!success) {
+        translateY.value = withTiming(0, { duration: 180 });
       }
     });
 
@@ -132,31 +139,16 @@ export function PickerDrawer<T extends string | number = string>(
       })
       .catch(() => {});
 
-    AccessibilityInfo.isReduceTransparencyEnabled()
-      .then((enabled) => {
-        if (active) {
-          setReduceTransparency(enabled);
-        }
-      })
-      .catch(() => {});
-
     const motionSub = AccessibilityInfo.addEventListener(
       'reduceMotionChanged',
       (enabled) => {
         setReduceMotion(enabled);
       },
     );
-    const transSub = AccessibilityInfo.addEventListener(
-      'reduceTransparencyChanged',
-      (enabled) => {
-        setReduceTransparency(enabled);
-      },
-    );
 
     return () => {
       active = false;
       motionSub.remove();
-      transSub.remove();
     };
   }, []);
 
@@ -164,21 +156,7 @@ export function PickerDrawer<T extends string | number = string>(
     return null;
   }
 
-  const useNativeGlass =
-    Platform.OS === 'ios' &&
-    isLiquidGlassAvailable() &&
-    !isHighContrast &&
-    !reduceTransparency;
-
-  const fallbackSheetBg = theme.isDark ? '#161618' : '#FFFFFF';
-  const fadeMaskColor = useNativeGlass
-    ? 'rgba(14, 14, 16, 0.97)'
-    : fallbackSheetBg;
-
-  const handleClose = () => {
-    triggerLightHaptic();
-    onClose();
-  };
+  const sheetBg = theme.overlay.sheetSurface;
 
   const drawerContent = (
     <View
@@ -190,23 +168,26 @@ export function PickerDrawer<T extends string | number = string>(
         },
       ]}
     >
-      {/* Fascia superiore (grabber + titolo): unica area di swipe-down */}
+      {/* Fascia superiore (grabber + titolo, minHeight >= 56pt, fuori dallo scroll): area di swipe-down */}
       <GestureDetector gesture={topPanGesture}>
-      <View collapsable={false}>
-      <View style={styles.grabberWrap}>
         <View
-          style={[styles.grabber, { backgroundColor: theme.text.muted }]}
-        />
-      </View>
-      <View
-        style={[
-          styles.toolbar,
-          {
-            borderBottomWidth: theme.surface.borderWidth,
-            borderBottomColor: theme.surface.border,
-          },
-        ]}
-      >
+          collapsable={false}
+          style={[styles.dragHeaderArea, { backgroundColor: sheetBg }]}
+        >
+          <View style={styles.grabberWrap}>
+            <View
+              style={[styles.grabber, { backgroundColor: theme.text.muted }]}
+            />
+          </View>
+          <View
+            style={[
+              styles.toolbar,
+              {
+                borderBottomWidth: theme.surface.borderWidth,
+                borderBottomColor: theme.surface.border,
+              },
+            ]}
+          >
         <View style={styles.toolbarTitleGroup}>
           <Text
             numberOfLines={1}
@@ -285,7 +266,7 @@ export function PickerDrawer<T extends string | number = string>(
             selectedValue={props.selectedValue}
             onValueChange={props.onValueChange}
             mono={props.mono}
-            fadeBaseColor={fadeMaskColor}
+            fadeBaseColor={sheetBg}
           />
         </View>
       ) : (
@@ -365,7 +346,7 @@ export function PickerDrawer<T extends string | number = string>(
       <Animated.View
         entering={reduceMotion ? undefined : FadeIn.duration(160)}
         exiting={reduceMotion ? undefined : FadeOut.duration(140)}
-        style={styles.backdrop}
+        style={[styles.backdrop, { backgroundColor: theme.overlay.scrim }]}
       >
         <Pressable
           style={StyleSheet.absoluteFill}
@@ -385,29 +366,20 @@ export function PickerDrawer<T extends string | number = string>(
         style={styles.sheetPositioner}
       >
         <Animated.View style={sheetDragStyle}>
-        {useNativeGlass ? (
-          <GlassView
-            glassEffectStyle="regular"
-            colorScheme="dark"
-            tintColor="rgba(14, 14, 16, 0.94)"
-            style={styles.drawerSurface}
-          >
-            {drawerContent}
-          </GlassView>
-        ) : (
           <View
             style={[
               styles.drawerSurface,
               {
-                backgroundColor: fallbackSheetBg,
-                borderTopColor: theme.glass.border,
-                borderTopWidth: isHighContrast ? 1 : 0.5,
+                backgroundColor: sheetBg,
+                borderColor: theme.overlay.sheetBorder,
+                borderTopWidth: 1,
+                borderLeftWidth: isHighContrast ? 1 : 0.5,
+                borderRightWidth: isHighContrast ? 1 : 0.5,
               },
             ]}
           >
             {drawerContent}
           </View>
-        )}
         </Animated.View>
       </Animated.View>
     </View>
@@ -422,7 +394,6 @@ const styles = StyleSheet.create({
   },
   backdrop: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(0, 0, 0, 0.84)',
   },
   sheetPositioner: {
     width: '100%',
@@ -438,6 +409,10 @@ const styles = StyleSheet.create({
     elevation: 16,
   },
   innerContainer: {
+    width: '100%',
+  },
+  dragHeaderArea: {
+    minHeight: 76,
     width: '100%',
   },
   grabberWrap: {

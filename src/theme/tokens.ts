@@ -39,6 +39,12 @@ export interface ThemeTokens {
     readonly tintColor: string | undefined;
     readonly semanticTints: Record<SemanticTone, string | undefined>;
   };
+  readonly overlay: {
+    readonly scrim: string;
+    readonly scrimStrong: string;
+    readonly sheetSurface: string;
+    readonly sheetBorder: string;
+  };
   readonly button: {
     readonly primaryBg: string;
     readonly primaryText: string;
@@ -164,6 +170,12 @@ export const obsidianTheme: ThemeTokens = {
       danger: 'rgba(255, 69, 58, 0.24)',
     },
   },
+  overlay: {
+    scrim: 'rgba(0, 0, 0, 0.90)',
+    scrimStrong: 'rgba(0, 0, 0, 0.92)',
+    sheetSurface: '#121214',
+    sheetBorder: 'rgba(255, 255, 255, 0.16)',
+  },
   button: {
     primaryBg: '#FFFFFF',
     primaryText: '#000000',
@@ -237,6 +249,12 @@ export const highContrastTheme: ThemeTokens = {
       pr: '#FEF3C7',
       danger: '#FEE2E2',
     },
+  },
+  overlay: {
+    scrim: 'rgba(9, 9, 11, 0.88)',
+    scrimStrong: 'rgba(9, 9, 11, 0.90)',
+    sheetSurface: '#FFFFFF',
+    sheetBorder: '#CBD5E1',
   },
   button: {
     primaryBg: '#09090B',

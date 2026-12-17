@@ -1,5 +1,5 @@
 import * as Haptics from 'expo-haptics';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import {
   Keyboard,
@@ -13,6 +13,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { SFSymbol } from 'sf-symbols-typescript';
 
@@ -417,7 +418,9 @@ export default function ExerciseFormModal() {
   );
 
   return (
-    <ScreenBackground glowPlacement="modalBottom">
+    <GestureHandlerRootView style={styles.flex}>
+      <Stack.Screen options={{ gestureEnabled: activePicker === null }} />
+      <ScreenBackground glowPlacement="modalBottom">
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -907,7 +910,8 @@ export default function ExerciseFormModal() {
         onClearAll={() => setSecondaryMuscles([])}
         onClose={() => setActivePicker(null)}
       />
-    </ScreenBackground>
+      </ScreenBackground>
+    </GestureHandlerRootView>
   );
 }
 

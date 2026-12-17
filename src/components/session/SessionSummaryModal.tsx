@@ -150,9 +150,7 @@ export function SessionSummaryModal({
         StyleSheet.absoluteFill,
         styles.overlayRoot,
         {
-          backgroundColor: theme.isDark
-            ? 'rgba(0, 0, 0, 0.9)'
-            : 'rgba(9, 9, 11, 0.84)',
+          backgroundColor: theme.overlay.scrimStrong,
         },
       ]}
     >
@@ -169,7 +167,17 @@ export function SessionSummaryModal({
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
           >
-            <SurfaceCard highlighted style={styles.sheetCard}>
+            <SurfaceCard
+              highlighted
+              style={[
+                styles.sheetCard,
+                {
+                  backgroundColor: theme.overlay.sheetSurface,
+                  borderColor: theme.overlay.sheetBorder,
+                  borderWidth: 1,
+                },
+              ]}
+            >
               <View style={styles.headerBlock}>
                 <View
                   style={[
@@ -369,7 +377,7 @@ export function SessionSummaryModal({
                               variant="caption"
                               color={theme.text.secondary}
                             >
-                              {formatWeight(detail.weightKg, weightUnit, 1)} Ã—{' '}
+                              {formatWeight(detail.weightKg, weightUnit, 1)} ×{' '}
                               {detail.reps}
                             </MonoText>
                           ) : null}
@@ -447,7 +455,7 @@ export function SessionSummaryModal({
                   accessibilityRole="button"
                   accessibilityLabel={
                     isRoutineSaved
-                      ? 'Seduta giÃ  salvata'
+                      ? 'Seduta già salvata'
                       : 'Salva questo allenamento libero come seduta'
                   }
                   accessibilityState={{ disabled: isRoutineSaved }}

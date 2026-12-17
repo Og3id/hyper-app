@@ -235,11 +235,11 @@ export default function RoutinesScreen() {
 
     const options: ActionSheetOption[] = [
       {
-        label: 'Modifica',
+        label: 'Modifica seduta',
         onPress: () => handleOpenEditRoutine(routine.id),
       },
       {
-        label: 'Duplica',
+        label: 'Duplica seduta',
         onPress: () => {
           const cloned = duplicateRoutine(routine.id);
           showToast({
@@ -258,7 +258,7 @@ export default function RoutinesScreen() {
         onPress: () => handleOpenMoveRoutineMenu(routine),
       },
       {
-        label: 'Elimina',
+        label: 'Elimina seduta',
         destructive: true,
         onPress: () => {
           Alert.alert(
@@ -330,7 +330,7 @@ export default function RoutinesScreen() {
           'Elimina scheda',
           folder.routineCount > 0
             ? `Eliminare "${folder.name}"? Le ${folder.routineCount} sedute al suo interno NON verranno eliminate ma spostate in "Senza scheda".`
-            : `Vuoi eliminare la scheda vuoto "${folder.name}"?`,
+            : `Vuoi eliminare la scheda vuota "${folder.name}"?`,
           [
             { text: 'Annulla', style: 'cancel' },
             {
@@ -574,7 +574,7 @@ export default function RoutinesScreen() {
                 { color: theme.button.primaryText },
               ]}
             >
-              Avvia
+              Avvia seduta
             </Text>
           </Pressable>
         </View>
@@ -595,7 +595,7 @@ export default function RoutinesScreen() {
         <View style={styles.headerRow}>
           <View style={styles.headerTextBlock}>
             <Text style={[typography.micro, { color: theme.text.secondary }]}>
-              {segment === 'catalog' ? 'DATABASE LOCALE' : 'PROGRAMMAZIONE'}
+              {segment === 'catalog' ? 'DATABASE LOCALE' : 'SCHEDE E SEDUTE'}
             </Text>
             <Text style={[typography.h1, { color: theme.text.primary }]}>
               {segment === 'catalog' ? 'Catalogo' : 'Schede'}
@@ -630,7 +630,7 @@ export default function RoutinesScreen() {
                 tone="success"
                 icon="plus"
                 iconWeight="bold"
-                label="Nuova"
+                label="Nuova Seduta"
                 accessibilityLabel="Crea nuova seduta"
                 onPress={() => handleOpenCreateRoutine(null)}
               />
@@ -802,9 +802,9 @@ export default function RoutinesScreen() {
                     { color: theme.text.secondary },
                   ]}
                 >
-                  Organizza i tuoi allenamenti in Schede (es. Upper / Lower,
-                  Push Pull Legs), imposta serie, recuperi e superserie e avvia
-                  con un tocco.
+                  Organizza le tue sedute in Schede (es. Upper / Lower, Push
+                  Pull Legs), imposta serie, recuperi e superserie e avvia con
+                  un tocco.
                 </Text>
 
                 <View style={styles.emptyActionsStack}>
@@ -843,7 +843,7 @@ export default function RoutinesScreen() {
                       setFolderOverlay({ visible: true, mode: 'create' })
                     }
                     accessibilityRole="button"
-                    accessibilityLabel="Crea un nuova scheda"
+                    accessibilityLabel="Crea una nuova scheda"
                     style={({ pressed }) => [
                       styles.secondaryCtaButton,
                       {
@@ -1014,7 +1014,7 @@ export default function RoutinesScreen() {
                                 },
                               ]}
                             >
-                              Aggiungi
+                              Aggiungi seduta
                             </Text>
                           </Pressable>
                         </View>

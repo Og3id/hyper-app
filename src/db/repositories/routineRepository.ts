@@ -117,7 +117,7 @@ function ensureUnassignedFolder(db: SQLiteDatabase, nowMs: number): void {
       archived_at_ms,
       created_at_ms,
       updated_at_ms
-    ) VALUES (?, 'Senza programma', NULL, 'unassigned', 0, 0, NULL, ?, ?);`,
+    ) VALUES (?, 'Senza scheda', NULL, 'unassigned', 0, 0, NULL, ?, ?);`,
     [UNASSIGNED_FOLDER_ID, nowMs, nowMs],
   );
 }
@@ -331,7 +331,7 @@ export function createFolder(
 ): RoutineFolder {
   const trimmedName = name.trim();
   if (trimmedName.length === 0) {
-    throw new Error('Inserisci un nome valido per il programma.');
+    throw new Error('Inserisci un nome valido per la scheda.');
   }
 
   const db = getDatabase();
@@ -362,7 +362,7 @@ export function createFolder(
 
   const created = getAllFolders().find((folder) => folder.id === id);
   if (!created) {
-    throw new Error('Impossibile creare il programma.');
+    throw new Error('Impossibile creare la scheda.');
   }
   return created;
 }
@@ -378,7 +378,7 @@ export function renameFolder(
 
   const trimmedName = name.trim();
   if (trimmedName.length === 0) {
-    throw new Error('Inserisci un nome valido per il programma.');
+    throw new Error('Inserisci un nome valido per la scheda.');
   }
 
   const db = getDatabase();
@@ -409,7 +409,7 @@ export function renameFolder(
 
   const updated = getAllFolders().find((folder) => folder.id === folderId);
   if (!updated) {
-    throw new Error('Programma non trovato.');
+    throw new Error('Scheda non trovata.');
   }
   return updated;
 }
@@ -730,7 +730,7 @@ export function getRoutineById(routineId: string): RoutineDetail | null {
 export function saveRoutine(payload: SaveRoutineInput): RoutineDetail {
   const trimmedName = payload.name.trim();
   if (trimmedName.length === 0) {
-    throw new Error('Inserisci un nome per la scheda.');
+    throw new Error('Inserisci un nome per la seduta.');
   }
 
   const db = getDatabase();
@@ -863,7 +863,7 @@ export function saveRoutine(payload: SaveRoutineInput): RoutineDetail {
 
   const saved = getRoutineById(savedId);
   if (!saved) {
-    throw new Error('Impossibile salvare la scheda.');
+    throw new Error('Impossibile salvare la seduta.');
   }
   return saved;
 }
@@ -881,7 +881,7 @@ export function moveRoutineToFolder(
       [routineId],
     );
     if (!existing) {
-      throw new Error('Scheda non trovata.');
+      throw new Error('Seduta non trovata.');
     }
 
     const nextTemplateId = resolveTargetTemplateId(db, targetFolderId, nowMs);
@@ -909,7 +909,7 @@ export function moveRoutineToFolder(
 
   const moved = getRoutineById(routineId);
   if (!moved) {
-    throw new Error('Scheda non trovata.');
+    throw new Error('Seduta non trovata.');
   }
   return moved;
 }
@@ -917,7 +917,7 @@ export function moveRoutineToFolder(
 export function duplicateRoutine(routineId: string): RoutineDetail {
   const source = getRoutineById(routineId);
   if (!source) {
-    throw new Error('Scheda da duplicare non trovata.');
+    throw new Error('Seduta da duplicare non trovata.');
   }
 
   const supersetMap = new Map<string, string>();
@@ -1009,7 +1009,7 @@ export function createRoutineFromSession(
     throw new Error('Sessione completata non trovata.');
   }
 
-  const resolvedName = name.trim() || sessionRow.title.trim() || 'Nuova Scheda';
+  const resolvedName = name.trim() || sessionRow.title.trim() || 'Nuova Seduta';
 
   const exerciseRows = db.getAllSync<SessionExerciseCopyRow>(
     `SELECT

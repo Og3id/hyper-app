@@ -673,7 +673,7 @@ export function startSessionFromRoutine(
     );
 
     if (!dayRow) {
-      throw new Error('Scheda non trovata.');
+      throw new Error('Seduta non trovata.');
     }
 
     const templateExerciseRows = db.getAllSync<{
@@ -859,7 +859,7 @@ export function startSessionFromRoutine(
 
   const hydrated = getActiveSession();
   if (!hydrated) {
-    throw new Error('Impossibile avviare la sessione dalla scheda.');
+    throw new Error('Impossibile avviare la sessione dalla seduta.');
   }
   return hydrated;
 }

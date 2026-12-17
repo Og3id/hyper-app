@@ -1,4 +1,3 @@
-import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -17,11 +16,16 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   FadeIn,
   FadeOut,
+  runOnJS,
   SlideInDown,
   SlideOutDown,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { SFSymbol } from 'sf-symbols-typescript';
@@ -30,7 +34,11 @@ import { AppSymbol } from '@/components/ui/AppSymbol';
 import { IconButton } from '@/components/ui/IconButton';
 import type { WheelPickerOption } from '@/components/ui/IOSWheelPicker';
 import { MonoText } from '@/components/ui/MonoText';
-import { PickerDrawer } from '@/components/ui/PickerDrawer';
+import {
+  DRAWER_DISMISS_DISTANCE_PT,
+  DRAWER_DISMISS_VELOCITY,
+  PickerDrawer,
+} from '@/components/ui/PickerDrawer';
 import { ScreenBackground } from '@/components/ui/ScreenBackground';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
 import {
@@ -159,7 +167,6 @@ export default function SettingsScreen() {
   const [testingSound, setTestingSound] = useState(false);
   const [keyboardVisible, setKeyboardVisible] = useState(false);
   const [reduceMotion, setReduceMotion] = useState(false);
-  const [reduceTransparency, setReduceTransparency] = useState(false);
 
   const dataActionLockRef = useRef(false);
   const soundTestLockRef = useRef(false);
@@ -206,27 +213,15 @@ export default function SettingsScreen() {
         }
       })
       .catch(() => {});
-    AccessibilityInfo.isReduceTransparencyEnabled()
-      .then((enabled) => {
-        if (mounted) {
-          setReduceTransparency(enabled);
-        }
-      })
-      .catch(() => {});
 
     const motionSub = AccessibilityInfo.addEventListener(
       'reduceMotionChanged',
       (enabled) => setReduceMotion(enabled),
     );
-    const transSub = AccessibilityInfo.addEventListener(
-      'reduceTransparencyChanged',
-      (enabled) => setReduceTransparency(enabled),
-    );
 
     return () => {
       mounted = false;
       motionSub.remove();
-      transSub.remove();
     };
   }, []);
 
@@ -479,13 +474,6 @@ export default function SettingsScreen() {
     }
   };
 
-  const useNativeGlassOverlay =
-    Platform.OS === 'ios' &&
-    isLiquidGlassAvailable() &&
-    !isHighContrast &&
-    !reduceTransparency;
-
-  const overlayFallbackBg = theme.isDark ? '#141416' : '#FFFFFF';
   const switchTrackColor = {
     false: theme.isDark ? 'rgba(255, 255, 255, 0.16)' : '#CBD5E1',
     true: theme.accent.positive,
@@ -1236,7 +1224,10 @@ export default function SettingsScreen() {
           <Animated.View
             entering={reduceMotion ? undefined : FadeIn.duration(160)}
             exiting={reduceMotion ? undefined : FadeOut.duration(140)}
-            style={styles.overlayBackdrop}
+            style={[
+              styles.overlayBackdrop,
+              { backgroundColor: theme.overlay.scrim },
+            ]}
           >
             <Pressable
               style={StyleSheet.absoluteFill}
@@ -1260,73 +1251,29 @@ export default function SettingsScreen() {
               exiting={reduceMotion ? undefined : SlideOutDown.duration(160)}
               style={styles.overlaySheetWrap}
             >
-              {useNativeGlassOverlay ? (
-                <GlassView
-                  glassEffectStyle="regular"
-                  colorScheme="dark"
-                  tintColor="rgba(14, 14, 16, 0.95)"
-                  style={styles.drawerSurface}
-                >
-                  <BodyWeightSheetContent
-                    unit={weightUnit}
-                    value={bodyWeightInput}
-                    error={bodyWeightError}
-                    hasExistingValue={settings.user_bodyweight_kg !== null}
-                    bottomPadding={
-                      keyboardVisible
-                        ? spacing.lg
-                        : Math.max(insets.bottom, spacing.lg) +
-                          drawerBottomOffset
-                    }
-                    onChangeText={(text) => {
-                      setBodyWeightInput(
-                        sanitizeNumericText(text, { decimal: true }),
-                      );
-                      if (bodyWeightError) {
-                        setBodyWeightError(null);
-                      }
-                    }}
-                    onSave={handleSaveBodyWeight}
-                    onClear={handleClearBodyWeight}
-                    onClose={closeBodyWeightEditor}
-                  />
-                </GlassView>
-              ) : (
-                <View
-                  style={[
-                    styles.drawerSurface,
-                    {
-                      backgroundColor: overlayFallbackBg,
-                      borderTopColor: theme.glass.border,
-                      borderTopWidth: isHighContrast ? 1 : 0.5,
-                    },
-                  ]}
-                >
-                  <BodyWeightSheetContent
-                    unit={weightUnit}
-                    value={bodyWeightInput}
-                    error={bodyWeightError}
-                    hasExistingValue={settings.user_bodyweight_kg !== null}
-                    bottomPadding={
-                      keyboardVisible
-                        ? spacing.lg
-                        : Math.max(insets.bottom, spacing.lg) +
-                          drawerBottomOffset
-                    }
-                    onChangeText={(text) => {
-                      setBodyWeightInput(
-                        sanitizeNumericText(text, { decimal: true }),
-                      );
-                      if (bodyWeightError) {
-                        setBodyWeightError(null);
-                      }
-                    }}
-                    onSave={handleSaveBodyWeight}
-                    onClear={handleClearBodyWeight}
-                    onClose={closeBodyWeightEditor}
-                  />
-                </View>
-              )}
+              <BodyWeightSheetContent
+                unit={weightUnit}
+                value={bodyWeightInput}
+                error={bodyWeightError}
+                hasExistingValue={settings.user_bodyweight_kg !== null}
+                isHighContrast={isHighContrast}
+                bottomPadding={
+                  keyboardVisible
+                    ? spacing.lg
+                    : Math.max(insets.bottom, spacing.lg) + drawerBottomOffset
+                }
+                onChangeText={(text) => {
+                  setBodyWeightInput(
+                    sanitizeNumericText(text, { decimal: true }),
+                  );
+                  if (bodyWeightError) {
+                    setBodyWeightError(null);
+                  }
+                }}
+                onSave={handleSaveBodyWeight}
+                onClear={handleClearBodyWeight}
+                onClose={closeBodyWeightEditor}
+              />
             </Animated.View>
           </KeyboardAvoidingView>
         </View>
@@ -1467,6 +1414,7 @@ interface BodyWeightSheetContentProps {
   readonly value: string;
   readonly error: string | null;
   readonly hasExistingValue: boolean;
+  readonly isHighContrast: boolean;
   readonly bottomPadding: number;
   readonly onChangeText: (text: string) => void;
   readonly onSave: () => void;
@@ -1479,6 +1427,7 @@ function BodyWeightSheetContent({
   value,
   error,
   hasExistingValue,
+  isHighContrast,
   bottomPadding,
   onChangeText,
   onSave,
@@ -1486,38 +1435,95 @@ function BodyWeightSheetContent({
   onClose,
 }: BodyWeightSheetContentProps) {
   const { theme } = useAppTheme();
+  const translateY = useSharedValue(0);
+
+  const topPanGesture = Gesture.Pan()
+    .activeOffsetY(10)
+    .onUpdate((event) => {
+      translateY.value = Math.max(0, event.translationY);
+    })
+    .onEnd((event) => {
+      if (
+        event.translationY >= DRAWER_DISMISS_DISTANCE_PT ||
+        event.velocityY >= DRAWER_DISMISS_VELOCITY
+      ) {
+        runOnJS(onClose)();
+      } else {
+        translateY.value = withTiming(0, { duration: 180 });
+      }
+    })
+    .onFinalize((_, success) => {
+      if (!success) {
+        translateY.value = withTiming(0, { duration: 180 });
+      }
+    });
+
+  const dragStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: translateY.value }],
+  }));
 
   return (
-    <View style={[styles.bwSheetInner, { paddingBottom: bottomPadding }]}>
+    <Animated.View style={dragStyle}>
       <View
         style={[
-          styles.bwToolbar,
+          styles.drawerSurface,
           {
-            borderBottomWidth: theme.surface.borderWidth,
-            borderBottomColor: theme.surface.border,
+            backgroundColor: theme.overlay.sheetSurface,
+            borderColor: theme.overlay.sheetBorder,
+            borderTopWidth: 1,
+            borderLeftWidth: isHighContrast ? 1 : 0.5,
+            borderRightWidth: isHighContrast ? 1 : 0.5,
           },
         ]}
       >
-        <Text style={[typography.h2, { color: theme.text.primary }]}>
-          Peso corporeo
-        </Text>
-        <Pressable
-          onPress={onClose}
-          accessibilityRole="button"
-          accessibilityLabel="Chiudi"
-          style={({ pressed }) => [
-            styles.bwCloseButton,
-            { opacity: pressed ? 0.68 : 1 },
-          ]}
-        >
-          <AppSymbol
-            name="xmark"
-            size={15}
-            color={theme.text.secondary}
-            weight="bold"
-          />
-        </Pressable>
-      </View>
+        <View style={[styles.bwSheetInner, { paddingBottom: bottomPadding }]}>
+          <GestureDetector gesture={topPanGesture}>
+            <View
+              collapsable={false}
+              style={[
+                styles.bwDragHeader,
+                { backgroundColor: theme.overlay.sheetSurface },
+              ]}
+            >
+              <View style={styles.bwGrabberWrap}>
+                <View
+                  style={[
+                    styles.bwGrabber,
+                    { backgroundColor: theme.text.muted },
+                  ]}
+                />
+              </View>
+              <View
+                style={[
+                  styles.bwToolbar,
+                  {
+                    borderBottomWidth: theme.surface.borderWidth,
+                    borderBottomColor: theme.surface.border,
+                  },
+                ]}
+              >
+                <Text style={[typography.h2, { color: theme.text.primary }]}>
+                  Peso corporeo
+                </Text>
+                <Pressable
+                  onPress={onClose}
+                  accessibilityRole="button"
+                  accessibilityLabel="Chiudi"
+                  style={({ pressed }) => [
+                    styles.bwCloseButton,
+                    { opacity: pressed ? 0.68 : 1 },
+                  ]}
+                >
+                  <AppSymbol
+                    name="xmark"
+                    size={15}
+                    color={theme.text.secondary}
+                    weight="bold"
+                  />
+                </Pressable>
+              </View>
+            </View>
+          </GestureDetector>
 
       <View style={styles.bwBody}>
         <Text style={[typography.caption, { color: theme.text.secondary }]}>
@@ -1608,9 +1614,11 @@ function BodyWeightSheetContent({
               Salva
             </Text>
           </Pressable>
+          </View>
+        </View>
         </View>
       </View>
-    </View>
+    </Animated.View>
   );
 }
 
@@ -1782,7 +1790,6 @@ const styles = StyleSheet.create({
   },
   overlayBackdrop: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(0, 0, 0, 0.84)',
   },
   overlayKeyboardWrap: {
     width: '100%',
@@ -1803,6 +1810,21 @@ const styles = StyleSheet.create({
   },
   bwSheetInner: {
     width: '100%',
+  },
+  bwDragHeader: {
+    minHeight: 76,
+    width: '100%',
+  },
+  bwGrabberWrap: {
+    height: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  bwGrabber: {
+    width: 40,
+    height: 5,
+    borderRadius: 3,
+    opacity: 0.6,
   },
   bwToolbar: {
     minHeight: 58,

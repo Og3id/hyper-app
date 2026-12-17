@@ -247,7 +247,13 @@ export function IOSWheelPicker<T extends string | number = string>({
     }
   };
 
-  const maskColor = fadeBaseColor ?? (theme.isDark ? '#161618' : '#FFFFFF');
+  const maskColor = fadeBaseColor ?? theme.overlay.sheetSurface;
+  const maskTransparent =
+    maskColor.toUpperCase() === '#FFFFFF'
+      ? 'rgba(255, 255, 255, 0)'
+      : maskColor.toUpperCase() === '#121214'
+        ? 'rgba(18, 18, 20, 0)'
+        : 'transparent';
   const highlightBg = theme.isDark
     ? 'rgba(255, 255, 255, 0.10)'
     : 'rgba(15, 23, 42, 0.08)';
@@ -308,16 +314,16 @@ export function IOSWheelPicker<T extends string | number = string>({
       {/* Top drum depth gradient */}
       <LinearGradient
         pointerEvents="none"
-        colors={[maskColor, 'transparent']}
-        locations={[0.05, 1]}
+        colors={[maskColor, maskTransparent]}
+        locations={[0.08, 1]}
         style={[styles.fadeMask, styles.topMask]}
       />
 
       {/* Bottom drum depth gradient */}
       <LinearGradient
         pointerEvents="none"
-        colors={['transparent', maskColor]}
-        locations={[0, 0.95]}
+        colors={[maskTransparent, maskColor]}
+        locations={[0, 0.92]}
         style={[styles.fadeMask, styles.bottomMask]}
       />
     </View>

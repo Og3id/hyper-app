@@ -115,9 +115,7 @@ function FolderEditorContent({
         StyleSheet.absoluteFill,
         styles.overlayRoot,
         {
-          backgroundColor: theme.isDark
-            ? 'rgba(0, 0, 0, 0.86)'
-            : 'rgba(9, 9, 11, 0.82)',
+          backgroundColor: theme.overlay.scrim,
         },
       ]}
     >
@@ -141,7 +139,17 @@ function FolderEditorContent({
           pointerEvents="box-none"
           style={styles.centerWrap}
         >
-          <SurfaceCard highlighted style={styles.card}>
+          <SurfaceCard
+            highlighted
+            style={[
+              styles.card,
+              {
+                backgroundColor: theme.overlay.sheetSurface,
+                borderColor: theme.overlay.sheetBorder,
+                borderWidth: 1,
+              },
+            ]}
+          >
             <View style={styles.headerRow}>
               <View style={styles.titleBlock}>
                 <Text style={[typography.micro, { color: theme.accent.rest }]}>
@@ -221,7 +229,7 @@ function FolderEditorContent({
                 <TextInput
                   value={description}
                   onChangeText={setDescription}
-                  placeholder="es. 4 giorni Â· Focus ipertrofia"
+                  placeholder="es. 4 giorni · Focus ipertrofia"
                   placeholderTextColor={theme.text.muted}
                   maxLength={120}
                   returnKeyType="done"

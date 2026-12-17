@@ -14,6 +14,13 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import Animated, {
+  runOnJS,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { FolderEditorOverlay } from '@/components/routines/FolderEditorOverlay';
@@ -28,7 +35,11 @@ import {
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import type { WheelPickerOption } from '@/components/ui/IOSWheelPicker';
 import { LiquidGlassButton } from '@/components/ui/LiquidGlassButton';
-import { PickerDrawer } from '@/components/ui/PickerDrawer';
+import {
+  DRAWER_DISMISS_DISTANCE_PT,
+  DRAWER_DISMISS_VELOCITY,
+  PickerDrawer,
+} from '@/components/ui/PickerDrawer';
 import { ScreenBackground } from '@/components/ui/ScreenBackground';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
 import {
@@ -125,6 +136,44 @@ export default function RoutineEditorScreen() {
     string | null
   >(null);
   const [folderOverlayVisible, setFolderOverlayVisible] = useState(false);
+
+  const partnerTranslateY = useSharedValue(0);
+
+  useEffect(() => {
+    partnerTranslateY.value = 0;
+  }, [supersetSourceExerciseId, partnerTranslateY]);
+
+  const closePartnerOverlay = () => {
+    if (Platform.OS !== 'web') {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    }
+    setSupersetSourceExerciseId(null);
+  };
+
+  const partnerPanGesture = Gesture.Pan()
+    .activeOffsetY(10)
+    .onUpdate((event) => {
+      partnerTranslateY.value = Math.max(0, event.translationY);
+    })
+    .onEnd((event) => {
+      if (
+        event.translationY >= DRAWER_DISMISS_DISTANCE_PT ||
+        event.velocityY >= DRAWER_DISMISS_VELOCITY
+      ) {
+        runOnJS(closePartnerOverlay)();
+      } else {
+        partnerTranslateY.value = withTiming(0, { duration: 180 });
+      }
+    })
+    .onFinalize((_, success) => {
+      if (!success) {
+        partnerTranslateY.value = withTiming(0, { duration: 180 });
+      }
+    });
+
+  const partnerDragStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: partnerTranslateY.value }],
+  }));
   const isSavingRef = useRef(false);
   const isExitingRef = useRef(false);
 
@@ -910,7 +959,7 @@ export default function RoutineEditorScreen() {
         mode="wheel"
         title={
           restPickerExercise
-            ? `Recupero Â· ${restPickerExercise.exercise.name}`
+            ? `Recupero · ${restPickerExercise.exercise.name}`
             : 'Recupero esercizio'
         }
         options={buildRestPickerOptions(restPickerExercise?.restSec ?? 120)}
@@ -928,49 +977,79 @@ export default function RoutineEditorScreen() {
       {supersetSourceExercise ? (
         <View style={styles.partnerOverlayRoot} accessibilityViewIsModal>
           <Pressable
-            style={styles.partnerBackdrop}
-            onPress={() => setSupersetSourceExerciseId(null)}
+            style={[
+              styles.partnerBackdrop,
+              { backgroundColor: theme.overlay.scrim },
+            ]}
+            onPress={closePartnerOverlay}
             accessibilityRole="button"
             accessibilityLabel="Chiudi selettore partner superserie"
           />
-          <View
+          <Animated.View
             style={[
               styles.partnerSheetWrap,
               { paddingBottom: Math.max(insets.bottom, spacing.lg) },
+              partnerDragStyle,
             ]}
           >
-            <SurfaceCard highlighted contentStyle={styles.partnerSheetInner}>
-              <View style={styles.partnerHeader}>
-                <View style={styles.partnerTitleWrap}>
-                  <Text
-                    style={[typography.micro, { color: theme.accent.rest }]}
-                  >
-                    COLLEGA IN SUPERSERIE
-                  </Text>
-                  <Text
-                    numberOfLines={1}
-                    style={[typography.h2, { color: theme.text.primary }]}
-                  >
-                    {supersetSourceExercise.exercise.name}
-                  </Text>
-                </View>
+            <SurfaceCard
+              highlighted
+              style={{
+                backgroundColor: theme.overlay.sheetSurface,
+                borderColor: theme.overlay.sheetBorder,
+                borderWidth: 1,
+              }}
+              contentStyle={styles.partnerSheetInner}
+            >
+              <GestureDetector gesture={partnerPanGesture}>
+                <View
+                  collapsable={false}
+                  style={[
+                    styles.partnerDragHeader,
+                    { backgroundColor: theme.overlay.sheetSurface },
+                  ]}
+                >
+                  <View style={styles.partnerGrabberWrap}>
+                    <View
+                      style={[
+                        styles.partnerGrabber,
+                        { backgroundColor: theme.text.muted },
+                      ]}
+                    />
+                  </View>
+                  <View style={styles.partnerHeader}>
+                    <View style={styles.partnerTitleWrap}>
+                      <Text
+                        style={[typography.micro, { color: theme.accent.rest }]}
+                      >
+                        COLLEGA IN SUPERSERIE
+                      </Text>
+                      <Text
+                        numberOfLines={1}
+                        style={[typography.h2, { color: theme.text.primary }]}
+                      >
+                        {supersetSourceExercise.exercise.name}
+                      </Text>
+                    </View>
 
-                <LiquidGlassButton
-                  variant="circle"
-                  size="md"
-                  tone="neutral"
-                  icon="xmark"
-                  iconSize={15}
-                  iconWeight="bold"
-                  accessibilityLabel="Annulla collegamento superserie"
-                  onPress={() => setSupersetSourceExerciseId(null)}
-                />
-              </View>
+                    <LiquidGlassButton
+                      variant="circle"
+                      size="md"
+                      tone="neutral"
+                      icon="xmark"
+                      iconSize={15}
+                      iconWeight="bold"
+                      accessibilityLabel="Annulla collegamento superserie"
+                      onPress={closePartnerOverlay}
+                    />
+                  </View>
+                </View>
+              </GestureDetector>
 
               <Text
                 style={[typography.caption, { color: theme.text.secondary }]}
               >
-                Scegli lâ€™esercizio partner da alternare:
+                Scegli l’esercizio partner da alternare:
               </Text>
 
               <ScrollView
@@ -1029,7 +1108,7 @@ export default function RoutineEditorScreen() {
                 ))}
               </ScrollView>
             </SurfaceCard>
-          </View>
+          </Animated.View>
         </View>
       ) : null}
 
@@ -1178,13 +1257,28 @@ const styles = StyleSheet.create({
   },
   partnerBackdrop: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(0, 0, 0, 0.84)',
   },
   partnerSheetWrap: {
     paddingHorizontal: layoutMetrics.screenPaddingHorizontal,
   },
   partnerSheetInner: {
+    paddingTop: spacing.xs,
     gap: spacing.md,
+  },
+  partnerDragHeader: {
+    minHeight: 68,
+    width: '100%',
+  },
+  partnerGrabberWrap: {
+    height: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  partnerGrabber: {
+    width: 40,
+    height: 5,
+    borderRadius: 3,
+    opacity: 0.6,
   },
   partnerHeader: {
     flexDirection: 'row',
