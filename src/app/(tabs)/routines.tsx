@@ -18,9 +18,9 @@ import { LiquidGlassButton } from '@/components/ui/LiquidGlassButton';
 import { MonoText } from '@/components/ui/MonoText';
 import { ScreenBackground } from '@/components/ui/ScreenBackground';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
+import { useActiveSessionStore } from '@/store/activeSessionStore';
 import { useExerciseStore } from '@/store/exerciseStore';
 import { useAppTheme } from '@/store/themeStore';
-import { useUiPreviewStore } from '@/store/uiPreviewStore';
 import {
   layoutMetrics,
   radii,
@@ -59,7 +59,9 @@ export default function RoutinesScreen() {
   const { theme } = useAppTheme();
 
   const totalCount = useExerciseStore((state) => state.totalCount);
-  const pillVisible = useUiPreviewStore((state) => state.pillVisible);
+  const pillVisible = useActiveSessionStore(
+    (state) => state.session !== null && !state.isSessionScreenOpen,
+  );
 
   const [segment, setSegment] = useState<RoutinesSegment>('catalog');
 

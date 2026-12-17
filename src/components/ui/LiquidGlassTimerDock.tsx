@@ -4,7 +4,7 @@ import {
   isLiquidGlassAvailable,
 } from 'expo-glass-effect';
 import * as Haptics from 'expo-haptics';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   AccessibilityInfo,
   Platform,
@@ -20,20 +20,11 @@ import { AppSymbol } from '@/components/ui/AppSymbol';
 import { LiquidGlassButton } from '@/components/ui/LiquidGlassButton';
 import { MonoText } from '@/components/ui/MonoText';
 import {
-  adjustRestTimer,
-  createInitialClockState,
   getStopwatchElapsedMs,
   getTimerSnapshot,
-  pauseRestTimer,
-  pauseStopwatch,
-  resetStopwatch,
-  resumeRestTimer,
-  skipRestTimer,
-  startRestTimer,
-  startStopwatch,
-  type ActiveClockState,
   type ClockMode,
 } from '@/domain/clock';
+import { useActiveSessionStore } from '@/store/activeSessionStore';
 import { useAppTheme } from '@/store/themeStore';
 import {
   radii,
@@ -66,18 +57,23 @@ export function LiquidGlassTimerDock({
 }: LiquidGlassTimerDockProps) {
   const { theme, isHighContrast } = useAppTheme();
 
-  const [clock, setClock] = useState<ActiveClockState>(() =>
-    createInitialClockState({
-      defaultTimerSec: initialTimerSec,
-      nowMs: Date.now(),
-    }),
+  const clock = useActiveSessionStore((state) => state.clock);
+  const restWarningSec = useActiveSessionStore((state) => state.restWarningSec);
+  const setClockMode = useActiveSessionStore((state) => state.setClockMode);
+  const toggleTimerPause = useActiveSessionStore(
+    (state) => state.toggleTimerPause,
+  );
+  const adjustTimer = useActiveSessionStore((state) => state.adjustTimer);
+  const skipTimer = useActiveSessionStore((state) => state.skipTimer);
+  const toggleStopwatch = useActiveSessionStore(
+    (state) => state.toggleStopwatch,
+  );
+  const resetStopwatchAction = useActiveSessionStore(
+    (state) => state.resetStopwatchAction,
   );
 
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [reduceTransparency, setReduceTransparency] = useState(false);
-
-  const lastWarningSecondRef = useRef<number | null>(null);
-  const didNotifyFinishRef = useRef(false);
 
   useEffect(() => {
     let active = true;
@@ -111,58 +107,28 @@ export function LiquidGlassTimerDock({
       return;
     }
 
-    setNowMs(Date.now());
-
     const interval = setInterval(() => {
-      const currentMs = Date.now();
-      setNowMs(currentMs);
-
-      if (clock.timerStatus === 'running') {
-        const snapshot = getTimerSnapshot(clock, currentMs, 5);
-        const remainingSecCeil = Math.ceil(snapshot.remainingMs / 1000);
-
-        if (
-          remainingSecCeil > 0 &&
-          remainingSecCeil <= 3 &&
-          lastWarningSecondRef.current !== remainingSecCeil
-        ) {
-          lastWarningSecondRef.current = remainingSecCeil;
-          if (Platform.OS !== 'web') {
-            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Rigid).catch(
-              () => {},
-            );
-          }
-        }
-
-        if (snapshot.isFinished && !didNotifyFinishRef.current) {
-          didNotifyFinishRef.current = true;
-          lastWarningSecondRef.current = null;
-          if (Platform.OS !== 'web') {
-            Haptics.notificationAsync(
-              Haptics.NotificationFeedbackType.Warning,
-            ).catch(() => {});
-          }
-          setClock((prev) => skipRestTimer(prev, currentMs));
-        }
-      }
+      setNowMs(Date.now());
     }, 150);
 
     return () => {
       clearInterval(interval);
     };
-  }, [isRunningAny, clock]);
+  }, [isRunningAny]);
 
-  const timerSnapshot = getTimerSnapshot(clock, nowMs, 5);
+  const warningWindow = Math.max(0, Math.round(restWarningSec));
+  const timerSnapshot = getTimerSnapshot(clock, nowMs, warningWindow);
   const displayTimerMs =
     clock.timerStatus === 'idle'
-      ? Math.max(0, clock.timerTotalSec) * 1000
+      ? Math.max(0, clock.timerTotalSec > 0 ? clock.timerTotalSec : initialTimerSec) *
+        1000
       : timerSnapshot.remainingMs;
   const displayProgressRatio =
     clock.timerStatus === 'idle' ? 1 : timerSnapshot.progress;
 
   const stopwatchElapsedMs = getStopwatchElapsedMs(clock, nowMs);
 
-  const isTimerFinal5s =
+  const isTimerFinalWindow =
     clock.mode === 'timer' && timerSnapshot.isWarning;
 
   const isTimerResting =
@@ -170,7 +136,7 @@ export function LiquidGlassTimerDock({
     timerSnapshot.isRunning &&
     !timerSnapshot.isWarning;
 
-  const dockTone: SemanticTone = isTimerFinal5s
+  const dockTone: SemanticTone = isTimerFinalWindow
     ? 'warning'
     : isTimerResting
       ? 'rest'
@@ -196,69 +162,37 @@ export function LiquidGlassTimerDock({
     if (Platform.OS !== 'web') {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     }
-    setClock((prev) => ({ ...prev, mode: nextMode }));
+    setClockMode(nextMode);
   };
 
   const handleTimerToggle = () => {
-    const currentMs = Date.now();
+    setNowMs(Date.now());
     if (Platform.OS !== 'web') {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     }
-
-    if (clock.timerStatus === 'running') {
-      setClock((prev) => pauseRestTimer(prev, currentMs));
-      return;
-    }
-
-    didNotifyFinishRef.current = false;
-    lastWarningSecondRef.current = null;
-    setNowMs(currentMs);
-
-    if (clock.timerStatus === 'paused') {
-      setClock((prev) => resumeRestTimer(prev, currentMs));
-      return;
-    }
-
-    const startDuration =
-      clock.timerTotalSec > 0 ? clock.timerTotalSec : initialTimerSec;
-    setClock((prev) => startRestTimer(prev, startDuration, currentMs));
+    toggleTimerPause();
   };
 
   const handleTimerAdjust = (deltaSec: number) => {
-    const currentMs = Date.now();
-    setNowMs(currentMs);
-    setClock((prev) => {
-      if (prev.timerStatus === 'idle') {
-        const nextTotal = Math.max(5, prev.timerTotalSec + deltaSec);
-        return { ...prev, timerTotalSec: nextTotal, updatedAtMs: currentMs };
-      }
-      return adjustRestTimer(prev, deltaSec, currentMs);
-    });
+    setNowMs(Date.now());
+    adjustTimer(deltaSec);
   };
 
   const handleTimerSkip = () => {
-    const currentMs = Date.now();
-    didNotifyFinishRef.current = false;
-    lastWarningSecondRef.current = null;
-    setClock((prev) => ({
-      ...skipRestTimer(prev, currentMs),
-      timerTotalSec: initialTimerSec,
-    }));
+    if (Platform.OS !== 'web') {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    }
+    skipTimer();
   };
 
   const handleStopwatchToggle = () => {
-    const currentMs = Date.now();
-    setNowMs(currentMs);
-    if (clock.stopwatchStatus === 'running') {
-      setClock((prev) => pauseStopwatch(prev, currentMs));
-    } else {
-      setClock((prev) => startStopwatch(prev, currentMs));
-    }
+    setNowMs(Date.now());
+    toggleStopwatch();
   };
 
   const handleStopwatchReset = () => {
-    const currentMs = Date.now();
-    setClock((prev) => resetStopwatch(prev, currentMs));
+    setNowMs(Date.now());
+    resetStopwatchAction();
   };
 
   const modeSwitcher = (
@@ -349,33 +283,34 @@ export function LiquidGlassTimerDock({
         {modeSwitcher}
 
         {clock.mode === 'timer' && clock.timerStatus !== 'idle' ? (
-          <Pressable
-            onPress={() => {
-              if (Platform.OS !== 'web') {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(
-                  () => {},
-                );
-              }
-              handleTimerSkip();
-            }}
-            hitSlop={{ top: 6, bottom: 6, left: 8, right: 8 }}
-            accessibilityRole="button"
-            accessibilityLabel="Salta e reimposta timer"
-            style={({ pressed }) => [
-              styles.skipPill,
-              { opacity: pressed ? 0.65 : 1 },
-            ]}
-          >
-            <AppSymbol
-              name="forward.end.fill"
-              size={12}
-              color={theme.text.secondary}
-              weight="semibold"
-            />
-            <Text style={[typography.micro, { color: theme.text.secondary }]}>
-              Salta
-            </Text>
-          </Pressable>
+          <View style={styles.topRightCluster}>
+            {isTimerFinalWindow && warningWindow > 0 ? (
+              <Text style={[typography.micro, { color: theme.accent.warning }]}>
+                {`ULTIMI ${warningWindow}S`}
+              </Text>
+            ) : null}
+
+            <Pressable
+              onPress={handleTimerSkip}
+              hitSlop={{ top: 6, bottom: 6, left: 8, right: 8 }}
+              accessibilityRole="button"
+              accessibilityLabel="Salta e reimposta timer"
+              style={({ pressed }) => [
+                styles.skipPill,
+                { opacity: pressed ? 0.65 : 1 },
+              ]}
+            >
+              <AppSymbol
+                name="forward.end.fill"
+                size={12}
+                color={theme.text.secondary}
+                weight="semibold"
+              />
+              <Text style={[typography.micro, { color: theme.text.secondary }]}>
+                Salta
+              </Text>
+            </Pressable>
+          </View>
         ) : (
           <Text
             style={[
@@ -391,8 +326,8 @@ export function LiquidGlassTimerDock({
             ]}
           >
             {clock.mode === 'timer'
-              ? isTimerFinal5s
-                ? 'ULTIMI 5S'
+              ? isTimerFinalWindow && warningWindow > 0
+                ? `ULTIMI ${warningWindow}S`
                 : isTimerResting
                   ? 'RECUPERO'
                   : 'PRONTO'
@@ -609,6 +544,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
+  },
+  topRightCluster: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
   },
   skipPill: {
     minHeight: 32,

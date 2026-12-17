@@ -6,8 +6,10 @@ import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { ActiveClockWatcher } from '@/components/ActiveClockWatcher';
 import { LiquidGlassToast } from '@/components/ui/LiquidGlassToast';
 import { initializeDatabase } from '@/db/seed';
+import { useActiveSessionStore } from '@/store/activeSessionStore';
 import { useExerciseStore } from '@/store/exerciseStore';
 import { useAppTheme, useThemeStore } from '@/store/themeStore';
 import { spacing, typography } from '@/theme/tokens';
@@ -24,6 +26,7 @@ export default function RootLayout() {
       initializeDatabase();
       useThemeStore.getState().hydrateTheme();
       useExerciseStore.getState().refreshExercises();
+      useActiveSessionStore.getState().hydrateActiveSession();
       setDbReady(true);
     } catch (error) {
       const message =
@@ -73,6 +76,26 @@ export default function RootLayout() {
         >
           <Stack.Screen name="(tabs)" />
           <Stack.Screen
+            name="active-session"
+            options={{
+              headerShown: false,
+              animation: 'slide_from_bottom',
+              gestureEnabled: false,
+              contentStyle: { backgroundColor: theme.bg.canvas },
+            }}
+          />
+          <Stack.Screen
+            name="exercise-picker-modal"
+            options={{
+              presentation: 'formSheet',
+              sheetAllowedDetents: [0.9, 1.0],
+              sheetGrabberVisible: true,
+              sheetCornerRadius: 32,
+              headerShown: false,
+              contentStyle: { backgroundColor: theme.bg.canvas },
+            }}
+          />
+          <Stack.Screen
             name="session-preview-modal"
             options={{
               presentation: 'formSheet',
@@ -106,6 +129,7 @@ export default function RootLayout() {
             }}
           />
         </Stack>
+        <ActiveClockWatcher />
         <LiquidGlassToast />
       </SafeAreaProvider>
     </GestureHandlerRootView>

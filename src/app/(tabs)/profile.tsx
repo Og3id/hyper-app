@@ -7,8 +7,8 @@ import { IconButton } from '@/components/ui/IconButton';
 import { MonoText } from '@/components/ui/MonoText';
 import { ScreenBackground } from '@/components/ui/ScreenBackground';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
+import { useActiveSessionStore } from '@/store/activeSessionStore';
 import { useAppTheme } from '@/store/themeStore';
-import { useUiPreviewStore } from '@/store/uiPreviewStore';
 import { layoutMetrics, spacing, typography } from '@/theme/tokens';
 
 const UPCOMING_SECTIONS: readonly {
@@ -36,7 +36,10 @@ const UPCOMING_SECTIONS: readonly {
 export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
   const { mode, theme, toggleMode } = useAppTheme();
-  const pillVisible = useUiPreviewStore((state) => state.pillVisible);
+  const pillVisible = useActiveSessionStore(
+    (state) => state.session !== null && !state.isSessionScreenOpen,
+  );
+  const weeklySummary = useActiveSessionStore((state) => state.weeklySummary);
 
   const bottomPadding =
     insets.bottom +
@@ -82,7 +85,7 @@ export default function ProfileScreen() {
           <View style={styles.metricsRow}>
             <View style={styles.metricCell}>
               <MonoText variant="h1" color={theme.text.primary}>
-                0
+                {weeklySummary.sessionsCount}
               </MonoText>
               <Text
                 style={[typography.caption, { color: theme.text.secondary }]}
@@ -100,7 +103,7 @@ export default function ProfileScreen() {
 
             <View style={styles.metricCell}>
               <MonoText variant="h1" color={theme.accent.positive}>
-                0
+                {weeklySummary.workingSetsCount}
               </MonoText>
               <Text
                 style={[typography.caption, { color: theme.text.secondary }]}
@@ -118,7 +121,7 @@ export default function ProfileScreen() {
 
             <View style={styles.metricCell}>
               <MonoText variant="h1" color={theme.accent.pr}>
-                0
+                {weeklySummary.prCount}
               </MonoText>
               <Text
                 style={[typography.caption, { color: theme.text.secondary }]}

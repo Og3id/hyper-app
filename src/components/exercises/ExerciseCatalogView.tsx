@@ -36,6 +36,10 @@ import {
 type FilterDrawer = 'muscle' | 'equipment' | null;
 
 export interface ExerciseCatalogViewProps {
+  mode?: 'browse' | 'picker';
+  selectedIds?: readonly string[];
+  alreadyInSessionIds?: readonly string[];
+  onToggleSelect?: (id: string) => void;
   onSelectExercise: (id: string) => void;
   onCreateCustom: () => void;
   bottomPadding: number;
@@ -66,6 +70,10 @@ function getTrackingBadge(exercise: Exercise): string | null {
 }
 
 export function ExerciseCatalogView({
+  mode = 'browse',
+  selectedIds = [],
+  alreadyInSessionIds = [],
+  onToggleSelect,
   onSelectExercise,
   onCreateCustom,
   bottomPadding,
@@ -90,21 +98,34 @@ export function ExerciseCatalogView({
   const renderExerciseItem = ({ item }: { item: Exercise }) => {
     const equipmentMeta = getEquipmentMeta(item.equipment);
     const trackingBadge = getTrackingBadge(item);
+    const isPicker = mode === 'picker';
+    const isSelected = isPicker && selectedIds.includes(item.id);
+    const isAlreadyInSession =
+      isPicker && alreadyInSessionIds.includes(item.id);
 
     return (
       <Pressable
         onPress={() => {
           triggerLightHaptic();
-          onSelectExercise(item.id);
+          if (isPicker && onToggleSelect) {
+            onToggleSelect(item.id);
+          } else {
+            onSelectExercise(item.id);
+          }
         }}
         accessibilityRole="button"
-        accessibilityLabel={`${item.name}, ${getMuscleLabel(item.primaryMuscle)}`}
+        accessibilityState={isPicker ? { selected: isSelected } : undefined}
+        accessibilityLabel={`${item.name}, ${getMuscleLabel(item.primaryMuscle)}${isSelected ? ', selezionato' : ''}`}
         style={({ pressed }) => [
           styles.exerciseCard,
           {
-            backgroundColor: theme.surface.card,
-            borderColor: theme.surface.border,
-            borderWidth: theme.surface.borderWidth,
+            backgroundColor: isSelected
+              ? theme.accent.positiveSoft
+              : theme.surface.card,
+            borderColor: isSelected
+              ? theme.accent.positive
+              : theme.surface.border,
+            borderWidth: isSelected ? 1 : theme.surface.borderWidth,
             opacity: pressed ? 0.78 : 1,
             transform: [{ scale: pressed ? 0.99 : 1 }],
           },
@@ -119,7 +140,11 @@ export function ExerciseCatalogView({
           <AppSymbol
             name={equipmentMeta.sfSymbol}
             size={18}
-            color={item.isCustom ? theme.accent.positive : theme.text.primary}
+            color={
+              isSelected || item.isCustom
+                ? theme.accent.positive
+                : theme.text.primary
+            }
             weight="semibold"
           />
         </View>
@@ -198,15 +223,56 @@ export function ExerciseCatalogView({
                 </Text>
               </View>
             ) : null}
+
+            {isAlreadyInSession ? (
+              <View
+                style={[
+                  styles.badgePill,
+                  { backgroundColor: theme.surface.cardSubtle },
+                ]}
+              >
+                <Text
+                  style={[typography.micro, { color: theme.text.muted }]}
+                  numberOfLines={1}
+                >
+                  In sessione
+                </Text>
+              </View>
+            ) : null}
           </View>
         </View>
 
-        <AppSymbol
-          name="chevron.right"
-          size={13}
-          color={theme.text.muted}
-          weight="semibold"
-        />
+        {isPicker ? (
+          <View
+            style={[
+              styles.pickerCheckCircle,
+              {
+                backgroundColor: isSelected
+                  ? theme.accent.positive
+                  : 'transparent',
+                borderColor: isSelected
+                  ? theme.accent.positive
+                  : theme.surface.borderHighlight,
+              },
+            ]}
+          >
+            {isSelected ? (
+              <AppSymbol
+                name="checkmark"
+                size={13}
+                color={theme.isDark ? '#000000' : '#FFFFFF'}
+                weight="bold"
+              />
+            ) : null}
+          </View>
+        ) : (
+          <AppSymbol
+            name="chevron.right"
+            size={13}
+            color={theme.text.muted}
+            weight="semibold"
+          />
+        )}
       </Pressable>
     );
   };
@@ -726,6 +792,7 @@ export function ExerciseCatalogView({
   return (
     <FlatList
       data={exercises}
+      extraData={mode === 'picker' ? selectedIds : undefined}
       keyExtractor={(item) => item.id}
       renderItem={renderExerciseItem}
       ListHeaderComponent={listHeader}
@@ -851,6 +918,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: radii.badge,
+  },
+  pickerCheckCircle: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   separator: {
     height: spacing.sm + 2,

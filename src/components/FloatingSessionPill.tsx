@@ -18,9 +18,10 @@ import { AppSymbol } from '@/components/ui/AppSymbol';
 import { LiquidGlassSurface } from '@/components/ui/LiquidGlassSurface';
 import { MonoText } from '@/components/ui/MonoText';
 import { getTimerSnapshot } from '@/domain/clock';
+import { useActiveSessionStore } from '@/store/activeSessionStore';
 import { useAppTheme } from '@/store/themeStore';
-import { useUiPreviewStore } from '@/store/uiPreviewStore';
 import { layoutMetrics, radii, spacing, typography } from '@/theme/tokens';
+import type { ActiveWorkoutSession } from '@/types/domain';
 
 function formatCountdown(remainingMs: number): string {
   const totalSeconds = Math.ceil(Math.max(0, remainingMs) / 1000);
@@ -29,129 +30,159 @@ function formatCountdown(remainingMs: number): string {
   return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
 }
 
-function useLivePreviewCountdown() {
-  const pillVisible = useUiPreviewStore((state) => state.pillVisible);
-  const pillExerciseName = useUiPreviewStore((state) => state.pillExerciseName);
-  const pillSetLabel = useUiPreviewStore((state) => state.pillSetLabel);
-  const clock = useUiPreviewStore((state) => state.clock);
-  const toggleTimerPause = useUiPreviewStore((state) => state.toggleTimerPause);
-  const closePreviewPill = useUiPreviewStore((state) => state.closePreviewPill);
-  const markCountdownFinished = useUiPreviewStore(
-    (state) => state.markCountdownFinished,
+function formatSessionDuration(elapsedMs: number): string {
+  const totalSec = Math.max(0, Math.floor(elapsedMs / 1000));
+  const hours = Math.floor(totalSec / 3600);
+  const mins = Math.floor((totalSec % 3600) / 60);
+  const secs = totalSec % 60;
+  if (hours > 0) {
+    return `${hours}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  }
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+function getActiveExerciseLabel(session: ActiveWorkoutSession): string {
+  const nextActive = session.exercises.find(
+    (ex) => !ex.isSkipped && ex.sets.some((s) => !s.isCompleted),
+  );
+  if (nextActive) {
+    return nextActive.exercise.name;
+  }
+  const lastExercise = session.exercises[session.exercises.length - 1];
+  if (lastExercise) {
+    return lastExercise.exercise.name;
+  }
+  return session.title;
+}
+
+function useLiveSessionPillState() {
+  const session = useActiveSessionStore((state) => state.session);
+  const clock = useActiveSessionStore((state) => state.clock);
+  const metrics = useActiveSessionStore((state) => state.metrics);
+  const restWarningSec = useActiveSessionStore((state) => state.restWarningSec);
+  const toggleTimerPause = useActiveSessionStore(
+    (state) => state.toggleTimerPause,
   );
 
   const [nowMs, setNowMs] = useState(() => Date.now());
-  const didNotifyFinishRef = useRef(false);
+
+  const isTimerActive =
+    clock.timerStatus === 'running' || clock.timerStatus === 'paused';
 
   useEffect(() => {
-    if (!pillVisible || clock.timerStatus !== 'running') {
+    if (!session) {
       return;
     }
 
-    didNotifyFinishRef.current = false;
-    setNowMs(Date.now());
-
+    const tickMs = clock.timerStatus === 'running' ? 250 : 1000;
     const interval = setInterval(() => {
-      const currentMs = Date.now();
-      setNowMs(currentMs);
-
-      const snapshot = getTimerSnapshot(clock, currentMs, 3);
-      if (snapshot.isFinished && !didNotifyFinishRef.current) {
-        didNotifyFinishRef.current = true;
-        if (Platform.OS !== 'web') {
-          Haptics.notificationAsync(
-            Haptics.NotificationFeedbackType.Warning,
-          ).catch(() => {});
-        }
-        markCountdownFinished();
-      }
-    }, 200);
+      setNowMs(Date.now());
+    }, tickMs);
 
     return () => {
       clearInterval(interval);
     };
-  }, [pillVisible, clock, markCountdownFinished]);
+  }, [session, clock.timerStatus]);
 
-  const snapshot = getTimerSnapshot(clock, nowMs, 3);
-  const isFinished =
-    snapshot.isFinished ||
-    (clock.timerStatus === 'idle' && snapshot.remainingMs === 0);
+  if (!session) {
+    return null;
+  }
+
+  const warningSec = Math.max(0, Math.round(restWarningSec));
+  const timerSnapshot = getTimerSnapshot(clock, nowMs, warningSec);
+  const showRestCountdown =
+    isTimerActive && !timerSnapshot.isFinished && timerSnapshot.remainingMs > 0;
+  const elapsedMs = Math.max(0, nowMs - session.startedAtMs);
 
   return {
-    pillVisible,
-    pillExerciseName,
-    pillSetLabel,
+    title: getActiveExerciseLabel(session),
+    subtitle: showRestCountdown
+      ? clock.timerStatus === 'paused'
+        ? 'Recupero in pausa'
+        : 'Recupero in corso'
+      : `${session.title} • ${metrics.completedSetsCount} serie`,
+    displayTime: showRestCountdown
+      ? formatCountdown(timerSnapshot.remainingMs)
+      : formatSessionDuration(elapsedMs),
+    showRestCountdown,
     timerStatus: clock.timerStatus,
-    remainingMs: snapshot.remainingMs,
-    isWarningWindow: snapshot.isWarning,
-    isFinished,
+    isWarningWindow: showRestCountdown && timerSnapshot.isWarning,
     toggleTimerPause,
-    closePreviewPill,
   };
 }
 
 function SessionPillBody({ compact }: { compact: boolean }) {
   const router = useRouter();
   const { theme } = useAppTheme();
-  const {
-    pillExerciseName,
-    pillSetLabel,
-    timerStatus,
-    remainingMs,
-    isWarningWindow,
-    isFinished,
-    toggleTimerPause,
-    closePreviewPill,
-  } = useLivePreviewCountdown();
+  const state = useLiveSessionPillState();
+  const lastNavigateAtRef = useRef(0);
 
-  const timerAccentColor = isWarningWindow
-    ? theme.accent.warning
-    : isFinished
-      ? theme.accent.positive
-      : timerStatus === 'paused'
+  if (!state) {
+    return null;
+  }
+
+  const timerAccentColor = state.showRestCountdown
+    ? state.isWarningWindow
+      ? theme.accent.warning
+      : state.timerStatus === 'paused'
         ? theme.text.secondary
-        : theme.accent.rest;
+        : theme.accent.rest
+    : theme.accent.positive;
 
-  const statusSymbol: SFSymbol = isFinished
-    ? 'checkmark.circle.fill'
-    : timerStatus === 'paused'
+  const statusSymbol: SFSymbol = state.showRestCountdown
+    ? state.timerStatus === 'paused'
       ? 'pause.fill'
-      : 'timer';
+      : 'timer'
+    : 'dumbbell.fill';
 
-  const handleOpenWorkout = () => {
+  const navigateToActiveSession = () => {
+    const now = Date.now();
+    if (
+      useActiveSessionStore.getState().isSessionScreenOpen ||
+      now - lastNavigateAtRef.current < 600
+    ) {
+      return;
+    }
+    lastNavigateAtRef.current = now;
+    router.navigate('/active-session');
+  };
+
+  const handleOpenSession = () => {
     if (Platform.OS !== 'web') {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     }
-    router.navigate('/');
+    navigateToActiveSession();
   };
 
   const handleQuickAction = () => {
     if (Platform.OS !== 'web') {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     }
-    if (isFinished) {
-      closePreviewPill();
+    if (state.showRestCountdown) {
+      state.toggleTimerPause();
     } else {
-      toggleTimerPause();
+      navigateToActiveSession();
     }
   };
 
   return (
     <View style={[styles.row, compact && styles.rowCompact]}>
       <Pressable
-        onPress={handleOpenWorkout}
+        onPress={handleOpenSession}
         hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
         accessibilityRole="button"
-        accessibilityLabel="Apri sessione attiva"
+        accessibilityLabel="Riapri sessione attiva"
         style={({ pressed }) => [styles.infoArea, pressed && styles.pressed]}
       >
         <View
           style={[
             styles.iconCircle,
             {
-              backgroundColor: isWarningWindow
+              backgroundColor: state.isWarningWindow
                 ? theme.accent.warningSoft
-                : theme.accent.positiveSoft,
+                : state.showRestCountdown
+                  ? theme.accent.restSoft
+                  : theme.accent.positiveSoft,
             },
           ]}
         >
@@ -172,18 +203,14 @@ function SessionPillBody({ compact }: { compact: boolean }) {
               { color: theme.text.primary },
             ]}
           >
-            {pillExerciseName}
+            {state.title}
           </Text>
           {!compact ? (
             <Text
               numberOfLines={1}
               style={[typography.caption, { color: theme.text.secondary }]}
             >
-              {isFinished
-                ? 'Recupero completato'
-                : timerStatus === 'paused'
-                  ? 'In pausa'
-                  : pillSetLabel}
+              {state.subtitle}
             </Text>
           ) : null}
         </View>
@@ -195,7 +222,7 @@ function SessionPillBody({ compact }: { compact: boolean }) {
           color={timerAccentColor}
           style={styles.countdownText}
         >
-          {formatCountdown(remainingMs)}
+          {state.displayTime}
         </MonoText>
 
         <Pressable
@@ -203,11 +230,11 @@ function SessionPillBody({ compact }: { compact: boolean }) {
           hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
           accessibilityRole="button"
           accessibilityLabel={
-            isFinished
-              ? 'Chiudi pillola sessione'
-              : timerStatus === 'running'
+            state.showRestCountdown
+              ? state.timerStatus === 'running'
                 ? 'Metti in pausa recupero'
                 : 'Riprendi recupero'
+              : 'Apri sessione attiva'
           }
           style={({ pressed }) => [
             styles.quickActionButton,
@@ -219,11 +246,11 @@ function SessionPillBody({ compact }: { compact: boolean }) {
         >
           <AppSymbol
             name={
-              isFinished
-                ? 'xmark'
-                : timerStatus === 'running'
+              state.showRestCountdown
+                ? state.timerStatus === 'running'
                   ? 'pause.fill'
                   : 'play.fill'
+                : 'chevron.up'
             }
             size={14}
             color={theme.text.primary}
@@ -248,7 +275,9 @@ export function SessionBottomAccessoryContent() {
 
 export function FloatingSessionPillFallback() {
   const insets = useSafeAreaInsets();
-  const pillVisible = useUiPreviewStore((state) => state.pillVisible);
+  const showPill = useActiveSessionStore(
+    (state) => state.session !== null && !state.isSessionScreenOpen,
+  );
   const [reduceMotion, setReduceMotion] = useState(false);
 
   useEffect(() => {
@@ -274,7 +303,7 @@ export function FloatingSessionPillFallback() {
     };
   }, []);
 
-  if (!pillVisible) {
+  if (!showPill) {
     return null;
   }
 

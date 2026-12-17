@@ -6,12 +6,14 @@ import {
   FloatingSessionPillFallback,
   SessionBottomAccessoryContent,
 } from '@/components/FloatingSessionPill';
+import { useActiveSessionStore } from '@/store/activeSessionStore';
 import { useAppTheme } from '@/store/themeStore';
-import { useUiPreviewStore } from '@/store/uiPreviewStore';
 
 export default function TabsLayout() {
   const { theme } = useAppTheme();
-  const pillVisible = useUiPreviewStore((state) => state.pillVisible);
+  const pillVisible = useActiveSessionStore(
+    (state) => state.session !== null && !state.isSessionScreenOpen,
+  );
 
   const supportsNativeBottomAccessory =
     Platform.OS === 'ios' && isLiquidGlassAvailable();

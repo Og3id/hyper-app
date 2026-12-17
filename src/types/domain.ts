@@ -230,3 +230,88 @@ export const DEFAULT_APP_SETTINGS: AppSettingsMap = {
   available_plates_kg: [25, 20, 15, 10, 5, 2.5, 1.25],
   onboarding_completed: false,
 };
+
+export interface SessionSet {
+  readonly id: string;
+  readonly sessionExerciseId: string;
+  readonly parentSetId: string | null;
+  readonly setOrder: number;
+  readonly setType: SetType;
+  readonly side: Side;
+  readonly weightKg: number | null;
+  readonly reps: number | null;
+  readonly rir: number | null;
+  readonly durationSec: number | null;
+  readonly distanceM: number | null;
+  readonly intensityValue: number | null;
+  readonly isCompleted: boolean;
+  readonly completedAtMs: number | null;
+  readonly isPrWeight: boolean;
+  readonly isPrE1rm: boolean;
+  readonly isPrSetVolume: boolean;
+}
+
+export interface PreviousSetReference {
+  readonly setOrder: number;
+  readonly setType: SetType;
+  readonly side: Side;
+  readonly weightKg: number | null;
+  readonly reps: number | null;
+  readonly rir: number | null;
+  readonly durationSec: number | null;
+  readonly distanceM: number | null;
+  readonly intensityValue: number | null;
+}
+
+export interface SessionExerciseItem {
+  readonly id: string;
+  readonly sessionId: string;
+  readonly exerciseId: string;
+  readonly sortOrder: number;
+  readonly supersetGroupId: string | null;
+  readonly restSec: number;
+  readonly warmupRestSec: number;
+  readonly myoRestSec: number;
+  readonly weightUnitOverride: 'kg' | 'lb' | null;
+  readonly notes: string | null;
+  readonly isSkipped: boolean;
+  readonly exercise: Exercise;
+  readonly sets: readonly SessionSet[];
+  readonly previousSets: readonly PreviousSetReference[];
+}
+
+export interface ActiveWorkoutSession {
+  readonly id: string;
+  readonly templateId: string | null;
+  readonly templateDayId: string | null;
+  readonly title: string;
+  readonly status: SessionStatus;
+  readonly startedAtMs: number;
+  readonly endedAtMs: number | null;
+  readonly manualDurationSec: number | null;
+  readonly totalVolumeKg: number;
+  readonly workingSetsCount: number;
+  readonly notes: string | null;
+  readonly updatedAtMs: number;
+  readonly exercises: readonly SessionExerciseItem[];
+}
+
+export interface CompletedSessionSummary {
+  readonly id: string;
+  readonly title: string;
+  readonly startedAtMs: number;
+  readonly endedAtMs: number;
+  readonly durationSec: number;
+  readonly totalVolumeKg: number;
+  readonly workingSetsCount: number;
+  readonly exerciseCount: number;
+  readonly prCount: number;
+  readonly notes: string | null;
+}
+
+export interface WeeklySummaryStats {
+  readonly sessionsCount: number;
+  readonly workingSetsCount: number;
+  readonly totalVolumeKg: number;
+  readonly prCount: number;
+}
