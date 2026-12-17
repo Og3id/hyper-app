@@ -10,6 +10,7 @@ import {
   type TimerStatus,
 } from '@/domain/clock';
 import { estimateE1RM, type HistoricalBest } from '@/domain/prs';
+import { parseTargetSetsJson } from '@/domain/routines';
 import { calculateDropSetWeightKg } from '@/domain/sessionTools';
 import { roundClean, type WeightUnit } from '@/domain/units';
 import {
@@ -105,6 +106,8 @@ interface BodyWeightRow {
 
 interface CompletedSessionSummaryRow {
   id: string;
+  template_id: string | null;
+  template_day_id: string | null;
   title: string;
   started_at_ms: number;
   ended_at_ms: number | null;
@@ -604,6 +607,501 @@ export function startEmptySession(name?: string): HydratedActiveSession {
   const hydrated = getActiveSession();
   if (!hydrated) {
     throw new Error("Impossibile avviare la nuova sessione d'allenamento.");
+  }
+  return hydrated;
+}
+
+export interface StartSessionFromRoutineOptions {
+  readonly discardExisting?: boolean;
+}
+
+export function startSessionFromRoutine(
+  routineId: string,
+  options?: StartSessionFromRoutineOptions,
+): HydratedActiveSession {
+  const db = getDatabase();
+  const nowMs = Date.now();
+  const sessionId = generateUuidV4();
+
+  db.withTransactionSync(() => {
+    const existingActive = db.getFirstSync<{ id: string }>(
+      `SELECT id
+       FROM workout_sessions
+       WHERE status = 'in_progress'
+       ORDER BY started_at_ms DESC
+       LIMIT 1;`,
+    );
+
+    if (existingActive) {
+      if (!options?.discardExisting) {
+        throw new Error('ACTIVE_SESSION_CONFLICT');
+      }
+
+      db.runSync(
+        `UPDATE workout_sessions
+         SET status = 'discarded',
+             ended_at_ms = ?,
+             updated_at_ms = ?
+         WHERE status = 'in_progress';`,
+        [nowMs, nowMs],
+      );
+      db.runSync('DELETE FROM active_clock_state WHERE id = 1;');
+    }
+
+    const dayRow = db.getFirstSync<{
+      id: string;
+      template_id: string;
+      name: string;
+    }>(
+      `SELECT td.id, td.template_id, td.name
+       FROM template_days td
+       INNER JOIN workout_templates wt ON wt.id = td.template_id
+       WHERE td.id = ?
+         AND wt.archived_at_ms IS NULL;`,
+      [routineId],
+    );
+
+    if (!dayRow) {
+      throw new Error('Scheda non trovata.');
+    }
+
+    const templateExerciseRows = db.getAllSync<{
+      id: string;
+      exercise_id: string;
+      sort_order: number;
+      superset_group_id: string | null;
+      rest_sec: number;
+      warmup_rest_sec: number;
+      myo_rest_sec: number;
+      weight_unit_override: string | null;
+      recurring_notes: string | null;
+      target_sets_json: string;
+    }>(
+      `SELECT *
+       FROM template_exercises
+       WHERE template_day_id = ?
+       ORDER BY sort_order ASC;`,
+      [dayRow.id],
+    );
+
+    db.runSync(
+      `INSERT INTO workout_sessions (
+        id,
+        template_id,
+        template_day_id,
+        title,
+        status,
+        started_at_ms,
+        ended_at_ms,
+        manual_duration_sec,
+        total_volume_kg,
+        working_sets_count,
+        notes,
+        updated_at_ms
+      ) VALUES (?, ?, ?, ?, 'in_progress', ?, NULL, NULL, 0, 0, NULL, ?);`,
+      [
+        sessionId,
+        dayRow.template_id,
+        dayRow.id,
+        dayRow.name.trim() || 'Allenamento',
+        nowMs,
+        nowMs,
+      ],
+    );
+
+    const supersetMap = new Map<string, string>();
+    let nextSortOrder = 0;
+    let firstExerciseRestSec = 90;
+
+    for (const exRow of templateExerciseRows) {
+      const exerciseMeta = getExerciseById(exRow.exercise_id);
+      if (!exerciseMeta) {
+        continue;
+      }
+
+      if (nextSortOrder === 0 && exRow.rest_sec > 0) {
+        firstExerciseRestSec = exRow.rest_sec;
+      }
+
+      let mappedSupersetId: string | null = null;
+      if (exRow.superset_group_id) {
+        const existingGroup = supersetMap.get(exRow.superset_group_id);
+        if (existingGroup) {
+          mappedSupersetId = existingGroup;
+        } else {
+          const freshGroup = generateUuidV4();
+          supersetMap.set(exRow.superset_group_id, freshGroup);
+          mappedSupersetId = freshGroup;
+        }
+      }
+
+      const sessionExerciseId = generateUuidV4();
+      db.runSync(
+        `INSERT INTO session_exercises (
+          id,
+          session_id,
+          exercise_id,
+          sort_order,
+          superset_group_id,
+          rest_sec,
+          warmup_rest_sec,
+          myo_rest_sec,
+          weight_unit_override,
+          notes,
+          is_skipped
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0);`,
+        [
+          sessionExerciseId,
+          sessionId,
+          exerciseMeta.id,
+          nextSortOrder,
+          mappedSupersetId,
+          Math.max(0, Math.round(exRow.rest_sec)),
+          Math.max(0, Math.round(exRow.warmup_rest_sec)),
+          Math.max(0, Math.round(exRow.myo_rest_sec)),
+          normalizeUnitOverride(exRow.weight_unit_override),
+          exRow.recurring_notes,
+        ],
+      );
+
+      const plannedSets = parseTargetSetsJson(exRow.target_sets_json, exRow.id);
+      if (plannedSets.length === 0) {
+        const initialSide: Side = exerciseMeta.isUnilateral ? 'left' : 'both';
+        db.runSync(
+          `INSERT INTO session_sets (
+            id,
+            session_exercise_id,
+            parent_set_id,
+            set_order,
+            set_type,
+            side,
+            weight_kg,
+            reps,
+            rir,
+            duration_sec,
+            distance_m,
+            intensity_value,
+            is_completed,
+            completed_at_ms,
+            is_pr_weight,
+            is_pr_e1rm,
+            is_pr_set_volume
+          ) VALUES (?, ?, NULL, 0, 'N', ?, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL, 0, 0, 0);`,
+          [generateUuidV4(), sessionExerciseId, initialSide],
+        );
+      } else {
+        const setIdMap = new Map<string, string>();
+        plannedSets.forEach((planned, setOrder) => {
+          const newSetId = generateUuidV4();
+          setIdMap.set(planned.id, newSetId);
+          const mappedParentId = planned.parentSetId
+            ? (setIdMap.get(planned.parentSetId) ?? null)
+            : null;
+
+          db.runSync(
+            `INSERT INTO session_sets (
+              id,
+              session_exercise_id,
+              parent_set_id,
+              set_order,
+              set_type,
+              side,
+              weight_kg,
+              reps,
+              rir,
+              duration_sec,
+              distance_m,
+              intensity_value,
+              is_completed,
+              completed_at_ms,
+              is_pr_weight,
+              is_pr_e1rm,
+              is_pr_set_volume
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 0, NULL, 0, 0, 0);`,
+            [
+              newSetId,
+              sessionExerciseId,
+              mappedParentId,
+              setOrder,
+              planned.setType,
+              planned.side,
+              planned.weightKg,
+              planned.reps,
+              planned.rir,
+              planned.durationSec,
+              planned.distanceM,
+            ],
+          );
+        });
+      }
+
+      nextSortOrder += 1;
+    }
+
+    const initialClock = createInitialClockState({
+      sessionId,
+      defaultTimerSec: firstExerciseRestSec,
+      nowMs,
+    });
+    saveClockState(initialClock);
+  });
+
+  const hydrated = getActiveSession();
+  if (!hydrated) {
+    throw new Error('Impossibile avviare la sessione dalla scheda.');
+  }
+  return hydrated;
+}
+
+export function startSessionFromPastSession(
+  pastSessionId: string,
+  options?: StartSessionFromRoutineOptions,
+): HydratedActiveSession {
+  const db = getDatabase();
+  const nowMs = Date.now();
+  const sessionId = generateUuidV4();
+
+  db.withTransactionSync(() => {
+    const existingActive = db.getFirstSync<{ id: string }>(
+      `SELECT id
+       FROM workout_sessions
+       WHERE status = 'in_progress'
+       ORDER BY started_at_ms DESC
+       LIMIT 1;`,
+    );
+
+    if (existingActive) {
+      if (!options?.discardExisting) {
+        throw new Error('ACTIVE_SESSION_CONFLICT');
+      }
+
+      db.runSync(
+        `UPDATE workout_sessions
+         SET status = 'discarded',
+             ended_at_ms = ?,
+             updated_at_ms = ?
+         WHERE status = 'in_progress';`,
+        [nowMs, nowMs],
+      );
+      db.runSync('DELETE FROM active_clock_state WHERE id = 1;');
+    }
+
+    const pastSession = db.getFirstSync<{
+      id: string;
+      template_id: string | null;
+      template_day_id: string | null;
+      title: string;
+    }>(
+      `SELECT id, template_id, template_day_id, title
+       FROM workout_sessions
+       WHERE id = ?
+         AND status = 'completed';`,
+      [pastSessionId],
+    );
+
+    if (!pastSession) {
+      throw new Error('Sessione passata non trovata.');
+    }
+
+    const pastExercises = db.getAllSync<SessionExerciseRow>(
+      `SELECT *
+       FROM session_exercises
+       WHERE session_id = ?
+         AND is_skipped = 0
+       ORDER BY sort_order ASC;`,
+      [pastSession.id],
+    );
+
+    db.runSync(
+      `INSERT INTO workout_sessions (
+        id,
+        template_id,
+        template_day_id,
+        title,
+        status,
+        started_at_ms,
+        ended_at_ms,
+        manual_duration_sec,
+        total_volume_kg,
+        working_sets_count,
+        notes,
+        updated_at_ms
+      ) VALUES (?, ?, ?, ?, 'in_progress', ?, NULL, NULL, 0, 0, NULL, ?);`,
+      [
+        sessionId,
+        pastSession.template_id,
+        pastSession.template_day_id,
+        pastSession.title.trim() || 'Allenamento',
+        nowMs,
+        nowMs,
+      ],
+    );
+
+    // Count superset group memberships among valid non-skipped exercises
+    const supersetCounts = new Map<string, number>();
+    const validPastExercises: {
+      row: SessionExerciseRow;
+      exercise: NonNullable<ReturnType<typeof getExerciseById>>;
+    }[] = [];
+
+    for (const exRow of pastExercises) {
+      const exerciseMeta = getExerciseById(exRow.exercise_id);
+      if (!exerciseMeta) {
+        continue;
+      }
+      validPastExercises.push({ row: exRow, exercise: exerciseMeta });
+      if (exRow.superset_group_id) {
+        supersetCounts.set(
+          exRow.superset_group_id,
+          (supersetCounts.get(exRow.superset_group_id) ?? 0) + 1,
+        );
+      }
+    }
+
+    const supersetMap = new Map<string, string>();
+    let nextSortOrder = 0;
+    let firstExerciseRestSec = 90;
+
+    for (const { row: exRow, exercise: exerciseMeta } of validPastExercises) {
+      if (nextSortOrder === 0 && exRow.rest_sec > 0) {
+        firstExerciseRestSec = exRow.rest_sec;
+      }
+
+      let mappedSupersetId: string | null = null;
+      if (
+        exRow.superset_group_id &&
+        (supersetCounts.get(exRow.superset_group_id) ?? 0) >= 2
+      ) {
+        const existingGroup = supersetMap.get(exRow.superset_group_id);
+        if (existingGroup) {
+          mappedSupersetId = existingGroup;
+        } else {
+          const freshGroup = generateUuidV4();
+          supersetMap.set(exRow.superset_group_id, freshGroup);
+          mappedSupersetId = freshGroup;
+        }
+      }
+
+      const newSessionExerciseId = generateUuidV4();
+      db.runSync(
+        `INSERT INTO session_exercises (
+          id,
+          session_id,
+          exercise_id,
+          sort_order,
+          superset_group_id,
+          rest_sec,
+          warmup_rest_sec,
+          myo_rest_sec,
+          weight_unit_override,
+          notes,
+          is_skipped
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0);`,
+        [
+          newSessionExerciseId,
+          sessionId,
+          exerciseMeta.id,
+          nextSortOrder,
+          mappedSupersetId,
+          Math.max(0, Math.round(exRow.rest_sec)),
+          Math.max(0, Math.round(exRow.warmup_rest_sec)),
+          Math.max(0, Math.round(exRow.myo_rest_sec)),
+          normalizeUnitOverride(exRow.weight_unit_override),
+          exRow.notes,
+        ],
+      );
+
+      const pastSets = db.getAllSync<SessionSetRow>(
+        `SELECT *
+         FROM session_sets
+         WHERE session_exercise_id = ?
+         ORDER BY set_order ASC;`,
+        [exRow.id],
+      );
+
+      const completedPastSets = pastSets.filter((s) => s.is_completed === 1);
+      const sourceSets =
+        completedPastSets.length > 0 ? completedPastSets : pastSets;
+
+      if (sourceSets.length === 0) {
+        const initialSide: Side = exerciseMeta.isUnilateral ? 'left' : 'both';
+        db.runSync(
+          `INSERT INTO session_sets (
+            id,
+            session_exercise_id,
+            parent_set_id,
+            set_order,
+            set_type,
+            side,
+            weight_kg,
+            reps,
+            rir,
+            duration_sec,
+            distance_m,
+            intensity_value,
+            is_completed,
+            completed_at_ms,
+            is_pr_weight,
+            is_pr_e1rm,
+            is_pr_set_volume
+          ) VALUES (?, ?, NULL, 0, 'N', ?, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL, 0, 0, 0);`,
+          [generateUuidV4(), newSessionExerciseId, initialSide],
+        );
+      } else {
+        const setIdMap = new Map<string, string>();
+        sourceSets.forEach((pastSet, setOrder) => {
+          const newSetId = generateUuidV4();
+          setIdMap.set(pastSet.id, newSetId);
+          const mappedParentId = pastSet.parent_set_id
+            ? (setIdMap.get(pastSet.parent_set_id) ?? null)
+            : null;
+
+          db.runSync(
+            `INSERT INTO session_sets (
+              id,
+              session_exercise_id,
+              parent_set_id,
+              set_order,
+              set_type,
+              side,
+              weight_kg,
+              reps,
+              rir,
+              duration_sec,
+              distance_m,
+              intensity_value,
+              is_completed,
+              completed_at_ms,
+              is_pr_weight,
+              is_pr_e1rm,
+              is_pr_set_volume
+            ) VALUES (?, ?, ?, ?, ?, ?, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL, 0, 0, 0);`,
+            [
+              newSetId,
+              newSessionExerciseId,
+              mappedParentId,
+              setOrder,
+              pastSet.set_type,
+              pastSet.side,
+            ],
+          );
+        });
+      }
+
+      nextSortOrder += 1;
+    }
+
+    const initialClock = createInitialClockState({
+      sessionId,
+      defaultTimerSec: firstExerciseRestSec,
+      nowMs,
+    });
+    saveClockState(initialClock);
+  });
+
+  const hydrated = getActiveSession();
+  if (!hydrated) {
+    throw new Error('Impossibile ripetere la sessione selezionata.');
   }
   return hydrated;
 }
@@ -1733,10 +2231,22 @@ export function finishSession(
       ],
     );
 
+    if (loaded.templateDayId) {
+      db.runSync(
+        `UPDATE template_days
+         SET last_completed_at_ms = ?,
+             updated_at_ms = ?
+         WHERE id = ?;`,
+        [endedAtMs, nowMs, loaded.templateDayId],
+      );
+    }
+
     db.runSync('DELETE FROM active_clock_state WHERE id = 1;');
 
     summary = {
       id: loaded.id,
+      templateId: loaded.templateId,
+      templateDayId: loaded.templateDayId,
       title: loaded.title,
       startedAtMs: loaded.startedAtMs,
       endedAtMs,
@@ -1782,6 +2292,8 @@ export function getRecentCompletedSessions(
   const rows = db.getAllSync<CompletedSessionSummaryRow>(
     `SELECT
        ws.id,
+       ws.template_id,
+       ws.template_day_id,
        ws.title,
        ws.started_at_ms,
        ws.ended_at_ms,
@@ -1822,6 +2334,8 @@ export function getRecentCompletedSessions(
 
     return {
       id: row.id,
+      templateId: row.template_id,
+      templateDayId: row.template_day_id,
       title: row.title,
       startedAtMs: row.started_at_ms,
       endedAtMs,

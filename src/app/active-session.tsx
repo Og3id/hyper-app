@@ -37,7 +37,9 @@ import {
 } from '@/domain/sessionTools';
 import { formatWeight } from '@/domain/units';
 import { useActiveSessionStore } from '@/store/activeSessionStore';
+import { useRoutineStore } from '@/store/routineStore';
 import { useAppTheme } from '@/store/themeStore';
+import { useUiPreviewStore } from '@/store/uiPreviewStore';
 import {
   layoutMetrics,
   radii,
@@ -393,6 +395,41 @@ export default function ActiveSessionScreen() {
     }
     clearLastFinishedSummary();
     exitSessionScreen();
+  };
+
+  const handleSaveSessionAsRoutine = (summary: {
+    readonly id: string;
+    readonly title: string;
+    readonly endedAtMs: number;
+  }): boolean => {
+    try {
+      const date = new Date(summary.endedAtMs);
+      const day = String(date.getDate()).padStart(2, '0');
+      const month = String(date.getMonth() + 1).padStart(2, '0');
+      const defaultName =
+        summary.title.trim().toLowerCase() === 'allenamento libero'
+          ? `Scheda ${day}/${month}`
+          : summary.title.trim() || `Scheda ${day}/${month}`;
+
+      const created = useRoutineStore
+        .getState()
+        .createRoutineFromSession(summary.id, defaultName, null);
+
+      useUiPreviewStore.getState().showToast({
+        title: 'Scheda creata',
+        subtitle: created.name,
+        symbol: 'checkmark.circle.fill',
+        tone: 'positive',
+      });
+      return true;
+    } catch (error) {
+      const msg =
+        error instanceof Error
+          ? error.message
+          : 'Impossibile salvare questa sessione come scheda.';
+      Alert.alert('Errore salvataggio scheda', msg);
+      return false;
+    }
   };
 
   const elapsedMs = session ? Math.max(0, nowMs - session.startedAtMs) : 0;
@@ -874,6 +911,7 @@ export default function ActiveSessionScreen() {
       <SessionSummaryModal
         summary={lastFinishedSummary}
         weightUnit={globalWeightUnit}
+        onSaveAsRoutine={handleSaveSessionAsRoutine}
         onClose={handleCloseSummary}
       />
     </ScreenBackground>

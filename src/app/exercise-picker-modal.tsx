@@ -1,5 +1,5 @@
 import * as Haptics from 'expo-haptics';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -10,6 +10,7 @@ import { LiquidGlassButton } from '@/components/ui/LiquidGlassButton';
 import { MonoText } from '@/components/ui/MonoText';
 import { ScreenBackground } from '@/components/ui/ScreenBackground';
 import { useActiveSessionStore } from '@/store/activeSessionStore';
+import { useRoutineStore } from '@/store/routineStore';
 import { useAppTheme } from '@/store/themeStore';
 import {
   layoutMetrics,
@@ -23,14 +24,23 @@ export default function ExercisePickerModal() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { theme } = useAppTheme();
+  const params = useLocalSearchParams<{ target?: string }>();
+  const isRoutineTarget = params.target === 'routine-editor';
 
   const session = useActiveSessionStore((state) => state.session);
   const addExercises = useActiveSessionStore((state) => state.addExercises);
+  const editorExistingExerciseIds = useRoutineStore(
+    (state) => state.editorExistingExerciseIds,
+  );
+  const submitPickedExercisesForEditor = useRoutineStore(
+    (state) => state.submitPickedExercisesForEditor,
+  );
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
-  const alreadyInSessionIds =
-    session?.exercises.map((item) => item.exerciseId) ?? [];
+  const alreadyInSessionIds = isRoutineTarget
+    ? editorExistingExerciseIds
+    : (session?.exercises.map((item) => item.exerciseId) ?? []);
 
   const handleToggleSelect = (id: string) => {
     setSelectedIds((prev) =>
@@ -42,7 +52,11 @@ export default function ExercisePickerModal() {
     if (selectedIds.length === 0) {
       return;
     }
-    addExercises(selectedIds);
+    if (isRoutineTarget) {
+      submitPickedExercisesForEditor(selectedIds);
+    } else {
+      addExercises(selectedIds);
+    }
     if (Platform.OS !== 'web') {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
         () => {},
@@ -124,7 +138,9 @@ export default function ExercisePickerModal() {
             accessibilityState={{ disabled: selectedIds.length === 0 }}
             accessibilityLabel={
               selectedIds.length > 0
-                ? `Aggiungi ${selectedIds.length} esercizi alla sessione`
+                ? isRoutineTarget
+                  ? `Aggiungi ${selectedIds.length} esercizi alla scheda`
+                  : `Aggiungi ${selectedIds.length} esercizi alla sessione`
                 : 'Seleziona almeno un esercizio'
             }
             style={({ pressed }) => [

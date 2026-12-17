@@ -1,0 +1,1223 @@
+import * as Haptics from 'expo-haptics';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  Alert,
+  BackHandler,
+  Keyboard,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { FolderEditorOverlay } from '@/components/routines/FolderEditorOverlay';
+import {
+  RoutineExerciseEditorCard,
+  type RoutineDraftExercise,
+} from '@/components/routines/RoutineExerciseEditorCard';
+import {
+  showNativeActionMenu,
+  type ActionSheetOption,
+} from '@/components/routines/routineHelpers';
+import { AppSymbol } from '@/components/ui/AppSymbol';
+import type { WheelPickerOption } from '@/components/ui/IOSWheelPicker';
+import { LiquidGlassButton } from '@/components/ui/LiquidGlassButton';
+import { PickerDrawer } from '@/components/ui/PickerDrawer';
+import { ScreenBackground } from '@/components/ui/ScreenBackground';
+import { SurfaceCard } from '@/components/ui/SurfaceCard';
+import {
+  computeSupersetBadgeMap,
+  formatRestDurationCompact,
+  groupAdjacentSupersetExercises,
+} from '@/domain/sessionTools';
+import { useActiveSessionStore } from '@/store/activeSessionStore';
+import { useRoutineStore } from '@/store/routineStore';
+import { useAppTheme } from '@/store/themeStore';
+import { useUiPreviewStore } from '@/store/uiPreviewStore';
+import {
+  layoutMetrics,
+  radii,
+  spacing,
+  touchTargets,
+  typography,
+} from '@/theme/tokens';
+import { getMuscleLabel, type RoutineTargetSet } from '@/types/domain';
+import { generateUuidV4 } from '@/utils/uuid';
+
+const BASE_REST_PRESETS_SEC = [
+  0, 30, 45, 60, 75, 90, 105, 120, 150, 180, 210, 240, 300,
+] as const;
+
+function buildRestPickerOptions(
+  currentRestSec: number,
+): WheelPickerOption<number>[] {
+  const unique = Array.from(
+    new Set([...BASE_REST_PRESETS_SEC, Math.max(0, Math.round(currentRestSec))]),
+  ).sort((a, b) => a - b);
+
+  return unique.map((sec) => ({
+    value: sec,
+    label: sec === 0 ? 'Disattivato (0:00)' : formatRestDurationCompact(sec),
+  }));
+}
+
+function cleanupOrphanSupersets(
+  exercises: readonly RoutineDraftExercise[],
+): RoutineDraftExercise[] {
+  const counts = new Map<string, number>();
+  for (const ex of exercises) {
+    if (ex.supersetGroupId) {
+      counts.set(ex.supersetGroupId, (counts.get(ex.supersetGroupId) ?? 0) + 1);
+    }
+  }
+  return exercises.map((ex) => {
+    if (!ex.supersetGroupId) {
+      return ex;
+    }
+    if ((counts.get(ex.supersetGroupId) ?? 0) < 2) {
+      return { ...ex, supersetGroupId: null };
+    }
+    return ex;
+  });
+}
+
+export default function RoutineEditorScreen() {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { theme } = useAppTheme();
+  const params = useLocalSearchParams<{ id?: string; folderId?: string }>();
+
+  const editingId = typeof params.id === 'string' ? params.id : undefined;
+  const initialParamFolderId =
+    typeof params.folderId === 'string' && params.folderId.length > 0
+      ? params.folderId
+      : null;
+
+  const folders = useRoutineStore((state) => state.folders);
+  const draft = useRoutineStore((state) => state.editorDraft);
+  const initEditorDraft = useRoutineStore((state) => state.initEditorDraft);
+  const clearEditorDraft = useRoutineStore((state) => state.clearEditorDraft);
+  const updateEditorDraft = useRoutineStore((state) => state.updateEditorDraft);
+  const createFolder = useRoutineStore((state) => state.createFolder);
+  const saveRoutine = useRoutineStore((state) => state.saveRoutine);
+  const setEditorExistingExerciseIds = useRoutineStore(
+    (state) => state.setEditorExistingExerciseIds,
+  );
+
+  const globalWeightUnit = useActiveSessionStore(
+    (state) => state.globalWeightUnit,
+  );
+  const globalDistanceUnit = useActiveSessionStore(
+    (state) => state.globalDistanceUnit,
+  );
+  const showToast = useUiPreviewStore((state) => state.showToast);
+
+  const [restPickerExerciseId, setRestPickerExerciseId] = useState<
+    string | null
+  >(null);
+  const [supersetSourceExerciseId, setSupersetSourceExerciseId] = useState<
+    string | null
+  >(null);
+  const [folderOverlayVisible, setFolderOverlayVisible] = useState(false);
+  const isSavingRef = useRef(false);
+  const isExitingRef = useRef(false);
+
+  const exitEditor = useCallback(() => {
+    if (isExitingRef.current) {
+      return;
+    }
+    isExitingRef.current = true;
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace('/(tabs)/routines');
+    }
+  }, [router]);
+
+  // Initialize editor draft in Zustand store (never synchronous SQLite during render)
+  useEffect(() => {
+    isSavingRef.current = false;
+    isExitingRef.current = false;
+    initEditorDraft(editingId, initialParamFolderId);
+    return () => {
+      clearEditorDraft();
+    };
+  }, [editingId, initialParamFolderId, initEditorDraft, clearEditorDraft]);
+
+  useEffect(() => {
+    if (draft?.notFound) {
+      Alert.alert(
+        'Scheda non trovata',
+        'Impossibile aprire la scheda richiesta.',
+      );
+      exitEditor();
+    }
+  }, [draft?.notFound, exitEditor]);
+
+  const name = draft?.name ?? '';
+  const notes = draft?.notes ?? '';
+  const folderId = draft?.folderId ?? initialParamFolderId;
+  const exercises = draft?.exercises ?? [];
+  const isDirty = draft?.isDirty ?? false;
+  const isLoaded = draft !== null && !draft.notFound;
+
+  const handleRequestExit = () => {
+    if (isExitingRef.current || isSavingRef.current) {
+      return;
+    }
+    Keyboard.dismiss();
+    if (!isDirty) {
+      exitEditor();
+      return;
+    }
+
+    Alert.alert(
+      'Modifiche non salvate',
+      'Hai apportato modifiche a questa scheda. Vuoi uscire senza salvare?',
+      [
+        { text: 'Continua modifica', style: 'cancel' },
+        {
+          text: 'Esci senza salvare',
+          style: 'destructive',
+          onPress: exitEditor,
+        },
+      ],
+    );
+  };
+
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (folderOverlayVisible) {
+        setFolderOverlayVisible(false);
+        return true;
+      }
+      if (supersetSourceExerciseId) {
+        setSupersetSourceExerciseId(null);
+        return true;
+      }
+      if (restPickerExerciseId) {
+        setRestPickerExerciseId(null);
+        return true;
+      }
+      handleRequestExit();
+      return true;
+    });
+    return () => {
+      sub.remove();
+    };
+  });
+
+  const handleOpenFolderSelector = () => {
+    Keyboard.dismiss();
+    const options: ActionSheetOption[] = [
+      {
+        label:
+          folderId === null ? 'Senza programma (attuale)' : 'Senza programma',
+        onPress: () => {
+          updateEditorDraft((prev) => ({
+            ...prev,
+            folderId: null,
+            isDirty: true,
+          }));
+        },
+      },
+      ...folders.map((folder) => ({
+        label:
+          folderId === folder.id ? `${folder.name} (attuale)` : folder.name,
+        onPress: () => {
+          updateEditorDraft((prev) => ({
+            ...prev,
+            folderId: folder.id,
+            isDirty: true,
+          }));
+        },
+      })),
+      {
+        label: '+ Crea nuovo programma',
+        onPress: () => setFolderOverlayVisible(true),
+      },
+    ];
+
+    showNativeActionMenu({
+      title: 'Seleziona Programma',
+      options,
+    });
+  };
+
+  const handleCreateQuickFolder = (
+    folderName: string,
+    description: string | null,
+  ) => {
+    try {
+      const created = createFolder(folderName, description);
+      updateEditorDraft((prev) => ({
+        ...prev,
+        folderId: created.id,
+        isDirty: true,
+      }));
+      setFolderOverlayVisible(false);
+      showToast({
+        title: 'Programma creato',
+        subtitle: created.name,
+        symbol: 'folder.fill.badge.plus',
+        tone: 'positive',
+      });
+    } catch (error) {
+      const msg =
+        error instanceof Error ? error.message : 'Impossibile creare programma.';
+      Alert.alert('Errore', msg);
+    }
+  };
+
+  const handleOpenExercisePicker = () => {
+    Keyboard.dismiss();
+    setEditorExistingExerciseIds(exercises.map((ex) => ex.exerciseId));
+    router.push({
+      pathname: '/exercise-picker-modal',
+      params: { target: 'routine-editor' },
+    });
+  };
+
+  const handleOpenExerciseDetail = (exerciseId: string) => {
+    router.push({
+      pathname: '/exercise-detail-modal',
+      params: { id: exerciseId },
+    });
+  };
+
+  const handleMoveExercise = (draftId: string, direction: 'up' | 'down') => {
+    updateEditorDraft((prev) => {
+      const index = prev.exercises.findIndex((ex) => ex.id === draftId);
+      if (index < 0) {
+        return prev;
+      }
+      const targetIndex = direction === 'up' ? index - 1 : index + 1;
+      if (targetIndex < 0 || targetIndex >= prev.exercises.length) {
+        return prev;
+      }
+      const next = [...prev.exercises];
+      const [moved] = next.splice(index, 1);
+      next.splice(targetIndex, 0, moved);
+      return { ...prev, exercises: next, isDirty: true };
+    });
+  };
+
+  const handleRemoveExercise = (draftId: string) => {
+    updateEditorDraft((prev) => ({
+      ...prev,
+      exercises: cleanupOrphanSupersets(
+        prev.exercises.filter((ex) => ex.id !== draftId),
+      ),
+      isDirty: true,
+    }));
+  };
+
+  const handleUpdateExerciseRest = (draftId: string, restSec: number) => {
+    const safeRest = Math.max(0, Math.round(restSec));
+    updateEditorDraft((prev) => ({
+      ...prev,
+      exercises: prev.exercises.map((ex) =>
+        ex.id === draftId ? { ...ex, restSec: safeRest } : ex,
+      ),
+      isDirty: true,
+    }));
+  };
+
+  const handleUpdateExerciseNotes = (draftId: string, text: string | null) => {
+    updateEditorDraft((prev) => ({
+      ...prev,
+      exercises: prev.exercises.map((ex) =>
+        ex.id === draftId ? { ...ex, recurringNotes: text } : ex,
+      ),
+      isDirty: true,
+    }));
+  };
+
+  const handleLinkSuperset = (exerciseAId: string, exerciseBId: string) => {
+    if (exerciseAId === exerciseBId) {
+      return;
+    }
+
+    updateEditorDraft((prev) => {
+      const exA = prev.exercises.find((ex) => ex.id === exerciseAId);
+      const exB = prev.exercises.find((ex) => ex.id === exerciseBId);
+      if (!exA || !exB) {
+        return prev;
+      }
+
+      const targetGroupId =
+        exA.supersetGroupId ?? exB.supersetGroupId ?? generateUuidV4();
+
+      const updated = prev.exercises.map((ex) =>
+        ex.id === exerciseAId || ex.id === exerciseBId
+          ? { ...ex, supersetGroupId: targetGroupId }
+          : ex,
+      );
+
+      const movedB = updated.find((ex) => ex.id === exerciseBId);
+      if (!movedB) {
+        return {
+          ...prev,
+          exercises: cleanupOrphanSupersets(updated),
+          isDirty: true,
+        };
+      }
+
+      const withoutB = updated.filter((ex) => ex.id !== exerciseBId);
+      let insertAfterIdx = withoutB.findIndex((ex) => ex.id === exerciseAId);
+      if (insertAfterIdx < 0) {
+        return {
+          ...prev,
+          exercises: cleanupOrphanSupersets(updated),
+          isDirty: true,
+        };
+      }
+
+      for (let i = insertAfterIdx + 1; i < withoutB.length; i += 1) {
+        if (withoutB[i].supersetGroupId === targetGroupId) {
+          insertAfterIdx = i;
+        } else {
+          break;
+        }
+      }
+
+      const reordered = [...withoutB];
+      reordered.splice(insertAfterIdx + 1, 0, movedB);
+      return {
+        ...prev,
+        exercises: cleanupOrphanSupersets(reordered),
+        isDirty: true,
+      };
+    });
+  };
+
+  const handleUnlinkSuperset = (draftId: string) => {
+    updateEditorDraft((prev) => ({
+      ...prev,
+      exercises: cleanupOrphanSupersets(
+        prev.exercises.map((ex) =>
+          ex.id === draftId ? { ...ex, supersetGroupId: null } : ex,
+        ),
+      ),
+      isDirty: true,
+    }));
+  };
+
+  const handleAddSet = (draftId: string) => {
+    updateEditorDraft((prev) => ({
+      ...prev,
+      exercises: prev.exercises.map((ex) => {
+        if (ex.id !== draftId) {
+          return ex;
+        }
+        const last = ex.targetSets[ex.targetSets.length - 1];
+        const nextSet: RoutineTargetSet = last
+          ? {
+              ...last,
+              id: generateUuidV4(),
+              setType: last.setType === 'W' ? 'N' : last.setType,
+              parentSetId: null,
+            }
+          : {
+              id: generateUuidV4(),
+              setType: 'N',
+              side: ex.exercise.isUnilateral ? 'left' : 'both',
+              parentSetId: null,
+              weightKg: null,
+              reps:
+                ex.exercise.trackingMode === 'timed' ||
+                ex.exercise.trackingMode === 'cardio'
+                  ? null
+                  : 10,
+              repsMax: null,
+              rir: null,
+              durationSec: ex.exercise.trackingMode === 'timed' ? 45 : null,
+              distanceM: null,
+            };
+
+        return {
+          ...ex,
+          targetSets: [...ex.targetSets, nextSet],
+        };
+      }),
+      isDirty: true,
+    }));
+  };
+
+  const handleRemoveSet = (draftId: string, setId: string) => {
+    updateEditorDraft((prev) => ({
+      ...prev,
+      exercises: prev.exercises.map((ex) => {
+        if (ex.id !== draftId || ex.targetSets.length <= 1) {
+          return ex;
+        }
+        return {
+          ...ex,
+          targetSets: ex.targetSets.filter((s) => s.id !== setId),
+        };
+      }),
+      isDirty: true,
+    }));
+  };
+
+  const handleUpdateSet = (
+    draftId: string,
+    setId: string,
+    patch: Partial<RoutineTargetSet>,
+  ) => {
+    updateEditorDraft((prev) => ({
+      ...prev,
+      exercises: prev.exercises.map((ex) => {
+        if (ex.id !== draftId) {
+          return ex;
+        }
+        return {
+          ...ex,
+          targetSets: ex.targetSets.map((s) =>
+            s.id === setId ? { ...s, ...patch } : s,
+          ),
+        };
+      }),
+      isDirty: true,
+    }));
+  };
+
+  const handleSave = () => {
+    if (isSavingRef.current || isExitingRef.current) {
+      return;
+    }
+    Keyboard.dismiss();
+    const trimmedName = name.trim();
+    if (trimmedName.length === 0) {
+      Alert.alert(
+        'Nome scheda obbligatorio',
+        'Inserisci un nome per la scheda prima di salvare.',
+      );
+      return;
+    }
+
+    isSavingRef.current = true;
+    try {
+      const saved = saveRoutine({
+        id: editingId,
+        folderId,
+        name: trimmedName,
+        notes: notes.trim().length > 0 ? notes.trim() : null,
+        exercises: exercises.map((ex) => ({
+          id: ex.id,
+          exerciseId: ex.exerciseId,
+          supersetGroupId: ex.supersetGroupId,
+          restSec: ex.restSec,
+          warmupRestSec: ex.warmupRestSec,
+          myoRestSec: ex.myoRestSec,
+          weightUnitOverride: ex.weightUnitOverride,
+          recurringNotes: ex.recurringNotes,
+          targetSets: ex.targetSets,
+        })),
+      });
+
+      if (Platform.OS !== 'web') {
+        Haptics.notificationAsync(
+          Haptics.NotificationFeedbackType.Success,
+        ).catch(() => {});
+      }
+
+      showToast({
+        title: editingId ? 'Scheda aggiornata' : 'Scheda salvata',
+        subtitle: saved.name,
+        symbol: 'checkmark.circle.fill',
+        tone: 'positive',
+      });
+
+      updateEditorDraft((prev) => ({ ...prev, isDirty: false }));
+      exitEditor();
+    } catch (error) {
+      isSavingRef.current = false;
+      const msg =
+        error instanceof Error
+          ? error.message
+          : 'Impossibile salvare la scheda.';
+      Alert.alert('Errore salvataggio', msg);
+    }
+  };
+
+  const selectedFolder = folders.find((f) => f.id === folderId) ?? null;
+  const supersetBadges = computeSupersetBadgeMap(exercises);
+  const visualGroups = groupAdjacentSupersetExercises(exercises);
+  const restPickerExercise = restPickerExerciseId
+    ? exercises.find((ex) => ex.id === restPickerExerciseId)
+    : undefined;
+  const supersetSourceExercise = supersetSourceExerciseId
+    ? exercises.find((ex) => ex.id === supersetSourceExerciseId)
+    : undefined;
+  const supersetCandidates = supersetSourceExercise
+    ? exercises.filter((ex) => ex.id !== supersetSourceExercise.id)
+    : [];
+
+  return (
+    <ScreenBackground glowPlacement="none">
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
+        {/* Top Navigation Bar */}
+        <View
+          style={[
+            styles.headerBar,
+            {
+              paddingTop: insets.top + spacing.sm,
+              borderBottomColor: theme.surface.border,
+              borderBottomWidth: theme.surface.borderWidth,
+            },
+          ]}
+        >
+          <LiquidGlassButton
+            variant="circle"
+            size="md"
+            tone="neutral"
+            icon="xmark"
+            iconSize={16}
+            iconWeight="bold"
+            accessibilityLabel="Chiudi editor scheda"
+            onPress={handleRequestExit}
+          />
+
+          <View style={styles.headerTitleBlock}>
+            <Text style={[typography.micro, { color: theme.text.secondary }]}>
+              {editingId ? 'MODIFICA SCHEDA' : 'NUOVA SCHEDA'}
+            </Text>
+            <Text
+              numberOfLines={1}
+              style={[typography.h2, { color: theme.text.primary }]}
+            >
+              {name.trim() || 'Editor Scheda'}
+            </Text>
+          </View>
+
+          <Pressable
+            onPress={handleSave}
+            disabled={!isLoaded}
+            accessibilityRole="button"
+            accessibilityLabel="Salva scheda"
+            style={({ pressed }) => [
+              styles.saveButton,
+              {
+                backgroundColor: theme.button.primaryBg,
+                opacity: !isLoaded ? 0.4 : pressed ? 0.85 : 1,
+              },
+            ]}
+          >
+            <Text
+              style={[
+                typography.caption,
+                styles.saveButtonLabel,
+                { color: theme.button.primaryText },
+              ]}
+            >
+              Salva
+            </Text>
+          </Pressable>
+        </View>
+
+        <ScrollView
+          contentContainerStyle={[
+            styles.scrollContent,
+            { paddingBottom: Math.max(insets.bottom, spacing.xl) + 32 },
+          ]}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          {/* Routine Header Metadata Card */}
+          <SurfaceCard>
+            <View style={styles.formStack}>
+              <View style={styles.fieldGroup}>
+                <Text
+                  style={[typography.micro, { color: theme.text.secondary }]}
+                >
+                  NOME SCHEDA
+                </Text>
+                <TextInput
+                  value={name}
+                  onChangeText={(text) => {
+                    updateEditorDraft((prev) => ({
+                      ...prev,
+                      name: text,
+                      isDirty: true,
+                    }));
+                  }}
+                  placeholder="es. Upper A, Push Ipertrofia, Full Body..."
+                  placeholderTextColor={theme.text.muted}
+                  maxLength={70}
+                  returnKeyType="next"
+                  accessibilityLabel="Nome scheda"
+                  style={[
+                    typography.body,
+                    styles.inputBox,
+                    {
+                      backgroundColor: theme.surface.cardSubtle,
+                      borderColor: theme.surface.border,
+                      color: theme.text.primary,
+                    },
+                  ]}
+                />
+              </View>
+
+              <View style={styles.fieldGroup}>
+                <Text
+                  style={[typography.micro, { color: theme.text.secondary }]}
+                >
+                  PROGRAMMA (CARTELLA)
+                </Text>
+                <Pressable
+                  onPress={handleOpenFolderSelector}
+                  accessibilityRole="button"
+                  accessibilityLabel="Seleziona programma"
+                  style={({ pressed }) => [
+                    styles.folderSelectorRow,
+                    {
+                      backgroundColor: theme.surface.cardSubtle,
+                      borderColor: theme.surface.border,
+                      opacity: pressed ? 0.78 : 1,
+                    },
+                  ]}
+                >
+                  <View style={styles.folderSelectorLeft}>
+                    <AppSymbol
+                      name={selectedFolder ? 'folder.fill' : 'folder'}
+                      size={16}
+                      color={
+                        selectedFolder
+                          ? theme.accent.positive
+                          : theme.text.secondary
+                      }
+                      weight="semibold"
+                    />
+                    <Text
+                      numberOfLines={1}
+                      style={[
+                        typography.body,
+                        {
+                          color: selectedFolder
+                            ? theme.text.primary
+                            : theme.text.secondary,
+                        },
+                      ]}
+                    >
+                      {selectedFolder ? selectedFolder.name : 'Senza programma'}
+                    </Text>
+                  </View>
+
+                  <AppSymbol
+                    name="chevron.up.chevron.down"
+                    size={13}
+                    color={theme.text.muted}
+                    weight="semibold"
+                  />
+                </Pressable>
+              </View>
+
+              <View style={styles.fieldGroup}>
+                <Text
+                  style={[typography.micro, { color: theme.text.secondary }]}
+                >
+                  NOTA SCHEDA (OPZIONALE)
+                </Text>
+                <TextInput
+                  value={notes}
+                  onChangeText={(text) => {
+                    updateEditorDraft((prev) => ({
+                      ...prev,
+                      notes: text,
+                      isDirty: true,
+                    }));
+                  }}
+                  placeholder="Obiettivi, progressione o focus tecnico della seduta..."
+                  placeholderTextColor={theme.text.muted}
+                  multiline
+                  numberOfLines={2}
+                  maxLength={240}
+                  textAlignVertical="top"
+                  accessibilityLabel="Nota scheda"
+                  style={[
+                    typography.caption,
+                    styles.notesBox,
+                    {
+                      backgroundColor: theme.surface.cardSubtle,
+                      borderColor: theme.surface.border,
+                      color: theme.text.primary,
+                    },
+                  ]}
+                />
+              </View>
+            </View>
+          </SurfaceCard>
+
+          {/* Planned Exercises List */}
+          <View style={styles.exercisesSection}>
+            <View style={styles.sectionHeaderRow}>
+              <Text style={[typography.micro, { color: theme.text.secondary }]}>
+                ESERCIZI IN SCHEDA ({exercises.length})
+              </Text>
+            </View>
+
+            {exercises.length === 0 ? (
+              <SurfaceCard>
+                <View style={styles.emptyExercisesBox}>
+                  <View
+                    style={[
+                      styles.emptyExercisesIcon,
+                      { backgroundColor: theme.surface.cardSubtle },
+                    ]}
+                  >
+                    <AppSymbol
+                      name="dumbbell.fill"
+                      size={22}
+                      color={theme.text.secondary}
+                      weight="semibold"
+                    />
+                  </View>
+                  <Text
+                    style={[
+                      typography.body,
+                      styles.emptyExercisesTitle,
+                      { color: theme.text.primary },
+                    ]}
+                  >
+                    Nessun esercizio ancora
+                  </Text>
+                  <Text
+                    style={[
+                      typography.caption,
+                      styles.emptyExercisesHint,
+                      { color: theme.text.secondary },
+                    ]}
+                  >
+                    Aggiungi esercizi dal catalogo locale, imposta carichi
+                    target, range ripetizioni, recuperi e superserie.
+                  </Text>
+                </View>
+              </SurfaceCard>
+            ) : (
+              <View style={styles.groupsStack}>
+                {visualGroups.map((group) => {
+                  const isSupersetGroup =
+                    group.supersetGroupId !== null && group.items.length >= 2;
+
+                  const renderedCards = group.items.map((item) => {
+                    const globalIndex = exercises.findIndex(
+                      (ex) => ex.id === item.id,
+                    );
+                    return (
+                      <RoutineExerciseEditorCard
+                        key={item.id}
+                        item={item}
+                        isFirst={globalIndex === 0}
+                        isLast={globalIndex === exercises.length - 1}
+                        canLinkSuperset={exercises.length >= 2}
+                        supersetBadge={supersetBadges[item.id]}
+                        globalWeightUnit={globalWeightUnit}
+                        globalDistanceUnit={globalDistanceUnit}
+                        onOpenExerciseDetail={handleOpenExerciseDetail}
+                        onOpenRestPicker={setRestPickerExerciseId}
+                        onRequestLinkSuperset={setSupersetSourceExerciseId}
+                        onUnlinkSuperset={handleUnlinkSuperset}
+                        onMoveUp={() => handleMoveExercise(item.id, 'up')}
+                        onMoveDown={() => handleMoveExercise(item.id, 'down')}
+                        onRemoveExercise={() => handleRemoveExercise(item.id)}
+                        onUpdateNotes={(text) =>
+                          handleUpdateExerciseNotes(item.id, text)
+                        }
+                        onAddSet={() => handleAddSet(item.id)}
+                        onRemoveSet={(setId) => handleRemoveSet(item.id, setId)}
+                        onUpdateSet={(setId, patch) =>
+                          handleUpdateSet(item.id, setId, patch)
+                        }
+                      />
+                    );
+                  });
+
+                  if (!isSupersetGroup) {
+                    return (
+                      <View key={group.items[0].id} style={styles.singleWrap}>
+                        {renderedCards}
+                      </View>
+                    );
+                  }
+
+                  return (
+                    <View
+                      key={group.supersetGroupId ?? group.items[0].id}
+                      style={styles.supersetGroupRow}
+                    >
+                      <View
+                        style={[
+                          styles.supersetRail,
+                          { backgroundColor: theme.accent.rest },
+                        ]}
+                      />
+                      <View style={styles.supersetCardsCol}>
+                        {renderedCards}
+                      </View>
+                    </View>
+                  );
+                })}
+              </View>
+            )}
+
+            {/* Add Exercises Button */}
+            <Pressable
+              onPress={handleOpenExercisePicker}
+              accessibilityRole="button"
+              accessibilityLabel="Aggiungi esercizi alla scheda"
+              style={({ pressed }) => [
+                styles.addExercisesButton,
+                {
+                  backgroundColor: theme.button.primaryBg,
+                  opacity: pressed ? 0.86 : 1,
+                  transform: [{ scale: pressed ? 0.985 : 1 }],
+                },
+              ]}
+            >
+              <AppSymbol
+                name="plus"
+                size={16}
+                color={theme.button.primaryText}
+                weight="bold"
+              />
+              <Text
+                style={[
+                  typography.body,
+                  styles.addExercisesLabel,
+                  { color: theme.button.primaryText },
+                ]}
+              >
+                Aggiungi Esercizi
+              </Text>
+            </Pressable>
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
+
+      {/* Per-Exercise Rest Picker Drawer */}
+      <PickerDrawer
+        visible={restPickerExercise !== undefined}
+        mode="wheel"
+        title={
+          restPickerExercise
+            ? `Recupero · ${restPickerExercise.exercise.name}`
+            : 'Recupero esercizio'
+        }
+        options={buildRestPickerOptions(restPickerExercise?.restSec ?? 120)}
+        selectedValue={restPickerExercise?.restSec ?? 120}
+        mono
+        onValueChange={(nextSec) => {
+          if (restPickerExercise) {
+            handleUpdateExerciseRest(restPickerExercise.id, nextSec);
+          }
+        }}
+        onClose={() => setRestPickerExerciseId(null)}
+      />
+
+      {/* In-Tree Superset Partner Picker Overlay (Zero Modal/Alert Conflict) */}
+      {supersetSourceExercise ? (
+        <View style={styles.partnerOverlayRoot} accessibilityViewIsModal>
+          <Pressable
+            style={styles.partnerBackdrop}
+            onPress={() => setSupersetSourceExerciseId(null)}
+            accessibilityRole="button"
+            accessibilityLabel="Chiudi selettore partner superserie"
+          />
+          <View
+            style={[
+              styles.partnerSheetWrap,
+              { paddingBottom: Math.max(insets.bottom, spacing.lg) },
+            ]}
+          >
+            <SurfaceCard highlighted contentStyle={styles.partnerSheetInner}>
+              <View style={styles.partnerHeader}>
+                <View style={styles.partnerTitleWrap}>
+                  <Text
+                    style={[typography.micro, { color: theme.accent.rest }]}
+                  >
+                    COLLEGA IN SUPERSERIE
+                  </Text>
+                  <Text
+                    numberOfLines={1}
+                    style={[typography.h2, { color: theme.text.primary }]}
+                  >
+                    {supersetSourceExercise.exercise.name}
+                  </Text>
+                </View>
+
+                <LiquidGlassButton
+                  variant="circle"
+                  size="md"
+                  tone="neutral"
+                  icon="xmark"
+                  iconSize={15}
+                  iconWeight="bold"
+                  accessibilityLabel="Annulla collegamento superserie"
+                  onPress={() => setSupersetSourceExerciseId(null)}
+                />
+              </View>
+
+              <Text
+                style={[typography.caption, { color: theme.text.secondary }]}
+              >
+                Scegli l’esercizio partner da alternare:
+              </Text>
+
+              <ScrollView
+                style={styles.partnerList}
+                contentContainerStyle={styles.partnerListContent}
+                showsVerticalScrollIndicator={false}
+              >
+                {supersetCandidates.map((candidate) => (
+                  <Pressable
+                    key={candidate.id}
+                    onPress={() => {
+                      handleLinkSuperset(
+                        supersetSourceExercise.id,
+                        candidate.id,
+                      );
+                      setSupersetSourceExerciseId(null);
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Collega con ${candidate.exercise.name}`}
+                    style={({ pressed }) => [
+                      styles.partnerRow,
+                      {
+                        backgroundColor: theme.surface.cardSubtle,
+                        borderColor: theme.surface.border,
+                        opacity: pressed ? 0.72 : 1,
+                      },
+                    ]}
+                  >
+                    <View style={styles.partnerRowText}>
+                      <Text
+                        numberOfLines={1}
+                        style={[
+                          typography.body,
+                          styles.partnerName,
+                          { color: theme.text.primary },
+                        ]}
+                      >
+                        {candidate.exercise.name}
+                      </Text>
+                      <Text
+                        style={[
+                          typography.caption,
+                          { color: theme.text.secondary },
+                        ]}
+                      >
+                        {getMuscleLabel(candidate.exercise.primaryMuscle)}
+                      </Text>
+                    </View>
+                    <AppSymbol
+                      name="link"
+                      size={16}
+                      color={theme.accent.rest}
+                      weight="semibold"
+                    />
+                  </Pressable>
+                ))}
+              </ScrollView>
+            </SurfaceCard>
+          </View>
+        </View>
+      ) : null}
+
+      {/* Quick Create Folder Overlay */}
+      <FolderEditorOverlay
+        visible={folderOverlayVisible}
+        mode="create"
+        onCancel={() => setFolderOverlayVisible(false)}
+        onSubmit={handleCreateQuickFolder}
+      />
+    </ScreenBackground>
+  );
+}
+
+const styles = StyleSheet.create({
+  flex: {
+    flex: 1,
+  },
+  headerBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+    paddingHorizontal: layoutMetrics.screenPaddingHorizontal,
+    paddingBottom: spacing.sm + 2,
+  },
+  headerTitleBlock: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 2,
+  },
+  saveButton: {
+    minHeight: touchTargets.min,
+    minWidth: 74,
+    borderRadius: radii.pill,
+    paddingHorizontal: spacing.lg,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  saveButtonLabel: {
+    fontWeight: '700',
+  },
+  scrollContent: {
+    paddingHorizontal: layoutMetrics.screenPaddingHorizontal,
+    paddingTop: spacing.lg,
+    gap: spacing.xl,
+  },
+  formStack: {
+    gap: spacing.md,
+  },
+  fieldGroup: {
+    gap: spacing.xs + 2,
+  },
+  inputBox: {
+    minHeight: touchTargets.sessionControl,
+    borderRadius: radii.input,
+    borderWidth: 0.75,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm + 2,
+  },
+  folderSelectorRow: {
+    minHeight: touchTargets.sessionControl,
+    borderRadius: radii.input,
+    borderWidth: 0.75,
+    paddingHorizontal: spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  folderSelectorLeft: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  notesBox: {
+    minHeight: 72,
+    borderRadius: radii.input,
+    borderWidth: 0.75,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm + 2,
+  },
+  exercisesSection: {
+    gap: spacing.md,
+  },
+  sectionHeaderRow: {
+    paddingHorizontal: 2,
+  },
+  emptyExercisesBox: {
+    alignItems: 'center',
+    paddingVertical: spacing.md,
+    gap: spacing.sm,
+  },
+  emptyExercisesIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyExercisesTitle: {
+    fontWeight: '600',
+  },
+  emptyExercisesHint: {
+    textAlign: 'center',
+    maxWidth: 300,
+  },
+  groupsStack: {
+    gap: spacing.md,
+  },
+  singleWrap: {
+    width: '100%',
+  },
+  supersetGroupRow: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    gap: spacing.sm,
+  },
+  supersetRail: {
+    width: 3,
+    borderRadius: 2,
+    marginVertical: spacing.sm,
+  },
+  supersetCardsCol: {
+    flex: 1,
+    gap: spacing.sm,
+  },
+  addExercisesButton: {
+    minHeight: touchTargets.sessionControl + 4,
+    borderRadius: radii.pill,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xs + 2,
+    paddingHorizontal: spacing.xl,
+    marginTop: spacing.xs,
+  },
+  addExercisesLabel: {
+    fontWeight: '700',
+  },
+  partnerOverlayRoot: {
+    ...StyleSheet.absoluteFill,
+    zIndex: 70,
+    justifyContent: 'flex-end',
+  },
+  partnerBackdrop: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: 'rgba(0, 0, 0, 0.62)',
+  },
+  partnerSheetWrap: {
+    paddingHorizontal: layoutMetrics.screenPaddingHorizontal,
+  },
+  partnerSheetInner: {
+    gap: spacing.md,
+  },
+  partnerHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  partnerTitleWrap: {
+    flex: 1,
+    gap: 2,
+  },
+  partnerList: {
+    maxHeight: 280,
+  },
+  partnerListContent: {
+    gap: spacing.sm,
+  },
+  partnerRow: {
+    minHeight: touchTargets.sessionControl + 4,
+    borderRadius: radii.input,
+    borderWidth: 0.5,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  partnerRowText: {
+    flex: 1,
+    gap: 2,
+  },
+  partnerName: {
+    fontWeight: '600',
+  },
+});

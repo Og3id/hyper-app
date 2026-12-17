@@ -1,10 +1,12 @@
 import { GlassContainer, isLiquidGlassAvailable } from 'expo-glass-effect';
 import * as Haptics from 'expo-haptics';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useState } from 'react';
 import {
   ActionSheetIOS,
   Alert,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -12,21 +14,43 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ExerciseProgressChart } from '@/components/history/ExerciseProgressChart';
+import {
+  formatCompletedSetSummary,
+  formatDistance,
+  formatFullSessionDateTime,
+  formatSideBadge,
+  formatTimedSec,
+} from '@/components/history/historyHelpers';
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { LiquidGlassButton } from '@/components/ui/LiquidGlassButton';
 import { MonoText } from '@/components/ui/MonoText';
 import { ScreenBackground } from '@/components/ui/ScreenBackground';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
+import {
+  getExerciseHistoryAndProgress,
+  type ExerciseHistoryAndProgress,
+} from '@/db/repositories/historyRepository';
+import { formatWeight, resolveExerciseWeightUnit } from '@/domain/units';
+import { useActiveSessionStore } from '@/store/activeSessionStore';
 import { useExerciseStore } from '@/store/exerciseStore';
 import { useAppTheme } from '@/store/themeStore';
 import { useUiPreviewStore } from '@/store/uiPreviewStore';
-import { layoutMetrics, radii, spacing, typography } from '@/theme/tokens';
+import {
+  layoutMetrics,
+  radii,
+  spacing,
+  touchTargets,
+  typography,
+} from '@/theme/tokens';
 import {
   getDisciplineMeta,
   getEquipmentMeta,
   getMuscleLabel,
   getTrackingModeMeta,
 } from '@/types/domain';
+
+type DetailTab = 'details' | 'progress';
 
 function formatRestSec(sec: number): string {
   const safe = Math.max(0, Math.round(sec));
@@ -39,21 +63,76 @@ export default function ExerciseDetailModal() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { theme } = useAppTheme();
-  const params = useLocalSearchParams<{ id?: string }>();
+  const params = useLocalSearchParams<{
+    id?: string;
+    fromSessionId?: string;
+    tab?: string;
+  }>();
 
   const exerciseId = typeof params.id === 'string' ? params.id : '';
+  const fromSessionId =
+    typeof params.fromSessionId === 'string' ? params.fromSessionId : '';
+
+  const [activeTab, setActiveTab] = useState<DetailTab>(
+    params.tab === 'progress' ? 'progress' : 'details',
+  );
+  const [progressData, setProgressData] =
+    useState<ExerciseHistoryAndProgress | null>(null);
 
   // Subscribe to store updates so editing immediately reflects here
   useExerciseStore((state) => state.exercises);
   const getById = useExerciseStore((state) => state.getById);
   const deleteCustom = useExerciseStore((state) => state.deleteCustom);
+  const globalWeightUnit = useActiveSessionStore(
+    (state) => state.globalWeightUnit,
+  );
+  const globalDistanceUnit = useActiveSessionStore(
+    (state) => state.globalDistanceUnit,
+  );
   const showToast = useUiPreviewStore((state) => state.showToast);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!exerciseId) {
+        setProgressData(null);
+        return;
+      }
+      setProgressData(getExerciseHistoryAndProgress(exerciseId, 20));
+    }, [exerciseId]),
+  );
 
   const exercise = exerciseId ? getById(exerciseId) : null;
   const usesNativeGlass = Platform.OS === 'ios' && isLiquidGlassAvailable();
 
   const handleClose = () => {
     router.back();
+  };
+
+  const handleSelectTab = (nextTab: DetailTab) => {
+    if (nextTab === activeTab) {
+      return;
+    }
+    if (Platform.OS !== 'web') {
+      Haptics.selectionAsync().catch(() => {});
+    }
+    setActiveTab(nextTab);
+  };
+
+  const handleOpenPastSession = (targetSessionId: string) => {
+    if (Platform.OS !== 'web') {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    }
+    if (fromSessionId && fromSessionId === targetSessionId) {
+      router.back();
+      return;
+    }
+    router.back();
+    setTimeout(() => {
+      router.push({
+        pathname: '/session-detail',
+        params: { id: targetSessionId },
+      });
+    }, 120);
   };
 
   if (!exercise) {
@@ -218,6 +297,77 @@ export default function ExerciseDetailModal() {
           )}
         </View>
 
+        {/* Segmented Control: Dettagli | Progressi */}
+        <View
+          style={[
+            styles.segmentedTrack,
+            {
+              backgroundColor: theme.surface.card,
+              borderColor: theme.surface.border,
+              borderWidth: theme.surface.borderWidth,
+            },
+          ]}
+        >
+          <Pressable
+            onPress={() => handleSelectTab('details')}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: activeTab === 'details' }}
+            accessibilityLabel="Dettagli esercizio"
+            style={[
+              styles.segmentedOption,
+              activeTab === 'details' && {
+                backgroundColor: theme.button.primaryBg,
+              },
+            ]}
+          >
+            <Text
+              style={[
+                typography.caption,
+                styles.segmentedLabel,
+                {
+                  color:
+                    activeTab === 'details'
+                      ? theme.button.primaryText
+                      : theme.text.secondary,
+                },
+              ]}
+            >
+              Dettagli
+            </Text>
+          </Pressable>
+
+          <Pressable
+            onPress={() => handleSelectTab('progress')}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: activeTab === 'progress' }}
+            accessibilityLabel="Storico e progressi esercizio"
+            style={[
+              styles.segmentedOption,
+              activeTab === 'progress' && {
+                backgroundColor: theme.button.primaryBg,
+              },
+            ]}
+          >
+            <Text
+              style={[
+                typography.caption,
+                styles.segmentedLabel,
+                {
+                  color:
+                    activeTab === 'progress'
+                      ? theme.button.primaryText
+                      : theme.text.secondary,
+                },
+              ]}
+            >
+              Progressi
+              {progressData && progressData.totalSessionsCount > 0
+                ? ` (${progressData.totalSessionsCount})`
+                : ''}
+            </Text>
+          </Pressable>
+        </View>
+
         <ScrollView
           contentContainerStyle={[
             styles.scrollBody,
@@ -225,7 +375,9 @@ export default function ExerciseDetailModal() {
           ]}
           showsVerticalScrollIndicator={false}
         >
-          {/* Visual Media Placeholder + Tracking/Rest KPIs */}
+          {activeTab === 'details' ? (
+            <>
+              {/* Visual Media Placeholder + Tracking/Rest KPIs */}
           <SurfaceCard padded={false}>
             <View
               style={[
@@ -505,10 +657,420 @@ export default function ExerciseDetailModal() {
                       {tip}
                     </Text>
                   </View>
-                ))}
-              </View>
-            </SurfaceCard>
-          ) : null}
+                  ))}
+                </View>
+              </SurfaceCard>
+            ) : null}
+            </>
+          ) : (
+            <>
+              {/* Personal Records Card */}
+              <SurfaceCard>
+                <View style={styles.prHeaderRow}>
+                  <Text
+                    style={[typography.micro, { color: theme.text.secondary }]}
+                  >
+                    RECORD PERSONALI (PR)
+                  </Text>
+                  <AppSymbol
+                    name="trophy.fill"
+                    size={14}
+                    color={
+                      progressData?.personalRecords.hasHistory
+                        ? theme.accent.pr
+                        : theme.text.muted
+                    }
+                    weight="semibold"
+                  />
+                </View>
+
+                {exercise.trackingMode === 'cardio' ? (
+                  <View style={styles.prKpiRow}>
+                    <View style={styles.prKpiCell}>
+                      <Text
+                        style={[typography.micro, { color: theme.text.muted }]}
+                      >
+                        DURATA MAX
+                      </Text>
+                      <MonoText variant="h2" color={theme.accent.pr}>
+                        {progressData?.personalRecords.maxDurationSec !== null &&
+                        progressData?.personalRecords.maxDurationSec !== undefined
+                          ? formatTimedSec(
+                              progressData.personalRecords.maxDurationSec,
+                            )
+                          : '—'}
+                      </MonoText>
+                    </View>
+
+                    <View
+                      style={[
+                        styles.prKpiDivider,
+                        { backgroundColor: theme.surface.border },
+                      ]}
+                    />
+
+                    <View style={styles.prKpiCell}>
+                      <Text
+                        style={[typography.micro, { color: theme.text.muted }]}
+                      >
+                        DISTANZA MAX
+                      </Text>
+                      <MonoText variant="h2" color={theme.text.primary}>
+                        {progressData?.personalRecords.maxDistanceM !== null &&
+                        progressData?.personalRecords.maxDistanceM !== undefined
+                          ? formatDistance(
+                              progressData.personalRecords.maxDistanceM,
+                              globalDistanceUnit,
+                            )
+                          : '—'}
+                      </MonoText>
+                    </View>
+
+                    <View
+                      style={[
+                        styles.prKpiDivider,
+                        { backgroundColor: theme.surface.border },
+                      ]}
+                    />
+
+                    <View style={styles.prKpiCell}>
+                      <Text
+                        style={[typography.micro, { color: theme.text.muted }]}
+                      >
+                        SESSIONI
+                      </Text>
+                      <MonoText variant="h2" color={theme.accent.positive}>
+                        {progressData?.totalSessionsCount ?? 0}
+                      </MonoText>
+                    </View>
+                  </View>
+                ) : exercise.trackingMode === 'timed' ? (
+                  <View style={styles.prKpiRow}>
+                    <View style={styles.prKpiCell}>
+                      <Text
+                        style={[typography.micro, { color: theme.text.muted }]}
+                      >
+                        DURATA MAX
+                      </Text>
+                      <MonoText variant="h2" color={theme.accent.pr}>
+                        {progressData?.personalRecords.maxDurationSec !== null &&
+                        progressData?.personalRecords.maxDurationSec !== undefined
+                          ? formatTimedSec(
+                              progressData.personalRecords.maxDurationSec,
+                            )
+                          : '—'}
+                      </MonoText>
+                    </View>
+
+                    <View
+                      style={[
+                        styles.prKpiDivider,
+                        { backgroundColor: theme.surface.border },
+                      ]}
+                    />
+
+                    <View style={styles.prKpiCell}>
+                      <Text
+                        style={[typography.micro, { color: theme.text.muted }]}
+                      >
+                        CARICO MAX
+                      </Text>
+                      <MonoText variant="h2" color={theme.text.primary}>
+                        {progressData?.personalRecords.maxEffectiveLoadKg !==
+                          null &&
+                        progressData?.personalRecords.maxEffectiveLoadKg !==
+                          undefined
+                          ? formatWeight(
+                              progressData.personalRecords.maxEffectiveLoadKg,
+                              globalWeightUnit,
+                              1,
+                            )
+                          : '—'}
+                      </MonoText>
+                    </View>
+
+                    <View
+                      style={[
+                        styles.prKpiDivider,
+                        { backgroundColor: theme.surface.border },
+                      ]}
+                    />
+
+                    <View style={styles.prKpiCell}>
+                      <Text
+                        style={[typography.micro, { color: theme.text.muted }]}
+                      >
+                        SESSIONI
+                      </Text>
+                      <MonoText variant="h2" color={theme.accent.positive}>
+                        {progressData?.totalSessionsCount ?? 0}
+                      </MonoText>
+                    </View>
+                  </View>
+                ) : (
+                  <View style={styles.prKpiRow}>
+                    <View style={styles.prKpiCell}>
+                      <Text
+                        style={[typography.micro, { color: theme.text.muted }]}
+                      >
+                        CARICO MAX
+                      </Text>
+                      <MonoText
+                        variant="h2"
+                        color={theme.accent.pr}
+                        numberOfLines={1}
+                      >
+                        {progressData?.personalRecords.maxEffectiveLoadKg !==
+                          null &&
+                        progressData?.personalRecords.maxEffectiveLoadKg !==
+                          undefined
+                          ? formatWeight(
+                              progressData.personalRecords.maxEffectiveLoadKg,
+                              globalWeightUnit,
+                              1,
+                            )
+                          : '—'}
+                      </MonoText>
+                    </View>
+
+                    <View
+                      style={[
+                        styles.prKpiDivider,
+                        { backgroundColor: theme.surface.border },
+                      ]}
+                    />
+
+                    <View style={styles.prKpiCell}>
+                      <Text
+                        style={[typography.micro, { color: theme.text.muted }]}
+                      >
+                        1RM STIMATO
+                      </Text>
+                      <MonoText
+                        variant="h2"
+                        color={theme.text.primary}
+                        numberOfLines={1}
+                      >
+                        {progressData?.personalRecords.maxE1rmKg !== null &&
+                        progressData?.personalRecords.maxE1rmKg !== undefined
+                          ? formatWeight(
+                              progressData.personalRecords.maxE1rmKg,
+                              globalWeightUnit,
+                              1,
+                            )
+                          : '—'}
+                      </MonoText>
+                    </View>
+
+                    <View
+                      style={[
+                        styles.prKpiDivider,
+                        { backgroundColor: theme.surface.border },
+                      ]}
+                    />
+
+                    <View style={styles.prKpiCell}>
+                      <Text
+                        style={[typography.micro, { color: theme.text.muted }]}
+                      >
+                        VOL. SERIE
+                      </Text>
+                      <MonoText
+                        variant="h2"
+                        color={theme.accent.positive}
+                        numberOfLines={1}
+                      >
+                        {progressData?.personalRecords.maxSetVolumeKg !== null &&
+                        progressData?.personalRecords.maxSetVolumeKg !==
+                          undefined
+                          ? formatWeight(
+                              progressData.personalRecords.maxSetVolumeKg,
+                              globalWeightUnit,
+                              0,
+                            )
+                          : '—'}
+                      </MonoText>
+                    </View>
+                  </View>
+                )}
+              </SurfaceCard>
+
+              {/* Trend Chart */}
+              <ExerciseProgressChart
+                trackingMode={exercise.trackingMode}
+                trendPoints={progressData?.trendPoints ?? []}
+                weightUnit={globalWeightUnit}
+                distanceUnit={globalDistanceUnit}
+              />
+
+              {/* Execution History */}
+              <SurfaceCard>
+                <View style={styles.prHeaderRow}>
+                  <Text
+                    style={[typography.micro, { color: theme.text.secondary }]}
+                  >
+                    STORICO ESECUZIONI
+                  </Text>
+                  <MonoText variant="caption" color={theme.text.muted}>
+                    {progressData?.history.length ?? 0}{' '}
+                    {(progressData?.history.length ?? 0) === 1
+                      ? 'sessione'
+                      : 'sessioni'}
+                  </MonoText>
+                </View>
+
+                {progressData && progressData.history.length > 0 ? (
+                  <View style={styles.historyList}>
+                    {progressData.history.map((entry, idx) => {
+                      const entryWeightUnit = resolveExerciseWeightUnit(
+                        entry.weightUnitOverride,
+                        globalWeightUnit,
+                      );
+
+                      return (
+                        <Pressable
+                          key={entry.sessionId}
+                          onPress={() => handleOpenPastSession(entry.sessionId)}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Apri sessione ${entry.sessionTitle}`}
+                          style={({ pressed }) => [
+                            styles.historyEntryRow,
+                            idx > 0 && {
+                              borderTopColor: theme.surface.border,
+                              borderTopWidth: theme.surface.borderWidth,
+                              paddingTop: spacing.md,
+                            },
+                            { opacity: pressed ? 0.72 : 1 },
+                          ]}
+                        >
+                          <View style={styles.historyEntryTop}>
+                            <View style={styles.historyEntryHeaderInfo}>
+                              <Text
+                                numberOfLines={1}
+                                style={[
+                                  typography.body,
+                                  styles.historyEntryTitle,
+                                  { color: theme.text.primary },
+                                ]}
+                              >
+                                {entry.sessionTitle}
+                              </Text>
+                              <MonoText
+                                variant="caption"
+                                color={theme.text.muted}
+                              >
+                                {formatFullSessionDateTime(entry.startedAtMs)}
+                              </MonoText>
+                            </View>
+                            <AppSymbol
+                              name="chevron.right"
+                              size={13}
+                              color={theme.text.muted}
+                              weight="semibold"
+                            />
+                          </View>
+
+                          <View style={styles.historySetChipsWrap}>
+                            {entry.sets.map((s) => {
+                              const badgeColors = theme.setBadges[s.setType];
+                              const sideBadge = formatSideBadge(s.side);
+                              const hasPr =
+                                s.isPrWeight || s.isPrE1rm || s.isPrSetVolume;
+
+                              return (
+                                <View
+                                  key={s.id}
+                                  style={[
+                                    styles.historySetChip,
+                                    {
+                                      backgroundColor:
+                                        theme.surface.cardSubtle,
+                                      borderColor: hasPr
+                                        ? theme.accent.pr
+                                        : theme.surface.border,
+                                      borderWidth: theme.surface.borderWidth,
+                                    },
+                                  ]}
+                                >
+                                  {s.setType !== 'N' ? (
+                                    <Text
+                                      style={[
+                                        typography.micro,
+                                        { color: badgeColors.text },
+                                      ]}
+                                    >
+                                      {s.setType}
+                                    </Text>
+                                  ) : null}
+                                  {sideBadge ? (
+                                    <MonoText
+                                      variant="micro"
+                                      color={theme.text.muted}
+                                    >
+                                      {sideBadge}
+                                    </MonoText>
+                                  ) : null}
+                                  <MonoText
+                                    variant="caption"
+                                    color={theme.text.primary}
+                                  >
+                                    {formatCompletedSetSummary({
+                                      trackingMode: exercise.trackingMode,
+                                      weightKg: s.weightKg,
+                                      reps: s.reps,
+                                      durationSec: s.durationSec,
+                                      distanceM: s.distanceM,
+                                      weightUnit: entryWeightUnit,
+                                      distanceUnit: globalDistanceUnit,
+                                    })}
+                                  </MonoText>
+                                  {s.rir !== null && Number.isFinite(s.rir) ? (
+                                    <MonoText
+                                      variant="micro"
+                                      color={theme.text.muted}
+                                    >
+                                      @{s.rir}
+                                    </MonoText>
+                                  ) : null}
+                                  {hasPr ? (
+                                    <AppSymbol
+                                      name="trophy.fill"
+                                      size={10}
+                                      color={theme.accent.pr}
+                                      weight="semibold"
+                                    />
+                                  ) : null}
+                                </View>
+                              );
+                            })}
+                          </View>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                ) : (
+                  <View style={styles.emptyProgressBox}>
+                    <AppSymbol
+                      name="clock.arrow.circlepath"
+                      size={20}
+                      color={theme.text.muted}
+                      weight="semibold"
+                    />
+                    <Text
+                      style={[
+                        typography.caption,
+                        styles.emptyProgressText,
+                        { color: theme.text.secondary },
+                      ]}
+                    >
+                      Nessuna sessione completata con questo esercizio. Completa
+                      un allenamento per registrare PR e progressione.
+                    </Text>
+                  </View>
+                )}
+              </SurfaceCard>
+            </>
+          )}
         </ScrollView>
       </View>
     </ScreenBackground>
@@ -647,5 +1209,87 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 1,
+  },
+  segmentedTrack: {
+    flexDirection: 'row',
+    borderRadius: radii.pill,
+    padding: 4,
+    gap: 4,
+    marginBottom: spacing.lg,
+  },
+  segmentedOption: {
+    flex: 1,
+    minHeight: touchTargets.min,
+    borderRadius: radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: spacing.md,
+  },
+  segmentedLabel: {
+    fontWeight: '700',
+  },
+  prHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  prKpiRow: {
+    marginTop: spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  prKpiCell: {
+    flex: 1,
+    gap: 3,
+  },
+  prKpiDivider: {
+    width: 1,
+    height: 34,
+    marginHorizontal: spacing.sm,
+  },
+  historyList: {
+    marginTop: spacing.md,
+    gap: spacing.md,
+  },
+  historyEntryRow: {
+    minHeight: touchTargets.sessionControl,
+    gap: spacing.sm,
+  },
+  historyEntryTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  historyEntryHeaderInfo: {
+    flex: 1,
+    gap: 2,
+  },
+  historyEntryTitle: {
+    fontWeight: '600',
+  },
+  historySetChipsWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  historySetChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: radii.badge + 2,
+  },
+  emptyProgressBox: {
+    marginTop: spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+  },
+  emptyProgressText: {
+    flex: 1,
+    lineHeight: 19,
   },
 });

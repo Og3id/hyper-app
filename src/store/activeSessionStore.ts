@@ -3,6 +3,11 @@ import { Platform } from 'react-native';
 import { create } from 'zustand';
 
 import {
+  deleteCompletedSession as deleteCompletedSessionDb,
+  getWeeklyMuscleVolume,
+  updateCompletedSessionNotes as updateCompletedSessionNotesDb,
+} from '@/db/repositories/historyRepository';
+import {
   addDropSetChild as addDropSetChildDb,
   addExercisesToSession,
   addMyoRepSet as addMyoRepSetDb,
@@ -22,8 +27,10 @@ import {
   saveClockState,
   setSessionExerciseSkipped,
   startEmptySession as startEmptySessionDb,
+  startSessionFromPastSession as startSessionFromPastSessionDb,
+  startSessionFromRoutine as startSessionFromRoutineDb,
   unlinkSuperset as unlinkSupersetDb,
-  updateCompletedSessionNotes,
+  type StartSessionFromRoutineOptions,
   updateSessionExerciseNotes,
   updateSessionExerciseRestSec as updateSessionExerciseRestSecDb,
   updateSessionExerciseWeightUnit,
@@ -33,6 +40,7 @@ import {
   type SessionSetUpdatePatch,
 } from '@/db/repositories/sessionRepository';
 import { getSetting } from '@/db/repositories/settingsRepository';
+import type { WeeklyMuscleVolumeItem } from '@/domain/history';
 import {
   adjustRestTimer,
   createInitialClockState,
@@ -68,6 +76,7 @@ import {
   type SessionMetrics,
   type VolumeExerciseInput,
 } from '@/domain/volume';
+import { useRoutineStore } from '@/store/routineStore';
 import { useUiPreviewStore } from '@/store/uiPreviewStore';
 import type {
   ActiveWorkoutSession,
@@ -120,6 +129,7 @@ interface ActiveSessionState {
   isSessionScreenOpen: boolean;
   recentSessions: CompletedSessionSummary[];
   weeklySummary: WeeklySummaryStats;
+  weeklyMuscleVolume: WeeklyMuscleVolumeItem[];
   globalWeightUnit: WeightUnit;
   globalDistanceUnit: DistanceUnit;
   userBodyWeightKg: number | null;
@@ -133,6 +143,14 @@ interface ActiveSessionState {
   setSessionScreenOpen: (open: boolean) => void;
 
   startEmptySession: (name?: string) => ActiveWorkoutSession;
+  startSessionFromRoutine: (
+    routineId: string,
+    options?: StartSessionFromRoutineOptions,
+  ) => ActiveWorkoutSession;
+  startSessionFromPastSession: (
+    pastSessionId: string,
+    options?: StartSessionFromRoutineOptions,
+  ) => ActiveWorkoutSession;
   addExercises: (exerciseIds: readonly string[]) => void;
   removeExercise: (sessionExerciseId: string) => void;
   reorderExercise: (sessionExerciseId: string, direction: 'up' | 'down') => void;
@@ -184,6 +202,7 @@ interface ActiveSessionState {
     removeIncompleteSets?: boolean;
   }) => CompletedSessionSummary | null;
   saveCompletedSessionNotes: (sessionId: string, notes: string | null) => void;
+  deleteCompletedSession: (sessionId: string) => void;
   clearLastFinishedSummary: () => void;
   discardActiveSession: () => void;
 }
@@ -584,6 +603,7 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
     isSessionScreenOpen: false,
     recentSessions: [],
     weeklySummary: EMPTY_WEEKLY,
+    weeklyMuscleVolume: [],
     globalWeightUnit: 'kg',
     globalDistanceUnit: 'km',
     userBodyWeightKg: null,
@@ -603,6 +623,7 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
       const hydrated = getActiveSession();
       const recentSessions = getRecentCompletedSessions(5);
       const weeklySummary = getWeeklyCompletedSummary();
+      const weeklyMuscleVolume = getWeeklyMuscleVolume();
 
       if (!hydrated) {
         set({
@@ -612,6 +633,7 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
           isHydrated: true,
           recentSessions,
           weeklySummary,
+          weeklyMuscleVolume,
           globalWeightUnit,
           globalDistanceUnit,
           userBodyWeightKg,
@@ -644,6 +666,7 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
         isHydrated: true,
         recentSessions,
         weeklySummary,
+        weeklyMuscleVolume,
         globalWeightUnit,
         globalDistanceUnit,
         userBodyWeightKg,
@@ -657,6 +680,7 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
       set({
         recentSessions: getRecentCompletedSessions(5),
         weeklySummary: getWeeklyCompletedSummary(),
+        weeklyMuscleVolume: getWeeklyMuscleVolume(),
       });
     },
 
@@ -669,6 +693,44 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
 
     startEmptySession: (name) => {
       const hydrated = startEmptySessionDb(name);
+      const userBodyWeightKg = getLatestBodyWeightKg();
+      const metrics = computeMetricsForSession(
+        hydrated.session,
+        userBodyWeightKg,
+      );
+
+      set({
+        session: hydrated.session,
+        clock: hydrated.clock,
+        metrics,
+        userBodyWeightKg,
+        lastFinishedSummary: null,
+      });
+
+      return hydrated.session;
+    },
+
+    startSessionFromRoutine: (routineId, options) => {
+      const hydrated = startSessionFromRoutineDb(routineId, options);
+      const userBodyWeightKg = getLatestBodyWeightKg();
+      const metrics = computeMetricsForSession(
+        hydrated.session,
+        userBodyWeightKg,
+      );
+
+      set({
+        session: hydrated.session,
+        clock: hydrated.clock,
+        metrics,
+        userBodyWeightKg,
+        lastFinishedSummary: null,
+      });
+
+      return hydrated.session;
+    },
+
+    startSessionFromPastSession: (pastSessionId, options) => {
+      const hydrated = startSessionFromPastSessionDb(pastSessionId, options);
       const userBodyWeightKg = getLatestBodyWeightKg();
       const metrics = computeMetricsForSession(
         hydrated.session,
@@ -1585,6 +1647,7 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
 
       const recentSessions = getRecentCompletedSessions(5);
       const weeklySummary = getWeeklyCompletedSummary();
+      const weeklyMuscleVolume = getWeeklyMuscleVolume();
 
       set({
         session: null,
@@ -1592,6 +1655,7 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
         metrics: EMPTY_METRICS,
         recentSessions,
         weeklySummary,
+        weeklyMuscleVolume,
         lastFinishedSummary: summary,
       });
 
@@ -1600,13 +1664,15 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
         Haptics.NotificationFeedbackType.Success,
       );
 
+      useRoutineStore.getState().reloadRoutines();
+
       return summary;
     },
 
     saveCompletedSessionNotes: (sessionId, notes) => {
       const normalized =
         notes && notes.trim().length > 0 ? notes.trim() : null;
-      updateCompletedSessionNotes(sessionId, normalized);
+      updateCompletedSessionNotesDb(sessionId, normalized);
       const currentSummary = get().lastFinishedSummary;
       const nextSummary =
         currentSummary && currentSummary.id === sessionId
@@ -1617,6 +1683,24 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
         lastFinishedSummary: nextSummary,
         recentSessions: getRecentCompletedSessions(5),
       });
+    },
+
+    deleteCompletedSession: (sessionId) => {
+      deleteCompletedSessionDb(sessionId);
+      const currentSummary = get().lastFinishedSummary;
+      const nextSummary =
+        currentSummary && currentSummary.id === sessionId
+          ? null
+          : currentSummary;
+
+      set({
+        lastFinishedSummary: nextSummary,
+        recentSessions: getRecentCompletedSessions(5),
+        weeklySummary: getWeeklyCompletedSummary(),
+        weeklyMuscleVolume: getWeeklyMuscleVolume(),
+      });
+
+      useRoutineStore.getState().reloadRoutines();
     },
 
     clearLastFinishedSummary: () => {

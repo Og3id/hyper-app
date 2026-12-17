@@ -11,6 +11,7 @@ import { LiquidGlassToast } from '@/components/ui/LiquidGlassToast';
 import { initializeDatabase } from '@/db/seed';
 import { useActiveSessionStore } from '@/store/activeSessionStore';
 import { useExerciseStore } from '@/store/exerciseStore';
+import { useRoutineStore } from '@/store/routineStore';
 import { useAppTheme, useThemeStore } from '@/store/themeStore';
 import { spacing, typography } from '@/theme/tokens';
 
@@ -26,6 +27,7 @@ export default function RootLayout() {
       initializeDatabase();
       useThemeStore.getState().hydrateTheme();
       useExerciseStore.getState().refreshExercises();
+      useRoutineStore.getState().hydrateRoutines();
       useActiveSessionStore.getState().hydrateActiveSession();
       setDbReady(true);
     } catch (error) {
@@ -76,7 +78,30 @@ export default function RootLayout() {
         >
           <Stack.Screen name="(tabs)" />
           <Stack.Screen
+            name="history"
+            options={{
+              headerShown: false,
+              contentStyle: { backgroundColor: theme.bg.canvas },
+            }}
+          />
+          <Stack.Screen
+            name="session-detail"
+            options={{
+              headerShown: false,
+              contentStyle: { backgroundColor: theme.bg.canvas },
+            }}
+          />
+          <Stack.Screen
             name="active-session"
+            options={{
+              headerShown: false,
+              animation: 'slide_from_bottom',
+              gestureEnabled: false,
+              contentStyle: { backgroundColor: theme.bg.canvas },
+            }}
+          />
+          <Stack.Screen
+            name="routine-editor"
             options={{
               headerShown: false,
               animation: 'slide_from_bottom',

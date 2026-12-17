@@ -32,6 +32,7 @@ import type { CompletedSessionSummary } from '@/types/domain';
 export interface SessionSummaryModalProps {
   summary: CompletedSessionSummary | null;
   weightUnit: WeightUnit;
+  onSaveAsRoutine?: (summary: CompletedSessionSummary) => boolean;
   onClose: (notes?: string | null) => void;
 }
 
@@ -49,10 +50,14 @@ function formatDurationHuman(totalSec: number): string {
 export function SessionSummaryModal({
   summary,
   weightUnit,
+  onSaveAsRoutine,
   onClose,
 }: SessionSummaryModalProps) {
   const { theme } = useAppTheme();
   const [reduceMotion, setReduceMotion] = useState(false);
+  const [savedRoutineForSessionId, setSavedRoutineForSessionId] = useState<
+    string | null
+  >(null);
   const [notesState, setNotesState] = useState<{
     sessionId: string | null;
     text: string;
@@ -114,6 +119,22 @@ export function SessionSummaryModal({
   }
 
   const prDetails = summary.prDetails ?? [];
+  const canSaveAsRoutine =
+    Boolean(onSaveAsRoutine) &&
+    !summary.templateDayId &&
+    summary.exerciseCount > 0;
+  const isRoutineSaved = savedRoutineForSessionId === summary.id;
+
+  const handleSaveAsRoutinePress = () => {
+    if (!onSaveAsRoutine || isRoutineSaved) {
+      return;
+    }
+    Keyboard.dismiss();
+    const ok = onSaveAsRoutine(summary);
+    if (ok) {
+      setSavedRoutineForSessionId(summary.id);
+    }
+  };
 
   const handleConfirmClose = () => {
     Keyboard.dismiss();
@@ -419,6 +440,62 @@ export function SessionSummaryModal({
                 />
               </View>
 
+              {canSaveAsRoutine ? (
+                <Pressable
+                  onPress={handleSaveAsRoutinePress}
+                  disabled={isRoutineSaved}
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    isRoutineSaved
+                      ? 'Scheda già salvata'
+                      : 'Salva questo allenamento libero come scheda'
+                  }
+                  accessibilityState={{ disabled: isRoutineSaved }}
+                  style={({ pressed }) => [
+                    styles.saveAsRoutineButton,
+                    {
+                      backgroundColor: isRoutineSaved
+                        ? theme.accent.positiveSoft
+                        : theme.button.secondaryBg,
+                      borderColor: isRoutineSaved
+                        ? theme.accent.positive
+                        : theme.button.secondaryBorder,
+                      opacity: pressed && !isRoutineSaved ? 0.78 : 1,
+                    },
+                  ]}
+                >
+                  <AppSymbol
+                    name={
+                      isRoutineSaved
+                        ? 'checkmark.circle.fill'
+                        : 'square.grid.2x2.fill'
+                    }
+                    size={15}
+                    color={
+                      isRoutineSaved
+                        ? theme.accent.positive
+                        : theme.button.secondaryText
+                    }
+                    weight="semibold"
+                  />
+                  <Text
+                    style={[
+                      typography.body,
+                      styles.saveAsRoutineLabel,
+                      {
+                        color: isRoutineSaved
+                          ? theme.accent.positive
+                          : theme.button.secondaryText,
+                      },
+                    ]}
+                  >
+                    {isRoutineSaved
+                      ? 'Salvata nelle tue Schede'
+                      : 'Salva come scheda'}
+                  </Text>
+                </Pressable>
+              ) : null}
+
               <Pressable
                 onPress={handleConfirmClose}
                 accessibilityRole="button"
@@ -549,6 +626,20 @@ const styles = StyleSheet.create({
     borderWidth: 0.5,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm + 2,
+  },
+  saveAsRoutineButton: {
+    minHeight: touchTargets.sessionControl,
+    borderRadius: radii.pill,
+    borderWidth: 0.75,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xs + 2,
+    paddingHorizontal: spacing.xl,
+    marginBottom: spacing.sm,
+  },
+  saveAsRoutineLabel: {
+    fontWeight: '600',
   },
   doneButton: {
     minHeight: touchTargets.sessionControl + 4,

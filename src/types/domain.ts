@@ -208,6 +208,8 @@ export interface AppSettingsMap {
   barbell_tare_kg: number;
   available_plates_kg: number[];
   onboarding_completed: boolean;
+  routine_folder_order: string[];
+  routine_day_notes: Record<string, string>;
 }
 
 export type AppSettingKey = keyof AppSettingsMap;
@@ -229,6 +231,8 @@ export const DEFAULT_APP_SETTINGS: AppSettingsMap = {
   barbell_tare_kg: 20,
   available_plates_kg: [25, 20, 15, 10, 5, 2.5, 1.25],
   onboarding_completed: false,
+  routine_folder_order: [],
+  routine_day_notes: {},
 };
 
 export interface SessionSet {
@@ -307,6 +311,8 @@ export interface SessionPrDetail {
 
 export interface CompletedSessionSummary {
   readonly id: string;
+  readonly templateId?: string | null;
+  readonly templateDayId?: string | null;
   readonly title: string;
   readonly startedAtMs: number;
   readonly endedAtMs: number;
@@ -324,4 +330,136 @@ export interface WeeklySummaryStats {
   readonly workingSetsCount: number;
   readonly totalVolumeKg: number;
   readonly prCount: number;
+}
+
+export interface CompletedSessionListItem extends CompletedSessionSummary {
+  readonly routineName: string | null;
+  readonly exercisePreviewNames: readonly string[];
+  readonly localDateKey: string;
+}
+
+export interface CompletedSessionExerciseDetail {
+  readonly id: string;
+  readonly sessionId: string;
+  readonly exerciseId: string;
+  readonly sortOrder: number;
+  readonly supersetGroupId: string | null;
+  readonly restSec: number;
+  readonly warmupRestSec: number;
+  readonly myoRestSec: number;
+  readonly weightUnitOverride: 'kg' | 'lb' | null;
+  readonly notes: string | null;
+  readonly isSkipped: boolean;
+  readonly exercise: Exercise;
+  readonly sets: readonly SessionSet[];
+}
+
+export interface CompletedSessionDetail {
+  readonly id: string;
+  readonly templateId: string | null;
+  readonly templateDayId: string | null;
+  readonly routineName: string | null;
+  readonly title: string;
+  readonly startedAtMs: number;
+  readonly endedAtMs: number;
+  readonly durationSec: number;
+  readonly totalVolumeKg: number;
+  readonly workingSetsCount: number;
+  readonly completedSetsCount: number;
+  readonly exerciseCount: number;
+  readonly prCount: number;
+  readonly notes: string | null;
+  readonly prDetails: readonly SessionPrDetail[];
+  readonly exercises: readonly CompletedSessionExerciseDetail[];
+}
+
+export interface RoutineFolder {
+  readonly id: string;
+  readonly name: string;
+  readonly description: string | null;
+  readonly category: string;
+  readonly isActive: boolean;
+  readonly isPreset: boolean;
+  readonly sortOrder: number;
+  readonly routineCount: number;
+  readonly createdAtMs: number;
+  readonly updatedAtMs: number;
+}
+
+export interface RoutineTargetSet {
+  readonly id: string;
+  readonly setType: SetType;
+  readonly side: Side;
+  readonly parentSetId: string | null;
+  readonly weightKg: number | null;
+  readonly reps: number | null;
+  readonly repsMax: number | null;
+  readonly rir: number | null;
+  readonly durationSec: number | null;
+  readonly distanceM: number | null;
+}
+
+export interface RoutineExerciseItem {
+  readonly id: string;
+  readonly routineId: string;
+  readonly exerciseId: string;
+  readonly sortOrder: number;
+  readonly supersetGroupId: string | null;
+  readonly restSec: number;
+  readonly warmupRestSec: number;
+  readonly myoRestSec: number;
+  readonly weightUnitOverride: 'kg' | 'lb' | null;
+  readonly recurringNotes: string | null;
+  readonly targetSets: readonly RoutineTargetSet[];
+  readonly exercise: Exercise;
+}
+
+export interface RoutineDetail {
+  readonly id: string;
+  readonly folderId: string | null;
+  readonly folderName: string | null;
+  readonly name: string;
+  readonly notes: string | null;
+  readonly sortOrder: number;
+  readonly lastPerformedAtMs: number | null;
+  readonly createdAtMs: number;
+  readonly updatedAtMs: number;
+  readonly exercises: readonly RoutineExerciseItem[];
+}
+
+export interface RoutineSummary {
+  readonly id: string;
+  readonly folderId: string | null;
+  readonly folderName: string | null;
+  readonly name: string;
+  readonly notes: string | null;
+  readonly sortOrder: number;
+  readonly exerciseCount: number;
+  readonly totalSetsCount: number;
+  readonly workingSetsCount: number;
+  readonly exercisePreviewNames: readonly string[];
+  readonly primaryMuscles: readonly MuscleKey[];
+  readonly lastPerformedAtMs: number | null;
+  readonly createdAtMs: number;
+  readonly updatedAtMs: number;
+}
+
+export interface SaveRoutineExerciseInput {
+  readonly id?: string;
+  readonly exerciseId: string;
+  readonly supersetGroupId: string | null;
+  readonly restSec: number;
+  readonly warmupRestSec: number;
+  readonly myoRestSec: number;
+  readonly weightUnitOverride: 'kg' | 'lb' | null;
+  readonly recurringNotes: string | null;
+  readonly targetSets: readonly RoutineTargetSet[];
+}
+
+export interface SaveRoutineInput {
+  readonly id?: string;
+  readonly folderId: string | null;
+  readonly name: string;
+  readonly notes?: string | null;
+  readonly exercises: readonly SaveRoutineExerciseInput[];
 }

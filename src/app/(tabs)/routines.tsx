@@ -1,7 +1,8 @@
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
+  Alert,
   Platform,
   Pressable,
   ScrollView,
@@ -10,9 +11,16 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { SFSymbol } from 'sf-symbols-typescript';
 
 import { ExerciseCatalogView } from '@/components/exercises/ExerciseCatalogView';
+import { FolderEditorOverlay } from '@/components/routines/FolderEditorOverlay';
+import {
+  formatRoutineLastPerformed,
+  isSessionLaunchLocked,
+  launchSessionFromRoutine,
+  showNativeActionMenu,
+  type ActionSheetOption,
+} from '@/components/routines/routineHelpers';
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { LiquidGlassButton } from '@/components/ui/LiquidGlassButton';
 import { MonoText } from '@/components/ui/MonoText';
@@ -20,7 +28,9 @@ import { ScreenBackground } from '@/components/ui/ScreenBackground';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
 import { useActiveSessionStore } from '@/store/activeSessionStore';
 import { useExerciseStore } from '@/store/exerciseStore';
+import { useRoutineStore } from '@/store/routineStore';
 import { useAppTheme } from '@/store/themeStore';
+import { useUiPreviewStore } from '@/store/uiPreviewStore';
 import {
   layoutMetrics,
   radii,
@@ -28,30 +38,22 @@ import {
   touchTargets,
   typography,
 } from '@/theme/tokens';
+import {
+  getMuscleLabel,
+  type RoutineFolder,
+  type RoutineSummary,
+} from '@/types/domain';
 
 type RoutinesSegment = 'routines' | 'catalog';
 
-const PRESET_PREVIEW: readonly {
-  title: string;
-  meta: string;
-  symbol: SFSymbol;
-}[] = [
-  {
-    title: 'Full Body 3gg Neofita',
-    meta: '3 sedute/sett • Guida attiva',
-    symbol: 'sparkles',
-  },
-  {
-    title: 'Upper / Lower 4gg',
-    meta: '4 sedute/sett • Ipertrofia',
-    symbol: 'dumbbell.fill',
-  },
-  {
-    title: 'Push / Pull / Legs',
-    meta: '6 sedute/sett • Volume medio-alto',
-    symbol: 'bolt.fill',
-  },
-];
+type FolderOverlayState =
+  | { readonly visible: false }
+  | { readonly visible: true; readonly mode: 'create' }
+  | {
+      readonly visible: true;
+      readonly mode: 'rename';
+      readonly folder: RoutineFolder;
+    };
 
 export default function RoutinesScreen() {
   const router = useRouter();
@@ -59,11 +61,29 @@ export default function RoutinesScreen() {
   const { theme } = useAppTheme();
 
   const totalCount = useExerciseStore((state) => state.totalCount);
+  const folders = useRoutineStore((state) => state.folders);
+  const routines = useRoutineStore((state) => state.routines);
+  const createFolder = useRoutineStore((state) => state.createFolder);
+  const renameFolder = useRoutineStore((state) => state.renameFolder);
+  const moveFolder = useRoutineStore((state) => state.moveFolder);
+  const deleteFolder = useRoutineStore((state) => state.deleteFolder);
+  const duplicateRoutine = useRoutineStore((state) => state.duplicateRoutine);
+  const moveRoutineToFolder = useRoutineStore(
+    (state) => state.moveRoutineToFolder,
+  );
+  const deleteRoutine = useRoutineStore((state) => state.deleteRoutine);
+  const showToast = useUiPreviewStore((state) => state.showToast);
+
   const pillVisible = useActiveSessionStore(
     (state) => state.session !== null && !state.isSessionScreenOpen,
   );
 
-  const [segment, setSegment] = useState<RoutinesSegment>('catalog');
+  const [segment, setSegment] = useState<RoutinesSegment>('routines');
+  const [folderOverlay, setFolderOverlay] = useState<FolderOverlayState>({
+    visible: false,
+  });
+  const navLockRef = useRef(false);
+  const pushLockRef = useRef(false);
 
   const bottomPadding =
     insets.bottom +
@@ -80,15 +100,486 @@ export default function RoutinesScreen() {
     setSegment(next);
   };
 
+  const lockPushBriefly = (): boolean => {
+    if (pushLockRef.current) {
+      return false;
+    }
+    pushLockRef.current = true;
+    setTimeout(() => {
+      pushLockRef.current = false;
+    }, 500);
+    return true;
+  };
+
+  const navigateToActiveSession = () => {
+    if (
+      useActiveSessionStore.getState().isSessionScreenOpen ||
+      navLockRef.current
+    ) {
+      return;
+    }
+    navLockRef.current = true;
+    setTimeout(() => {
+      navLockRef.current = false;
+    }, 600);
+    router.navigate('/active-session');
+  };
+
   const handleOpenCreateExercise = () => {
+    if (!lockPushBriefly()) {
+      return;
+    }
     router.push('/exercise-form-modal');
   };
 
   const handleOpenExerciseDetail = (id: string) => {
+    if (!lockPushBriefly()) {
+      return;
+    }
     router.push({
       pathname: '/exercise-detail-modal',
       params: { id },
     });
+  };
+
+  const handleOpenCreateRoutine = (folderId?: string | null) => {
+    if (!lockPushBriefly()) {
+      return;
+    }
+    if (Platform.OS !== 'web') {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    }
+    if (folderId) {
+      router.push({
+        pathname: '/routine-editor',
+        params: { folderId },
+      });
+      return;
+    }
+    router.push('/routine-editor');
+  };
+
+  const handleOpenEditRoutine = (routineId: string) => {
+    if (!lockPushBriefly()) {
+      return;
+    }
+    router.push({
+      pathname: '/routine-editor',
+      params: { id: routineId },
+    });
+  };
+
+  const handleStartRoutine = (routine: RoutineSummary) => {
+    if (isSessionLaunchLocked() || navLockRef.current) {
+      return;
+    }
+    launchSessionFromRoutine({
+      routineId: routine.id,
+      routineName: routine.name,
+      onNavigateToSession: navigateToActiveSession,
+    });
+  };
+
+  const handleOpenMoveRoutineMenu = (routine: RoutineSummary) => {
+    const options: ActionSheetOption[] = [];
+
+    for (const folder of folders) {
+      const isCurrent = routine.folderId === folder.id;
+      options.push({
+        label: isCurrent ? `${folder.name} (Attuale)` : folder.name,
+        onPress: () => {
+          if (!isCurrent) {
+            moveRoutineToFolder(routine.id, folder.id);
+            showToast({
+              title: 'Scheda spostata',
+              subtitle: `${routine.name} → ${folder.name}`,
+              symbol: 'folder.fill',
+              tone: 'positive',
+            });
+          }
+        },
+      });
+    }
+
+    if (routine.folderId !== null) {
+      options.push({
+        label: 'Senza programma',
+        onPress: () => {
+          moveRoutineToFolder(routine.id, null);
+          showToast({
+            title: 'Scheda spostata',
+            subtitle: `${routine.name} fuori dal programma`,
+            symbol: 'folder',
+            tone: 'neutral',
+          });
+        },
+      });
+    }
+
+    if (options.length === 0) {
+      setFolderOverlay({ visible: true, mode: 'create' });
+      return;
+    }
+
+    showNativeActionMenu({
+      title: 'Sposta in Programma',
+      message: routine.name,
+      options,
+    });
+  };
+
+  const handleOpenRoutineMenu = (routine: RoutineSummary) => {
+    if (Platform.OS !== 'web') {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    }
+
+    const options: ActionSheetOption[] = [
+      {
+        label: 'Modifica',
+        onPress: () => handleOpenEditRoutine(routine.id),
+      },
+      {
+        label: 'Duplica',
+        onPress: () => {
+          const cloned = duplicateRoutine(routine.id);
+          showToast({
+            title: 'Scheda duplicata',
+            subtitle: cloned.name,
+            symbol: 'doc.on.doc.fill',
+            tone: 'positive',
+          });
+        },
+      },
+      {
+        label:
+          folders.length > 0 || routine.folderId !== null
+            ? 'Sposta in Programma'
+            : 'Crea Programma',
+        onPress: () => handleOpenMoveRoutineMenu(routine),
+      },
+      {
+        label: 'Elimina',
+        destructive: true,
+        onPress: () => {
+          Alert.alert(
+            'Elimina scheda',
+            `Vuoi eliminare definitivamente "${routine.name}"? Lo storico degli allenamenti già svolti resterà intatto.`,
+            [
+              { text: 'Annulla', style: 'cancel' },
+              {
+                text: 'Elimina',
+                style: 'destructive',
+                onPress: () => {
+                  deleteRoutine(routine.id);
+                  showToast({
+                    title: 'Scheda eliminata',
+                    subtitle: routine.name,
+                    symbol: 'trash',
+                    tone: 'neutral',
+                  });
+                },
+              },
+            ],
+          );
+        },
+      },
+    ];
+
+    showNativeActionMenu({
+      title: routine.name,
+      options,
+    });
+  };
+
+  const handleOpenFolderMenu = (folder: RoutineFolder, index: number) => {
+    if (Platform.OS !== 'web') {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    }
+
+    const options: ActionSheetOption[] = [
+      {
+        label: 'Nuova scheda in questo programma',
+        onPress: () => handleOpenCreateRoutine(folder.id),
+      },
+      {
+        label: 'Rinomina programma',
+        onPress: () =>
+          setFolderOverlay({ visible: true, mode: 'rename', folder }),
+      },
+    ];
+
+    if (index > 0) {
+      options.push({
+        label: 'Sposta programma su',
+        onPress: () => moveFolder(folder.id, 'up'),
+      });
+    }
+
+    if (index < folders.length - 1) {
+      options.push({
+        label: 'Sposta programma giù',
+        onPress: () => moveFolder(folder.id, 'down'),
+      });
+    }
+
+    options.push({
+      label: 'Elimina programma',
+      destructive: true,
+      onPress: () => {
+        Alert.alert(
+          'Elimina programma',
+          folder.routineCount > 0
+            ? `Eliminare "${folder.name}"? Le ${folder.routineCount} schede al suo interno NON verranno eliminate ma spostate in "Senza programma".`
+            : `Vuoi eliminare il programma vuoto "${folder.name}"?`,
+          [
+            { text: 'Annulla', style: 'cancel' },
+            {
+              text: 'Elimina programma',
+              style: 'destructive',
+              onPress: () => {
+                deleteFolder(folder.id);
+                showToast({
+                  title: 'Programma eliminato',
+                  subtitle:
+                    folder.routineCount > 0
+                      ? 'Schede spostate in Senza programma'
+                      : folder.name,
+                  symbol: 'folder.badge.minus',
+                  tone: 'neutral',
+                });
+              },
+            },
+          ],
+        );
+      },
+    });
+
+    showNativeActionMenu({
+      title: folder.name,
+      message: folder.description ?? undefined,
+      options,
+    });
+  };
+
+  const handleSubmitFolderOverlay = (
+    name: string,
+    description: string | null,
+  ) => {
+    if (!folderOverlay.visible) {
+      return;
+    }
+
+    try {
+      if (folderOverlay.mode === 'create') {
+        const created = createFolder(name, description);
+        showToast({
+          title: 'Programma creato',
+          subtitle: created.name,
+          symbol: 'folder.fill.badge.plus',
+          tone: 'positive',
+        });
+      } else {
+        const updated = renameFolder(
+          folderOverlay.folder.id,
+          name,
+          description,
+        );
+        showToast({
+          title: 'Programma aggiornato',
+          subtitle: updated.name,
+          symbol: 'folder.fill',
+          tone: 'positive',
+        });
+      }
+      setFolderOverlay({ visible: false });
+    } catch (error) {
+      const msg =
+        error instanceof Error ? error.message : 'Errore salvataggio programma.';
+      Alert.alert('Errore', msg);
+    }
+  };
+
+  const unassignedRoutines = routines.filter((r) => r.folderId === null);
+  const routinesByFolderId = new Map<string, RoutineSummary[]>();
+  for (const routine of routines) {
+    if (routine.folderId !== null) {
+      const list = routinesByFolderId.get(routine.folderId);
+      if (list) {
+        list.push(routine);
+      } else {
+        routinesByFolderId.set(routine.folderId, [routine]);
+      }
+    }
+  }
+
+  const renderRoutineCard = (routine: RoutineSummary) => {
+    const remainingExercises = Math.max(
+      0,
+      routine.exerciseCount - routine.exercisePreviewNames.length,
+    );
+
+    return (
+      <SurfaceCard key={routine.id} style={styles.routineCard}>
+        <View style={styles.routineCardTop}>
+          <Pressable
+            onPress={() => handleOpenEditRoutine(routine.id)}
+            accessibilityRole="button"
+            accessibilityLabel={`Apri scheda ${routine.name}`}
+            style={styles.routineTitlePressable}
+          >
+            <Text
+              numberOfLines={1}
+              style={[typography.h2, { color: theme.text.primary }]}
+            >
+              {routine.name}
+            </Text>
+            <View style={styles.routineMetaRow}>
+              <MonoText variant="caption" color={theme.text.secondary}>
+                {routine.exerciseCount}{' '}
+                {routine.exerciseCount === 1 ? 'esercizio' : 'esercizi'}
+              </MonoText>
+              <Text style={[typography.caption, { color: theme.text.muted }]}>
+                ·
+              </Text>
+              <MonoText variant="caption" color={theme.text.secondary}>
+                {routine.totalSetsCount}{' '}
+                {routine.totalSetsCount === 1 ? 'serie' : 'serie'}
+              </MonoText>
+              <Text style={[typography.caption, { color: theme.text.muted }]}>
+                ·
+              </Text>
+              <Text
+                numberOfLines={1}
+                style={[
+                  typography.caption,
+                  styles.lastPerformedText,
+                  { color: theme.text.muted },
+                ]}
+              >
+                {formatRoutineLastPerformed(routine.lastPerformedAtMs)}
+              </Text>
+            </View>
+          </Pressable>
+
+          <Pressable
+            onPress={() => handleOpenRoutineMenu(routine)}
+            accessibilityRole="button"
+            accessibilityLabel={`Opzioni scheda ${routine.name}`}
+            style={({ pressed }) => [
+              styles.cardMenuButton,
+              {
+                backgroundColor: theme.surface.cardSubtle,
+                opacity: pressed ? 0.72 : 1,
+              },
+            ]}
+          >
+            <AppSymbol
+              name="ellipsis"
+              size={16}
+              color={theme.text.secondary}
+              weight="semibold"
+            />
+          </Pressable>
+        </View>
+
+        {routine.exercisePreviewNames.length > 0 ? (
+          <View style={styles.exercisePreviewList}>
+            {routine.exercisePreviewNames.map((exName, idx) => (
+              <View key={`${routine.id}_${idx}`} style={styles.previewLine}>
+                <View
+                  style={[
+                    styles.previewBullet,
+                    { backgroundColor: theme.text.muted },
+                  ]}
+                />
+                <Text
+                  numberOfLines={1}
+                  style={[
+                    typography.caption,
+                    styles.previewExerciseText,
+                    { color: theme.text.secondary },
+                  ]}
+                >
+                  {exName}
+                </Text>
+              </View>
+            ))}
+            {remainingExercises > 0 ? (
+              <MonoText
+                variant="micro"
+                color={theme.text.muted}
+                style={styles.moreExercisesText}
+              >
+                +{remainingExercises}{' '}
+                {remainingExercises === 1 ? 'altro esercizio' : 'altri esercizi'}
+              </MonoText>
+            ) : null}
+          </View>
+        ) : (
+          <Text
+            style={[
+              typography.caption,
+              styles.emptyRoutineHint,
+              { color: theme.text.muted },
+            ]}
+          >
+            Nessun esercizio pianificato · Tocca per modificare
+          </Text>
+        )}
+
+        {routine.primaryMuscles.length > 0 ? (
+          <View style={styles.musclesRow}>
+            {routine.primaryMuscles.map((muscleKey) => (
+              <View
+                key={muscleKey}
+                style={[
+                  styles.muscleChip,
+                  { backgroundColor: theme.surface.cardSubtle },
+                ]}
+              >
+                <Text
+                  style={[typography.micro, { color: theme.text.secondary }]}
+                >
+                  {getMuscleLabel(muscleKey)}
+                </Text>
+              </View>
+            ))}
+          </View>
+        ) : null}
+
+        <View style={styles.cardFooterRow}>
+          <Pressable
+            onPress={() => handleStartRoutine(routine)}
+            accessibilityRole="button"
+            accessibilityLabel={`Avvia scheda ${routine.name}`}
+            style={({ pressed }) => [
+              styles.startRoutineButton,
+              {
+                backgroundColor: theme.button.primaryBg,
+                opacity: pressed ? 0.86 : 1,
+                transform: [{ scale: pressed ? 0.985 : 1 }],
+              },
+            ]}
+          >
+            <AppSymbol
+              name="play.fill"
+              size={14}
+              color={theme.button.primaryText}
+              weight="bold"
+            />
+            <Text
+              style={[
+                typography.body,
+                styles.startRoutineLabel,
+                { color: theme.button.primaryText },
+              ]}
+            >
+              Avvia
+            </Text>
+          </Pressable>
+        </View>
+      </SurfaceCard>
+    );
   };
 
   return (
@@ -111,14 +602,40 @@ export default function RoutinesScreen() {
             </Text>
           </View>
 
-          <LiquidGlassButton
-            variant="circle"
-            tone="success"
-            icon="plus"
-            iconWeight="bold"
-            accessibilityLabel="Crea nuovo esercizio personalizzato"
-            onPress={handleOpenCreateExercise}
-          />
+          {segment === 'catalog' ? (
+            <LiquidGlassButton
+              variant="circle"
+              tone="success"
+              icon="plus"
+              iconWeight="bold"
+              accessibilityLabel="Crea nuovo esercizio personalizzato"
+              onPress={handleOpenCreateExercise}
+            />
+          ) : (
+            <View style={styles.headerActionsRow}>
+              <LiquidGlassButton
+                variant="circle"
+                size="md"
+                tone="neutral"
+                icon="folder.badge.plus"
+                iconSize={17}
+                iconWeight="semibold"
+                accessibilityLabel="Crea nuovo programma"
+                onPress={() =>
+                  setFolderOverlay({ visible: true, mode: 'create' })
+                }
+              />
+              <LiquidGlassButton
+                variant="compact"
+                tone="success"
+                icon="plus"
+                iconWeight="bold"
+                label="Nuova"
+                accessibilityLabel="Crea nuova scheda"
+                onPress={() => handleOpenCreateRoutine(null)}
+              />
+            </View>
+          )}
         </View>
 
         <View
@@ -133,7 +650,6 @@ export default function RoutinesScreen() {
         >
           <Pressable
             onPress={() => handleSegmentChange('routines')}
-            hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
             accessibilityRole="tab"
             accessibilityState={{ selected: segment === 'routines' }}
             style={[
@@ -155,13 +671,38 @@ export default function RoutinesScreen() {
                 },
               ]}
             >
-              Le mie Schede
+              Schede
             </Text>
+            {routines.length > 0 ? (
+              <View
+                style={[
+                  styles.countPill,
+                  {
+                    backgroundColor:
+                      segment === 'routines'
+                        ? theme.isDark
+                          ? 'rgba(0, 0, 0, 0.14)'
+                          : 'rgba(255, 255, 255, 0.22)'
+                        : theme.surface.cardSubtle,
+                  },
+                ]}
+              >
+                <MonoText
+                  variant="micro"
+                  color={
+                    segment === 'routines'
+                      ? theme.button.primaryText
+                      : theme.text.secondary
+                  }
+                >
+                  {routines.length}
+                </MonoText>
+              </View>
+            ) : null}
           </Pressable>
 
           <Pressable
             onPress={() => handleSegmentChange('catalog')}
-            hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
             accessibilityRole="tab"
             accessibilityState={{ selected: segment === 'catalog' }}
             style={[
@@ -183,7 +724,7 @@ export default function RoutinesScreen() {
                 },
               ]}
             >
-              Catalogo Esercizi
+              Catalogo
             </Text>
             <View
               style={[
@@ -227,95 +768,304 @@ export default function RoutinesScreen() {
           ]}
           showsVerticalScrollIndicator={false}
         >
-          <SurfaceCard>
-            <Text style={[typography.micro, { color: theme.text.secondary }]}>
-              IN ARRIVO • MILESTONE 5
-            </Text>
-            <Text
-              style={[
-                typography.h2,
-                styles.sectionTitle,
-                { color: theme.text.primary },
-              ]}
-            >
-              Le mie Schede & Preset
-            </Text>
-            <Text style={[typography.caption, { color: theme.text.secondary }]}>
-              L&apos;editor schede e i 5 programmi pronti per l&apos;onboarding
-              saranno attivati nella Milestone 5. Intanto il catalogo SQLite da{' '}
-              {totalCount} esercizi è già operativo.
-            </Text>
-
-            <View style={styles.listStack}>
-              {PRESET_PREVIEW.map((item, index) => (
+          {routines.length === 0 && folders.length === 0 ? (
+            <SurfaceCard style={styles.emptyStateCard}>
+              <View style={styles.emptyStateInner}>
                 <View
-                  key={item.title}
                   style={[
-                    styles.previewItem,
-                    index > 0 && {
-                      borderTopWidth: theme.surface.borderWidth,
-                      borderTopColor: theme.surface.border,
-                      paddingTop: spacing.md,
-                    },
+                    styles.emptyIconCircle,
+                    { backgroundColor: theme.accent.positiveSoft },
                   ]}
                 >
-                  <View
-                    style={[
-                      styles.itemIcon,
-                      { backgroundColor: theme.surface.cardSubtle },
+                  <AppSymbol
+                    name="square.grid.2x2.fill"
+                    size={26}
+                    color={theme.accent.positive}
+                    weight="semibold"
+                  />
+                </View>
+
+                <Text
+                  style={[
+                    typography.h2,
+                    styles.emptyTitle,
+                    { color: theme.text.primary },
+                  ]}
+                >
+                  Costruisci le tue schede
+                </Text>
+
+                <Text
+                  style={[
+                    typography.caption,
+                    styles.emptySubtitle,
+                    { color: theme.text.secondary },
+                  ]}
+                >
+                  Organizza i tuoi allenamenti in Programmi (es. Upper / Lower,
+                  Push Pull Legs), imposta serie, recuperi e superserie e avvia
+                  con un tocco.
+                </Text>
+
+                <View style={styles.emptyActionsStack}>
+                  <Pressable
+                    onPress={() => handleOpenCreateRoutine(null)}
+                    accessibilityRole="button"
+                    accessibilityLabel="Crea la tua prima scheda"
+                    style={({ pressed }) => [
+                      styles.primaryCtaButton,
+                      {
+                        backgroundColor: theme.button.primaryBg,
+                        opacity: pressed ? 0.86 : 1,
+                        transform: [{ scale: pressed ? 0.985 : 1 }],
+                      },
                     ]}
                   >
                     <AppSymbol
-                      name={item.symbol}
+                      name="plus"
                       size={16}
-                      color={theme.text.primary}
+                      color={theme.button.primaryText}
+                      weight="bold"
+                    />
+                    <Text
+                      style={[
+                        typography.body,
+                        styles.primaryCtaLabel,
+                        { color: theme.button.primaryText },
+                      ]}
+                    >
+                      Nuova Scheda
+                    </Text>
+                  </Pressable>
+
+                  <Pressable
+                    onPress={() =>
+                      setFolderOverlay({ visible: true, mode: 'create' })
+                    }
+                    accessibilityRole="button"
+                    accessibilityLabel="Crea un nuovo programma"
+                    style={({ pressed }) => [
+                      styles.secondaryCtaButton,
+                      {
+                        backgroundColor: theme.button.secondaryBg,
+                        borderColor: theme.button.secondaryBorder,
+                        opacity: pressed ? 0.78 : 1,
+                      },
+                    ]}
+                  >
+                    <AppSymbol
+                      name="folder.badge.plus"
+                      size={16}
+                      color={theme.button.secondaryText}
                       weight="semibold"
                     />
-                  </View>
-                  <View style={styles.itemText}>
                     <Text
-                      style={[typography.body, { color: theme.text.primary }]}
+                      style={[
+                        typography.body,
+                        styles.secondaryCtaLabel,
+                        { color: theme.button.secondaryText },
+                      ]}
                     >
-                      {item.title}
+                      Nuovo Programma
                     </Text>
-                    <MonoText variant="caption" color={theme.text.secondary}>
-                      {item.meta}
-                    </MonoText>
+                  </Pressable>
+                </View>
+              </View>
+            </SurfaceCard>
+          ) : (
+            <View style={styles.sectionsStack}>
+              {/* Program / Folder Sections */}
+              {folders.map((folder, index) => {
+                const folderRoutines = routinesByFolderId.get(folder.id) ?? [];
+
+                return (
+                  <View key={folder.id} style={styles.folderSection}>
+                    <View style={styles.folderHeaderRow}>
+                      <View style={styles.folderHeaderLeft}>
+                        <View
+                          style={[
+                            styles.folderIconBox,
+                            { backgroundColor: theme.surface.cardSubtle },
+                          ]}
+                        >
+                          <AppSymbol
+                            name="folder.fill"
+                            size={15}
+                            color={theme.text.primary}
+                            weight="semibold"
+                          />
+                        </View>
+                        <View style={styles.folderTitleGroup}>
+                          <View style={styles.folderTitleLine}>
+                            <Text
+                              numberOfLines={1}
+                              style={[
+                                typography.h2,
+                                styles.folderNameText,
+                                { color: theme.text.primary },
+                              ]}
+                            >
+                              {folder.name}
+                            </Text>
+                            <MonoText
+                              variant="micro"
+                              color={theme.text.muted}
+                            >
+                              ({folderRoutines.length})
+                            </MonoText>
+                          </View>
+                          {folder.description ? (
+                            <Text
+                              numberOfLines={1}
+                              style={[
+                                typography.caption,
+                                { color: theme.text.secondary },
+                              ]}
+                            >
+                              {folder.description}
+                            </Text>
+                          ) : null}
+                        </View>
+                      </View>
+
+                      <View style={styles.folderHeaderActions}>
+                        <Pressable
+                          onPress={() => handleOpenCreateRoutine(folder.id)}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Aggiungi scheda a ${folder.name}`}
+                          style={({ pressed }) => [
+                            styles.folderIconAction,
+                            {
+                              backgroundColor: theme.accent.positiveSoft,
+                              opacity: pressed ? 0.72 : 1,
+                            },
+                          ]}
+                        >
+                          <AppSymbol
+                            name="plus"
+                            size={15}
+                            color={theme.accent.positive}
+                            weight="bold"
+                          />
+                        </Pressable>
+
+                        <Pressable
+                          onPress={() => handleOpenFolderMenu(folder, index)}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Gestisci programma ${folder.name}`}
+                          style={({ pressed }) => [
+                            styles.folderIconAction,
+                            {
+                              backgroundColor: theme.surface.cardSubtle,
+                              opacity: pressed ? 0.72 : 1,
+                            },
+                          ]}
+                        >
+                          <AppSymbol
+                            name="ellipsis"
+                            size={15}
+                            color={theme.text.secondary}
+                            weight="semibold"
+                          />
+                        </Pressable>
+                      </View>
+                    </View>
+
+                    {folderRoutines.length > 0 ? (
+                      <View style={styles.cardsStack}>
+                        {folderRoutines.map(renderRoutineCard)}
+                      </View>
+                    ) : (
+                      <SurfaceCard style={styles.emptyFolderCard}>
+                        <View style={styles.emptyFolderRow}>
+                          <Text
+                            style={[
+                              typography.caption,
+                              styles.emptyFolderText,
+                              { color: theme.text.muted },
+                            ]}
+                          >
+                            Nessuna scheda in questo programma.
+                          </Text>
+                          <Pressable
+                            onPress={() => handleOpenCreateRoutine(folder.id)}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Aggiungi prima scheda in ${folder.name}`}
+                            style={({ pressed }) => [
+                              styles.inlineAddButton,
+                              {
+                                backgroundColor: theme.surface.cardSubtle,
+                                opacity: pressed ? 0.72 : 1,
+                              },
+                            ]}
+                          >
+                            <AppSymbol
+                              name="plus"
+                              size={13}
+                              color={theme.accent.positive}
+                              weight="bold"
+                            />
+                            <Text
+                              style={[
+                                typography.caption,
+                                {
+                                  color: theme.accent.positive,
+                                  fontWeight: '600',
+                                },
+                              ]}
+                            >
+                              Aggiungi
+                            </Text>
+                          </Pressable>
+                        </View>
+                      </SurfaceCard>
+                    )}
+                  </View>
+                );
+              })}
+
+              {/* Unassigned Routines */}
+              {unassignedRoutines.length > 0 ? (
+                <View style={styles.folderSection}>
+                  {folders.length > 0 ? (
+                    <View style={styles.unassignedHeader}>
+                      <Text
+                        style={[
+                          typography.micro,
+                          { color: theme.text.secondary },
+                        ]}
+                      >
+                        SCHEDE SINGOLE ({unassignedRoutines.length})
+                      </Text>
+                    </View>
+                  ) : null}
+
+                  <View style={styles.cardsStack}>
+                    {unassignedRoutines.map(renderRoutineCard)}
                   </View>
                 </View>
-              ))}
+              ) : null}
             </View>
-
-            <Pressable
-              onPress={() => handleSegmentChange('catalog')}
-              accessibilityRole="button"
-              style={({ pressed }) => [
-                styles.openCatalogButton,
-                {
-                  backgroundColor: theme.button.primaryBg,
-                  opacity: pressed ? 0.86 : 1,
-                },
-              ]}
-            >
-              <AppSymbol
-                name="books.vertical.fill"
-                size={15}
-                color={theme.button.primaryText}
-                weight="semibold"
-              />
-              <Text
-                style={[
-                  typography.body,
-                  styles.openCatalogLabel,
-                  { color: theme.button.primaryText },
-                ]}
-              >
-                Esplora Catalogo ({totalCount})
-              </Text>
-            </Pressable>
-          </SurfaceCard>
+          )}
         </ScrollView>
       )}
+
+      <FolderEditorOverlay
+        visible={folderOverlay.visible}
+        mode={folderOverlay.visible ? folderOverlay.mode : 'create'}
+        initialName={
+          folderOverlay.visible && folderOverlay.mode === 'rename'
+            ? folderOverlay.folder.name
+            : ''
+        }
+        initialDescription={
+          folderOverlay.visible && folderOverlay.mode === 'rename'
+            ? folderOverlay.folder.description
+            : null
+        }
+        onCancel={() => setFolderOverlay({ visible: false })}
+        onSubmit={handleSubmitFolderOverlay}
+      />
     </ScreenBackground>
   );
 }
@@ -333,7 +1083,13 @@ const styles = StyleSheet.create({
     gap: spacing.md,
   },
   headerTextBlock: {
+    flex: 1,
     gap: 2,
+  },
+  headerActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
   },
   segmentedControl: {
     flexDirection: 'row',
@@ -343,7 +1099,7 @@ const styles = StyleSheet.create({
   },
   segmentTab: {
     flex: 1,
-    minHeight: 40,
+    minHeight: touchTargets.min,
     borderRadius: radii.pill,
     flexDirection: 'row',
     alignItems: 'center',
@@ -363,40 +1119,218 @@ const styles = StyleSheet.create({
     paddingHorizontal: layoutMetrics.screenPaddingHorizontal,
     gap: spacing.lg,
   },
-  sectionTitle: {
-    marginTop: 4,
-    marginBottom: spacing.xs,
+  sectionsStack: {
+    gap: spacing.xl,
   },
-  listStack: {
-    marginTop: spacing.lg,
+  folderSection: {
     gap: spacing.md,
   },
-  previewItem: {
+  folderHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.md,
+    justifyContent: 'space-between',
+    gap: spacing.sm,
   },
-  itemIcon: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+  folderHeaderLeft: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm + 2,
+  },
+  folderIconBox: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  itemText: {
+  folderTitleGroup: {
     flex: 1,
     gap: 2,
   },
-  openCatalogButton: {
-    marginTop: spacing.xl,
+  folderTitleLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs + 2,
+  },
+  folderNameText: {
+    flexShrink: 1,
+  },
+  folderHeaderActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs + 2,
+  },
+  folderIconAction: {
+    width: touchTargets.min,
+    height: touchTargets.min,
+    borderRadius: touchTargets.min / 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  unassignedHeader: {
+    paddingHorizontal: 2,
+  },
+  cardsStack: {
+    gap: spacing.md,
+  },
+  routineCard: {
+    width: '100%',
+  },
+  routineCardTop: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  routineTitlePressable: {
+    flex: 1,
+    minHeight: touchTargets.min,
+    justifyContent: 'center',
+    gap: 4,
+  },
+  routineMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  lastPerformedText: {
+    flexShrink: 1,
+  },
+  cardMenuButton: {
+    width: touchTargets.min,
+    height: touchTargets.min,
+    borderRadius: touchTargets.min / 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  exercisePreviewList: {
+    marginTop: spacing.md,
+    gap: 5,
+  },
+  previewLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  previewBullet: {
+    width: 4,
+    height: 4,
+    borderRadius: 2,
+  },
+  previewExerciseText: {
+    flex: 1,
+  },
+  moreExercisesText: {
+    marginTop: 2,
+    marginLeft: 12,
+  },
+  emptyRoutineHint: {
+    marginTop: spacing.md,
+  },
+  musclesRow: {
+    marginTop: spacing.md,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  muscleChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: radii.pill,
+  },
+  cardFooterRow: {
+    marginTop: spacing.lg,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  startRoutineButton: {
+    flex: 1,
     minHeight: touchTargets.sessionControl,
     borderRadius: radii.pill,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: spacing.xs + 2,
+    paddingHorizontal: spacing.lg,
+  },
+  startRoutineLabel: {
+    fontWeight: '700',
+  },
+  emptyFolderCard: {
+    width: '100%',
+  },
+  emptyFolderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     gap: spacing.sm,
   },
-  openCatalogLabel: {
+  emptyFolderText: {
+    flex: 1,
+  },
+  inlineAddButton: {
+    minHeight: touchTargets.min,
+    paddingHorizontal: spacing.md,
+    borderRadius: radii.pill,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  emptyStateCard: {
+    marginTop: spacing.sm,
+  },
+  emptyStateInner: {
+    alignItems: 'center',
+    paddingVertical: spacing.lg,
+    gap: spacing.md,
+  },
+  emptyIconCircle: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyTitle: {
+    textAlign: 'center',
+  },
+  emptySubtitle: {
+    textAlign: 'center',
+    maxWidth: 320,
+  },
+  emptyActionsStack: {
+    width: '100%',
+    marginTop: spacing.sm,
+    gap: spacing.sm,
+  },
+  primaryCtaButton: {
+    width: '100%',
+    minHeight: touchTargets.sessionControl + 4,
+    borderRadius: radii.pill,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xs + 2,
+    paddingHorizontal: spacing.xl,
+  },
+  primaryCtaLabel: {
     fontWeight: '700',
+  },
+  secondaryCtaButton: {
+    width: '100%',
+    minHeight: touchTargets.sessionControl,
+    borderRadius: radii.pill,
+    borderWidth: 0.75,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xs + 2,
+    paddingHorizontal: spacing.xl,
+  },
+  secondaryCtaLabel: {
+    fontWeight: '600',
   },
 });

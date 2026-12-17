@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics';
-import { useRouter } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Platform,
   Pressable,
@@ -11,6 +11,17 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import {
+  formatCompactSetsNumber,
+} from '@/components/history/historyHelpers';
+import { WeeklyMuscleVolumeCard } from '@/components/history/WeeklyMuscleVolumeCard';
+import {
+  formatRoutineLastPerformed,
+  isSessionLaunchLocked,
+  launchSessionFromRoutine,
+  releaseSessionLaunchLock,
+  tryAcquireSessionLaunchLock,
+} from '@/components/routines/routineHelpers';
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { LiquidGlassButton } from '@/components/ui/LiquidGlassButton';
 import { MonoText } from '@/components/ui/MonoText';
@@ -18,6 +29,7 @@ import { ScreenBackground } from '@/components/ui/ScreenBackground';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
 import { formatWeight } from '@/domain/units';
 import { useActiveSessionStore } from '@/store/activeSessionStore';
+import { useRoutineStore } from '@/store/routineStore';
 import { useAppTheme } from '@/store/themeStore';
 import {
   layoutMetrics,
@@ -89,15 +101,31 @@ export default function WorkoutScreen() {
   );
   const recentSessions = useActiveSessionStore((state) => state.recentSessions);
   const weeklySummary = useActiveSessionStore((state) => state.weeklySummary);
+  const weeklyMuscleVolume = useActiveSessionStore(
+    (state) => state.weeklyMuscleVolume,
+  );
+  const refreshHistorySummary = useActiveSessionStore(
+    (state) => state.refreshHistorySummary,
+  );
   const globalWeightUnit = useActiveSessionStore(
     (state) => state.globalWeightUnit,
   );
   const startEmptySession = useActiveSessionStore(
     (state) => state.startEmptySession,
   );
+  const routines = useRoutineStore((state) => state.routines);
 
   const [nowMs, setNowMs] = useState(() => Date.now());
-  const lastNavigateAtRef = useRef(0);
+  const navLockRef = useRef(false);
+  const pushLockRef = useRef(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      navLockRef.current = false;
+      pushLockRef.current = false;
+      refreshHistorySummary();
+    }, [refreshHistorySummary]),
+  );
 
   useEffect(() => {
     if (!session) {
@@ -117,34 +145,61 @@ export default function WorkoutScreen() {
     layoutMetrics.nativeTabBarClearance +
     (pillVisible ? layoutMetrics.accessoryClearance : spacing.lg);
 
-  const lastCompleted = recentSessions[0] ?? null;
+  const visibleRecentSessions = recentSessions.slice(0, 3);
+  const quickRoutines = [...routines]
+    .sort((a, b) => {
+      const timeA = a.lastPerformedAtMs ?? 0;
+      const timeB = b.lastPerformedAtMs ?? 0;
+      if (timeA !== timeB) {
+        return timeB - timeA;
+      }
+      return b.updatedAtMs - a.updatedAtMs;
+    })
+    .slice(0, 4);
+
+  const lockPushBriefly = (): boolean => {
+    if (pushLockRef.current) {
+      return false;
+    }
+    pushLockRef.current = true;
+    setTimeout(() => {
+      pushLockRef.current = false;
+    }, 500);
+    return true;
+  };
 
   const navigateToActiveSession = () => {
-    const now = Date.now();
     if (
       useActiveSessionStore.getState().isSessionScreenOpen ||
-      now - lastNavigateAtRef.current < 600
+      navLockRef.current
     ) {
       return;
     }
-    lastNavigateAtRef.current = now;
+    navLockRef.current = true;
+    setTimeout(() => {
+      navLockRef.current = false;
+    }, 600);
     router.navigate('/active-session');
   };
 
   const handleStartFreeSession = () => {
-    const now = Date.now();
-    if (
-      useActiveSessionStore.getState().isSessionScreenOpen ||
-      now - lastNavigateAtRef.current < 600
-    ) {
+    if (navLockRef.current || !tryAcquireSessionLaunchLock()) {
       return;
     }
-    if (Platform.OS !== 'web') {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+    try {
+      if (Platform.OS !== 'web') {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+      }
+      startEmptySession('Allenamento Libero');
+      navLockRef.current = true;
+      setTimeout(() => {
+        navLockRef.current = false;
+      }, 600);
+      router.navigate('/active-session');
+      releaseSessionLaunchLock(750);
+    } catch {
+      releaseSessionLaunchLock(0);
     }
-    startEmptySession('Allenamento Libero');
-    lastNavigateAtRef.current = now;
-    router.navigate('/active-session');
   };
 
   const handleResumeSession = () => {
@@ -152,6 +207,57 @@ export default function WorkoutScreen() {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     }
     navigateToActiveSession();
+  };
+
+  const handleQuickStartRoutine = (routineId: string, routineName: string) => {
+    if (isSessionLaunchLocked() || navLockRef.current) {
+      return;
+    }
+    launchSessionFromRoutine({
+      routineId,
+      routineName,
+      onNavigateToSession: navigateToActiveSession,
+    });
+  };
+
+  const handleOpenAllRoutines = () => {
+    if (Platform.OS !== 'web') {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    }
+    router.navigate('/(tabs)/routines');
+  };
+
+  const handleCreateFirstRoutine = () => {
+    if (!lockPushBriefly()) {
+      return;
+    }
+    if (Platform.OS !== 'web') {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    }
+    router.push('/routine-editor');
+  };
+
+  const handleOpenHistory = () => {
+    if (!lockPushBriefly()) {
+      return;
+    }
+    if (Platform.OS !== 'web') {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    }
+    router.push('/history');
+  };
+
+  const handleOpenSessionDetail = (sessionId: string) => {
+    if (!lockPushBriefly()) {
+      return;
+    }
+    if (Platform.OS !== 'web') {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    }
+    router.push({
+      pathname: '/session-detail',
+      params: { id: sessionId },
+    });
   };
 
   return (
@@ -362,6 +468,164 @@ export default function WorkoutScreen() {
           </SurfaceCard>
         )}
 
+        {/* Quick Routines Section */}
+        <SurfaceCard>
+          <View style={styles.sectionHeaderRow}>
+            <View style={styles.sectionHeaderTextBlock}>
+              <Text style={[typography.micro, { color: theme.text.secondary }]}>
+                AVVIO DA PROGRAMMA
+              </Text>
+              <Text style={[typography.h2, { color: theme.text.primary }]}>
+                Le tue Schede
+              </Text>
+            </View>
+
+            <Pressable
+              onPress={handleOpenAllRoutines}
+              accessibilityRole="button"
+              accessibilityLabel="Vedi tutte le schede"
+              style={({ pressed }) => [
+                styles.seeAllButton,
+                { opacity: pressed ? 0.68 : 1 },
+              ]}
+            >
+              <Text
+                style={[
+                  typography.caption,
+                  styles.seeAllLabel,
+                  { color: theme.accent.positive },
+                ]}
+              >
+                Vedi tutte
+              </Text>
+              <AppSymbol
+                name="chevron.right"
+                size={12}
+                color={theme.accent.positive}
+                weight="bold"
+              />
+            </Pressable>
+          </View>
+
+          {quickRoutines.length > 0 ? (
+            <View style={styles.quickRoutinesList}>
+              {quickRoutines.map((routine, index) => (
+                <Pressable
+                  key={routine.id}
+                  onPress={() =>
+                    handleQuickStartRoutine(routine.id, routine.name)
+                  }
+                  accessibilityRole="button"
+                  accessibilityLabel={`Avvia scheda ${routine.name}`}
+                  style={({ pressed }) => [
+                    styles.quickRoutineRow,
+                    index > 0 && {
+                      borderTopColor: theme.surface.border,
+                      borderTopWidth: theme.surface.borderWidth,
+                      paddingTop: spacing.md,
+                    },
+                    { opacity: pressed ? 0.72 : 1 },
+                  ]}
+                >
+                  <View style={styles.quickRoutineInfo}>
+                    <View style={styles.quickRoutineTitleLine}>
+                      <Text
+                        numberOfLines={1}
+                        style={[
+                          typography.body,
+                          styles.quickRoutineName,
+                          { color: theme.text.primary },
+                        ]}
+                      >
+                        {routine.name}
+                      </Text>
+                      {routine.folderName ? (
+                        <View
+                          style={[
+                            styles.folderTagPill,
+                            { backgroundColor: theme.surface.cardSubtle },
+                          ]}
+                        >
+                          <Text
+                            numberOfLines={1}
+                            style={[
+                              typography.micro,
+                              { color: theme.text.secondary },
+                            ]}
+                          >
+                            {routine.folderName}
+                          </Text>
+                        </View>
+                      ) : null}
+                    </View>
+                    <MonoText variant="caption" color={theme.text.secondary}>
+                      {routine.exerciseCount} esercizi ·{' '}
+                      {routine.totalSetsCount} serie ·{' '}
+                      {formatRoutineLastPerformed(routine.lastPerformedAtMs)}
+                    </MonoText>
+                  </View>
+
+                  <View
+                    style={[
+                      styles.quickPlayBadge,
+                      { backgroundColor: theme.accent.positiveSoft },
+                    ]}
+                  >
+                    <AppSymbol
+                      name="play.fill"
+                      size={13}
+                      color={theme.accent.positive}
+                      weight="bold"
+                    />
+                  </View>
+                </Pressable>
+              ))}
+            </View>
+          ) : (
+            <View style={styles.emptyRoutinesRow}>
+              <Text
+                style={[
+                  typography.caption,
+                  styles.emptyRoutinesText,
+                  { color: theme.text.secondary },
+                ]}
+              >
+                Crea schede riutilizzabili con esercizi, serie target e recuperi
+                pronti al tocco.
+              </Text>
+              <Pressable
+                onPress={handleCreateFirstRoutine}
+                accessibilityRole="button"
+                accessibilityLabel="Crea nuova scheda"
+                style={({ pressed }) => [
+                  styles.createRoutinePill,
+                  {
+                    backgroundColor: theme.button.secondaryBg,
+                    borderColor: theme.button.secondaryBorder,
+                    opacity: pressed ? 0.76 : 1,
+                  },
+                ]}
+              >
+                <AppSymbol
+                  name="plus"
+                  size={14}
+                  color={theme.accent.positive}
+                  weight="bold"
+                />
+                <Text
+                  style={[
+                    typography.caption,
+                    styles.createRoutineLabel,
+                    { color: theme.text.primary },
+                  ]}
+                >
+                  Nuova Scheda
+                </Text>
+              </Pressable>
+            </View>
+          )}
+        </SurfaceCard>
+
         {/* Weekly Summary Card */}
         <SurfaceCard>
           <View style={styles.sectionHeaderRow}>
@@ -442,109 +706,164 @@ export default function WorkoutScreen() {
           </View>
         </SurfaceCard>
 
-        {/* Last Completed Session */}
+        {/* Weekly Muscle Volume Card */}
+        <WeeklyMuscleVolumeCard items={weeklyMuscleVolume} />
+
+        {/* Recent Completed Sessions */}
         <SurfaceCard>
           <View style={styles.sectionHeaderRow}>
-            <Text style={[typography.micro, { color: theme.text.secondary }]}>
-              ULTIMA SESSIONE
-            </Text>
-            {lastCompleted ? (
-              <MonoText variant="caption" color={theme.text.muted}>
-                {formatSessionDate(lastCompleted.endedAtMs)}
-              </MonoText>
-            ) : null}
+            <View style={styles.sectionHeaderTextBlock}>
+              <Text style={[typography.micro, { color: theme.text.secondary }]}>
+                STORICO RECENTE
+              </Text>
+              <Text style={[typography.h2, { color: theme.text.primary }]}>
+                Ultime Sessioni
+              </Text>
+            </View>
+
+            <Pressable
+              onPress={handleOpenHistory}
+              accessibilityRole="button"
+              accessibilityLabel="Vedi tutto lo storico"
+              style={({ pressed }) => [
+                styles.seeAllButton,
+                { opacity: pressed ? 0.68 : 1 },
+              ]}
+            >
+              <Text
+                style={[
+                  typography.caption,
+                  styles.seeAllLabel,
+                  { color: theme.accent.positive },
+                ]}
+              >
+                Vedi tutto lo storico
+              </Text>
+              <AppSymbol
+                name="chevron.right"
+                size={12}
+                color={theme.accent.positive}
+                weight="bold"
+              />
+            </Pressable>
           </View>
 
-          {lastCompleted ? (
-            <View style={styles.lastSessionBody}>
-              <View style={styles.lastSessionTitleRow}>
-                <Text
-                  numberOfLines={1}
-                  style={[
-                    typography.h2,
-                    styles.lastSessionTitle,
-                    { color: theme.text.primary },
+          {visibleRecentSessions.length > 0 ? (
+            <View style={styles.recentSessionsList}>
+              {visibleRecentSessions.map((item, idx) => (
+                <Pressable
+                  key={item.id}
+                  onPress={() => handleOpenSessionDetail(item.id)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Apri dettaglio sessione ${item.title}`}
+                  style={({ pressed }) => [
+                    styles.recentSessionRow,
+                    idx > 0 && {
+                      borderTopColor: theme.surface.border,
+                      borderTopWidth: theme.surface.borderWidth,
+                      paddingTop: spacing.md,
+                    },
+                    { opacity: pressed ? 0.72 : 1 },
                   ]}
                 >
-                  {lastCompleted.title}
-                </Text>
+                  <View style={styles.lastSessionTitleRow}>
+                    <Text
+                      numberOfLines={1}
+                      style={[
+                        typography.body,
+                        styles.recentSessionTitle,
+                        { color: theme.text.primary },
+                      ]}
+                    >
+                      {item.title}
+                    </Text>
 
-                {lastCompleted.prCount > 0 ? (
-                  <View
-                    style={[
-                      styles.prBadge,
-                      { backgroundColor: theme.accent.prSoft },
-                    ]}
-                  >
-                    <AppSymbol
-                      name="trophy.fill"
-                      size={11}
-                      color={theme.accent.pr}
-                      weight="semibold"
-                    />
-                    <MonoText variant="micro" color={theme.accent.pr}>
-                      {lastCompleted.prCount} PR
-                    </MonoText>
+                    <View style={styles.recentSessionTopRight}>
+                      {item.prCount > 0 ? (
+                        <View
+                          style={[
+                            styles.prBadge,
+                            { backgroundColor: theme.accent.prSoft },
+                          ]}
+                        >
+                          <AppSymbol
+                            name="trophy.fill"
+                            size={11}
+                            color={theme.accent.pr}
+                            weight="semibold"
+                          />
+                          <MonoText variant="micro" color={theme.accent.pr}>
+                            {item.prCount} PR
+                          </MonoText>
+                        </View>
+                      ) : null}
+                      <AppSymbol
+                        name="chevron.right"
+                        size={12}
+                        color={theme.text.muted}
+                        weight="semibold"
+                      />
+                    </View>
                   </View>
-                ) : null}
-              </View>
 
-              <View style={styles.lastSessionStatsGrid}>
-                <View
-                  style={[
-                    styles.lastStatChip,
-                    { backgroundColor: theme.surface.cardSubtle },
-                  ]}
-                >
-                  <AppSymbol
-                    name="clock"
-                    size={13}
-                    color={theme.accent.rest}
-                    weight="semibold"
-                  />
-                  <MonoText variant="caption" color={theme.text.primary}>
-                    {formatDurationMinutes(lastCompleted.durationSec)}
+                  <MonoText variant="caption" color={theme.text.muted}>
+                    {formatSessionDate(item.startedAtMs)}
                   </MonoText>
-                </View>
 
-                <View
-                  style={[
-                    styles.lastStatChip,
-                    { backgroundColor: theme.surface.cardSubtle },
-                  ]}
-                >
-                  <AppSymbol
-                    name="scalemass"
-                    size={13}
-                    color={theme.text.secondary}
-                    weight="semibold"
-                  />
-                  <MonoText variant="caption" color={theme.text.primary}>
-                    {formatWeight(
-                      lastCompleted.totalVolumeKg,
-                      globalWeightUnit,
-                      0,
-                    )}
-                  </MonoText>
-                </View>
+                  <View style={styles.lastSessionStatsGrid}>
+                    <View
+                      style={[
+                        styles.lastStatChip,
+                        { backgroundColor: theme.surface.cardSubtle },
+                      ]}
+                    >
+                      <AppSymbol
+                        name="clock"
+                        size={12}
+                        color={theme.accent.rest}
+                        weight="semibold"
+                      />
+                      <MonoText variant="caption" color={theme.text.primary}>
+                        {formatDurationMinutes(item.durationSec)}
+                      </MonoText>
+                    </View>
 
-                <View
-                  style={[
-                    styles.lastStatChip,
-                    { backgroundColor: theme.surface.cardSubtle },
-                  ]}
-                >
-                  <AppSymbol
-                    name="flame"
-                    size={13}
-                    color={theme.accent.positive}
-                    weight="semibold"
-                  />
-                  <MonoText variant="caption" color={theme.text.primary}>
-                    {lastCompleted.workingSetsCount} serie
-                  </MonoText>
-                </View>
-              </View>
+                    <View
+                      style={[
+                        styles.lastStatChip,
+                        { backgroundColor: theme.surface.cardSubtle },
+                      ]}
+                    >
+                      <AppSymbol
+                        name="scalemass"
+                        size={12}
+                        color={theme.text.secondary}
+                        weight="semibold"
+                      />
+                      <MonoText variant="caption" color={theme.text.primary}>
+                        {formatWeight(item.totalVolumeKg, globalWeightUnit, 0)}
+                      </MonoText>
+                    </View>
+
+                    <View
+                      style={[
+                        styles.lastStatChip,
+                        { backgroundColor: theme.surface.cardSubtle },
+                      ]}
+                    >
+                      <AppSymbol
+                        name="flame"
+                        size={12}
+                        color={theme.accent.positive}
+                        weight="semibold"
+                      />
+                      <MonoText variant="caption" color={theme.text.primary}>
+                        {formatCompactSetsNumber(item.workingSetsCount)} serie
+                      </MonoText>
+                    </View>
+                  </View>
+                </Pressable>
+              ))}
             </View>
           ) : (
             <View style={styles.emptyHistoryBox}>
@@ -562,7 +881,7 @@ export default function WorkoutScreen() {
                 ]}
               >
                 Nessuna sessione conclusa nello storico locale. Avvia il tuo
-                primo allenamento libero per tracciare volumi e PR.
+                primo allenamento per tracciare volumi e PR.
               </Text>
             </View>
           )}
@@ -648,6 +967,79 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: spacing.sm,
   },
+  sectionHeaderTextBlock: {
+    flex: 1,
+    gap: 2,
+  },
+  seeAllButton: {
+    minHeight: touchTargets.min,
+    paddingHorizontal: spacing.xs + 2,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+  },
+  seeAllLabel: {
+    fontWeight: '600',
+  },
+  quickRoutinesList: {
+    marginTop: spacing.md,
+    gap: spacing.md,
+  },
+  quickRoutineRow: {
+    minHeight: touchTargets.sessionControl,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+  },
+  quickRoutineInfo: {
+    flex: 1,
+    gap: 3,
+  },
+  quickRoutineTitleLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs + 2,
+  },
+  quickRoutineName: {
+    flexShrink: 1,
+    fontWeight: '600',
+  },
+  folderTagPill: {
+    maxWidth: 120,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: radii.pill,
+  },
+  quickPlayBadge: {
+    width: touchTargets.min,
+    height: touchTargets.min,
+    borderRadius: touchTargets.min / 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyRoutinesRow: {
+    marginTop: spacing.md,
+    gap: spacing.md,
+  },
+  emptyRoutinesText: {
+    lineHeight: 19,
+  },
+  createRoutinePill: {
+    alignSelf: 'flex-start',
+    minHeight: touchTargets.min,
+    paddingHorizontal: spacing.lg,
+    borderRadius: radii.pill,
+    borderWidth: 0.75,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xs + 2,
+  },
+  createRoutineLabel: {
+    fontWeight: '600',
+  },
   weeklyMetricsRow: {
     marginTop: spacing.lg,
     flexDirection: 'row',
@@ -672,18 +1064,28 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     borderRadius: radii.pill,
   },
-  lastSessionBody: {
+  recentSessionsList: {
     marginTop: spacing.md,
     gap: spacing.md,
+  },
+  recentSessionRow: {
+    minHeight: touchTargets.sessionControl,
+    gap: spacing.xs + 2,
+  },
+  recentSessionTitle: {
+    flex: 1,
+    fontWeight: '600',
+  },
+  recentSessionTopRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs + 2,
   },
   lastSessionTitleRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: spacing.sm,
-  },
-  lastSessionTitle: {
-    flex: 1,
   },
   lastSessionStatsGrid: {
     flexDirection: 'row',
