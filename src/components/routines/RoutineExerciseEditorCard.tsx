@@ -21,14 +21,16 @@ import {
   formatRepsRangeDisplay,
   formatRoutineDistanceDisplay,
   formatRoutineDurationDisplay,
-  parseRepsRangeInput,
-  parseRoutineDistanceToMeters,
-  parseRoutineDurationInput,
+  sanitizeRoutineRepsRangeText,
+  sanitizeRoutineWeightText,
+  validateRoutineDistanceDraft,
+  validateRoutineDurationDraft,
+  validateRoutineRepsRangeDraft,
+  validateRoutineWeightDraft,
 } from '@/domain/routines';
 import {
   formatRestDurationCompact,
   formatWeightInputDisplay,
-  parseWeightInputToKg,
   type SupersetBadgeInfo,
 } from '@/domain/sessionTools';
 import {
@@ -36,6 +38,7 @@ import {
   type DistanceUnit,
   type WeightUnit,
 } from '@/domain/units';
+import { sanitizeNumericText } from '@/domain/validation';
 import { useAppTheme } from '@/store/themeStore';
 import {
   radii,
@@ -63,6 +66,8 @@ export interface RoutineDraftExercise {
   readonly exercise: Exercise;
 }
 
+export type RoutineSetInputField = 'weight' | 'reps' | 'duration' | 'distance';
+
 export interface RoutineExerciseEditorCardProps {
   item: RoutineDraftExercise;
   isFirst: boolean;
@@ -71,6 +76,7 @@ export interface RoutineExerciseEditorCardProps {
   supersetBadge?: SupersetBadgeInfo;
   globalWeightUnit: WeightUnit;
   globalDistanceUnit: DistanceUnit;
+  userBodyWeightKg: number | null;
   onOpenExerciseDetail: (exerciseId: string) => void;
   onOpenRestPicker: (draftExerciseId: string) => void;
   onRequestLinkSuperset: (draftExerciseId: string) => void;
@@ -82,6 +88,11 @@ export interface RoutineExerciseEditorCardProps {
   onAddSet: () => void;
   onRemoveSet: (setId: string) => void;
   onUpdateSet: (setId: string, patch: Partial<RoutineTargetSet>) => void;
+  onFieldErrorChange?: (
+    setId: string,
+    field: RoutineSetInputField,
+    error: string | null,
+  ) => void;
 }
 
 const SET_TYPE_OPTIONS: readonly { type: SetType; label: string }[] = [
@@ -92,7 +103,13 @@ const SET_TYPE_OPTIONS: readonly { type: SetType; label: string }[] = [
   { type: 'F', label: 'Cedimento (F)' },
 ];
 
-type SetInputField = 'weight' | 'reps' | 'duration' | 'distance';
+type SetInputField = RoutineSetInputField;
+const ALL_SET_INPUT_FIELDS: readonly SetInputField[] = [
+  'weight',
+  'reps',
+  'duration',
+  'distance',
+];
 
 function triggerLightHaptic(): void {
   if (Platform.OS !== 'web') {
@@ -140,6 +157,7 @@ export function RoutineExerciseEditorCard({
   supersetBadge,
   globalWeightUnit,
   globalDistanceUnit,
+  userBodyWeightKg,
   onOpenExerciseDetail,
   onOpenRestPicker,
   onRequestLinkSuperset,
@@ -151,9 +169,11 @@ export function RoutineExerciseEditorCard({
   onAddSet,
   onRemoveSet,
   onUpdateSet,
+  onFieldErrorChange,
 }: RoutineExerciseEditorCardProps) {
   const { theme } = useAppTheme();
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [showNotesField, setShowNotesField] = useState(
     Boolean(item.recurringNotes && item.recurringNotes.trim().length > 0),
   );
@@ -165,9 +185,38 @@ export function RoutineExerciseEditorCard({
   const trackingMode = item.exercise.trackingMode;
   const trackingBadge = getTrackingBadge(item.exercise);
   const isBodyweight = trackingMode === 'bodyweight';
+  const allowSignedLoad = isBodyweight || trackingMode === 'timed';
 
   const makeDraftKey = (setId: string, field: SetInputField) =>
     `${setId}:${field}`;
+
+  const setFieldValidationError = (
+    setId: string,
+    field: SetInputField,
+    badgeLabel: string,
+    error: string | null,
+  ) => {
+    const key = makeDraftKey(setId, field);
+    setFieldErrors((prev) => {
+      if (error === null) {
+        if (!(key in prev)) {
+          return prev;
+        }
+        const next = { ...prev };
+        delete next[key];
+        return next;
+      }
+      if (prev[key] === error) {
+        return prev;
+      }
+      return { ...prev, [key]: error };
+    });
+    onFieldErrorChange?.(
+      setId,
+      field,
+      error ? `${item.exercise.name} (serie ${badgeLabel}): ${error}` : null,
+    );
+  };
 
   const clearDraftKey = (setId: string, field: SetInputField) => {
     const key = makeDraftKey(setId, field);
@@ -181,6 +230,26 @@ export function RoutineExerciseEditorCard({
     });
   };
 
+  const clearAllSetState = (setId: string) => {
+    setDrafts((prev) => {
+      const next = { ...prev };
+      for (const f of ALL_SET_INPUT_FIELDS) {
+        delete next[makeDraftKey(setId, f)];
+      }
+      return next;
+    });
+    setFieldErrors((prev) => {
+      const next = { ...prev };
+      for (const f of ALL_SET_INPUT_FIELDS) {
+        delete next[makeDraftKey(setId, f)];
+      }
+      return next;
+    });
+    for (const f of ALL_SET_INPUT_FIELDS) {
+      onFieldErrorChange?.(setId, f, null);
+    }
+  };
+
   const getFieldText = (setItem: RoutineTargetSet, field: SetInputField): string => {
     const key = makeDraftKey(setItem.id, field);
     if (key in drafts) {
@@ -189,7 +258,7 @@ export function RoutineExerciseEditorCard({
 
     switch (field) {
       case 'weight':
-        return formatWeightInputDisplay(setItem.weightKg, unit, isBodyweight);
+        return formatWeightInputDisplay(setItem.weightKg, unit, allowSignedLoad);
       case 'reps':
         return formatRepsRangeDisplay(setItem.reps, setItem.repsMax);
       case 'duration':
@@ -205,44 +274,175 @@ export function RoutineExerciseEditorCard({
     }
   };
 
-  const handleWeightChange = (setItem: RoutineTargetSet, text: string) => {
+  const hasFieldError = (setId: string, field: SetInputField): boolean =>
+    Boolean(fieldErrors[makeDraftKey(setId, field)]);
+
+  const handleWeightChange = (
+    setItem: RoutineTargetSet,
+    badgeLabel: string,
+    text: string,
+  ) => {
+    const cleaned = sanitizeRoutineWeightText(text, allowSignedLoad);
     const key = makeDraftKey(setItem.id, 'weight');
-    setDrafts((prev) => ({ ...prev, [key]: text }));
+    setDrafts((prev) => ({ ...prev, [key]: cleaned }));
 
-    const parsed = parseWeightInputToKg(text, unit, isBodyweight);
-    if (parsed.valid) {
-      onUpdateSet(setItem.id, { weightKg: parsed.value });
+    const result = validateRoutineWeightDraft(cleaned, {
+      trackingMode,
+      weightUnit: unit,
+      userBodyWeightKg,
+    });
+    if (result.ok) {
+      onUpdateSet(setItem.id, { weightKg: result.value });
+      setFieldValidationError(setItem.id, 'weight', badgeLabel, null);
+    } else {
+      setFieldValidationError(setItem.id, 'weight', badgeLabel, result.error);
     }
   };
 
-  const handleRepsChange = (setItem: RoutineTargetSet, text: string) => {
+  const handleWeightBlur = (setItem: RoutineTargetSet, badgeLabel: string) => {
+    const key = makeDraftKey(setItem.id, 'weight');
+    if (!(key in drafts)) {
+      return;
+    }
+    const raw = drafts[key];
+    const trimmed = raw.trim();
+    if (trimmed.length === 0 || trimmed === '+' || trimmed === '-') {
+      onUpdateSet(setItem.id, { weightKg: null });
+      clearDraftKey(setItem.id, 'weight');
+      setFieldValidationError(setItem.id, 'weight', badgeLabel, null);
+      return;
+    }
+
+    const result = validateRoutineWeightDraft(raw, {
+      trackingMode,
+      weightUnit: unit,
+      userBodyWeightKg,
+    });
+    if (result.ok) {
+      onUpdateSet(setItem.id, { weightKg: result.value });
+      clearDraftKey(setItem.id, 'weight');
+      setFieldValidationError(setItem.id, 'weight', badgeLabel, null);
+    } else {
+      setFieldValidationError(setItem.id, 'weight', badgeLabel, result.error);
+    }
+  };
+
+  const handleRepsChange = (
+    setItem: RoutineTargetSet,
+    badgeLabel: string,
+    text: string,
+  ) => {
+    const cleaned = sanitizeRoutineRepsRangeText(text);
     const key = makeDraftKey(setItem.id, 'reps');
-    setDrafts((prev) => ({ ...prev, [key]: text }));
+    setDrafts((prev) => ({ ...prev, [key]: cleaned }));
 
-    const parsed = parseRepsRangeInput(text);
-    if (parsed.valid) {
-      onUpdateSet(setItem.id, { reps: parsed.reps, repsMax: parsed.repsMax });
+    const result = validateRoutineRepsRangeDraft(cleaned);
+    if (result.ok) {
+      onUpdateSet(setItem.id, {
+        reps: result.value.reps,
+        repsMax: result.value.repsMax,
+      });
+      setFieldValidationError(setItem.id, 'reps', badgeLabel, null);
+    } else {
+      setFieldValidationError(setItem.id, 'reps', badgeLabel, result.error);
     }
   };
 
-  const handleDurationChange = (setItem: RoutineTargetSet, text: string) => {
-    const key = makeDraftKey(setItem.id, 'duration');
-    setDrafts((prev) => ({ ...prev, [key]: text }));
+  const handleRepsBlur = (setItem: RoutineTargetSet, badgeLabel: string) => {
+    const key = makeDraftKey(setItem.id, 'reps');
+    if (!(key in drafts)) {
+      return;
+    }
+    const result = validateRoutineRepsRangeDraft(drafts[key]);
+    if (result.ok) {
+      onUpdateSet(setItem.id, {
+        reps: result.value.reps,
+        repsMax: result.value.repsMax,
+      });
+      clearDraftKey(setItem.id, 'reps');
+      setFieldValidationError(setItem.id, 'reps', badgeLabel, null);
+    } else {
+      setFieldValidationError(setItem.id, 'reps', badgeLabel, result.error);
+    }
+  };
 
+  const handleDurationChange = (
+    setItem: RoutineTargetSet,
+    badgeLabel: string,
+    text: string,
+  ) => {
     const mode = trackingMode === 'cardio' ? 'cardio' : 'timed';
-    const parsed = parseRoutineDurationInput(text, mode);
-    if (parsed.valid) {
-      onUpdateSet(setItem.id, { durationSec: parsed.value });
+    const cleaned =
+      mode === 'cardio'
+        ? text.replace(/[^0-9:.,]/g, '')
+        : sanitizeNumericText(text, { decimal: false });
+    const key = makeDraftKey(setItem.id, 'duration');
+    setDrafts((prev) => ({ ...prev, [key]: cleaned }));
+
+    const result = validateRoutineDurationDraft(cleaned, mode);
+    if (result.ok) {
+      onUpdateSet(setItem.id, { durationSec: result.value });
+      setFieldValidationError(setItem.id, 'duration', badgeLabel, null);
+    } else {
+      setFieldValidationError(setItem.id, 'duration', badgeLabel, result.error);
     }
   };
 
-  const handleDistanceChange = (setItem: RoutineTargetSet, text: string) => {
-    const key = makeDraftKey(setItem.id, 'distance');
-    setDrafts((prev) => ({ ...prev, [key]: text }));
+  const handleDurationBlur = (
+    setItem: RoutineTargetSet,
+    badgeLabel: string,
+  ) => {
+    const key = makeDraftKey(setItem.id, 'duration');
+    if (!(key in drafts)) {
+      return;
+    }
+    const mode = trackingMode === 'cardio' ? 'cardio' : 'timed';
+    const result = validateRoutineDurationDraft(drafts[key], mode);
+    if (result.ok) {
+      onUpdateSet(setItem.id, { durationSec: result.value });
+      clearDraftKey(setItem.id, 'duration');
+      setFieldValidationError(setItem.id, 'duration', badgeLabel, null);
+    } else {
+      setFieldValidationError(setItem.id, 'duration', badgeLabel, result.error);
+    }
+  };
 
-    const parsed = parseRoutineDistanceToMeters(text, globalDistanceUnit);
-    if (parsed.valid) {
-      onUpdateSet(setItem.id, { distanceM: parsed.value });
+  const handleDistanceChange = (
+    setItem: RoutineTargetSet,
+    badgeLabel: string,
+    text: string,
+  ) => {
+    const cleaned = sanitizeNumericText(text, { decimal: true });
+    const key = makeDraftKey(setItem.id, 'distance');
+    setDrafts((prev) => ({ ...prev, [key]: cleaned }));
+
+    const result = validateRoutineDistanceDraft(cleaned, globalDistanceUnit);
+    if (result.ok) {
+      onUpdateSet(setItem.id, { distanceM: result.value });
+      setFieldValidationError(setItem.id, 'distance', badgeLabel, null);
+    } else {
+      setFieldValidationError(setItem.id, 'distance', badgeLabel, result.error);
+    }
+  };
+
+  const handleDistanceBlur = (
+    setItem: RoutineTargetSet,
+    badgeLabel: string,
+  ) => {
+    const key = makeDraftKey(setItem.id, 'distance');
+    if (!(key in drafts)) {
+      return;
+    }
+    const result = validateRoutineDistanceDraft(
+      drafts[key],
+      globalDistanceUnit,
+    );
+    if (result.ok) {
+      onUpdateSet(setItem.id, { distanceM: result.value });
+      clearDraftKey(setItem.id, 'distance');
+      setFieldValidationError(setItem.id, 'distance', badgeLabel, null);
+    } else {
+      setFieldValidationError(setItem.id, 'distance', badgeLabel, result.error);
     }
   };
 
@@ -362,6 +562,17 @@ export function RoutineExerciseEditorCard({
   };
 
   const setBadgeLabels = computeSetBadgeLabels(item.targetSets);
+  const activeCardError = (() => {
+    for (const setItem of item.targetSets) {
+      for (const f of ALL_SET_INPUT_FIELDS) {
+        const err = fieldErrors[makeDraftKey(setItem.id, f)];
+        if (err) {
+          return err;
+        }
+      }
+    }
+    return null;
+  })();
 
   return (
     <SurfaceCard contentStyle={styles.cardInner}>
@@ -470,6 +681,22 @@ export function RoutineExerciseEditorCard({
             />
           </Pressable>
         </View>
+
+        {activeCardError ? (
+          <View
+            style={[
+              styles.inlineErrorBanner,
+              {
+                backgroundColor: theme.accent.dangerSoft,
+                borderColor: theme.accent.danger,
+              },
+            ]}
+          >
+            <Text style={[typography.caption, { color: theme.accent.danger }]}>
+              {activeCardError}
+            </Text>
+          </View>
+        ) : null}
       </View>
 
       {/* Optional Recurring Technical Notes */}
@@ -536,12 +763,16 @@ export function RoutineExerciseEditorCard({
                   <>
                     <TextInput
                       value={getFieldText(setItem, 'weight')}
-                      onChangeText={(text) => handleWeightChange(setItem, text)}
-                      onBlur={() => clearDraftKey(setItem.id, 'weight')}
+                      onChangeText={(text) =>
+                        handleWeightChange(setItem, badgeLabel, text)
+                      }
+                      onBlur={() => handleWeightBlur(setItem, badgeLabel)}
                       placeholder={isBodyweight ? 'BW' : '—'}
                       placeholderTextColor={theme.text.muted}
                       keyboardType={
-                        isBodyweight ? 'numbers-and-punctuation' : 'decimal-pad'
+                        allowSignedLoad
+                          ? 'numbers-and-punctuation'
+                          : 'decimal-pad'
                       }
                       selectTextOnFocus
                       accessibilityLabel={`Carico serie ${badgeLabel}`}
@@ -549,7 +780,12 @@ export function RoutineExerciseEditorCard({
                         styles.metricInput,
                         {
                           backgroundColor: theme.surface.cardSubtle,
-                          borderColor: theme.surface.border,
+                          borderColor: hasFieldError(setItem.id, 'weight')
+                            ? theme.accent.danger
+                            : theme.surface.border,
+                          borderWidth: hasFieldError(setItem.id, 'weight')
+                            ? 1
+                            : 0.5,
                           color: theme.text.primary,
                         },
                       ]}
@@ -557,8 +793,10 @@ export function RoutineExerciseEditorCard({
 
                     <TextInput
                       value={getFieldText(setItem, 'reps')}
-                      onChangeText={(text) => handleRepsChange(setItem, text)}
-                      onBlur={() => clearDraftKey(setItem.id, 'reps')}
+                      onChangeText={(text) =>
+                        handleRepsChange(setItem, badgeLabel, text)
+                      }
+                      onBlur={() => handleRepsBlur(setItem, badgeLabel)}
                       placeholder="8-10"
                       placeholderTextColor={theme.text.muted}
                       keyboardType="numbers-and-punctuation"
@@ -568,7 +806,12 @@ export function RoutineExerciseEditorCard({
                         styles.metricInput,
                         {
                           backgroundColor: theme.surface.cardSubtle,
-                          borderColor: theme.surface.border,
+                          borderColor: hasFieldError(setItem.id, 'reps')
+                            ? theme.accent.danger
+                            : theme.surface.border,
+                          borderWidth: hasFieldError(setItem.id, 'reps')
+                            ? 1
+                            : 0.5,
                           color: theme.text.primary,
                         },
                       ]}
@@ -579,9 +822,9 @@ export function RoutineExerciseEditorCard({
                     <TextInput
                       value={getFieldText(setItem, 'duration')}
                       onChangeText={(text) =>
-                        handleDurationChange(setItem, text)
+                        handleDurationChange(setItem, badgeLabel, text)
                       }
-                      onBlur={() => clearDraftKey(setItem.id, 'duration')}
+                      onBlur={() => handleDurationBlur(setItem, badgeLabel)}
                       placeholder="45"
                       placeholderTextColor={theme.text.muted}
                       keyboardType="number-pad"
@@ -591,7 +834,12 @@ export function RoutineExerciseEditorCard({
                         styles.metricInput,
                         {
                           backgroundColor: theme.surface.cardSubtle,
-                          borderColor: theme.surface.border,
+                          borderColor: hasFieldError(setItem.id, 'duration')
+                            ? theme.accent.danger
+                            : theme.surface.border,
+                          borderWidth: hasFieldError(setItem.id, 'duration')
+                            ? 1
+                            : 0.5,
                           color: theme.text.primary,
                         },
                       ]}
@@ -599,18 +847,25 @@ export function RoutineExerciseEditorCard({
 
                     <TextInput
                       value={getFieldText(setItem, 'weight')}
-                      onChangeText={(text) => handleWeightChange(setItem, text)}
-                      onBlur={() => clearDraftKey(setItem.id, 'weight')}
+                      onChangeText={(text) =>
+                        handleWeightChange(setItem, badgeLabel, text)
+                      }
+                      onBlur={() => handleWeightBlur(setItem, badgeLabel)}
                       placeholder="—"
                       placeholderTextColor={theme.text.muted}
-                      keyboardType="decimal-pad"
+                      keyboardType="numbers-and-punctuation"
                       selectTextOnFocus
                       accessibilityLabel={`Carico opzionale serie ${badgeLabel}`}
                       style={[
                         styles.metricInput,
                         {
                           backgroundColor: theme.surface.cardSubtle,
-                          borderColor: theme.surface.border,
+                          borderColor: hasFieldError(setItem.id, 'weight')
+                            ? theme.accent.danger
+                            : theme.surface.border,
+                          borderWidth: hasFieldError(setItem.id, 'weight')
+                            ? 1
+                            : 0.5,
                           color: theme.text.primary,
                         },
                       ]}
@@ -621,9 +876,9 @@ export function RoutineExerciseEditorCard({
                     <TextInput
                       value={getFieldText(setItem, 'duration')}
                       onChangeText={(text) =>
-                        handleDurationChange(setItem, text)
+                        handleDurationChange(setItem, badgeLabel, text)
                       }
-                      onBlur={() => clearDraftKey(setItem.id, 'duration')}
+                      onBlur={() => handleDurationBlur(setItem, badgeLabel)}
                       placeholder="20:00"
                       placeholderTextColor={theme.text.muted}
                       keyboardType="numbers-and-punctuation"
@@ -633,7 +888,12 @@ export function RoutineExerciseEditorCard({
                         styles.metricInput,
                         {
                           backgroundColor: theme.surface.cardSubtle,
-                          borderColor: theme.surface.border,
+                          borderColor: hasFieldError(setItem.id, 'duration')
+                            ? theme.accent.danger
+                            : theme.surface.border,
+                          borderWidth: hasFieldError(setItem.id, 'duration')
+                            ? 1
+                            : 0.5,
                           color: theme.text.primary,
                         },
                       ]}
@@ -642,9 +902,9 @@ export function RoutineExerciseEditorCard({
                     <TextInput
                       value={getFieldText(setItem, 'distance')}
                       onChangeText={(text) =>
-                        handleDistanceChange(setItem, text)
+                        handleDistanceChange(setItem, badgeLabel, text)
                       }
-                      onBlur={() => clearDraftKey(setItem.id, 'distance')}
+                      onBlur={() => handleDistanceBlur(setItem, badgeLabel)}
                       placeholder="5,0"
                       placeholderTextColor={theme.text.muted}
                       keyboardType="decimal-pad"
@@ -654,7 +914,12 @@ export function RoutineExerciseEditorCard({
                         styles.metricInput,
                         {
                           backgroundColor: theme.surface.cardSubtle,
-                          borderColor: theme.surface.border,
+                          borderColor: hasFieldError(setItem.id, 'distance')
+                            ? theme.accent.danger
+                            : theme.surface.border,
+                          borderWidth: hasFieldError(setItem.id, 'distance')
+                            ? 1
+                            : 0.5,
                           color: theme.text.primary,
                         },
                       ]}
@@ -669,6 +934,7 @@ export function RoutineExerciseEditorCard({
                       return;
                     }
                     triggerLightHaptic();
+                    clearAllSetState(setItem.id);
                     onRemoveSet(setItem.id);
                   }}
                   disabled={!canDeleteSet}
@@ -693,6 +959,22 @@ export function RoutineExerciseEditorCard({
             );
           })}
         </View>
+
+        {activeCardError ? (
+          <View
+            style={[
+              styles.inlineErrorBanner,
+              {
+                backgroundColor: theme.accent.dangerSoft,
+                borderColor: theme.accent.danger,
+              },
+            ]}
+          >
+            <Text style={[typography.caption, { color: theme.accent.danger }]}>
+              {activeCardError}
+            </Text>
+          </View>
+        ) : null}
       </View>
 
       {/* Add Set Footer Button */}
@@ -871,5 +1153,12 @@ const styles = StyleSheet.create({
   },
   addSetLabel: {
     fontWeight: '700',
+  },
+  inlineErrorBanner: {
+    marginTop: spacing.xs,
+    paddingHorizontal: spacing.sm + 2,
+    paddingVertical: spacing.xs + 2,
+    borderRadius: radii.input,
+    borderWidth: 0.75,
   },
 });

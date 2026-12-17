@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   adjustRestTimer,
   createInitialClockState,
+  formatStopwatchCentiseconds,
   getStopwatchElapsedMs,
   getTimerSnapshot,
   pauseRestTimer,
@@ -112,6 +113,21 @@ describe('clock (UTC timestamp timer & stopwatch)', () => {
 
     clock = resetStopwatch(clock, T0 + 90_000);
     expect(getStopwatchElapsedMs(clock, T0 + 100_000)).toBe(0);
+  });
+
+  it('formats stopwatch centiseconds as MM:SS.cc and HH:MM:SS.cc over 1 hour', () => {
+    expect(formatStopwatchCentiseconds(0)).toBe('00:00.00');
+    expect(formatStopwatchCentiseconds(-500)).toBe('00:00.00');
+    expect(formatStopwatchCentiseconds(Number.NaN)).toBe('00:00.00');
+    expect(formatStopwatchCentiseconds(Number.POSITIVE_INFINITY)).toBe('00:00.00');
+    expect(formatStopwatchCentiseconds(9)).toBe('00:00.00');
+    expect(formatStopwatchCentiseconds(10)).toBe('00:00.01');
+    expect(formatStopwatchCentiseconds(14_387)).toBe('00:14.38');
+    expect(formatStopwatchCentiseconds(59 * 60_000 + 59_999)).toBe('59:59.99');
+    expect(formatStopwatchCentiseconds(3_600_000)).toBe('01:00:00.00');
+    expect(formatStopwatchCentiseconds(3_600_000 + 2 * 60_000 + 5_095)).toBe(
+      '01:02:05.09',
+    );
   });
 });
 

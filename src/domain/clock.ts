@@ -426,6 +426,35 @@ export function getStopwatchElapsedMs(
 }
 
 /**
+ * Formats stopwatch elapsed milliseconds with 2-digit centiseconds:
+ * - Under 1 hour: `MM:SS.cc` (e.g. `00:14.38`)
+ * - 1 hour or more: `HH:MM:SS.cc` (e.g. `01:02:05.09`)
+ */
+export function formatStopwatchCentiseconds(elapsedMs: number): string {
+  const safeMs =
+    typeof elapsedMs === 'number' && Number.isFinite(elapsedMs)
+      ? Math.max(0, Math.floor(elapsedMs))
+      : 0;
+  const totalCentiseconds = Math.floor(safeMs / 10);
+  const centiseconds = totalCentiseconds % 100;
+  const totalSeconds = Math.floor(totalCentiseconds / 100);
+  const seconds = totalSeconds % 60;
+  const totalMinutes = Math.floor(totalSeconds / 60);
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+
+  const mm = String(minutes).padStart(2, '0');
+  const ss = String(seconds).padStart(2, '0');
+  const cc = String(centiseconds).padStart(2, '0');
+
+  if (hours > 0) {
+    return `${String(hours).padStart(2, '0')}:${mm}:${ss}.${cc}`;
+  }
+
+  return `${mm}:${ss}.${cc}`;
+}
+
+/**
  * Resolves whether the rest timer should auto-start after completing a set,
  * following AGENTS.md rules for Supersets (including asymmetric set counts),
  * Drop-set clusters (mother -> child -> final child), Myo-reps ('M'), and Warmup ('W').

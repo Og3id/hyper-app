@@ -80,9 +80,11 @@ export default function ExerciseDetailModal() {
   const [progressData, setProgressData] =
     useState<ExerciseHistoryAndProgress | null>(null);
 
-  // Subscribe to store updates so editing immediately reflects here
-  useExerciseStore((state) => state.exercises);
-  const getById = useExerciseStore((state) => state.getById);
+  const exercise = useExerciseStore((state) =>
+    exerciseId
+      ? (state.exercises.find((item) => item.id === exerciseId) ?? null)
+      : null,
+  );
   const deleteCustom = useExerciseStore((state) => state.deleteCustom);
   const globalWeightUnit = useActiveSessionStore(
     (state) => state.globalWeightUnit,
@@ -102,7 +104,6 @@ export default function ExerciseDetailModal() {
     }, [exerciseId]),
   );
 
-  const exercise = exerciseId ? getById(exerciseId) : null;
   const usesNativeGlass = Platform.OS === 'ios' && isLiquidGlassAvailable();
 
   const handleClose = () => {

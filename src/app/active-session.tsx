@@ -33,6 +33,7 @@ import {
   type ToolbarDraftSync,
 } from '@/components/session/SessionKeyboardToolbar';
 import { SessionSummaryModal } from '@/components/session/SessionSummaryModal';
+import { SetTypeSheet } from '@/components/session/SetTypeSheet';
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import type { WheelPickerOption } from '@/components/ui/IOSWheelPicker';
 import { LiquidGlassButton } from '@/components/ui/LiquidGlassButton';
@@ -51,7 +52,10 @@ import {
   groupAdjacentSupersetExercises,
 } from '@/domain/sessionTools';
 import { formatWeight } from '@/domain/units';
-import { useActiveSessionStore } from '@/store/activeSessionStore';
+import {
+  useActiveSessionStore,
+  type DeletedSetUndoSnapshot,
+} from '@/store/activeSessionStore';
 import { useRoutineStore } from '@/store/routineStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useAppTheme } from '@/store/themeStore';
@@ -113,6 +117,9 @@ export default function ActiveSessionScreen() {
   const globalDistanceUnit = useActiveSessionStore(
     (state) => state.globalDistanceUnit,
   );
+  const userBodyWeightKg = useActiveSessionStore(
+    (state) => state.userBodyWeightKg,
+  );
   const keepAwakeEnabled = useSettingsStore(
     (state) => state.settings.keep_awake_enabled,
   );
@@ -133,9 +140,6 @@ export default function ActiveSessionScreen() {
   const updateExerciseNotes = useActiveSessionStore(
     (state) => state.updateExerciseNotes,
   );
-  const setExerciseWeightUnitOverride = useActiveSessionStore(
-    (state) => state.setExerciseWeightUnitOverride,
-  );
   const updateExerciseRestSec = useActiveSessionStore(
     (state) => state.updateExerciseRestSec,
   );
@@ -147,6 +151,7 @@ export default function ActiveSessionScreen() {
   );
   const addMyoRepSet = useActiveSessionStore((state) => state.addMyoRepSet);
   const deleteSet = useActiveSessionStore((state) => state.deleteSet);
+  const restoreSet = useActiveSessionStore((state) => state.restoreSet);
   const updateSetFields = useActiveSessionStore(
     (state) => state.updateSetFields,
   );
@@ -180,6 +185,22 @@ export default function ActiveSessionScreen() {
   const [supersetSourceExerciseId, setSupersetSourceExerciseId] = useState<
     string | null
   >(null);
+  const [setTypeSheetTarget, setSetTypeSheetTarget] = useState<{
+    readonly sessionExerciseId: string;
+    readonly setId: string;
+  } | null>(null);
+  const [undoDeleteSnapshot, setUndoDeleteSnapshot] =
+    useState<DeletedSetUndoSnapshot | null>(null);
+
+  const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (undoTimerRef.current !== null) {
+        clearTimeout(undoTimerRef.current);
+      }
+    };
+  }, []);
 
   const partnerTranslateY = useSharedValue(0);
 
@@ -309,6 +330,47 @@ export default function ActiveSessionScreen() {
   const handleOpenRestPicker = (sessionExerciseId: string) => {
     Keyboard.dismiss();
     setRestPickerExerciseId(sessionExerciseId);
+  };
+
+  const handleOpenSetTypeSheet = (
+    sessionExerciseId: string,
+    setId: string,
+  ) => {
+    Keyboard.dismiss();
+    setSetTypeSheetTarget({ sessionExerciseId, setId });
+  };
+
+  const handleDeleteSet = (
+    sessionExerciseId: string,
+    setId: string,
+    options?: { readonly skipUndoToast?: boolean },
+  ) => {
+    const deleted = deleteSet(sessionExerciseId, setId);
+    if (!deleted || options?.skipUndoToast) {
+      return;
+    }
+
+    if (undoTimerRef.current !== null) {
+      clearTimeout(undoTimerRef.current);
+    }
+
+    setUndoDeleteSnapshot(deleted);
+    undoTimerRef.current = setTimeout(() => {
+      setUndoDeleteSnapshot(null);
+      undoTimerRef.current = null;
+    }, 3000);
+  };
+
+  const handleUndoDeleteSet = () => {
+    if (!undoDeleteSnapshot) {
+      return;
+    }
+    if (undoTimerRef.current !== null) {
+      clearTimeout(undoTimerRef.current);
+      undoTimerRef.current = null;
+    }
+    restoreSet(undoDeleteSnapshot);
+    setUndoDeleteSnapshot(null);
   };
 
   const handleRequestLinkSuperset = (sourceExerciseId: string) => {
@@ -528,6 +590,32 @@ export default function ActiveSessionScreen() {
       ? session.exercises.filter((e) => e.id !== supersetSourceExercise.id)
       : [];
 
+  const setTypeSheetExercise =
+    session && setTypeSheetTarget
+      ? session.exercises.find(
+          (e) => e.id === setTypeSheetTarget.sessionExerciseId,
+        )
+      : undefined;
+
+  const setTypeSheetSet =
+    setTypeSheetExercise && setTypeSheetTarget
+      ? setTypeSheetExercise.sets.find(
+          (s) => s.id === setTypeSheetTarget.setId,
+        )
+      : undefined;
+
+  const setTypeSheetIsResistance =
+    setTypeSheetExercise !== undefined &&
+    setTypeSheetExercise.exercise.trackingMode !== 'cardio' &&
+    setTypeSheetExercise.exercise.trackingMode !== 'timed';
+
+  const setTypeSheetCanAddDrop =
+    setTypeSheetIsResistance &&
+    setTypeSheetSet !== undefined &&
+    (setTypeSheetSet.setType === 'N' ||
+      setTypeSheetSet.setType === 'F' ||
+      setTypeSheetSet.setType === 'D');
+
   return (
     <ScreenBackground
       ambientState={clock.timerStatus === 'running' ? 'resting' : 'idle'}
@@ -705,6 +793,7 @@ export default function ActiveSessionScreen() {
                       supersetBadge={supersetBadges[item.id]}
                       globalWeightUnit={globalWeightUnit}
                       globalDistanceUnit={globalDistanceUnit}
+                      userBodyWeightKg={userBodyWeightKg}
                       toolbarSync={toolbarSync}
                       onFocusInput={handleFocusInput}
                       onBlurInput={handleBlurInput}
@@ -713,26 +802,22 @@ export default function ActiveSessionScreen() {
                       onOpenPlateCalculator={handleOpenPlateCalculator}
                       onOpenWarmupGenerator={handleOpenWarmupGenerator}
                       onOpenRestPicker={handleOpenRestPicker}
+                      onOpenSetTypeSheet={(setItem) =>
+                        handleOpenSetTypeSheet(item.id, setItem.id)
+                      }
                       onRequestLinkSuperset={handleRequestLinkSuperset}
                       onUnlinkSuperset={unlinkSuperset}
                       onUpdateNotes={(notes) =>
                         updateExerciseNotes(item.id, notes)
-                      }
-                      onToggleUnitOverride={(unit) =>
-                        setExerciseWeightUnitOverride(item.id, unit)
                       }
                       onToggleSkipped={() => toggleExerciseSkipped(item.id)}
                       onMoveUp={() => reorderExercise(item.id, 'up')}
                       onMoveDown={() => reorderExercise(item.id, 'down')}
                       onRemoveExercise={() => removeExercise(item.id)}
                       onAddSet={() => addSet(item.id)}
-                      onAddDropSetChild={(parentSetId) =>
-                        addDropSetChild(item.id, parentSetId)
+                      onDeleteSet={(setId, options) =>
+                        handleDeleteSet(item.id, setId, options)
                       }
-                      onAddMyoRepSet={(parentSetId) =>
-                        addMyoRepSet(item.id, parentSetId)
-                      }
-                      onDeleteSet={(setId) => deleteSet(item.id, setId)}
                       onUpdateSetFields={(setId, patch) =>
                         updateSetFields(item.id, setId, patch)
                       }
@@ -834,6 +919,79 @@ export default function ActiveSessionScreen() {
               </Pressable>
             </View>
           </ScrollView>
+
+          {/* Discrete 3s Bottom Undo Toast for Swipe-to-Delete */}
+          {undoDeleteSnapshot ? (
+            <View
+              pointerEvents="box-none"
+              style={[styles.undoToastWrap, { bottom: dockBottomInset + 132 }]}
+            >
+              <View
+                style={[
+                  styles.undoToastCard,
+                  {
+                    backgroundColor: theme.isDark
+                      ? '#121214'
+                      : theme.overlay.sheetSurface,
+                    borderColor: theme.overlay.sheetBorder,
+                  },
+                ]}
+              >
+                <View style={styles.undoToastInfo}>
+                  <AppSymbol
+                    name="trash"
+                    size={15}
+                    color={theme.accent.danger}
+                    weight="semibold"
+                  />
+                  <View style={styles.undoToastTextCol}>
+                    <Text
+                      numberOfLines={1}
+                      style={[
+                        typography.caption,
+                        styles.undoToastTitle,
+                        { color: theme.text.primary },
+                      ]}
+                    >
+                      Serie eliminata
+                    </Text>
+                    <Text
+                      numberOfLines={1}
+                      style={[
+                        typography.micro,
+                        { color: theme.text.secondary },
+                      ]}
+                    >
+                      {undoDeleteSnapshot.exerciseName}
+                    </Text>
+                  </View>
+                </View>
+
+                <Pressable
+                  onPress={handleUndoDeleteSet}
+                  accessibilityRole="button"
+                  accessibilityLabel="Annulla eliminazione serie"
+                  style={({ pressed }) => [
+                    styles.undoButton,
+                    {
+                      backgroundColor: theme.button.primaryBg,
+                      opacity: pressed ? 0.82 : 1,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      typography.caption,
+                      styles.undoButtonText,
+                      { color: theme.button.primaryText },
+                    ]}
+                  >
+                    Annulla
+                  </Text>
+                </Pressable>
+              </View>
+            </View>
+          ) : null}
 
           {/* Anchored UTC Liquid Glass Timer / Stopwatch Dock */}
           <View
@@ -1007,6 +1165,38 @@ export default function ActiveSessionScreen() {
         </View>
       ) : null}
 
+      {/* In-Tree Set Type Sheet with Inline "?" Help */}
+      <SetTypeSheet
+        visible={
+          setTypeSheetExercise !== undefined && setTypeSheetSet !== undefined
+        }
+        exerciseName={setTypeSheetExercise?.exercise.name ?? ''}
+        currentSetType={setTypeSheetSet?.setType ?? 'N'}
+        canAddDropSet={setTypeSheetCanAddDrop}
+        canAddMyoRep={setTypeSheetIsResistance}
+        onSelectSetType={(nextType) => {
+          if (setTypeSheetExercise && setTypeSheetSet) {
+            updateSetFields(setTypeSheetExercise.id, setTypeSheetSet.id, {
+              setType: nextType,
+            });
+          }
+          setSetTypeSheetTarget(null);
+        }}
+        onAddDropSet={() => {
+          if (setTypeSheetExercise && setTypeSheetSet) {
+            addDropSetChild(setTypeSheetExercise.id, setTypeSheetSet.id);
+          }
+          setSetTypeSheetTarget(null);
+        }}
+        onAddMyoRep={() => {
+          if (setTypeSheetExercise && setTypeSheetSet) {
+            addMyoRepSet(setTypeSheetExercise.id, setTypeSheetSet.id);
+          }
+          setSetTypeSheetTarget(null);
+        }}
+        onClose={() => setSetTypeSheetTarget(null)}
+      />
+
       <SessionSummaryModal
         summary={lastFinishedSummary}
         weightUnit={globalWeightUnit}
@@ -1135,6 +1325,52 @@ const styles = StyleSheet.create({
     left: spacing.lg,
     right: spacing.lg,
     zIndex: 35,
+  },
+  undoToastWrap: {
+    position: 'absolute',
+    left: spacing.lg,
+    right: spacing.lg,
+    zIndex: 55,
+  },
+  undoToastCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+    paddingLeft: spacing.md,
+    paddingRight: spacing.xs + 2,
+    paddingVertical: spacing.xs + 2,
+    borderRadius: radii.card - 4,
+    borderWidth: 1,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.32,
+    shadowRadius: 16,
+    elevation: 10,
+  },
+  undoToastInfo: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  undoToastTextCol: {
+    flex: 1,
+    gap: 1,
+  },
+  undoToastTitle: {
+    fontWeight: '700',
+  },
+  undoButton: {
+    minHeight: touchTargets.min,
+    minWidth: 84,
+    paddingHorizontal: spacing.md,
+    borderRadius: radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  undoButtonText: {
+    fontWeight: '700',
   },
   partnerOverlayRoot: {
     ...StyleSheet.absoluteFill,

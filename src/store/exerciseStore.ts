@@ -3,7 +3,6 @@ import { create } from 'zustand';
 import {
   createCustomExercise as createCustomExerciseDb,
   deleteCustomExercise as deleteCustomExerciseDb,
-  getExerciseById,
   getExerciseCounts,
   listExercises,
   updateCustomExercise as updateCustomExerciseDb,
@@ -26,7 +25,7 @@ interface ExerciseStoreState {
   deleteCustom: (id: string) => boolean;
 }
 
-export const useExerciseStore = create<ExerciseStoreState>((set) => {
+export const useExerciseStore = create<ExerciseStoreState>((set, get) => {
   const syncFromDb = () => {
     const exercises = listExercises(EMPTY_EXERCISE_FILTERS);
     const counts = getExerciseCounts();
@@ -49,7 +48,10 @@ export const useExerciseStore = create<ExerciseStoreState>((set) => {
     },
 
     getById: (id) => {
-      return getExerciseById(id);
+      if (!id) {
+        return null;
+      }
+      return get().exercises.find((exercise) => exercise.id === id) ?? null;
     },
 
     createCustom: (input) => {

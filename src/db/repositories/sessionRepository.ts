@@ -201,6 +201,18 @@ export interface DeleteSessionSetAtomicParams {
   readonly totals: SessionTotalsPatch;
 }
 
+export interface RestoreSessionSetAtomicParams {
+  readonly sessionId: string;
+  readonly sessionExerciseId: string;
+  readonly setSnapshot: SessionSet;
+  readonly orderedSetIds: readonly string[];
+  readonly siblingPrUpdates?: readonly {
+    readonly setId: string;
+    readonly flags: SessionPrFlagsPatch;
+  }[];
+  readonly totals: SessionTotalsPatch;
+}
+
 function mapSetRow(row: SessionSetRow): SessionSet {
   return {
     id: row.id,
@@ -2089,6 +2101,80 @@ export function deleteSessionSetAtomic(
 
     if (params.siblingPrUpdates) {
       for (const sibling of params.siblingPrUpdates) {
+        runUpdateSessionSetQuery(sibling.setId, sibling.flags);
+      }
+    }
+
+    runUpdateSessionTotalsQuery(
+      params.sessionId,
+      params.totals.totalVolumeKg,
+      params.totals.workingSetsCount,
+      nowMs,
+    );
+  });
+}
+
+export function restoreSessionSetAtomic(
+  params: RestoreSessionSetAtomicParams,
+): void {
+  const db = getDatabase();
+  const nowMs = Date.now();
+  const s = params.setSnapshot;
+
+  db.withTransactionSync(() => {
+    db.runSync(
+      `INSERT INTO session_sets (
+        id,
+        session_exercise_id,
+        parent_set_id,
+        set_order,
+        set_type,
+        side,
+        weight_kg,
+        reps,
+        rir,
+        duration_sec,
+        distance_m,
+        intensity_value,
+        is_completed,
+        completed_at_ms,
+        is_pr_weight,
+        is_pr_e1rm,
+        is_pr_set_volume
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
+      [
+        s.id,
+        params.sessionExerciseId,
+        s.parentSetId,
+        s.setOrder,
+        s.setType,
+        s.side,
+        s.weightKg,
+        s.reps,
+        s.rir,
+        s.durationSec,
+        s.distanceM,
+        s.intensityValue,
+        s.isCompleted ? 1 : 0,
+        s.completedAtMs,
+        s.isPrWeight ? 1 : 0,
+        s.isPrE1rm ? 1 : 0,
+        s.isPrSetVolume ? 1 : 0,
+      ],
+    );
+
+    params.orderedSetIds.forEach((id, index) => {
+      db.runSync(
+        'UPDATE session_sets SET set_order = ? WHERE id = ? AND session_exercise_id = ?;',
+        [index, id, params.sessionExerciseId],
+      );
+    });
+
+    if (params.siblingPrUpdates) {
+      for (const sibling of params.siblingPrUpdates) {
+        if (sibling.setId === s.id) {
+          continue;
+        }
         runUpdateSessionSetQuery(sibling.setId, sibling.flags);
       }
     }

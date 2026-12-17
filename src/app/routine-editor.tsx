@@ -27,6 +27,7 @@ import { FolderEditorOverlay } from '@/components/routines/FolderEditorOverlay';
 import {
   RoutineExerciseEditorCard,
   type RoutineDraftExercise,
+  type RoutineSetInputField,
 } from '@/components/routines/RoutineExerciseEditorCard';
 import {
   showNativeActionMenu,
@@ -42,13 +43,16 @@ import {
 } from '@/components/ui/PickerDrawer';
 import { ScreenBackground } from '@/components/ui/ScreenBackground';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
+import { validateRoutineExercisesForSave } from '@/domain/routines';
 import {
   computeSupersetBadgeMap,
   formatRestDurationCompact,
   groupAdjacentSupersetExercises,
 } from '@/domain/sessionTools';
+import { LIMITS, validateRestSec } from '@/domain/validation';
 import { useActiveSessionStore } from '@/store/activeSessionStore';
 import { useRoutineStore } from '@/store/routineStore';
+import { useSettingsStore } from '@/store/settingsStore';
 import { useAppTheme } from '@/store/themeStore';
 import { useUiPreviewStore } from '@/store/uiPreviewStore';
 import {
@@ -68,9 +72,15 @@ const BASE_REST_PRESETS_SEC = [
 function buildRestPickerOptions(
   currentRestSec: number,
 ): WheelPickerOption<number>[] {
+  const clampedCurrent = Math.min(
+    LIMITS.restSec.max,
+    Math.max(LIMITS.restSec.min, Math.round(currentRestSec)),
+  );
   const unique = Array.from(
-    new Set([...BASE_REST_PRESETS_SEC, Math.max(0, Math.round(currentRestSec))]),
-  ).sort((a, b) => a - b);
+    new Set([...BASE_REST_PRESETS_SEC, clampedCurrent]),
+  )
+    .filter((sec) => sec >= LIMITS.restSec.min && sec <= LIMITS.restSec.max)
+    .sort((a, b) => a - b);
 
   return unique.map((sec) => ({
     value: sec,
@@ -127,8 +137,14 @@ export default function RoutineEditorScreen() {
   const globalDistanceUnit = useActiveSessionStore(
     (state) => state.globalDistanceUnit,
   );
+  const userBodyWeightKg = useSettingsStore(
+    (state) => state.settings.user_bodyweight_kg,
+  );
   const showToast = useUiPreviewStore((state) => state.showToast);
 
+  const [draftFieldErrors, setDraftFieldErrors] = useState<
+    Record<string, string>
+  >({});
   const [restPickerExerciseId, setRestPickerExerciseId] = useState<
     string | null
   >(null);
@@ -368,11 +384,15 @@ export default function RoutineEditorScreen() {
   };
 
   const handleUpdateExerciseRest = (draftId: string, restSec: number) => {
-    const safeRest = Math.max(0, Math.round(restSec));
+    const restValidation = validateRestSec(restSec);
+    if (!restValidation.ok) {
+      Alert.alert('Recupero fuori limite', restValidation.error);
+      return;
+    }
     updateEditorDraft((prev) => ({
       ...prev,
       exercises: prev.exercises.map((ex) =>
-        ex.id === draftId ? { ...ex, restSec: safeRest } : ex,
+        ex.id === draftId ? { ...ex, restSec: restValidation.value } : ex,
       ),
       isDirty: true,
     }));
@@ -537,6 +557,43 @@ export default function RoutineEditorScreen() {
     }));
   };
 
+  const handleFieldErrorChange = (
+    draftExerciseId: string,
+    setId: string,
+    field: RoutineSetInputField,
+    error: string | null,
+  ) => {
+    const key = `${draftExerciseId}:${setId}:${field}`;
+    setDraftFieldErrors((prev) => {
+      if (error === null) {
+        if (!(key in prev)) {
+          return prev;
+        }
+        const next = { ...prev };
+        delete next[key];
+        return next;
+      }
+      if (prev[key] === error) {
+        return prev;
+      }
+      return { ...prev, [key]: error };
+    });
+  };
+
+  const findActiveDraftError = (): string | null => {
+    for (const ex of exercises) {
+      for (const setItem of ex.targetSets) {
+        for (const field of ['weight', 'reps', 'duration', 'distance'] as const) {
+          const err = draftFieldErrors[`${ex.id}:${setItem.id}:${field}`];
+          if (err) {
+            return err;
+          }
+        }
+      }
+    }
+    return null;
+  };
+
   const handleSave = () => {
     if (isSavingRef.current || isExitingRef.current) {
       return;
@@ -548,6 +605,39 @@ export default function RoutineEditorScreen() {
         'Nome seduta obbligatorio',
         'Inserisci un nome per la seduta prima di salvare.',
       );
+      return;
+    }
+
+    const activeDraftError = findActiveDraftError();
+    if (activeDraftError) {
+      if (Platform.OS !== 'web') {
+        Haptics.notificationAsync(
+          Haptics.NotificationFeedbackType.Error,
+        ).catch(() => {});
+      }
+      Alert.alert('Valori fuori limite', activeDraftError);
+      return;
+    }
+
+    const routineValidation = validateRoutineExercisesForSave(
+      exercises.map((ex) => ({
+        id: ex.id,
+        exerciseName: ex.exercise.name,
+        trackingMode: ex.exercise.trackingMode,
+        restSec: ex.restSec,
+        warmupRestSec: ex.warmupRestSec,
+        myoRestSec: ex.myoRestSec,
+        targetSets: ex.targetSets,
+      })),
+      userBodyWeightKg,
+    );
+    if (!routineValidation.ok) {
+      if (Platform.OS !== 'web') {
+        Haptics.notificationAsync(
+          Haptics.NotificationFeedbackType.Error,
+        ).catch(() => {});
+      }
+      Alert.alert('Valori fuori limite', routineValidation.error);
       return;
     }
 
@@ -872,6 +962,7 @@ export default function RoutineEditorScreen() {
                         supersetBadge={supersetBadges[item.id]}
                         globalWeightUnit={globalWeightUnit}
                         globalDistanceUnit={globalDistanceUnit}
+                        userBodyWeightKg={userBodyWeightKg}
                         onOpenExerciseDetail={handleOpenExerciseDetail}
                         onOpenRestPicker={setRestPickerExerciseId}
                         onRequestLinkSuperset={setSupersetSourceExerciseId}
@@ -886,6 +977,9 @@ export default function RoutineEditorScreen() {
                         onRemoveSet={(setId) => handleRemoveSet(item.id, setId)}
                         onUpdateSet={(setId, patch) =>
                           handleUpdateSet(item.id, setId, patch)
+                        }
+                        onFieldErrorChange={(setId, field, error) =>
+                          handleFieldErrorChange(item.id, setId, field, error)
                         }
                       />
                     );

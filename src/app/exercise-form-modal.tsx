@@ -211,24 +211,35 @@ export default function ExerciseFormModal() {
   const params = useLocalSearchParams<{ id?: string }>();
 
   const editId = typeof params.id === 'string' ? params.id : '';
-  const getById = useExerciseStore((state) => state.getById);
+  const existing = useExerciseStore((state) =>
+    editId
+      ? (state.exercises.find((item) => item.id === editId) ?? null)
+      : null,
+  );
   const createCustom = useExerciseStore((state) => state.createCustom);
   const updateCustom = useExerciseStore((state) => state.updateCustom);
   const showToast = useUiPreviewStore((state) => state.showToast);
 
-  const existing = editId ? getById(editId) : null;
   const isEditing = Boolean(existing && existing.isCustom);
+
+  const initialTrackingMode: TrackingMode =
+    existing?.trackingMode ?? 'strength';
+  const rawInitialEquipment: EquipmentKey = existing?.equipment ?? 'barbell';
+  const initialEquipment: EquipmentKey = isTrackingEquipmentCompatible(
+    initialTrackingMode,
+    rawInitialEquipment,
+  )
+    ? rawInitialEquipment
+    : getCompatibleEquipment(initialTrackingMode)[0];
 
   const [name, setName] = useState(existing?.name ?? '');
   const [discipline, setDiscipline] = useState<DisciplineKey>(
     existing?.discipline ?? 'free_weights',
   );
-  const [equipment, setEquipment] = useState<EquipmentKey>(
-    existing?.equipment ?? 'barbell',
-  );
-  const [trackingMode, setTrackingMode] = useState<TrackingMode>(
-    existing?.trackingMode ?? 'strength',
-  );
+  const [trackingMode, setTrackingMode] =
+    useState<TrackingMode>(initialTrackingMode);
+  const [equipment, setEquipment] =
+    useState<EquipmentKey>(initialEquipment);
   const [dumbbellWeightMode, setDumbbellWeightMode] =
     useState<Exclude<DumbbellWeightMode, null>>(
       existing?.dumbbellWeightMode ?? 'per_hand',
@@ -267,9 +278,11 @@ export default function ExerciseFormModal() {
 
   const handleSelectTrackingMode = (nextMode: TrackingMode) => {
     setTrackingMode(nextMode);
-    if (!isTrackingEquipmentCompatible(nextMode, equipment)) {
-      setEquipment(getCompatibleEquipment(nextMode)[0]);
-    }
+    setEquipment((currentEquipment) =>
+      isTrackingEquipmentCompatible(nextMode, currentEquipment)
+        ? currentEquipment
+        : getCompatibleEquipment(nextMode)[0],
+    );
   };
 
   const handleToggleSecondaryMuscle = (muscle: MuscleKey) => {
@@ -372,16 +385,12 @@ export default function ExerciseFormModal() {
 
   const equipmentOptions: WheelPickerOption<EquipmentKey>[] =
     TAXONOMY.equipment
-      .filter(
-        (item) =>
-          item.key === equipment ||
-          isTrackingEquipmentCompatible(trackingMode, item.key),
-      )
+      .filter((item) => isTrackingEquipmentCompatible(trackingMode, item.key))
       .map((item) => ({
-      value: item.key,
-      label: item.label,
-      sfSymbol: item.sfSymbol,
-    }));
+        value: item.key,
+        label: item.label,
+        sfSymbol: item.sfSymbol,
+      }));
 
   const trackingOptions: WheelPickerOption<TrackingMode>[] =
     TAXONOMY.trackingModes.map((item) => ({
@@ -546,19 +555,10 @@ export default function ExerciseFormModal() {
                   valueSymbol={disciplineMeta.sfSymbol}
                   onPress={() => openPicker('discipline')}
                 />
-
-                {rowDivider}
-
-                <SelectorRow
-                  label="Attrezzatura"
-                  valueText={equipmentMeta.label}
-                  valueSymbol={equipmentMeta.sfSymbol}
-                  onPress={() => openPicker('equipment')}
-                />
               </SurfaceCard>
             </View>
 
-            {/* SEZIONE 2: TRACCIAMENTO & RECUPERO */}
+            {/* SEZIONE 2: TRACCIAMENTO, ATTREZZATURA & RECUPERO */}
             <View style={styles.sectionBlock}>
               <Text
                 style={[
@@ -567,7 +567,7 @@ export default function ExerciseFormModal() {
                   { color: theme.text.secondary },
                 ]}
               >
-                TRACCIAMENTO & RECUPERO
+                TRACCIAMENTO & ATTREZZATURA
               </Text>
 
               <SurfaceCard padded={false} radius={24}>
@@ -576,6 +576,15 @@ export default function ExerciseFormModal() {
                   valueText={trackingMeta.label}
                   subtitle={trackingMeta.description}
                   onPress={() => openPicker('trackingMode')}
+                />
+
+                {rowDivider}
+
+                <SelectorRow
+                  label="Attrezzatura"
+                  valueText={equipmentMeta.label}
+                  valueSymbol={equipmentMeta.sfSymbol}
+                  onPress={() => openPicker('equipment')}
                 />
 
                 {trackingMode === 'dumbbell' ? (
@@ -860,22 +869,22 @@ export default function ExerciseFormModal() {
       />
 
       <PickerDrawer
-        visible={activePicker === 'equipment'}
-        title="Attrezzatura"
-        mode="wheel"
-        options={equipmentOptions}
-        selectedValue={equipment}
-        onValueChange={setEquipment}
-        onClose={() => setActivePicker(null)}
-      />
-
-      <PickerDrawer
         visible={activePicker === 'trackingMode'}
         title="Modello di tracciamento"
         mode="wheel"
         options={trackingOptions}
         selectedValue={trackingMode}
         onValueChange={handleSelectTrackingMode}
+        onClose={() => setActivePicker(null)}
+      />
+
+      <PickerDrawer
+        visible={activePicker === 'equipment'}
+        title="Attrezzatura"
+        mode="wheel"
+        options={equipmentOptions}
+        selectedValue={equipment}
+        onValueChange={setEquipment}
         onClose={() => setActivePicker(null)}
       />
 

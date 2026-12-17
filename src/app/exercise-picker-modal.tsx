@@ -1,7 +1,8 @@
 import * as Haptics from 'expo-haptics';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { FilterMultiSelectSheet } from '@/components/catalog/FilterMultiSelectSheet';
@@ -117,9 +118,12 @@ export default function ExercisePickerModal() {
 
   const footerBottomPadding = Math.max(insets.bottom, spacing.lg);
   const listBottomPadding = footerBottomPadding + 88;
+  const isFilterSheetOpen = openPickerFilter !== null;
 
   return (
-    <ScreenBackground glowPlacement="none">
+    <GestureHandlerRootView style={styles.root}>
+      <Stack.Screen options={{ gestureEnabled: !isFilterSheetOpen }} />
+      <ScreenBackground glowPlacement="none">
       <View style={styles.root}>
         <View style={styles.topHeader}>
           <View style={styles.titleBlock}>
@@ -230,14 +234,15 @@ export default function ExercisePickerModal() {
         </View>
 
         <FilterMultiSelectSheet
-          visible={openPickerFilter !== null}
+          visible={isFilterSheetOpen}
           category={openPickerFilter}
           selectedValues={getSelectedValuesForPickerCategory(openPickerFilter)}
           onApply={handleApplyPickerFilter}
           onClose={() => setOpenPickerFilter(null)}
         />
       </View>
-    </ScreenBackground>
+      </ScreenBackground>
+    </GestureHandlerRootView>
   );
 }
 

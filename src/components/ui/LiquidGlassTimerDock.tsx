@@ -19,11 +19,8 @@ import {
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { LiquidGlassButton } from '@/components/ui/LiquidGlassButton';
 import { MonoText } from '@/components/ui/MonoText';
-import {
-  getStopwatchElapsedMs,
-  getTimerSnapshot,
-  type ClockMode,
-} from '@/domain/clock';
+import { StopwatchTimeDisplay } from '@/components/ui/StopwatchTimeDisplay';
+import { getTimerSnapshot, type ClockMode } from '@/domain/clock';
 import { useActiveSessionStore } from '@/store/activeSessionStore';
 import { useAppTheme } from '@/store/themeStore';
 import {
@@ -99,11 +96,10 @@ export function LiquidGlassTimerDock({
     };
   }, []);
 
-  const isRunningAny =
-    clock.timerStatus === 'running' || clock.stopwatchStatus === 'running';
+  const isTimerRunning = clock.timerStatus === 'running';
 
   useEffect(() => {
-    if (!isRunningAny) {
+    if (!isTimerRunning) {
       return;
     }
 
@@ -114,7 +110,7 @@ export function LiquidGlassTimerDock({
     return () => {
       clearInterval(interval);
     };
-  }, [isRunningAny]);
+  }, [isTimerRunning]);
 
   const warningWindow = Math.max(0, Math.round(restWarningSec));
   const timerSnapshot = getTimerSnapshot(clock, nowMs, warningWindow);
@@ -126,7 +122,7 @@ export function LiquidGlassTimerDock({
   const displayProgressRatio =
     clock.timerStatus === 'idle' ? 1 : timerSnapshot.progress;
 
-  const stopwatchElapsedMs = getStopwatchElapsedMs(clock, nowMs);
+  const hasStopwatchElapsed = clock.stopwatchAccumulatedMs > 0;
 
   const isTimerFinalWindow =
     clock.mode === 'timer' && timerSnapshot.isWarning;
@@ -186,12 +182,10 @@ export function LiquidGlassTimerDock({
   };
 
   const handleStopwatchToggle = () => {
-    setNowMs(Date.now());
     toggleStopwatch();
   };
 
   const handleStopwatchReset = () => {
-    setNowMs(Date.now());
     resetStopwatchAction();
   };
 
@@ -199,7 +193,6 @@ export function LiquidGlassTimerDock({
     <View style={styles.switchRow}>
       <Pressable
         onPress={() => handleModeSwitch('timer')}
-        hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
         accessibilityRole="tab"
         accessibilityState={{ selected: clock.mode === 'timer' }}
         accessibilityLabel="Modalità Timer"
@@ -237,7 +230,6 @@ export function LiquidGlassTimerDock({
 
       <Pressable
         onPress={() => handleModeSwitch('stopwatch')}
-        hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
         accessibilityRole="tab"
         accessibilityState={{ selected: clock.mode === 'stopwatch' }}
         accessibilityLabel="Modalità Cronometro"
@@ -292,7 +284,6 @@ export function LiquidGlassTimerDock({
 
             <Pressable
               onPress={handleTimerSkip}
-              hitSlop={{ top: 6, bottom: 6, left: 8, right: 8 }}
               accessibilityRole="button"
               accessibilityLabel="Salta e reimposta timer"
               style={({ pressed }) => [
@@ -413,13 +404,16 @@ export function LiquidGlassTimerDock({
       ) : (
         <View style={styles.controlsRow}>
           <View style={styles.stopwatchDisplay}>
-            <MonoText variant="displayTimer" color={theme.text.primary}>
-              {formatClockMs(stopwatchElapsedMs, false)}
-            </MonoText>
+            <StopwatchTimeDisplay
+              status={clock.stopwatchStatus}
+              startedAtMs={clock.stopwatchStartedAtMs}
+              accumulatedMs={clock.stopwatchAccumulatedMs}
+              color={theme.text.primary}
+            />
           </View>
 
           <View style={styles.stopwatchActions}>
-            {clock.stopwatchStatus === 'idle' && stopwatchElapsedMs > 0 ? (
+            {clock.stopwatchStatus === 'idle' && hasStopwatchElapsed ? (
               <LiquidGlassButton
                 variant="compact"
                 tone="neutral"
@@ -538,11 +532,13 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   switchSegment: {
-    minHeight: 32,
-    paddingHorizontal: 10,
+    minHeight: touchTargets.min,
+    minWidth: touchTargets.min,
+    paddingHorizontal: 12,
     borderRadius: radii.pill,
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 5,
   },
   topRightCluster: {
@@ -551,11 +547,13 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   skipPill: {
-    minHeight: 32,
+    minHeight: touchTargets.min,
+    minWidth: touchTargets.min,
     paddingHorizontal: 10,
     borderRadius: radii.pill,
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 4,
   },
   controlsRow: {
@@ -591,6 +589,8 @@ const styles = StyleSheet.create({
     borderRadius: radii.pill,
   },
   stopwatchDisplay: {
+    flex: 1,
+    minWidth: 0,
     paddingLeft: spacing.xs,
     justifyContent: 'center',
   },

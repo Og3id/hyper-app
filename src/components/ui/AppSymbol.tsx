@@ -85,6 +85,14 @@ const NON_IOS_FALLBACK_MAP: Partial<Record<SFSymbol, FallbackGlyph>> = {
   'heart.fill': 'heart',
   'figure.mixed.cardio': 'pulse',
   minus: 'remove',
+  'questionmark.circle': 'help-circle-outline',
+  'questionmark.circle.fill': 'help-circle',
+  'plus.circle.fill': 'add-circle',
+  trash: 'trash-outline',
+  'trash.fill': 'trash',
+  checkmark: 'checkmark',
+  link: 'link-outline',
+  'note.text': 'document-text-outline',
 };
 
 export interface AppSymbolProps {

@@ -24,6 +24,7 @@ import {
   linkSuperset as linkSupersetDb,
   removeSessionExercise,
   reorderSessionExercise,
+  restoreSessionSetAtomic,
   saveClockState,
   setSessionExerciseSkipped,
   startEmptySession as startEmptySessionDb,
@@ -76,6 +77,14 @@ import {
   type VolumeExerciseInput,
 } from '@/domain/volume';
 import {
+  validateDistanceM,
+  validateDurationSec,
+  validateIntensity,
+  validateLoadKg,
+  validateReps,
+  validateRir,
+} from '@/domain/validation';
+import {
   cancelRestTimerNotification,
   playTimerCompleteFeedback,
   scheduleRestTimerNotification,
@@ -111,6 +120,12 @@ export interface ToggleSetCompletedResult {
   readonly completed: boolean;
   readonly prLabels: readonly string[];
   readonly validationError?: string;
+}
+
+export interface DeletedSetUndoSnapshot {
+  readonly sessionExerciseId: string;
+  readonly exerciseName: string;
+  readonly setSnapshot: SessionSet;
 }
 
 export type SetFieldPatch = Pick<
@@ -177,7 +192,11 @@ interface ActiveSessionState {
   addSet: (sessionExerciseId: string) => void;
   addDropSetChild: (sessionExerciseId: string, parentSetId: string) => void;
   addMyoRepSet: (sessionExerciseId: string, parentSetId: string) => void;
-  deleteSet: (sessionExerciseId: string, setId: string) => void;
+  deleteSet: (
+    sessionExerciseId: string,
+    setId: string,
+  ) => DeletedSetUndoSnapshot | null;
+  restoreSet: (snapshot: DeletedSetUndoSnapshot) => boolean;
   updateSetFields: (
     sessionExerciseId: string,
     setId: string,
@@ -245,57 +264,81 @@ function computeMetricsForSession(
 function validateSetBeforeComplete(
   setItem: SessionSet,
   exerciseItem: SessionExerciseItem,
+  userBodyWeightKg: number | null,
 ): string | null {
-  switch (exerciseItem.exercise.trackingMode) {
+  const trackingMode = exerciseItem.exercise.trackingMode;
+  switch (trackingMode) {
     case 'strength':
     case 'dumbbell': {
-      const hasValidWeight =
-        setItem.weightKg !== null &&
-        Number.isFinite(setItem.weightKg) &&
-        setItem.weightKg >= 0;
-      const hasValidReps =
-        setItem.reps !== null &&
-        Number.isFinite(setItem.reps) &&
-        setItem.reps > 0;
-
-      if (!hasValidWeight || !hasValidReps) {
-        return 'Inserisci carico e ripetizioni prima di completare la serie.';
+      const loadCheck = validateLoadKg(setItem.weightKg, {
+        trackingMode,
+        userBodyWeightKg,
+      });
+      const repsCheck = validateReps(setItem.reps);
+      if (!loadCheck.ok || !repsCheck.ok) {
+        return !loadCheck.ok && setItem.weightKg !== null
+          ? loadCheck.error
+          : !repsCheck.ok && setItem.reps !== null
+            ? repsCheck.error
+            : 'Inserisci carico e ripetizioni prima di completare la serie.';
       }
       return null;
     }
 
     case 'bodyweight': {
-      const hasValidReps =
-        setItem.reps !== null &&
-        Number.isFinite(setItem.reps) &&
-        setItem.reps > 0;
-      if (!hasValidReps) {
-        return 'Inserisci le ripetizioni prima di completare la serie.';
+      if (setItem.weightKg !== null) {
+        const loadCheck = validateLoadKg(setItem.weightKg, {
+          trackingMode,
+          userBodyWeightKg,
+        });
+        if (!loadCheck.ok) {
+          return loadCheck.error;
+        }
+      }
+      const repsCheck = validateReps(setItem.reps);
+      if (!repsCheck.ok) {
+        return setItem.reps !== null
+          ? repsCheck.error
+          : 'Inserisci le ripetizioni prima di completare la serie.';
       }
       return null;
     }
 
     case 'timed': {
-      const hasValidDuration =
-        setItem.durationSec !== null &&
-        Number.isFinite(setItem.durationSec) &&
-        setItem.durationSec > 0;
-      if (!hasValidDuration) {
-        return 'Inserisci la durata in secondi prima di completare la serie.';
+      if (setItem.weightKg !== null) {
+        const loadCheck = validateLoadKg(setItem.weightKg, {
+          trackingMode,
+          userBodyWeightKg,
+        });
+        if (!loadCheck.ok) {
+          return loadCheck.error;
+        }
+      }
+      const durCheck = validateDurationSec(setItem.durationSec);
+      if (!durCheck.ok) {
+        return setItem.durationSec !== null
+          ? durCheck.error
+          : 'Inserisci la durata in secondi prima di completare la serie.';
       }
       return null;
     }
 
     case 'cardio': {
-      const hasValidDuration =
-        setItem.durationSec !== null &&
-        Number.isFinite(setItem.durationSec) &&
-        setItem.durationSec > 0;
-      const hasValidDistance =
-        setItem.distanceM !== null &&
-        Number.isFinite(setItem.distanceM) &&
-        setItem.distanceM > 0;
-      if (!hasValidDuration && !hasValidDistance) {
+      const durCheck =
+        setItem.durationSec !== null
+          ? validateDurationSec(setItem.durationSec)
+          : null;
+      const distCheck =
+        setItem.distanceM !== null
+          ? validateDistanceM(setItem.distanceM)
+          : null;
+      if (durCheck && !durCheck.ok) {
+        return durCheck.error;
+      }
+      if (distCheck && !distCheck.ok) {
+        return distCheck.error;
+      }
+      if (!durCheck?.ok && !distCheck?.ok) {
         return 'Inserisci durata o distanza prima di completare la serie.';
       }
       return null;
@@ -1051,16 +1094,20 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
     deleteSet: (sessionExerciseId, setId) => {
       const current = get().session;
       if (!current) {
-        return;
+        return null;
       }
 
       const targetEx = current.exercises.find(
         (e) => e.id === sessionExerciseId,
       );
-      const deletedAnyCompleted =
-        targetEx?.sets.some(
-          (s) => (s.id === setId || s.parentSetId === setId) && s.isCompleted,
-        ) ?? false;
+      const targetSet = targetEx?.sets.find((s) => s.id === setId);
+      if (!targetEx || !targetSet) {
+        return null;
+      }
+
+      const deletedAnyCompleted = targetEx.sets.some(
+        (s) => (s.id === setId || s.parentSetId === setId) && s.isCompleted,
+      );
 
       let nextSession: ActiveWorkoutSession = {
         ...current,
@@ -1080,7 +1127,7 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
       const siblingPrUpdates: { setId: string; flags: SessionPrFlagsPatch }[] =
         [];
 
-      if (deletedAnyCompleted && targetEx) {
+      if (deletedAnyCompleted) {
         const exerciseMeta: VolumeExerciseInput = {
           trackingMode: targetEx.exercise.trackingMode,
           dumbbellWeightMode: targetEx.exercise.dumbbellWeightMode,
@@ -1115,6 +1162,125 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
       });
 
       set({ session: nextSession, metrics });
+
+      return {
+        sessionExerciseId,
+        exerciseName: targetEx.exercise.name,
+        setSnapshot: { ...targetSet },
+      };
+    },
+
+    restoreSet: (snapshot) => {
+      const state = get();
+      const current = state.session;
+      if (!current) {
+        return false;
+      }
+
+      const targetEx = current.exercises.find(
+        (e) => e.id === snapshot.sessionExerciseId,
+      );
+      if (!targetEx) {
+        return false;
+      }
+
+      if (targetEx.sets.some((s) => s.id === snapshot.setSnapshot.id)) {
+        return false;
+      }
+
+      const safeParentSetId =
+        snapshot.setSnapshot.parentSetId !== null &&
+        targetEx.sets.some((s) => s.id === snapshot.setSnapshot.parentSetId)
+          ? snapshot.setSnapshot.parentSetId
+          : null;
+
+      const insertIndex = Math.max(
+        0,
+        Math.min(snapshot.setSnapshot.setOrder, targetEx.sets.length),
+      );
+      const restoredBase: SessionSet = {
+        ...snapshot.setSnapshot,
+        parentSetId: safeParentSetId,
+        setOrder: insertIndex,
+      };
+
+      const nextSets = [...targetEx.sets];
+      nextSets.splice(insertIndex, 0, restoredBase);
+      const reindexedSets = nextSets.map((s, idx) => ({ ...s, setOrder: idx }));
+      const orderedSetIds = reindexedSets.map((s) => s.id);
+
+      let nextSession: ActiveWorkoutSession = {
+        ...current,
+        updatedAtMs: Date.now(),
+        exercises: current.exercises.map((item) =>
+          item.id === snapshot.sessionExerciseId
+            ? { ...item, sets: reindexedSets }
+            : item,
+        ),
+      };
+
+      const userBodyWeightKg = state.userBodyWeightKg;
+      const siblingPrUpdates: { setId: string; flags: SessionPrFlagsPatch }[] =
+        [];
+      let finalRestoredSet: SessionSet = {
+        ...restoredBase,
+        setOrder: insertIndex,
+      };
+
+      if (restoredBase.isCompleted) {
+        const exerciseMeta: VolumeExerciseInput = {
+          trackingMode: targetEx.exercise.trackingMode,
+          dumbbellWeightMode: targetEx.exercise.dumbbellWeightMode,
+          primaryMuscle: targetEx.exercise.primaryMuscle,
+        };
+        const {
+          nextSession: recalculatedSession,
+          changedFlagsBySetId,
+        } = recalculateExercisePRsInSession(
+          nextSession,
+          targetEx.exerciseId,
+          exerciseMeta,
+          userBodyWeightKg,
+        );
+        nextSession = recalculatedSession;
+
+        const restoredFlags = changedFlagsBySetId.get(restoredBase.id);
+        if (restoredFlags) {
+          finalRestoredSet = {
+            ...finalRestoredSet,
+            isPrWeight: restoredFlags.isPrWeight,
+            isPrE1rm: restoredFlags.isPrE1rm,
+            isPrSetVolume: restoredFlags.isPrSetVolume,
+          };
+        }
+
+        for (const [changedId, flags] of changedFlagsBySetId.entries()) {
+          if (changedId !== restoredBase.id) {
+            siblingPrUpdates.push({ setId: changedId, flags });
+          }
+        }
+      }
+
+      const metrics = computeMetricsForSession(nextSession, userBodyWeightKg);
+
+      restoreSessionSetAtomic({
+        sessionId: current.id,
+        sessionExerciseId: snapshot.sessionExerciseId,
+        setSnapshot: finalRestoredSet,
+        orderedSetIds,
+        siblingPrUpdates,
+        totals: {
+          totalVolumeKg: metrics.totalVolumeKg,
+          workingSetsCount: metrics.workingSetsCount,
+        },
+      });
+
+      set({ session: nextSession, metrics });
+      triggerImpactHaptic(
+        state.hapticsEnabled,
+        Haptics.ImpactFeedbackStyle.Light,
+      );
+      return true;
     },
 
     updateSetFields: (sessionExerciseId, setId, patch) => {
@@ -1153,7 +1319,11 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
       let finalSet: SessionSet = mergedSet;
 
       if (mergedSet.isCompleted) {
-        const validationError = validateSetBeforeComplete(mergedSet, exItem);
+        const validationError = validateSetBeforeComplete(
+          mergedSet,
+          exItem,
+          get().userBodyWeightKg,
+        );
         if (validationError !== null) {
           dbPatch = {
             ...dbPatch,
@@ -1247,14 +1417,90 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
     },
 
     copyPreviousSetValues: (sessionExerciseId, setId, prev) => {
-      get().updateSetFields(sessionExerciseId, setId, {
-        weightKg: prev.weightKg,
-        reps: prev.reps,
-        rir: prev.rir,
-        durationSec: prev.durationSec,
-        distanceM: prev.distanceM,
-        intensityValue: prev.intensityValue,
-      });
+      const state = get();
+      const current = state.session;
+      if (!current) {
+        return;
+      }
+      const exItem = current.exercises.find((e) => e.id === sessionExerciseId);
+      const existingSet = exItem?.sets.find((s) => s.id === setId);
+      if (!exItem || !existingSet || existingSet.isCompleted) {
+        return;
+      }
+
+      const trackingMode = exItem.exercise.trackingMode;
+      const validatedPatch: SetFieldPatch = {};
+
+      if (trackingMode !== 'cardio') {
+        if (prev.weightKg === null) {
+          validatedPatch.weightKg = null;
+        } else {
+          const loadRes = validateLoadKg(prev.weightKg, {
+            trackingMode,
+            userBodyWeightKg: state.userBodyWeightKg,
+          });
+          if (loadRes.ok) {
+            validatedPatch.weightKg = loadRes.value;
+          }
+        }
+      }
+
+      if (
+        trackingMode === 'strength' ||
+        trackingMode === 'dumbbell' ||
+        trackingMode === 'bodyweight'
+      ) {
+        if (prev.reps === null) {
+          validatedPatch.reps = null;
+        } else {
+          const repsRes = validateReps(prev.reps);
+          if (repsRes.ok) {
+            validatedPatch.reps = repsRes.value;
+          }
+        }
+      }
+
+      if (trackingMode === 'timed' || trackingMode === 'cardio') {
+        if (prev.durationSec === null) {
+          validatedPatch.durationSec = null;
+        } else {
+          const durRes = validateDurationSec(prev.durationSec);
+          if (durRes.ok) {
+            validatedPatch.durationSec = durRes.value;
+          }
+        }
+      }
+
+      if (trackingMode === 'cardio') {
+        if (prev.distanceM === null) {
+          validatedPatch.distanceM = null;
+        } else {
+          const distRes = validateDistanceM(prev.distanceM);
+          if (distRes.ok) {
+            validatedPatch.distanceM = distRes.value;
+          }
+        }
+
+        if (prev.intensityValue === null) {
+          validatedPatch.intensityValue = null;
+        } else {
+          const intRes = validateIntensity(prev.intensityValue);
+          if (intRes.ok) {
+            validatedPatch.intensityValue = intRes.value;
+          }
+        }
+      }
+
+      if (prev.rir === null) {
+        validatedPatch.rir = null;
+      } else {
+        const rirRes = validateRir(prev.rir);
+        if (rirRes.ok) {
+          validatedPatch.rir = rirRes.value;
+        }
+      }
+
+      get().updateSetFields(sessionExerciseId, setId, validatedPatch);
     },
 
     toggleSetCompleted: (sessionExerciseId, setId) => {
@@ -1354,7 +1600,11 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
       }
 
       // Toggle ON — validate first
-      const validationError = validateSetBeforeComplete(targetSet, exItem);
+      const validationError = validateSetBeforeComplete(
+        targetSet,
+        exItem,
+        state.userBodyWeightKg,
+      );
       if (validationError) {
         triggerNotificationHaptic(
           state.hapticsEnabled,

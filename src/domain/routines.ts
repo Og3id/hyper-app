@@ -1,11 +1,25 @@
 import {
+  parseWeightInputToKg,
+} from '@/domain/sessionTools';
+import {
   kmToMeters,
   metersToKm,
   metersToMi,
   miToMeters,
   roundClean,
   type DistanceUnit,
+  type WeightUnit,
 } from '@/domain/units';
+import {
+  sanitizeNumericText,
+  validateDistanceM,
+  validateDurationSec,
+  validateLoadKg,
+  validateReps,
+  validateRestSec,
+  validateRir,
+  type ValidationResult,
+} from '@/domain/validation';
 import type {
   MuscleKey,
   RoutineTargetSet,
@@ -461,4 +475,337 @@ export function createDefaultTargetSets(
     });
   }
   return sets;
+}
+
+/**
+ * Sanitizes weight text in Routine Editor / Session inputs, allowing decimal
+ * separator and optional leading `+/-` only when `allowSigned` is true.
+ */
+export function sanitizeRoutineWeightText(
+  raw: string,
+  allowSigned: boolean,
+): string {
+  const trimmedStart = raw.trimStart();
+  const hasLeadingPlus = allowSigned && trimmedStart.startsWith('+');
+  const sanitized = sanitizeNumericText(raw, {
+    decimal: true,
+    allowNegative: allowSigned,
+  });
+  if (hasLeadingPlus && !sanitized.startsWith('-')) {
+    return `+${sanitized}`;
+  }
+  return sanitized;
+}
+
+/**
+ * Sanitizes a reps or reps-range input (`"10"` or `"8-12"`), allowing digits
+ * and at most one internal `-` separator (no leading negative sign).
+ */
+export function sanitizeRoutineRepsRangeText(raw: string): string {
+  const normalized = raw.replace(/[–—]/g, '-').replace(/[^0-9-]/g, '');
+  const withoutLeadingDash = normalized.replace(/^-+/, '');
+  const dashIdx = withoutLeadingDash.indexOf('-');
+  if (dashIdx < 0) {
+    return withoutLeadingDash;
+  }
+  return (
+    withoutLeadingDash.slice(0, dashIdx + 1) +
+    withoutLeadingDash.slice(dashIdx + 1).replace(/-/g, '')
+  );
+}
+
+export function validateRoutineWeightDraft(
+  raw: string,
+  options: {
+    readonly trackingMode: TrackingMode;
+    readonly weightUnit: WeightUnit;
+    readonly userBodyWeightKg?: number | null;
+  },
+): ValidationResult<number | null> {
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) {
+    return { ok: true, value: null };
+  }
+
+  const allowSigned =
+    options.trackingMode === 'bodyweight' || options.trackingMode === 'timed';
+
+  if (!allowSigned && trimmed.startsWith('-')) {
+    return validateLoadKg(trimmed, {
+      trackingMode: options.trackingMode,
+      userBodyWeightKg: options.userBodyWeightKg,
+    });
+  }
+
+  const parsed = parseWeightInputToKg(raw, options.weightUnit, allowSigned);
+  if (!parsed.valid || parsed.value === null) {
+    return { ok: false, error: 'Carico: valore non valido.' };
+  }
+
+  const check = validateLoadKg(parsed.value, {
+    trackingMode: options.trackingMode,
+    userBodyWeightKg: options.userBodyWeightKg,
+  });
+  if (!check.ok) {
+    return check;
+  }
+  return { ok: true, value: check.value };
+}
+
+export function validateRoutineRepsRangeDraft(
+  raw: string,
+): ValidationResult<{ readonly reps: number | null; readonly repsMax: number | null }> {
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) {
+    return { ok: true, value: { reps: null, repsMax: null } };
+  }
+
+  const normalized = trimmed.replace(/[–—]/g, '-');
+  if (normalized.startsWith('-')) {
+    const negCheck = validateReps(normalized);
+    return {
+      ok: false,
+      error: negCheck.ok ? 'Ripetizioni: valore non valido.' : negCheck.error,
+    };
+  }
+
+  if (!normalized.includes('-')) {
+    const singleCheck = validateReps(normalized);
+    if (!singleCheck.ok) {
+      return singleCheck;
+    }
+    return { ok: true, value: { reps: singleCheck.value, repsMax: null } };
+  }
+
+  const parts = normalized.split('-').map((part) => part.trim());
+  if (parts.length !== 2 || parts[0].length === 0 || parts[1].length === 0) {
+    return {
+      ok: false,
+      error: 'Ripetizioni: inserisci un numero intero o un intervallo (es. 8-10).',
+    };
+  }
+
+  const minCheck = validateReps(parts[0]);
+  if (!minCheck.ok) {
+    return minCheck;
+  }
+
+  const maxCheck = validateReps(parts[1]);
+  if (!maxCheck.ok) {
+    return maxCheck;
+  }
+
+  if (maxCheck.value < minCheck.value) {
+    return {
+      ok: false,
+      error: 'Ripetizioni: il massimo non può essere inferiore al minimo.',
+    };
+  }
+
+  return {
+    ok: true,
+    value: {
+      reps: minCheck.value,
+      repsMax: maxCheck.value === minCheck.value ? null : maxCheck.value,
+    },
+  };
+}
+
+export function validateRoutineDurationDraft(
+  raw: string,
+  mode: 'timed' | 'cardio',
+): ValidationResult<number | null> {
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) {
+    return { ok: true, value: null };
+  }
+
+  if (mode === 'timed') {
+    const check = validateDurationSec(trimmed);
+    if (!check.ok) {
+      return check;
+    }
+    return { ok: true, value: check.value };
+  }
+
+  if (trimmed.startsWith('-')) {
+    return { ok: false, error: 'Durata: il valore non può essere negativo.' };
+  }
+
+  const parsed = parseRoutineDurationInput(trimmed, 'cardio');
+  if (!parsed.valid || parsed.value === null) {
+    return {
+      ok: false,
+      error: 'Durata: usa il formato MM:SS oppure i minuti.',
+    };
+  }
+
+  const check = validateDurationSec(parsed.value);
+  if (!check.ok) {
+    return check;
+  }
+  return { ok: true, value: check.value };
+}
+
+export function validateRoutineDistanceDraft(
+  raw: string,
+  unit: DistanceUnit,
+): ValidationResult<number | null> {
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) {
+    return { ok: true, value: null };
+  }
+
+  if (trimmed.startsWith('-')) {
+    return { ok: false, error: 'Distanza: il valore non può essere negativo.' };
+  }
+
+  const parsed = parseRoutineDistanceToMeters(trimmed, unit);
+  if (!parsed.valid || parsed.value === null) {
+    return { ok: false, error: 'Distanza: valore non valido.' };
+  }
+
+  const check = validateDistanceM(parsed.value);
+  if (!check.ok) {
+    return check;
+  }
+  return { ok: true, value: check.value };
+}
+
+export interface ValidatableRoutineExercise {
+  readonly id: string;
+  readonly exerciseName: string;
+  readonly trackingMode: TrackingMode;
+  readonly restSec: number;
+  readonly warmupRestSec: number;
+  readonly myoRestSec: number;
+  readonly targetSets: readonly RoutineTargetSet[];
+}
+
+/**
+ * Validates all planned exercises, rests, and target sets of a routine before saving.
+ */
+export function validateRoutineExercisesForSave(
+  exercises: readonly ValidatableRoutineExercise[],
+  userBodyWeightKg?: number | null,
+): ValidationResult<true> {
+  for (const ex of exercises) {
+    const restCheck = validateRestSec(ex.restSec);
+    if (!restCheck.ok) {
+      return { ok: false, error: `${ex.exerciseName}: ${restCheck.error}` };
+    }
+
+    const warmupRestCheck = validateRestSec(ex.warmupRestSec);
+    if (!warmupRestCheck.ok) {
+      return {
+        ok: false,
+        error: `${ex.exerciseName} (riscaldamento): ${warmupRestCheck.error}`,
+      };
+    }
+
+    const myoRestCheck = validateRestSec(ex.myoRestSec);
+    if (!myoRestCheck.ok) {
+      return {
+        ok: false,
+        error: `${ex.exerciseName} (myo-reps): ${myoRestCheck.error}`,
+      };
+    }
+
+    for (let index = 0; index < ex.targetSets.length; index += 1) {
+      const setItem = ex.targetSets[index];
+      const prefix = `${ex.exerciseName} (serie ${index + 1})`;
+
+      if (
+        ex.trackingMode === 'strength' ||
+        ex.trackingMode === 'dumbbell' ||
+        ex.trackingMode === 'bodyweight'
+      ) {
+        if (setItem.weightKg !== null) {
+          const loadCheck = validateLoadKg(setItem.weightKg, {
+            trackingMode: ex.trackingMode,
+            userBodyWeightKg,
+          });
+          if (!loadCheck.ok) {
+            return { ok: false, error: `${prefix}: ${loadCheck.error}` };
+          }
+        }
+
+        if (setItem.reps !== null) {
+          const repsCheck = validateReps(setItem.reps);
+          if (!repsCheck.ok) {
+            return { ok: false, error: `${prefix}: ${repsCheck.error}` };
+          }
+        }
+
+        if (setItem.repsMax !== null) {
+          if (setItem.reps === null) {
+            return {
+              ok: false,
+              error: `${prefix}: Ripetizioni minime mancanti nell'intervallo.`,
+            };
+          }
+          const repsMaxCheck = validateReps(setItem.repsMax);
+          if (!repsMaxCheck.ok) {
+            return { ok: false, error: `${prefix}: ${repsMaxCheck.error}` };
+          }
+          if (setItem.repsMax < setItem.reps) {
+            return {
+              ok: false,
+              error: `${prefix}: Ripetizioni: il massimo non può essere inferiore al minimo.`,
+            };
+          }
+        }
+      } else if (ex.trackingMode === 'timed') {
+        if (setItem.durationSec !== null) {
+          const durCheck = validateDurationSec(setItem.durationSec);
+          if (!durCheck.ok) {
+            return { ok: false, error: `${prefix}: ${durCheck.error}` };
+          }
+        }
+
+        if (setItem.weightKg !== null) {
+          const loadCheck = validateLoadKg(setItem.weightKg, {
+            trackingMode: 'timed',
+            userBodyWeightKg,
+          });
+          if (!loadCheck.ok) {
+            return { ok: false, error: `${prefix}: ${loadCheck.error}` };
+          }
+        }
+      } else if (ex.trackingMode === 'cardio') {
+        if (setItem.weightKg !== null) {
+          const loadCheck = validateLoadKg(setItem.weightKg, {
+            trackingMode: 'cardio',
+            userBodyWeightKg,
+          });
+          if (!loadCheck.ok) {
+            return { ok: false, error: `${prefix}: ${loadCheck.error}` };
+          }
+        }
+
+        if (setItem.durationSec !== null) {
+          const durCheck = validateDurationSec(setItem.durationSec);
+          if (!durCheck.ok) {
+            return { ok: false, error: `${prefix}: ${durCheck.error}` };
+          }
+        }
+
+        if (setItem.distanceM !== null) {
+          const distCheck = validateDistanceM(setItem.distanceM);
+          if (!distCheck.ok) {
+            return { ok: false, error: `${prefix}: ${distCheck.error}` };
+          }
+        }
+      }
+
+      if (setItem.rir !== null) {
+        const rirCheck = validateRir(setItem.rir);
+        if (!rirCheck.ok) {
+          return { ok: false, error: `${prefix}: ${rirCheck.error}` };
+        }
+      }
+    }
+  }
+
+  return { ok: true, value: true };
 }
