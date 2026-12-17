@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { FilterMultiSelectSheet } from '@/components/catalog/FilterMultiSelectSheet';
 import { ExerciseCatalogView } from '@/components/exercises/ExerciseCatalogView';
 import { FolderEditorOverlay } from '@/components/routines/FolderEditorOverlay';
 import {
@@ -26,6 +27,12 @@ import { LiquidGlassButton } from '@/components/ui/LiquidGlassButton';
 import { MonoText } from '@/components/ui/MonoText';
 import { ScreenBackground } from '@/components/ui/ScreenBackground';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
+import type {
+  EquipmentId,
+  ExerciseFilterCategory,
+  MuscleGroupId,
+} from '@/domain/exerciseFilters';
+import { useExerciseFilters } from '@/hooks/useExerciseFilters';
 import { useActiveSessionStore } from '@/store/activeSessionStore';
 import { useExerciseStore } from '@/store/exerciseStore';
 import { useRoutineStore } from '@/store/routineStore';
@@ -42,6 +49,7 @@ import {
   getMuscleLabel,
   type RoutineFolder,
   type RoutineSummary,
+  type TrackingMode,
 } from '@/types/domain';
 
 type RoutinesSegment = 'routines' | 'catalog';
@@ -60,7 +68,11 @@ export default function RoutinesScreen() {
   const insets = useSafeAreaInsets();
   const { theme } = useAppTheme();
 
+  const allExercises = useExerciseStore((state) => state.exercises);
   const totalCount = useExerciseStore((state) => state.totalCount);
+  const catalogFilters = useExerciseFilters(allExercises);
+  const [openCatalogFilter, setOpenCatalogFilter] =
+    useState<ExerciseFilterCategory | null>(null);
   const folders = useRoutineStore((state) => state.folders);
   const routines = useRoutineStore((state) => state.routines);
   const createFolder = useRoutineStore((state) => state.createFolder);
@@ -97,7 +109,39 @@ export default function RoutinesScreen() {
     if (Platform.OS !== 'web') {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     }
+    if (next !== 'catalog') {
+      setOpenCatalogFilter(null);
+    }
     setSegment(next);
+  };
+
+  const getSelectedValuesForCatalogCategory = (
+    category: ExerciseFilterCategory | null,
+  ): readonly string[] => {
+    if (category === 'type') {
+      return catalogFilters.selectedTypes;
+    }
+    if (category === 'muscle') {
+      return catalogFilters.selectedMuscles;
+    }
+    if (category === 'equipment') {
+      return catalogFilters.selectedEquipment;
+    }
+    return [];
+  };
+
+  const handleApplyCatalogFilter = (
+    category: ExerciseFilterCategory,
+    values: string[],
+  ) => {
+    if (category === 'type') {
+      catalogFilters.setSelectedTypes(values as TrackingMode[]);
+    } else if (category === 'muscle') {
+      catalogFilters.setSelectedMuscles(values as MuscleGroupId[]);
+    } else if (category === 'equipment') {
+      catalogFilters.setSelectedEquipment(values as EquipmentId[]);
+    }
+    setOpenCatalogFilter(null);
   };
 
   const lockPushBriefly = (): boolean => {
@@ -756,6 +800,9 @@ export default function RoutinesScreen() {
 
       {segment === 'catalog' ? (
         <ExerciseCatalogView
+          filterController={catalogFilters}
+          activeFilterCategory={openCatalogFilter}
+          onOpenFilterCategory={setOpenCatalogFilter}
           onSelectExercise={handleOpenExerciseDetail}
           onCreateCustom={handleOpenCreateExercise}
           bottomPadding={bottomPadding}
@@ -1065,6 +1112,18 @@ export default function RoutinesScreen() {
         }
         onCancel={() => setFolderOverlay({ visible: false })}
         onSubmit={handleSubmitFolderOverlay}
+      />
+
+      <FilterMultiSelectSheet
+        visible={segment === 'catalog' && openCatalogFilter !== null}
+        category={openCatalogFilter}
+        selectedValues={getSelectedValuesForCatalogCategory(openCatalogFilter)}
+        onApply={handleApplyCatalogFilter}
+        onClose={() => setOpenCatalogFilter(null)}
+        extraBottomPadding={
+          layoutMetrics.nativeTabBarClearance +
+          (pillVisible ? layoutMetrics.accessoryClearance : 0)
+        }
       />
     </ScreenBackground>
   );

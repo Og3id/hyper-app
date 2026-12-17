@@ -1,5 +1,6 @@
 export * from './backup';
 export * from './clock';
+export * from './exerciseFilters';
 export * from './plates';
 export * from './profileStats';
 export * from './prs';

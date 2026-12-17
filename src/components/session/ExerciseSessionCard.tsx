@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 
+import { ExerciseThumbnail } from '@/components/catalog/ExerciseThumbnail';
 import {
   SESSION_KEYBOARD_ACCESSORY_ID,
   type FocusedSessionInput,
@@ -1365,16 +1366,20 @@ export function ExerciseSessionCard({
             { opacity: pressed ? 0.72 : 1 },
           ]}
         >
-          <Text
-            numberOfLines={2}
-            style={[
-              typography.h2,
-              item.isSkipped && styles.skippedTitle,
-              { color: theme.text.primary },
-            ]}
-          >
-            {item.exercise.name}
-          </Text>
+          <View style={styles.titleRow}>
+            <ExerciseThumbnail exercise={item.exercise} size={38} />
+            <Text
+              numberOfLines={2}
+              style={[
+                typography.h2,
+                styles.exerciseTitleText,
+                item.isSkipped && styles.skippedTitle,
+                { color: theme.text.primary },
+              ]}
+            >
+              {item.exercise.name}
+            </Text>
+          </View>
 
           <View style={styles.badgesRow}>
             {supersetBadge ? (
@@ -1823,6 +1828,14 @@ const styles = StyleSheet.create({
     gap: 6,
     minHeight: touchTargets.min,
     justifyContent: 'center',
+  },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  exerciseTitleText: {
+    flex: 1,
   },
   skippedTitle: {
     textDecorationLine: 'line-through',

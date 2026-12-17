@@ -4,12 +4,20 @@ import { useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { FilterMultiSelectSheet } from '@/components/catalog/FilterMultiSelectSheet';
 import { ExerciseCatalogView } from '@/components/exercises/ExerciseCatalogView';
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { LiquidGlassButton } from '@/components/ui/LiquidGlassButton';
 import { MonoText } from '@/components/ui/MonoText';
 import { ScreenBackground } from '@/components/ui/ScreenBackground';
+import type {
+  EquipmentId,
+  ExerciseFilterCategory,
+  MuscleGroupId,
+} from '@/domain/exerciseFilters';
+import { useExerciseFilters } from '@/hooks/useExerciseFilters';
 import { useActiveSessionStore } from '@/store/activeSessionStore';
+import { useExerciseStore } from '@/store/exerciseStore';
 import { useRoutineStore } from '@/store/routineStore';
 import { useAppTheme } from '@/store/themeStore';
 import {
@@ -19,6 +27,7 @@ import {
   touchTargets,
   typography,
 } from '@/theme/tokens';
+import type { TrackingMode } from '@/types/domain';
 
 export default function ExercisePickerModal() {
   const router = useRouter();
@@ -36,7 +45,40 @@ export default function ExercisePickerModal() {
     (state) => state.submitPickedExercisesForEditor,
   );
 
+  const allExercises = useExerciseStore((state) => state.exercises);
+  const pickerFilters = useExerciseFilters(allExercises);
+  const [openPickerFilter, setOpenPickerFilter] =
+    useState<ExerciseFilterCategory | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+
+  const getSelectedValuesForPickerCategory = (
+    category: ExerciseFilterCategory | null,
+  ): readonly string[] => {
+    if (category === 'type') {
+      return pickerFilters.selectedTypes;
+    }
+    if (category === 'muscle') {
+      return pickerFilters.selectedMuscles;
+    }
+    if (category === 'equipment') {
+      return pickerFilters.selectedEquipment;
+    }
+    return [];
+  };
+
+  const handleApplyPickerFilter = (
+    category: ExerciseFilterCategory,
+    values: string[],
+  ) => {
+    if (category === 'type') {
+      pickerFilters.setSelectedTypes(values as TrackingMode[]);
+    } else if (category === 'muscle') {
+      pickerFilters.setSelectedMuscles(values as MuscleGroupId[]);
+    } else if (category === 'equipment') {
+      pickerFilters.setSelectedEquipment(values as EquipmentId[]);
+    }
+    setOpenPickerFilter(null);
+  };
 
   const alreadyInSessionIds = isRoutineTarget
     ? editorExistingExerciseIds
@@ -112,6 +154,9 @@ export default function ExercisePickerModal() {
 
         <ExerciseCatalogView
           mode="picker"
+          filterController={pickerFilters}
+          activeFilterCategory={openPickerFilter}
+          onOpenFilterCategory={setOpenPickerFilter}
           selectedIds={selectedIds}
           alreadyInSessionIds={alreadyInSessionIds}
           onToggleSelect={handleToggleSelect}
@@ -183,6 +228,14 @@ export default function ExercisePickerModal() {
             ) : null}
           </Pressable>
         </View>
+
+        <FilterMultiSelectSheet
+          visible={openPickerFilter !== null}
+          category={openPickerFilter}
+          selectedValues={getSelectedValuesForPickerCategory(openPickerFilter)}
+          onApply={handleApplyPickerFilter}
+          onClose={() => setOpenPickerFilter(null)}
+        />
       </View>
     </ScreenBackground>
   );

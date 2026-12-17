@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ExerciseThumbnail } from '@/components/catalog/ExerciseThumbnail';
 import { ExerciseProgressChart } from '@/components/history/ExerciseProgressChart';
 import {
   formatCompletedSetSummary,
@@ -282,12 +283,19 @@ export default function ExerciseDetailModal() {
               {disciplineMeta.label.toUpperCase()}
               {exercise.isCustom ? ' • PERSONALIZZATO' : ''}
             </Text>
-            <Text
-              numberOfLines={2}
-              style={[typography.h1, styles.modalTitle, { color: theme.text.primary }]}
-            >
-              {exercise.name}
-            </Text>
+            <View style={styles.titleRow}>
+              <ExerciseThumbnail exercise={exercise} size={42} />
+              <Text
+                numberOfLines={2}
+                style={[
+                  typography.h1,
+                  styles.modalTitle,
+                  { color: theme.text.primary },
+                ]}
+              >
+                {exercise.name}
+              </Text>
+            </View>
           </View>
 
           {usesNativeGlass ? (
@@ -1098,7 +1106,13 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: 4,
   },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm + 2,
+  },
   modalTitle: {
+    flex: 1,
     fontSize: 24,
     lineHeight: 30,
   },

@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native';
 
+import { ExerciseThumbnail } from '@/components/catalog/ExerciseThumbnail';
 import {
   showNativeActionMenu,
   type ActionSheetOption,
@@ -372,34 +373,37 @@ export function RoutineExerciseEditorCard({
           accessibilityLabel={`Dettagli ${item.exercise.name}`}
           style={styles.titlePressable}
         >
-          <View style={styles.titleBadgeLine}>
-            {supersetBadge ? (
-              <View
+          <View style={styles.titleRow}>
+            <ExerciseThumbnail exercise={item.exercise} size={38} />
+            <View style={styles.titleBadgeLine}>
+              {supersetBadge ? (
+                <View
+                  style={[
+                    styles.supersetBadge,
+                    { backgroundColor: theme.accent.restSoft },
+                  ]}
+                >
+                  <MonoText
+                    variant="micro"
+                    color={theme.accent.rest}
+                    style={styles.supersetBadgeText}
+                  >
+                    {supersetBadge.label}
+                  </MonoText>
+                </View>
+              ) : null}
+
+              <Text
+                numberOfLines={2}
                 style={[
-                  styles.supersetBadge,
-                  { backgroundColor: theme.accent.restSoft },
+                  typography.h2,
+                  styles.exerciseTitle,
+                  { color: theme.text.primary },
                 ]}
               >
-                <MonoText
-                  variant="micro"
-                  color={theme.accent.rest}
-                  style={styles.supersetBadgeText}
-                >
-                  {supersetBadge.label}
-                </MonoText>
-              </View>
-            ) : null}
-
-            <Text
-              numberOfLines={2}
-              style={[
-                typography.h2,
-                styles.exerciseTitle,
-                { color: theme.text.primary },
-              ]}
-            >
-              {item.exercise.name}
-            </Text>
+                {item.exercise.name}
+              </Text>
+            </View>
           </View>
 
           <View style={styles.metaLine}>
@@ -744,7 +748,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 3,
   },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
   titleBadgeLine: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xs + 2,
