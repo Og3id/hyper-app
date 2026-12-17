@@ -393,7 +393,7 @@ export default function ActiveSessionScreen() {
       Alert.alert(
         'Serie non completate',
         incompleteCount === 1
-          ? 'C’è 1 serie non spuntata. Vuoi terminare salvando solo le serie completate?'
+          ? 'Câ€™Ã¨ 1 serie non spuntata. Vuoi terminare salvando solo le serie completate?'
           : `Ci sono ${incompleteCount} serie non spuntate. Vuoi terminare salvando solo le serie completate?`,
         [
           { text: 'Annulla', style: 'cancel' },
@@ -430,15 +430,15 @@ export default function ActiveSessionScreen() {
       const month = String(date.getMonth() + 1).padStart(2, '0');
       const defaultName =
         summary.title.trim().toLowerCase() === 'allenamento libero'
-          ? `Scheda ${day}/${month}`
-          : summary.title.trim() || `Scheda ${day}/${month}`;
+          ? `Seduta ${day}/${month}`
+          : summary.title.trim() || `Seduta ${day}/${month}`;
 
       const created = useRoutineStore
         .getState()
         .createRoutineFromSession(summary.id, defaultName, null);
 
       useUiPreviewStore.getState().showToast({
-        title: 'Scheda creata',
+        title: 'Seduta creata',
         subtitle: created.name,
         symbol: 'checkmark.circle.fill',
         tone: 'positive',
@@ -448,8 +448,8 @@ export default function ActiveSessionScreen() {
       const msg =
         error instanceof Error
           ? error.message
-          : 'Impossibile salvare questa sessione come scheda.';
-      Alert.alert('Errore salvataggio scheda', msg);
+          : 'Impossibile salvare questa sessione come seduta.';
+      Alert.alert('Errore salvataggio seduta', msg);
       return false;
     }
   };
@@ -536,7 +536,7 @@ export default function ActiveSessionScreen() {
                 numberOfLines={1}
                 style={[typography.micro, { color: theme.text.muted }]}
               >
-                {session.title.toUpperCase()} • {metrics.workingSetsCount} SERIE
+                {session.title.toUpperCase()} â€¢ {metrics.workingSetsCount} SERIE
               </Text>
             </View>
 
@@ -605,7 +605,7 @@ export default function ActiveSessionScreen() {
                       { color: theme.text.secondary },
                     ]}
                   >
-                    Aggiungi uno o più esercizi dal catalogo per iniziare a
+                    Aggiungi uno o piÃ¹ esercizi dal catalogo per iniziare a
                     registrare le serie. Ogni dato viene salvato in tempo reale.
                   </Text>
 
@@ -810,7 +810,7 @@ export default function ActiveSessionScreen() {
         mode="wheel"
         title={
           restPickerExercise
-            ? `Recupero · ${restPickerExercise.exercise.name}`
+            ? `Recupero Â· ${restPickerExercise.exercise.name}`
             : 'Recupero esercizio'
         }
         options={buildRestPickerOptions(restPickerExercise?.restSec ?? 90)}
@@ -870,7 +870,7 @@ export default function ActiveSessionScreen() {
               <Text
                 style={[typography.caption, { color: theme.text.secondary }]}
               >
-                Scegli l’esercizio partner da alternare:
+                Scegli lâ€™esercizio partner da alternare:
               </Text>
 
               <ScrollView
@@ -1066,7 +1066,7 @@ const styles = StyleSheet.create({
   },
   partnerBackdrop: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(0, 0, 0, 0.62)',
+    backgroundColor: 'rgba(0, 0, 0, 0.84)',
   },
   partnerSheetWrap: {
     paddingHorizontal: layoutMetrics.screenPaddingHorizontal,

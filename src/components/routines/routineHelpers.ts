@@ -206,8 +206,8 @@ export function launchSessionFromRoutine(params: {
       const msg =
         error instanceof Error
           ? error.message
-          : 'Impossibile avviare la scheda selezionata.';
-      Alert.alert('Errore avvio scheda', msg);
+          : 'Impossibile avviare la seduta selezionata.';
+      Alert.alert('Errore avvio seduta', msg);
     }
   };
 

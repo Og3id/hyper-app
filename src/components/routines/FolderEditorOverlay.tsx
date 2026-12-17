@@ -92,7 +92,7 @@ function FolderEditorContent({
   const handleConfirm = () => {
     const trimmed = name.trim();
     if (trimmed.length === 0) {
-      setErrorText('Inserisci un nome per il programma.');
+      setErrorText('Inserisci un nome per la scheda.');
       return;
     }
     Keyboard.dismiss();
@@ -116,8 +116,8 @@ function FolderEditorContent({
         styles.overlayRoot,
         {
           backgroundColor: theme.isDark
-            ? 'rgba(0, 0, 0, 0.78)'
-            : 'rgba(9, 9, 11, 0.52)',
+            ? 'rgba(0, 0, 0, 0.86)'
+            : 'rgba(9, 9, 11, 0.82)',
         },
       ]}
     >
@@ -128,7 +128,7 @@ function FolderEditorContent({
           onCancel();
         }}
         accessibilityRole="button"
-        accessibilityLabel="Chiudi finestra programma"
+        accessibilityLabel="Chiudi finestra scheda"
       />
 
       <SafeAreaView
@@ -145,12 +145,12 @@ function FolderEditorContent({
             <View style={styles.headerRow}>
               <View style={styles.titleBlock}>
                 <Text style={[typography.micro, { color: theme.accent.rest }]}>
-                  {mode === 'create' ? 'NUOVO PROGRAMMA' : 'MODIFICA PROGRAMMA'}
+                  {mode === 'create' ? 'NUOVA SCHEDA' : 'MODIFICA SCHEDA'}
                 </Text>
                 <Text style={[typography.h2, { color: theme.text.primary }]}>
                   {mode === 'create'
-                    ? 'Crea una cartella schede'
-                    : 'Rinomina programma'}
+                    ? 'Crea una nuova scheda'
+                    : 'Rinomina scheda'}
                 </Text>
               </View>
 
@@ -174,7 +174,7 @@ function FolderEditorContent({
                 <Text
                   style={[typography.caption, { color: theme.text.secondary }]}
                 >
-                  Nome programma
+                  Nome scheda
                 </Text>
                 <TextInput
                   value={name}
@@ -190,7 +190,7 @@ function FolderEditorContent({
                   maxLength={60}
                   returnKeyType="done"
                   onSubmitEditing={handleConfirm}
-                  accessibilityLabel="Nome programma"
+                  accessibilityLabel="Nome scheda"
                   style={[
                     typography.body,
                     styles.textInput,
@@ -221,12 +221,12 @@ function FolderEditorContent({
                 <TextInput
                   value={description}
                   onChangeText={setDescription}
-                  placeholder="es. 4 giorni · Focus ipertrofia"
+                  placeholder="es. 4 giorni Â· Focus ipertrofia"
                   placeholderTextColor={theme.text.muted}
                   maxLength={120}
                   returnKeyType="done"
                   onSubmitEditing={handleConfirm}
-                  accessibilityLabel="Descrizione programma"
+                  accessibilityLabel="Descrizione scheda"
                   style={[
                     typography.body,
                     styles.textInput,
@@ -272,7 +272,7 @@ function FolderEditorContent({
                 onPress={handleConfirm}
                 accessibilityRole="button"
                 accessibilityLabel={
-                  mode === 'create' ? 'Crea programma' : 'Salva nome programma'
+                  mode === 'create' ? 'Crea scheda' : 'Salva nome scheda'
                 }
                 style={({ pressed }) => [
                   styles.primaryButton,

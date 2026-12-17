@@ -191,7 +191,7 @@ export default function RoutinesScreen() {
           if (!isCurrent) {
             moveRoutineToFolder(routine.id, folder.id);
             showToast({
-              title: 'Scheda spostata',
+              title: 'Seduta spostata',
               subtitle: `${routine.name} → ${folder.name}`,
               symbol: 'folder.fill',
               tone: 'positive',
@@ -203,12 +203,12 @@ export default function RoutinesScreen() {
 
     if (routine.folderId !== null) {
       options.push({
-        label: 'Senza programma',
+        label: 'Senza scheda',
         onPress: () => {
           moveRoutineToFolder(routine.id, null);
           showToast({
-            title: 'Scheda spostata',
-            subtitle: `${routine.name} fuori dal programma`,
+            title: 'Seduta spostata',
+            subtitle: `${routine.name} fuori dalla scheda`,
             symbol: 'folder',
             tone: 'neutral',
           });
@@ -222,7 +222,7 @@ export default function RoutinesScreen() {
     }
 
     showNativeActionMenu({
-      title: 'Sposta in Programma',
+      title: 'Sposta in Scheda',
       message: routine.name,
       options,
     });
@@ -243,7 +243,7 @@ export default function RoutinesScreen() {
         onPress: () => {
           const cloned = duplicateRoutine(routine.id);
           showToast({
-            title: 'Scheda duplicata',
+            title: 'Seduta duplicata',
             subtitle: cloned.name,
             symbol: 'doc.on.doc.fill',
             tone: 'positive',
@@ -253,8 +253,8 @@ export default function RoutinesScreen() {
       {
         label:
           folders.length > 0 || routine.folderId !== null
-            ? 'Sposta in Programma'
-            : 'Crea Programma',
+            ? 'Sposta in Scheda'
+            : 'Crea Scheda',
         onPress: () => handleOpenMoveRoutineMenu(routine),
       },
       {
@@ -262,7 +262,7 @@ export default function RoutinesScreen() {
         destructive: true,
         onPress: () => {
           Alert.alert(
-            'Elimina scheda',
+            'Elimina seduta',
             `Vuoi eliminare definitivamente "${routine.name}"? Lo storico degli allenamenti già svolti resterà intatto.`,
             [
               { text: 'Annulla', style: 'cancel' },
@@ -272,7 +272,7 @@ export default function RoutinesScreen() {
                 onPress: () => {
                   deleteRoutine(routine.id);
                   showToast({
-                    title: 'Scheda eliminata',
+                    title: 'Seduta eliminata',
                     subtitle: routine.name,
                     symbol: 'trash',
                     tone: 'neutral',
@@ -298,11 +298,11 @@ export default function RoutinesScreen() {
 
     const options: ActionSheetOption[] = [
       {
-        label: 'Nuova scheda in questo programma',
+        label: 'Nuova seduta in questa scheda',
         onPress: () => handleOpenCreateRoutine(folder.id),
       },
       {
-        label: 'Rinomina programma',
+        label: 'Rinomina scheda',
         onPress: () =>
           setFolderOverlay({ visible: true, mode: 'rename', folder }),
       },
@@ -310,39 +310,39 @@ export default function RoutinesScreen() {
 
     if (index > 0) {
       options.push({
-        label: 'Sposta programma su',
+        label: 'Sposta scheda su',
         onPress: () => moveFolder(folder.id, 'up'),
       });
     }
 
     if (index < folders.length - 1) {
       options.push({
-        label: 'Sposta programma giù',
+        label: 'Sposta scheda giù',
         onPress: () => moveFolder(folder.id, 'down'),
       });
     }
 
     options.push({
-      label: 'Elimina programma',
+      label: 'Elimina scheda',
       destructive: true,
       onPress: () => {
         Alert.alert(
-          'Elimina programma',
+          'Elimina scheda',
           folder.routineCount > 0
-            ? `Eliminare "${folder.name}"? Le ${folder.routineCount} schede al suo interno NON verranno eliminate ma spostate in "Senza programma".`
-            : `Vuoi eliminare il programma vuoto "${folder.name}"?`,
+            ? `Eliminare "${folder.name}"? Le ${folder.routineCount} sedute al suo interno NON verranno eliminate ma spostate in "Senza scheda".`
+            : `Vuoi eliminare la scheda vuoto "${folder.name}"?`,
           [
             { text: 'Annulla', style: 'cancel' },
             {
-              text: 'Elimina programma',
+              text: 'Elimina scheda',
               style: 'destructive',
               onPress: () => {
                 deleteFolder(folder.id);
                 showToast({
-                  title: 'Programma eliminato',
+                  title: 'Scheda eliminata',
                   subtitle:
                     folder.routineCount > 0
-                      ? 'Schede spostate in Senza programma'
+                      ? 'Sedute spostate in Senza scheda'
                       : folder.name,
                   symbol: 'folder.badge.minus',
                   tone: 'neutral',
@@ -373,7 +373,7 @@ export default function RoutinesScreen() {
       if (folderOverlay.mode === 'create') {
         const created = createFolder(name, description);
         showToast({
-          title: 'Programma creato',
+          title: 'Scheda creata',
           subtitle: created.name,
           symbol: 'folder.fill.badge.plus',
           tone: 'positive',
@@ -385,7 +385,7 @@ export default function RoutinesScreen() {
           description,
         );
         showToast({
-          title: 'Programma aggiornato',
+          title: 'Scheda aggiornata',
           subtitle: updated.name,
           symbol: 'folder.fill',
           tone: 'positive',
@@ -394,7 +394,7 @@ export default function RoutinesScreen() {
       setFolderOverlay({ visible: false });
     } catch (error) {
       const msg =
-        error instanceof Error ? error.message : 'Errore salvataggio programma.';
+        error instanceof Error ? error.message : 'Errore salvataggio scheda.';
       Alert.alert('Errore', msg);
     }
   };
@@ -424,7 +424,7 @@ export default function RoutinesScreen() {
           <Pressable
             onPress={() => handleOpenEditRoutine(routine.id)}
             accessibilityRole="button"
-            accessibilityLabel={`Apri scheda ${routine.name}`}
+            accessibilityLabel={`Apri seduta ${routine.name}`}
             style={styles.routineTitlePressable}
           >
             <Text
@@ -464,7 +464,7 @@ export default function RoutinesScreen() {
           <Pressable
             onPress={() => handleOpenRoutineMenu(routine)}
             accessibilityRole="button"
-            accessibilityLabel={`Opzioni scheda ${routine.name}`}
+            accessibilityLabel={`Opzioni seduta ${routine.name}`}
             style={({ pressed }) => [
               styles.cardMenuButton,
               {
@@ -551,7 +551,7 @@ export default function RoutinesScreen() {
           <Pressable
             onPress={() => handleStartRoutine(routine)}
             accessibilityRole="button"
-            accessibilityLabel={`Avvia scheda ${routine.name}`}
+            accessibilityLabel={`Avvia seduta ${routine.name}`}
             style={({ pressed }) => [
               styles.startRoutineButton,
               {
@@ -620,7 +620,7 @@ export default function RoutinesScreen() {
                 icon="folder.badge.plus"
                 iconSize={17}
                 iconWeight="semibold"
-                accessibilityLabel="Crea nuovo programma"
+                accessibilityLabel="Crea nuova scheda"
                 onPress={() =>
                   setFolderOverlay({ visible: true, mode: 'create' })
                 }
@@ -631,7 +631,7 @@ export default function RoutinesScreen() {
                 icon="plus"
                 iconWeight="bold"
                 label="Nuova"
-                accessibilityLabel="Crea nuova scheda"
+                accessibilityLabel="Crea nuova seduta"
                 onPress={() => handleOpenCreateRoutine(null)}
               />
             </View>
@@ -792,7 +792,7 @@ export default function RoutinesScreen() {
                     { color: theme.text.primary },
                   ]}
                 >
-                  Costruisci le tue schede
+                  Costruisci le tue sedute
                 </Text>
 
                 <Text
@@ -802,7 +802,7 @@ export default function RoutinesScreen() {
                     { color: theme.text.secondary },
                   ]}
                 >
-                  Organizza i tuoi allenamenti in Programmi (es. Upper / Lower,
+                  Organizza i tuoi allenamenti in Schede (es. Upper / Lower,
                   Push Pull Legs), imposta serie, recuperi e superserie e avvia
                   con un tocco.
                 </Text>
@@ -811,7 +811,7 @@ export default function RoutinesScreen() {
                   <Pressable
                     onPress={() => handleOpenCreateRoutine(null)}
                     accessibilityRole="button"
-                    accessibilityLabel="Crea la tua prima scheda"
+                    accessibilityLabel="Crea la tua prima seduta"
                     style={({ pressed }) => [
                       styles.primaryCtaButton,
                       {
@@ -834,7 +834,7 @@ export default function RoutinesScreen() {
                         { color: theme.button.primaryText },
                       ]}
                     >
-                      Nuova Scheda
+                      Nuova Seduta
                     </Text>
                   </Pressable>
 
@@ -843,7 +843,7 @@ export default function RoutinesScreen() {
                       setFolderOverlay({ visible: true, mode: 'create' })
                     }
                     accessibilityRole="button"
-                    accessibilityLabel="Crea un nuovo programma"
+                    accessibilityLabel="Crea un nuova scheda"
                     style={({ pressed }) => [
                       styles.secondaryCtaButton,
                       {
@@ -866,7 +866,7 @@ export default function RoutinesScreen() {
                         { color: theme.button.secondaryText },
                       ]}
                     >
-                      Nuovo Programma
+                      Nuova Scheda
                     </Text>
                   </Pressable>
                 </View>
@@ -932,7 +932,7 @@ export default function RoutinesScreen() {
                         <Pressable
                           onPress={() => handleOpenCreateRoutine(folder.id)}
                           accessibilityRole="button"
-                          accessibilityLabel={`Aggiungi scheda a ${folder.name}`}
+                          accessibilityLabel={`Aggiungi seduta a ${folder.name}`}
                           style={({ pressed }) => [
                             styles.folderIconAction,
                             {
@@ -952,7 +952,7 @@ export default function RoutinesScreen() {
                         <Pressable
                           onPress={() => handleOpenFolderMenu(folder, index)}
                           accessibilityRole="button"
-                          accessibilityLabel={`Gestisci programma ${folder.name}`}
+                          accessibilityLabel={`Gestisci scheda ${folder.name}`}
                           style={({ pressed }) => [
                             styles.folderIconAction,
                             {
@@ -985,12 +985,12 @@ export default function RoutinesScreen() {
                               { color: theme.text.muted },
                             ]}
                           >
-                            Nessuna scheda in questo programma.
+                            Nessuna seduta in questa scheda.
                           </Text>
                           <Pressable
                             onPress={() => handleOpenCreateRoutine(folder.id)}
                             accessibilityRole="button"
-                            accessibilityLabel={`Aggiungi prima scheda in ${folder.name}`}
+                            accessibilityLabel={`Aggiungi prima seduta in ${folder.name}`}
                             style={({ pressed }) => [
                               styles.inlineAddButton,
                               {
@@ -1035,7 +1035,7 @@ export default function RoutinesScreen() {
                           { color: theme.text.secondary },
                         ]}
                       >
-                        SCHEDE SINGOLE ({unassignedRoutines.length})
+                        SEDUTE SINGOLE ({unassignedRoutines.length})
                       </Text>
                     </View>
                   ) : null}

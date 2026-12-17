@@ -151,8 +151,8 @@ export function SessionSummaryModal({
         styles.overlayRoot,
         {
           backgroundColor: theme.isDark
-            ? 'rgba(0, 0, 0, 0.86)'
-            : 'rgba(9, 9, 11, 0.62)',
+            ? 'rgba(0, 0, 0, 0.9)'
+            : 'rgba(9, 9, 11, 0.84)',
         },
       ]}
     >
@@ -369,7 +369,7 @@ export function SessionSummaryModal({
                               variant="caption"
                               color={theme.text.secondary}
                             >
-                              {formatWeight(detail.weightKg, weightUnit, 1)} ×{' '}
+                              {formatWeight(detail.weightKg, weightUnit, 1)} Ã—{' '}
                               {detail.reps}
                             </MonoText>
                           ) : null}
@@ -447,8 +447,8 @@ export function SessionSummaryModal({
                   accessibilityRole="button"
                   accessibilityLabel={
                     isRoutineSaved
-                      ? 'Scheda già salvata'
-                      : 'Salva questo allenamento libero come scheda'
+                      ? 'Seduta giÃ  salvata'
+                      : 'Salva questo allenamento libero come seduta'
                   }
                   accessibilityState={{ disabled: isRoutineSaved }}
                   style={({ pressed }) => [
@@ -490,8 +490,8 @@ export function SessionSummaryModal({
                     ]}
                   >
                     {isRoutineSaved
-                      ? 'Salvata nelle tue Schede'
-                      : 'Salva come scheda'}
+                      ? 'Salvata nelle tue Sedute'
+                      : 'Salva come seduta'}
                   </Text>
                 </Pressable>
               ) : null}

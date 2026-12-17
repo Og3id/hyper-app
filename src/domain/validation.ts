@@ -1,0 +1,405 @@
+/**
+ * Motore di validazione realistica centralizzato (logica pura, senza UI né DB).
+ *
+ * Tutti i validatori accettano `number | string | null | undefined` (testo grezzo
+ * dei campi di input, con virgola o punto decimale) e restituiscono un risultato
+ * discriminato: mai `NaN`, mai valori impossibili, mai segno `-` fuori dai
+ * carichi `bodyweight`/`timed`.
+ */
+import type {
+  EquipmentKey,
+  MuscleKey,
+  TrackingMode,
+} from '@/types/domain';
+
+export type NumericInput = number | string | null | undefined;
+
+export type ValidationResult<T> =
+  | { readonly ok: true; readonly value: T }
+  | { readonly ok: false; readonly error: string };
+
+export const LIMITS = {
+  bodyWeightKg: { min: 25, max: 300 },
+  loadKg: { min: 0, max: 1000 },
+  bodyweightAddedKg: { max: 300 },
+  bodyweightAssistFallbackKg: 150,
+  reps: { min: 1, max: 500 },
+  durationSec: { min: 1, max: 86_400 },
+  distanceM: { min: 1, max: 500_000 },
+  intensity: { min: 0, max: 1000 },
+  restSec: { min: 0, max: 1800 },
+  rir: { min: 0, max: 10 },
+  exerciseName: { min: 2, max: 80 },
+} as const;
+
+const KG_PER_LB = 0.45359237;
+
+function fail<T>(error: string): ValidationResult<T> {
+  return { ok: false, error };
+}
+
+function succeed<T>(value: T): ValidationResult<T> {
+  return { ok: true, value };
+}
+
+/**
+ * Converte l'input grezzo in numero finito, oppure `null` se non è un numero
+ * ben formato. Accetta la virgola decimale italiana; rifiuta notazione
+ * scientifica, separatori multipli, spazi interni e testo spurio.
+ */
+export function parseNumericInput(raw: NumericInput): number | null {
+  if (raw === null || raw === undefined) {
+    return null;
+  }
+  if (typeof raw === 'number') {
+    return Number.isFinite(raw) ? raw : null;
+  }
+  const normalized = raw.trim().replace(',', '.');
+  if (!/^-?(\d+(\.\d+)?|\.\d+)$/.test(normalized)) {
+    return null;
+  }
+  const parsed = Number(normalized);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+/** Vero se l'input testuale contiene una virgola/punto decimale. */
+function hasDecimalSeparator(raw: NumericInput): boolean {
+  if (typeof raw === 'string') {
+    return /[.,]/.test(raw);
+  }
+  return typeof raw === 'number' && !Number.isInteger(raw);
+}
+
+function isEmpty(raw: NumericInput): boolean {
+  return (
+    raw === null || raw === undefined || (typeof raw === 'string' && raw.trim() === '')
+  );
+}
+
+function roundTo(value: number, decimals: number): number {
+  const factor = 10 ** decimals;
+  return Math.round(value * factor) / factor;
+}
+
+interface RangeOptions {
+  readonly label: string;
+  readonly min: number;
+  readonly max: number;
+  readonly unit?: string;
+  readonly integer: boolean;
+  readonly allowNegative?: boolean;
+}
+
+function validateRange(
+  raw: NumericInput,
+  options: RangeOptions,
+): ValidationResult<number> {
+  const { label, min, max, unit = '', integer, allowNegative = false } = options;
+  const suffix = unit ? ` ${unit}` : '';
+
+  if (isEmpty(raw)) {
+    return fail(`${label}: inserisci un valore.`);
+  }
+
+  const parsed = parseNumericInput(raw);
+  if (parsed === null) {
+    return fail(`${label}: valore non valido.`);
+  }
+
+  if (!allowNegative && (parsed < 0 || (typeof raw === 'string' && raw.trim().startsWith('-')))) {
+    return fail(`${label}: il valore non può essere negativo.`);
+  }
+
+  if (integer && hasDecimalSeparator(raw)) {
+    return fail(`${label}: inserisci un numero intero.`);
+  }
+
+  if (parsed < min || parsed > max) {
+    return fail(`${label}: inserisci un valore tra ${min} e ${max}${suffix}.`);
+  }
+
+  return succeed(integer ? parsed : roundTo(parsed, 3));
+}
+
+/** Peso corporeo utente: 25–300 kg (input espresso in `unit`, output in kg). */
+export function validateBodyWeightKg(
+  raw: NumericInput,
+  unit: 'kg' | 'lb' = 'kg',
+): ValidationResult<number> {
+  if (isEmpty(raw)) {
+    return fail('Peso corporeo: inserisci un valore.');
+  }
+  const parsed = parseNumericInput(raw);
+  if (parsed === null) {
+    return fail('Peso corporeo: valore non valido.');
+  }
+  if (parsed <= 0 || (typeof raw === 'string' && raw.trim().startsWith('-'))) {
+    return fail('Peso corporeo: il valore deve essere positivo.');
+  }
+  const kg = roundTo(unit === 'lb' ? parsed * KG_PER_LB : parsed, 2);
+  const { min, max } = LIMITS.bodyWeightKg;
+  if (kg < min || kg > max) {
+    return fail(
+      unit === 'lb'
+        ? `Peso corporeo: inserisci un valore tra ${roundTo(min / KG_PER_LB, 0)} e ${roundTo(max / KG_PER_LB, 0)} lb.`
+        : `Peso corporeo: inserisci un valore tra ${min} e ${max} kg.`,
+    );
+  }
+  return succeed(kg);
+}
+
+export interface LoadValidationContext {
+  readonly trackingMode: TrackingMode;
+  /** Peso corporeo utente (kg), se registrato. */
+  readonly userBodyWeightKg?: number | null;
+}
+
+/**
+ * Carico in kg.
+ * - strength / dumbbell: 0–1000 kg.
+ * - bodyweight / timed: zavorra max 300 kg; assistenza non oltre
+ *   `-(peso corporeo)` (o -150 kg se non registrato), così il peso effettivo
+ *   non diventa mai negativo.
+ * - cardio: il carico non si applica (usa `validateIntensity`).
+ */
+export function validateLoadKg(
+  raw: NumericInput,
+  context: LoadValidationContext,
+): ValidationResult<number> {
+  const { trackingMode, userBodyWeightKg } = context;
+
+  if (trackingMode === 'cardio') {
+    return fail('Carico: non applicabile agli esercizi cardio.');
+  }
+
+  if (trackingMode === 'strength' || trackingMode === 'dumbbell') {
+    return validateRange(raw, {
+      label: 'Carico',
+      min: LIMITS.loadKg.min,
+      max: LIMITS.loadKg.max,
+      unit: 'kg',
+      integer: false,
+    });
+  }
+
+  const bodyWeight =
+    typeof userBodyWeightKg === 'number' &&
+    Number.isFinite(userBodyWeightKg) &&
+    userBodyWeightKg > 0
+      ? userBodyWeightKg
+      : null;
+  const maxAssistKg = bodyWeight ?? LIMITS.bodyweightAssistFallbackKg;
+
+  const result = validateRange(raw, {
+    label: 'Carico aggiunto',
+    min: -maxAssistKg,
+    max: LIMITS.bodyweightAddedKg.max,
+    unit: 'kg',
+    integer: false,
+    allowNegative: true,
+  });
+  if (!result.ok) {
+    if (/tra -?[\d.]+ e/.test(result.error)) {
+      return fail(
+        `Carico: assistenza massima ${roundTo(maxAssistKg, 1)} kg (peso effettivo non negativo), zavorra massima ${LIMITS.bodyweightAddedKg.max} kg.`,
+      );
+    }
+    return result;
+  }
+  return result;
+}
+
+export function validateReps(raw: NumericInput): ValidationResult<number> {
+  return validateRange(raw, {
+    label: 'Ripetizioni',
+    ...LIMITS.reps,
+    integer: true,
+  });
+}
+
+export function validateDurationSec(raw: NumericInput): ValidationResult<number> {
+  return validateRange(raw, {
+    label: 'Durata',
+    ...LIMITS.durationSec,
+    unit: 's',
+    integer: true,
+  });
+}
+
+export function validateDistanceM(raw: NumericInput): ValidationResult<number> {
+  return validateRange(raw, {
+    label: 'Distanza',
+    ...LIMITS.distanceM,
+    unit: 'm',
+    integer: false,
+  });
+}
+
+export function validateIntensity(raw: NumericInput): ValidationResult<number> {
+  return validateRange(raw, {
+    label: 'Intensità',
+    ...LIMITS.intensity,
+    integer: false,
+  });
+}
+
+export function validateRestSec(raw: NumericInput): ValidationResult<number> {
+  return validateRange(raw, {
+    label: 'Recupero',
+    ...LIMITS.restSec,
+    unit: 's',
+    integer: true,
+  });
+}
+
+export function validateRir(raw: NumericInput): ValidationResult<number> {
+  return validateRange(raw, {
+    label: 'RIR',
+    ...LIMITS.rir,
+    integer: true,
+  });
+}
+
+/**
+ * Filtra il testo digitato in un campo numerico mantenendo solo caratteri
+ * ammessi (cifre, un solo separatore decimale, `-` iniziale se consentito).
+ */
+export function sanitizeNumericText(
+  raw: string,
+  options: { readonly decimal: boolean; readonly allowNegative?: boolean },
+): string {
+  const allowNegative = options.allowNegative === true;
+  const negative = allowNegative && raw.trimStart().startsWith('-');
+  let cleaned = raw.replace(options.decimal ? /[^0-9.,]/g : /[^0-9]/g, '');
+  if (options.decimal) {
+    const firstSep = cleaned.search(/[.,]/);
+    if (firstSep >= 0) {
+      cleaned =
+        cleaned.slice(0, firstSep + 1) +
+        cleaned.slice(firstSep + 1).replace(/[.,]/g, '');
+    }
+  }
+  return negative ? `-${cleaned}` : cleaned;
+}
+
+// ---------------------------------------------------------------------------
+// Esercizi personalizzati
+// ---------------------------------------------------------------------------
+
+const EQUIPMENT_BY_TRACKING_MODE: Record<TrackingMode, readonly EquipmentKey[]> = {
+  strength: ['barbell', 'machine', 'cable', 'other'],
+  dumbbell: ['dumbbell', 'kettlebell'],
+  bodyweight: ['bodyweight', 'machine', 'cable', 'other'],
+  timed: ['bodyweight', 'machine', 'cable', 'other'],
+  cardio: ['machine', 'bodyweight', 'cardio_machine', 'other'],
+};
+
+export function getCompatibleEquipment(
+  trackingMode: TrackingMode,
+): readonly EquipmentKey[] {
+  return EQUIPMENT_BY_TRACKING_MODE[trackingMode];
+}
+
+export function isTrackingEquipmentCompatible(
+  trackingMode: TrackingMode,
+  equipment: EquipmentKey,
+): boolean {
+  return EQUIPMENT_BY_TRACKING_MODE[trackingMode].includes(equipment);
+}
+
+export function getCompatibleTrackingModes(
+  equipment: EquipmentKey,
+): readonly TrackingMode[] {
+  return (Object.keys(EQUIPMENT_BY_TRACKING_MODE) as TrackingMode[]).filter(
+    (mode) => EQUIPMENT_BY_TRACKING_MODE[mode].includes(equipment),
+  );
+}
+
+/** Rimuove dai secondari il muscolo primario e i duplicati. */
+export function sanitizeSecondaryMuscles(
+  primary: readonly MuscleKey[] | MuscleKey | null,
+  secondary: readonly MuscleKey[],
+): MuscleKey[] {
+  const primarySet = new Set<MuscleKey>(
+    primary === null ? [] : Array.isArray(primary) ? primary : [primary as MuscleKey],
+  );
+  const seen = new Set<MuscleKey>();
+  const result: MuscleKey[] = [];
+  for (const muscle of secondary) {
+    if (!primarySet.has(muscle) && !seen.has(muscle)) {
+      seen.add(muscle);
+      result.push(muscle);
+    }
+  }
+  return result;
+}
+
+export interface CustomExerciseValidationInput {
+  readonly name: string;
+  readonly trackingMode: TrackingMode;
+  readonly equipment: EquipmentKey;
+  readonly primaryMuscles: readonly MuscleKey[];
+  readonly secondaryMuscles: readonly MuscleKey[];
+}
+
+export type CustomExerciseValidation =
+  | {
+      readonly ok: true;
+      readonly value: {
+        readonly name: string;
+        readonly primaryMuscles: readonly MuscleKey[];
+        readonly secondaryMuscles: readonly MuscleKey[];
+      };
+    }
+  | { readonly ok: false; readonly errors: readonly string[]; readonly error: string };
+
+export function sanitizeExerciseName(raw: string): string {
+  // eslint-disable-next-line no-control-regex
+  return raw.replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+export function validateCustomExercise(
+  input: CustomExerciseValidationInput,
+): CustomExerciseValidation {
+  const errors: string[] = [];
+  const name = sanitizeExerciseName(input.name);
+
+  if (name.length < LIMITS.exerciseName.min) {
+    errors.push(
+      `Il nome deve contenere almeno ${LIMITS.exerciseName.min} caratteri.`,
+    );
+  } else if (name.length > LIMITS.exerciseName.max) {
+    errors.push(`Il nome può contenere al massimo ${LIMITS.exerciseName.max} caratteri.`);
+  }
+
+  if (input.primaryMuscles.length < 1) {
+    errors.push('Seleziona almeno un muscolo primario.');
+  }
+
+  const primarySet = new Set(input.primaryMuscles);
+  if (input.secondaryMuscles.some((muscle) => primarySet.has(muscle))) {
+    errors.push('Un muscolo non può essere sia primario sia secondario.');
+  }
+
+  if (!isTrackingEquipmentCompatible(input.trackingMode, input.equipment)) {
+    errors.push(
+      'Attrezzatura non compatibile con il modello di tracciamento selezionato.',
+    );
+  }
+
+  if (errors.length > 0) {
+    return { ok: false, errors, error: errors[0] };
+  }
+
+  return {
+    ok: true,
+    value: {
+      name,
+      primaryMuscles: Array.from(primarySet),
+      secondaryMuscles: sanitizeSecondaryMuscles(
+        input.primaryMuscles,
+        input.secondaryMuscles,
+      ),
+    },
+  };
+}

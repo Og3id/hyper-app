@@ -12,10 +12,6 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
-  formatCompactSetsNumber,
-} from '@/components/history/historyHelpers';
-import { WeeklyMuscleVolumeCard } from '@/components/history/WeeklyMuscleVolumeCard';
-import {
   formatRoutineLastPerformed,
   isSessionLaunchLocked,
   launchSessionFromRoutine,
@@ -23,7 +19,6 @@ import {
   tryAcquireSessionLaunchLock,
 } from '@/components/routines/routineHelpers';
 import { AppSymbol } from '@/components/ui/AppSymbol';
-import { LiquidGlassButton } from '@/components/ui/LiquidGlassButton';
 import { MonoText } from '@/components/ui/MonoText';
 import { ScreenBackground } from '@/components/ui/ScreenBackground';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
@@ -92,7 +87,7 @@ function formatSessionDate(timestampMs: number): string {
 export default function WorkoutScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { mode, theme, toggleMode } = useAppTheme();
+  const { theme } = useAppTheme();
 
   const session = useActiveSessionStore((state) => state.session);
   const metrics = useActiveSessionStore((state) => state.metrics);
@@ -100,10 +95,6 @@ export default function WorkoutScreen() {
     (state) => state.isSessionScreenOpen,
   );
   const recentSessions = useActiveSessionStore((state) => state.recentSessions);
-  const weeklySummary = useActiveSessionStore((state) => state.weeklySummary);
-  const weeklyMuscleVolume = useActiveSessionStore(
-    (state) => state.weeklyMuscleVolume,
-  );
   const refreshHistorySummary = useActiveSessionStore(
     (state) => state.refreshHistorySummary,
   );
@@ -282,14 +273,6 @@ export default function WorkoutScreen() {
               Allenamento
             </Text>
           </View>
-
-          <LiquidGlassButton
-            variant="circle"
-            tone="neutral"
-            icon={mode === 'obsidian' ? 'sun.max' : 'moon.fill'}
-            accessibilityLabel="Alterna tema Obsidian e High Contrast"
-            onPress={toggleMode}
-          />
         </View>
 
         {/* Active Minimized Session Card OR Start Free Workout CTA */}
@@ -473,17 +456,17 @@ export default function WorkoutScreen() {
           <View style={styles.sectionHeaderRow}>
             <View style={styles.sectionHeaderTextBlock}>
               <Text style={[typography.micro, { color: theme.text.secondary }]}>
-                AVVIO DA PROGRAMMA
+                AVVIO RAPIDO
               </Text>
               <Text style={[typography.h2, { color: theme.text.primary }]}>
-                Le tue Schede
+                Le tue Sedute
               </Text>
             </View>
 
             <Pressable
               onPress={handleOpenAllRoutines}
               accessibilityRole="button"
-              accessibilityLabel="Vedi tutte le schede"
+              accessibilityLabel="Vedi tutte le sedute"
               style={({ pressed }) => [
                 styles.seeAllButton,
                 { opacity: pressed ? 0.68 : 1 },
@@ -516,7 +499,7 @@ export default function WorkoutScreen() {
                     handleQuickStartRoutine(routine.id, routine.name)
                   }
                   accessibilityRole="button"
-                  accessibilityLabel={`Avvia scheda ${routine.name}`}
+                  accessibilityLabel={`Avvia seduta ${routine.name}`}
                   style={({ pressed }) => [
                     styles.quickRoutineRow,
                     index > 0 && {
@@ -590,13 +573,13 @@ export default function WorkoutScreen() {
                   { color: theme.text.secondary },
                 ]}
               >
-                Crea schede riutilizzabili con esercizi, serie target e recuperi
+                Crea sedute riutilizzabili con esercizi, serie target e recuperi
                 pronti al tocco.
               </Text>
               <Pressable
                 onPress={handleCreateFirstRoutine}
                 accessibilityRole="button"
-                accessibilityLabel="Crea nuova scheda"
+                accessibilityLabel="Crea nuova seduta"
                 style={({ pressed }) => [
                   styles.createRoutinePill,
                   {
@@ -619,112 +602,29 @@ export default function WorkoutScreen() {
                     { color: theme.text.primary },
                   ]}
                 >
-                  Nuova Scheda
+                  Nuova Seduta
                 </Text>
               </Pressable>
             </View>
           )}
         </SurfaceCard>
 
-        {/* Weekly Summary Card */}
-        <SurfaceCard>
-          <View style={styles.sectionHeaderRow}>
-            <Text style={[typography.micro, { color: theme.text.secondary }]}>
-              QUESTA SETTIMANA
-            </Text>
-            {weeklySummary.prCount > 0 ? (
-              <View
-                style={[
-                  styles.prBadge,
-                  { backgroundColor: theme.accent.prSoft },
-                ]}
-              >
-                <AppSymbol
-                  name="trophy.fill"
-                  size={11}
-                  color={theme.accent.pr}
-                  weight="semibold"
-                />
-                <MonoText variant="micro" color={theme.accent.pr}>
-                  {weeklySummary.prCount} PR
-                </MonoText>
-              </View>
-            ) : null}
-          </View>
-
-          <View style={styles.weeklyMetricsRow}>
-            <View style={styles.weeklyMetricCell}>
-              <MonoText variant="h1" color={theme.text.primary}>
-                {weeklySummary.sessionsCount}
-              </MonoText>
-              <Text
-                style={[typography.caption, { color: theme.text.secondary }]}
-              >
-                Sessioni
-              </Text>
-            </View>
-
-            <View
-              style={[
-                styles.weeklyDivider,
-                { backgroundColor: theme.surface.border },
-              ]}
-            />
-
-            <View style={styles.weeklyMetricCell}>
-              <MonoText variant="h1" color={theme.accent.positive}>
-                {weeklySummary.workingSetsCount}
-              </MonoText>
-              <Text
-                style={[typography.caption, { color: theme.text.secondary }]}
-              >
-                Serie
-              </Text>
-            </View>
-
-            <View
-              style={[
-                styles.weeklyDivider,
-                { backgroundColor: theme.surface.border },
-              ]}
-            />
-
-            <View style={styles.weeklyMetricCell}>
-              <MonoText
-                variant="h2"
-                color={theme.text.primary}
-                numberOfLines={1}
-              >
-                {formatWeight(weeklySummary.totalVolumeKg, globalWeightUnit, 0)}
-              </MonoText>
-              <Text
-                style={[typography.caption, { color: theme.text.secondary }]}
-              >
-                Volume
-              </Text>
-            </View>
-          </View>
-        </SurfaceCard>
-
-        {/* Weekly Muscle Volume Card */}
-        <WeeklyMuscleVolumeCard items={weeklyMuscleVolume} />
-
         {/* Recent Completed Sessions */}
         <SurfaceCard>
           <View style={styles.sectionHeaderRow}>
             <View style={styles.sectionHeaderTextBlock}>
               <Text style={[typography.micro, { color: theme.text.secondary }]}>
-                STORICO RECENTE
+                STORICO
               </Text>
               <Text style={[typography.h2, { color: theme.text.primary }]}>
-                Ultime Sessioni
+                Ultimi Allenamenti
               </Text>
             </View>
 
             <Pressable
               onPress={handleOpenHistory}
               accessibilityRole="button"
-              accessibilityLabel="Vedi tutto lo storico"
+              accessibilityLabel="Storico completo"
               style={({ pressed }) => [
                 styles.seeAllButton,
                 { opacity: pressed ? 0.68 : 1 },
@@ -737,7 +637,7 @@ export default function WorkoutScreen() {
                   { color: theme.accent.positive },
                 ]}
               >
-                Vedi tutto lo storico
+                Storico completo
               </Text>
               <AppSymbol
                 name="chevron.right"
@@ -825,40 +725,6 @@ export default function WorkoutScreen() {
                       />
                       <MonoText variant="caption" color={theme.text.primary}>
                         {formatDurationMinutes(item.durationSec)}
-                      </MonoText>
-                    </View>
-
-                    <View
-                      style={[
-                        styles.lastStatChip,
-                        { backgroundColor: theme.surface.cardSubtle },
-                      ]}
-                    >
-                      <AppSymbol
-                        name="scalemass"
-                        size={12}
-                        color={theme.text.secondary}
-                        weight="semibold"
-                      />
-                      <MonoText variant="caption" color={theme.text.primary}>
-                        {formatWeight(item.totalVolumeKg, globalWeightUnit, 0)}
-                      </MonoText>
-                    </View>
-
-                    <View
-                      style={[
-                        styles.lastStatChip,
-                        { backgroundColor: theme.surface.cardSubtle },
-                      ]}
-                    >
-                      <AppSymbol
-                        name="flame"
-                        size={12}
-                        color={theme.accent.positive}
-                        weight="semibold"
-                      />
-                      <MonoText variant="caption" color={theme.text.primary}>
-                        {formatCompactSetsNumber(item.workingSetsCount)} serie
                       </MonoText>
                     </View>
                   </View>

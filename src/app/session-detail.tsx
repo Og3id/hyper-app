@@ -198,7 +198,7 @@ export default function SessionDetailScreen() {
         ).catch(() => {});
       }
       showToast({
-        title: 'Salvata come scheda',
+        title: 'Salvata come seduta',
         subtitle: created.name,
         symbol: 'checkmark.circle.fill',
         tone: 'positive',
@@ -211,7 +211,7 @@ export default function SessionDetailScreen() {
       const msg =
         error instanceof Error
           ? error.message
-          : 'Impossibile creare la scheda da questa sessione.';
+          : 'Impossibile creare la seduta da questa sessione.';
       Alert.alert('Errore', msg);
     }
   };
@@ -263,7 +263,7 @@ export default function SessionDetailScreen() {
           onPress: handleRepeatWorkout,
         },
         {
-          label: 'Salva come scheda',
+          label: 'Salva come seduta',
           onPress: handleSaveAsRoutine,
         },
         {
@@ -538,7 +538,7 @@ export default function SessionDetailScreen() {
                       { color: theme.text.secondary },
                     ]}
                   >
-                    Scheda: {detail.routineName}
+                    Seduta: {detail.routineName}
                   </Text>
                 </View>
               ) : null}

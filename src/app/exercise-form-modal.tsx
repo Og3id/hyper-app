@@ -26,6 +26,13 @@ import {
 } from '@/components/ui/PickerDrawer';
 import { ScreenBackground } from '@/components/ui/ScreenBackground';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
+import {
+  getCompatibleEquipment,
+  isTrackingEquipmentCompatible,
+  sanitizeSecondaryMuscles,
+  validateCustomExercise,
+  validateRestSec,
+} from '@/domain/validation';
 import { useExerciseStore } from '@/store/exerciseStore';
 import { useAppTheme } from '@/store/themeStore';
 import { useUiPreviewStore } from '@/store/uiPreviewStore';
@@ -254,7 +261,14 @@ export default function ExerciseFormModal() {
 
   const handleSelectPrimaryMuscle = (nextPrimary: MuscleKey) => {
     setPrimaryMuscle(nextPrimary);
-    setSecondaryMuscles((prev) => prev.filter((item) => item !== nextPrimary));
+    setSecondaryMuscles((prev) => sanitizeSecondaryMuscles(nextPrimary, prev));
+  };
+
+  const handleSelectTrackingMode = (nextMode: TrackingMode) => {
+    setTrackingMode(nextMode);
+    if (!isTrackingEquipmentCompatible(nextMode, equipment)) {
+      setEquipment(getCompatibleEquipment(nextMode)[0]);
+    }
   };
 
   const handleToggleSecondaryMuscle = (muscle: MuscleKey) => {
@@ -267,13 +281,23 @@ export default function ExerciseFormModal() {
 
   const handleSave = () => {
     Keyboard.dismiss();
-    const trimmedName = name.trim();
-    if (trimmedName.length < 2) {
-      setErrorMessage(
-        "Inserisci un nome valido per l'esercizio (min. 2 caratteri).",
-      );
+    const validation = validateCustomExercise({
+      name,
+      trackingMode,
+      equipment,
+      primaryMuscles: [primaryMuscle],
+      secondaryMuscles,
+    });
+    if (!validation.ok) {
+      setErrorMessage(validation.errors.join('\n'));
       return;
     }
+    const restCheck = validateRestSec(defaultRestSec);
+    if (!restCheck.ok) {
+      setErrorMessage(restCheck.error);
+      return;
+    }
+    const trimmedName = validation.value.name;
 
     const instructions = instructionsText
       .split('\n')
@@ -293,9 +317,9 @@ export default function ExerciseFormModal() {
         trackingMode === 'dumbbell' ? dumbbellWeightMode : null,
       isUnilateral,
       primaryMuscle,
-      secondaryMuscles,
+      secondaryMuscles: validation.value.secondaryMuscles as MuscleKey[],
       equipment,
-      defaultRestSec,
+      defaultRestSec: restCheck.value,
       instructions,
       tips,
     };
@@ -346,7 +370,13 @@ export default function ExerciseFormModal() {
     }));
 
   const equipmentOptions: WheelPickerOption<EquipmentKey>[] =
-    TAXONOMY.equipment.map((item) => ({
+    TAXONOMY.equipment
+      .filter(
+        (item) =>
+          item.key === equipment ||
+          isTrackingEquipmentCompatible(trackingMode, item.key),
+      )
+      .map((item) => ({
       value: item.key,
       label: item.label,
       sfSymbol: item.sfSymbol,
@@ -475,6 +505,7 @@ export default function ExerciseFormModal() {
                     }}
                     placeholder="Nome esercizio (es. Spinte Panca 30°)"
                     placeholderTextColor={theme.text.muted}
+                    maxLength={80}
                     autoCapitalize="sentences"
                     returnKeyType="done"
                     style={[
@@ -841,7 +872,7 @@ export default function ExerciseFormModal() {
         mode="wheel"
         options={trackingOptions}
         selectedValue={trackingMode}
-        onValueChange={setTrackingMode}
+        onValueChange={handleSelectTrackingMode}
         onClose={() => setActivePicker(null)}
       />
 

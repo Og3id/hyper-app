@@ -86,6 +86,14 @@ export default function RootLayout() {
             }}
           />
           <Stack.Screen
+            name="settings"
+            options={{
+              headerShown: false,
+              animation: 'slide_from_right',
+              contentStyle: { backgroundColor: theme.bg.canvas },
+            }}
+          />
+          <Stack.Screen
             name="session-detail"
             options={{
               headerShown: false,
@@ -114,8 +122,10 @@ export default function RootLayout() {
             name="exercise-picker-modal"
             options={{
               presentation: 'formSheet',
+              gestureEnabled: false,
               sheetAllowedDetents: [0.9, 1.0],
               sheetGrabberVisible: true,
+              sheetExpandsWhenScrolledToEdge: false,
               sheetCornerRadius: 32,
               headerShown: false,
               contentStyle: { backgroundColor: theme.bg.canvas },
@@ -127,6 +137,7 @@ export default function RootLayout() {
               presentation: 'formSheet',
               sheetAllowedDetents: [0.68, 1.0],
               sheetGrabberVisible: true,
+              sheetExpandsWhenScrolledToEdge: false,
               sheetCornerRadius: 32,
               headerShown: false,
               contentStyle: { backgroundColor: theme.bg.canvas },
@@ -138,6 +149,7 @@ export default function RootLayout() {
               presentation: 'formSheet',
               sheetAllowedDetents: [0.86, 1.0],
               sheetGrabberVisible: true,
+              sheetExpandsWhenScrolledToEdge: false,
               sheetCornerRadius: 32,
               headerShown: false,
               contentStyle: { backgroundColor: theme.bg.canvas },
@@ -147,8 +159,10 @@ export default function RootLayout() {
             name="exercise-form-modal"
             options={{
               presentation: 'formSheet',
+              gestureEnabled: false,
               sheetAllowedDetents: [0.92, 1.0],
               sheetGrabberVisible: true,
+              sheetExpandsWhenScrolledToEdge: false,
               sheetCornerRadius: 32,
               headerShown: false,
               contentStyle: { backgroundColor: theme.bg.canvas },
@@ -160,6 +174,7 @@ export default function RootLayout() {
               presentation: 'formSheet',
               sheetAllowedDetents: [0.88, 1.0],
               sheetGrabberVisible: true,
+              sheetExpandsWhenScrolledToEdge: false,
               sheetCornerRadius: 32,
               headerShown: false,
               contentStyle: { backgroundColor: theme.bg.canvas },
@@ -171,6 +186,7 @@ export default function RootLayout() {
               presentation: 'formSheet',
               sheetAllowedDetents: [0.84, 1.0],
               sheetGrabberVisible: true,
+              sheetExpandsWhenScrolledToEdge: false,
               sheetCornerRadius: 32,
               headerShown: false,
               contentStyle: { backgroundColor: theme.bg.canvas },

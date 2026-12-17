@@ -199,7 +199,7 @@ export default function ExerciseDetailModal() {
             } catch {
               Alert.alert(
                 'Impossibile eliminare',
-                'Questo esercizio è collegato a una scheda o a una sessione registrata e non può essere eliminato.',
+                'Questo esercizio è collegato a una seduta o a una sessione registrata e non può essere eliminato.',
                 [{ text: 'OK', style: 'default' }],
               );
             }

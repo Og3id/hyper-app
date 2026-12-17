@@ -139,7 +139,7 @@ export default function ExercisePickerModal() {
             accessibilityLabel={
               selectedIds.length > 0
                 ? isRoutineTarget
-                  ? `Aggiungi ${selectedIds.length} esercizi alla scheda`
+                  ? `Aggiungi ${selectedIds.length} esercizi alla seduta`
                   : `Aggiungi ${selectedIds.length} esercizi alla sessione`
                 : 'Seleziona almeno un esercizio'
             }

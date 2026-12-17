@@ -10,11 +10,16 @@ import {
   Text,
   View,
 } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   FadeIn,
   FadeOut,
+  runOnJS,
   SlideInDown,
   SlideOutDown,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { SFSymbol } from 'sf-symbols-typescript';
@@ -63,6 +68,11 @@ export type PickerDrawerProps<T extends string | number = string> =
   | WheelPickerDrawerProps<T>
   | MultiSelectPickerDrawerProps<Extract<T, string>>;
 
+/** Soglia verticale intenzionale (pt) per chiudere con swipe-down dalla fascia superiore. */
+export const DRAWER_DISMISS_DISTANCE_PT = 70;
+/** Velocità minima (pt/s) verso il basso per chiudere con un flick deciso. */
+export const DRAWER_DISMISS_VELOCITY = 900;
+
 function triggerLightHaptic(): void {
   if (Platform.OS !== 'web') {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
@@ -84,6 +94,32 @@ export function PickerDrawer<T extends string | number = string>(
 
   const [reduceMotion, setReduceMotion] = useState(false);
   const [reduceTransparency, setReduceTransparency] = useState(false);
+  const translateY = useSharedValue(0);
+
+  useEffect(() => {
+    translateY.value = 0;
+  }, [visible, translateY]);
+
+  const topPanGesture = Gesture.Pan()
+    .activeOffsetY([-8, 8])
+    .failOffsetX([-24, 24])
+    .onUpdate((event) => {
+      translateY.value = Math.max(0, event.translationY);
+    })
+    .onEnd((event) => {
+      if (
+        event.translationY >= DRAWER_DISMISS_DISTANCE_PT ||
+        (event.velocityY >= DRAWER_DISMISS_VELOCITY && event.translationY > 24)
+      ) {
+        runOnJS(onClose)();
+      } else {
+        translateY.value = withTiming(0, { duration: 160 });
+      }
+    });
+
+  const sheetDragStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: translateY.value }],
+  }));
 
   useEffect(() => {
     let active = true;
@@ -136,7 +172,7 @@ export function PickerDrawer<T extends string | number = string>(
 
   const fallbackSheetBg = theme.isDark ? '#161618' : '#FFFFFF';
   const fadeMaskColor = useNativeGlass
-    ? 'rgba(18, 18, 22, 0.88)'
+    ? 'rgba(14, 14, 16, 0.97)'
     : fallbackSheetBg;
 
   const handleClose = () => {
@@ -154,7 +190,14 @@ export function PickerDrawer<T extends string | number = string>(
         },
       ]}
     >
-      {/* Top Toolbar */}
+      {/* Fascia superiore (grabber + titolo): unica area di swipe-down */}
+      <GestureDetector gesture={topPanGesture}>
+      <View collapsable={false}>
+      <View style={styles.grabberWrap}>
+        <View
+          style={[styles.grabber, { backgroundColor: theme.text.muted }]}
+        />
+      </View>
       <View
         style={[
           styles.toolbar,
@@ -231,6 +274,8 @@ export function PickerDrawer<T extends string | number = string>(
           </Pressable>
         </View>
       </View>
+      </View>
+      </GestureDetector>
 
       {/* Body */}
       {props.mode === 'wheel' ? (
@@ -339,11 +384,12 @@ export function PickerDrawer<T extends string | number = string>(
         exiting={reduceMotion ? undefined : SlideOutDown.duration(180)}
         style={styles.sheetPositioner}
       >
+        <Animated.View style={sheetDragStyle}>
         {useNativeGlass ? (
           <GlassView
             glassEffectStyle="regular"
             colorScheme="dark"
-            tintColor="rgba(18, 18, 22, 0.78)"
+            tintColor="rgba(14, 14, 16, 0.94)"
             style={styles.drawerSurface}
           >
             {drawerContent}
@@ -362,6 +408,7 @@ export function PickerDrawer<T extends string | number = string>(
             {drawerContent}
           </View>
         )}
+        </Animated.View>
       </Animated.View>
     </View>
   );
@@ -375,7 +422,7 @@ const styles = StyleSheet.create({
   },
   backdrop: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(0, 0, 0, 0.56)',
+    backgroundColor: 'rgba(0, 0, 0, 0.84)',
   },
   sheetPositioner: {
     width: '100%',
@@ -392,6 +439,17 @@ const styles = StyleSheet.create({
   },
   innerContainer: {
     width: '100%',
+  },
+  grabberWrap: {
+    height: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  grabber: {
+    width: 40,
+    height: 5,
+    borderRadius: 3,
+    opacity: 0.6,
   },
   toolbar: {
     minHeight: 58,

@@ -153,8 +153,8 @@ export default function RoutineEditorScreen() {
   useEffect(() => {
     if (draft?.notFound) {
       Alert.alert(
-        'Scheda non trovata',
-        'Impossibile aprire la scheda richiesta.',
+        'Seduta non trovata',
+        'Impossibile aprire la seduta richiesta.',
       );
       exitEditor();
     }
@@ -179,7 +179,7 @@ export default function RoutineEditorScreen() {
 
     Alert.alert(
       'Modifiche non salvate',
-      'Hai apportato modifiche a questa scheda. Vuoi uscire senza salvare?',
+      'Hai apportato modifiche a questa seduta. Vuoi uscire senza salvare?',
       [
         { text: 'Continua modifica', style: 'cancel' },
         {
@@ -218,7 +218,7 @@ export default function RoutineEditorScreen() {
     const options: ActionSheetOption[] = [
       {
         label:
-          folderId === null ? 'Senza programma (attuale)' : 'Senza programma',
+          folderId === null ? 'Senza scheda (attuale)' : 'Senza scheda',
         onPress: () => {
           updateEditorDraft((prev) => ({
             ...prev,
@@ -239,13 +239,13 @@ export default function RoutineEditorScreen() {
         },
       })),
       {
-        label: '+ Crea nuovo programma',
+        label: '+ Crea nuova scheda',
         onPress: () => setFolderOverlayVisible(true),
       },
     ];
 
     showNativeActionMenu({
-      title: 'Seleziona Programma',
+      title: 'Seleziona Scheda',
       options,
     });
   };
@@ -263,14 +263,14 @@ export default function RoutineEditorScreen() {
       }));
       setFolderOverlayVisible(false);
       showToast({
-        title: 'Programma creato',
+        title: 'Scheda creata',
         subtitle: created.name,
         symbol: 'folder.fill.badge.plus',
         tone: 'positive',
       });
     } catch (error) {
       const msg =
-        error instanceof Error ? error.message : 'Impossibile creare programma.';
+        error instanceof Error ? error.message : 'Impossibile creare scheda.';
       Alert.alert('Errore', msg);
     }
   };
@@ -496,8 +496,8 @@ export default function RoutineEditorScreen() {
     const trimmedName = name.trim();
     if (trimmedName.length === 0) {
       Alert.alert(
-        'Nome scheda obbligatorio',
-        'Inserisci un nome per la scheda prima di salvare.',
+        'Nome seduta obbligatorio',
+        'Inserisci un nome per la seduta prima di salvare.',
       );
       return;
     }
@@ -529,7 +529,7 @@ export default function RoutineEditorScreen() {
       }
 
       showToast({
-        title: editingId ? 'Scheda aggiornata' : 'Scheda salvata',
+        title: editingId ? 'Seduta aggiornata' : 'Seduta salvata',
         subtitle: saved.name,
         symbol: 'checkmark.circle.fill',
         tone: 'positive',
@@ -542,7 +542,7 @@ export default function RoutineEditorScreen() {
       const msg =
         error instanceof Error
           ? error.message
-          : 'Impossibile salvare la scheda.';
+          : 'Impossibile salvare la seduta.';
       Alert.alert('Errore salvataggio', msg);
     }
   };
@@ -584,19 +584,19 @@ export default function RoutineEditorScreen() {
             icon="xmark"
             iconSize={16}
             iconWeight="bold"
-            accessibilityLabel="Chiudi editor scheda"
+            accessibilityLabel="Chiudi editor seduta"
             onPress={handleRequestExit}
           />
 
           <View style={styles.headerTitleBlock}>
             <Text style={[typography.micro, { color: theme.text.secondary }]}>
-              {editingId ? 'MODIFICA SCHEDA' : 'NUOVA SCHEDA'}
+              {editingId ? 'MODIFICA SEDUTA' : 'NUOVA SEDUTA'}
             </Text>
             <Text
               numberOfLines={1}
               style={[typography.h2, { color: theme.text.primary }]}
             >
-              {name.trim() || 'Editor Scheda'}
+              {name.trim() || 'Editor Seduta'}
             </Text>
           </View>
 
@@ -604,7 +604,7 @@ export default function RoutineEditorScreen() {
             onPress={handleSave}
             disabled={!isLoaded}
             accessibilityRole="button"
-            accessibilityLabel="Salva scheda"
+            accessibilityLabel="Salva seduta"
             style={({ pressed }) => [
               styles.saveButton,
               {
@@ -640,7 +640,7 @@ export default function RoutineEditorScreen() {
                 <Text
                   style={[typography.micro, { color: theme.text.secondary }]}
                 >
-                  NOME SCHEDA
+                  NOME SEDUTA
                 </Text>
                 <TextInput
                   value={name}
@@ -655,7 +655,7 @@ export default function RoutineEditorScreen() {
                   placeholderTextColor={theme.text.muted}
                   maxLength={70}
                   returnKeyType="next"
-                  accessibilityLabel="Nome scheda"
+                  accessibilityLabel="Nome seduta"
                   style={[
                     typography.body,
                     styles.inputBox,
@@ -672,12 +672,12 @@ export default function RoutineEditorScreen() {
                 <Text
                   style={[typography.micro, { color: theme.text.secondary }]}
                 >
-                  PROGRAMMA (CARTELLA)
+                  SCHEDA
                 </Text>
                 <Pressable
                   onPress={handleOpenFolderSelector}
                   accessibilityRole="button"
-                  accessibilityLabel="Seleziona programma"
+                  accessibilityLabel="Seleziona scheda"
                   style={({ pressed }) => [
                     styles.folderSelectorRow,
                     {
@@ -709,7 +709,7 @@ export default function RoutineEditorScreen() {
                         },
                       ]}
                     >
-                      {selectedFolder ? selectedFolder.name : 'Senza programma'}
+                      {selectedFolder ? selectedFolder.name : 'Senza scheda'}
                     </Text>
                   </View>
 
@@ -726,7 +726,7 @@ export default function RoutineEditorScreen() {
                 <Text
                   style={[typography.micro, { color: theme.text.secondary }]}
                 >
-                  NOTA SCHEDA (OPZIONALE)
+                  NOTA SEDUTA (OPZIONALE)
                 </Text>
                 <TextInput
                   value={notes}
@@ -743,7 +743,7 @@ export default function RoutineEditorScreen() {
                   numberOfLines={2}
                   maxLength={240}
                   textAlignVertical="top"
-                  accessibilityLabel="Nota scheda"
+                  accessibilityLabel="Nota seduta"
                   style={[
                     typography.caption,
                     styles.notesBox,
@@ -762,7 +762,7 @@ export default function RoutineEditorScreen() {
           <View style={styles.exercisesSection}>
             <View style={styles.sectionHeaderRow}>
               <Text style={[typography.micro, { color: theme.text.secondary }]}>
-                ESERCIZI IN SCHEDA ({exercises.length})
+                ESERCIZI IN SEDUTA ({exercises.length})
               </Text>
             </View>
 
@@ -874,7 +874,7 @@ export default function RoutineEditorScreen() {
             <Pressable
               onPress={handleOpenExercisePicker}
               accessibilityRole="button"
-              accessibilityLabel="Aggiungi esercizi alla scheda"
+              accessibilityLabel="Aggiungi esercizi alla seduta"
               style={({ pressed }) => [
                 styles.addExercisesButton,
                 {
@@ -910,7 +910,7 @@ export default function RoutineEditorScreen() {
         mode="wheel"
         title={
           restPickerExercise
-            ? `Recupero · ${restPickerExercise.exercise.name}`
+            ? `Recupero Â· ${restPickerExercise.exercise.name}`
             : 'Recupero esercizio'
         }
         options={buildRestPickerOptions(restPickerExercise?.restSec ?? 120)}
@@ -970,7 +970,7 @@ export default function RoutineEditorScreen() {
               <Text
                 style={[typography.caption, { color: theme.text.secondary }]}
               >
-                Scegli l’esercizio partner da alternare:
+                Scegli lâ€™esercizio partner da alternare:
               </Text>
 
               <ScrollView
@@ -1178,7 +1178,7 @@ const styles = StyleSheet.create({
   },
   partnerBackdrop: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(0, 0, 0, 0.62)',
+    backgroundColor: 'rgba(0, 0, 0, 0.84)',
   },
   partnerSheetWrap: {
     paddingHorizontal: layoutMetrics.screenPaddingHorizontal,
