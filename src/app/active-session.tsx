@@ -3,6 +3,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -14,13 +15,26 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ExerciseSessionCard } from '@/components/session/ExerciseSessionCard';
+import {
+  SessionKeyboardToolbar,
+  type FocusedSessionInput,
+  type SessionInputField,
+  type ToolbarDraftSync,
+} from '@/components/session/SessionKeyboardToolbar';
 import { SessionSummaryModal } from '@/components/session/SessionSummaryModal';
 import { AppSymbol } from '@/components/ui/AppSymbol';
+import type { WheelPickerOption } from '@/components/ui/IOSWheelPicker';
 import { LiquidGlassButton } from '@/components/ui/LiquidGlassButton';
 import { LiquidGlassTimerDock } from '@/components/ui/LiquidGlassTimerDock';
 import { MonoText } from '@/components/ui/MonoText';
+import { PickerDrawer } from '@/components/ui/PickerDrawer';
 import { ScreenBackground } from '@/components/ui/ScreenBackground';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
+import {
+  computeSupersetBadgeMap,
+  formatRestDurationCompact,
+  groupAdjacentSupersetExercises,
+} from '@/domain/sessionTools';
 import { formatWeight } from '@/domain/units';
 import { useActiveSessionStore } from '@/store/activeSessionStore';
 import { useAppTheme } from '@/store/themeStore';
@@ -31,6 +45,11 @@ import {
   touchTargets,
   typography,
 } from '@/theme/tokens';
+import { getMuscleLabel } from '@/types/domain';
+
+const REST_PRESET_SECONDS: readonly number[] = [
+  0, 30, 45, 60, 75, 90, 105, 120, 150, 180, 210, 240, 300,
+];
 
 function formatElapsedMs(elapsedMs: number): string {
   const totalSec = Math.max(0, Math.floor(elapsedMs / 1000));
@@ -41,6 +60,17 @@ function formatElapsedMs(elapsedMs: number): string {
     return `${hours}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
   }
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+function buildRestPickerOptions(currentRestSec: number): WheelPickerOption<number>[] {
+  const unique = Array.from(
+    new Set([...REST_PRESET_SECONDS, Math.max(0, Math.round(currentRestSec))]),
+  ).sort((a, b) => a - b);
+
+  return unique.map((sec) => ({
+    value: sec,
+    label: sec === 0 ? 'Disattivato (Off)' : formatRestDurationCompact(sec),
+  }));
 }
 
 function triggerLightHaptic(): void {
@@ -83,7 +113,16 @@ export default function ActiveSessionScreen() {
   const setExerciseWeightUnitOverride = useActiveSessionStore(
     (state) => state.setExerciseWeightUnitOverride,
   );
+  const updateExerciseRestSec = useActiveSessionStore(
+    (state) => state.updateExerciseRestSec,
+  );
+  const linkSuperset = useActiveSessionStore((state) => state.linkSuperset);
+  const unlinkSuperset = useActiveSessionStore((state) => state.unlinkSuperset);
   const addSet = useActiveSessionStore((state) => state.addSet);
+  const addDropSetChild = useActiveSessionStore(
+    (state) => state.addDropSetChild,
+  );
+  const addMyoRepSet = useActiveSessionStore((state) => state.addMyoRepSet);
   const deleteSet = useActiveSessionStore((state) => state.deleteSet);
   const updateSetFields = useActiveSessionStore(
     (state) => state.updateSetFields,
@@ -97,6 +136,9 @@ export default function ActiveSessionScreen() {
   const finishActiveSession = useActiveSessionStore(
     (state) => state.finishActiveSession,
   );
+  const saveCompletedSessionNotes = useActiveSessionStore(
+    (state) => state.saveCompletedSessionNotes,
+  );
   const clearLastFinishedSummary = useActiveSessionStore(
     (state) => state.clearLastFinishedSummary,
   );
@@ -105,6 +147,18 @@ export default function ActiveSessionScreen() {
   );
 
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [focusedInput, setFocusedInput] = useState<FocusedSessionInput | null>(
+    null,
+  );
+  const [toolbarSync, setToolbarSync] = useState<ToolbarDraftSync | null>(null);
+  const [restPickerExerciseId, setRestPickerExerciseId] = useState<
+    string | null
+  >(null);
+  const [supersetSourceExerciseId, setSupersetSourceExerciseId] = useState<
+    string | null
+  >(null);
+
+  const syncSeqRef = useRef(0);
   const hasExitedRef = useRef(false);
 
   const exitSessionScreen = useCallback(() => {
@@ -147,22 +201,106 @@ export default function ActiveSessionScreen() {
   }, [session, lastFinishedSummary, exitSessionScreen]);
 
   const handleMinimize = () => {
+    Keyboard.dismiss();
     exitSessionScreen();
   };
 
   const handleOpenPicker = () => {
+    Keyboard.dismiss();
     triggerLightHaptic();
     router.push('/exercise-picker-modal');
   };
 
   const handleOpenExerciseDetail = (exerciseId: string) => {
+    Keyboard.dismiss();
     router.push({
       pathname: '/exercise-detail-modal',
       params: { id: exerciseId },
     });
   };
 
+  const handleOpenPlateCalculator = (sessionExerciseId: string) => {
+    Keyboard.dismiss();
+    router.push({
+      pathname: '/plate-calculator-modal',
+      params: { sessionExerciseId },
+    });
+  };
+
+  const handleOpenWarmupGenerator = (sessionExerciseId: string) => {
+    Keyboard.dismiss();
+    router.push({
+      pathname: '/warmup-generator-modal',
+      params: { sessionExerciseId },
+    });
+  };
+
+  const handleOpenRestPicker = (sessionExerciseId: string) => {
+    Keyboard.dismiss();
+    setRestPickerExerciseId(sessionExerciseId);
+  };
+
+  const handleRequestLinkSuperset = (sourceExerciseId: string) => {
+    if (!session) {
+      return;
+    }
+    Keyboard.dismiss();
+    const candidates = session.exercises.filter(
+      (ex) => ex.id !== sourceExerciseId,
+    );
+    if (candidates.length === 0) {
+      return;
+    }
+    if (candidates.length === 1) {
+      linkSuperset(sourceExerciseId, candidates[0].id);
+      return;
+    }
+    setSupersetSourceExerciseId(sourceExerciseId);
+  };
+
+  const handleFocusInput = (input: FocusedSessionInput) => {
+    setFocusedInput(input);
+  };
+
+  const handleBlurInput = (setId: string, field: SessionInputField) => {
+    setFocusedInput((prev) =>
+      prev && prev.setId === setId && prev.field === field ? null : prev,
+    );
+  };
+
+  const handleDraftChange = (
+    setId: string,
+    field: SessionInputField,
+    text: string,
+  ) => {
+    setFocusedInput((prev) =>
+      prev && prev.setId === setId && prev.field === field
+        ? { ...prev, draftText: text }
+        : prev,
+    );
+  };
+
+  const handleSyncDraft = (
+    setId: string,
+    field: SessionInputField,
+    text: string,
+  ) => {
+    syncSeqRef.current += 1;
+    setToolbarSync({
+      seq: syncSeqRef.current,
+      setId,
+      field,
+      text,
+    });
+    setFocusedInput((prev) =>
+      prev && prev.setId === setId && prev.field === field
+        ? { ...prev, draftText: text }
+        : prev,
+    );
+  };
+
   const handleDiscard = () => {
+    Keyboard.dismiss();
     if (Platform.OS !== 'web') {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(
         () => {},
@@ -189,6 +327,7 @@ export default function ActiveSessionScreen() {
     if (!session) {
       return;
     }
+    Keyboard.dismiss();
     triggerLightHaptic();
 
     let completedCount = 0;
@@ -248,7 +387,10 @@ export default function ActiveSessionScreen() {
     finishActiveSession({ removeIncompleteSets: false });
   };
 
-  const handleCloseSummary = () => {
+  const handleCloseSummary = (finalNotes?: string | null) => {
+    if (lastFinishedSummary && finalNotes !== undefined) {
+      saveCompletedSessionNotes(lastFinishedSummary.id, finalNotes);
+    }
     clearLastFinishedSummary();
     exitSessionScreen();
   };
@@ -256,6 +398,29 @@ export default function ActiveSessionScreen() {
   const elapsedMs = session ? Math.max(0, nowMs - session.startedAtMs) : 0;
   const dockBottomInset = Math.max(insets.bottom, spacing.md);
   const scrollBottomPadding = dockBottomInset + 168;
+
+  const supersetBadges = session
+    ? computeSupersetBadgeMap(session.exercises)
+    : {};
+  const visualGroups = session
+    ? groupAdjacentSupersetExercises(session.exercises)
+    : [];
+  const totalExercises = session?.exercises.length ?? 0;
+
+  const restPickerExercise =
+    session && restPickerExerciseId
+      ? session.exercises.find((e) => e.id === restPickerExerciseId)
+      : undefined;
+
+  const supersetSourceExercise =
+    session && supersetSourceExerciseId
+      ? session.exercises.find((e) => e.id === supersetSourceExerciseId)
+      : undefined;
+
+  const supersetPartnerCandidates =
+    session && supersetSourceExercise
+      ? session.exercises.filter((e) => e.id !== supersetSourceExercise.id)
+      : [];
 
   return (
     <ScreenBackground
@@ -416,36 +581,86 @@ export default function ActiveSessionScreen() {
                 </View>
               </SurfaceCard>
             ) : (
-              session.exercises.map((item, index) => (
-                <ExerciseSessionCard
-                  key={item.id}
-                  item={item}
-                  isFirst={index === 0}
-                  isLast={index === session.exercises.length - 1}
-                  globalWeightUnit={globalWeightUnit}
-                  globalDistanceUnit={globalDistanceUnit}
-                  onOpenExerciseDetail={handleOpenExerciseDetail}
-                  onUpdateNotes={(notes) => updateExerciseNotes(item.id, notes)}
-                  onToggleUnitOverride={(unit) =>
-                    setExerciseWeightUnitOverride(item.id, unit)
-                  }
-                  onToggleSkipped={() => toggleExerciseSkipped(item.id)}
-                  onMoveUp={() => reorderExercise(item.id, 'up')}
-                  onMoveDown={() => reorderExercise(item.id, 'down')}
-                  onRemoveExercise={() => removeExercise(item.id)}
-                  onAddSet={() => addSet(item.id)}
-                  onDeleteSet={(setId) => deleteSet(item.id, setId)}
-                  onUpdateSetFields={(setId, patch) =>
-                    updateSetFields(item.id, setId, patch)
-                  }
-                  onCopyPrevious={(setId, prev) =>
-                    copyPreviousSetValues(item.id, setId, prev)
-                  }
-                  onToggleSetCompleted={(setId) =>
-                    toggleSetCompleted(item.id, setId)
-                  }
-                />
-              ))
+              visualGroups.map((group) => {
+                const isLinkedGroup =
+                  group.supersetGroupId !== null && group.items.length >= 2;
+
+                const renderCard = (item: (typeof session.exercises)[number]) => {
+                  const globalIdx = session.exercises.findIndex(
+                    (ex) => ex.id === item.id,
+                  );
+                  return (
+                    <ExerciseSessionCard
+                      key={item.id}
+                      item={item}
+                      isFirst={globalIdx === 0}
+                      isLast={globalIdx === totalExercises - 1}
+                      canLinkSuperset={totalExercises >= 2}
+                      supersetBadge={supersetBadges[item.id]}
+                      globalWeightUnit={globalWeightUnit}
+                      globalDistanceUnit={globalDistanceUnit}
+                      toolbarSync={toolbarSync}
+                      onFocusInput={handleFocusInput}
+                      onBlurInput={handleBlurInput}
+                      onDraftChange={handleDraftChange}
+                      onOpenExerciseDetail={handleOpenExerciseDetail}
+                      onOpenPlateCalculator={handleOpenPlateCalculator}
+                      onOpenWarmupGenerator={handleOpenWarmupGenerator}
+                      onOpenRestPicker={handleOpenRestPicker}
+                      onRequestLinkSuperset={handleRequestLinkSuperset}
+                      onUnlinkSuperset={unlinkSuperset}
+                      onUpdateNotes={(notes) =>
+                        updateExerciseNotes(item.id, notes)
+                      }
+                      onToggleUnitOverride={(unit) =>
+                        setExerciseWeightUnitOverride(item.id, unit)
+                      }
+                      onToggleSkipped={() => toggleExerciseSkipped(item.id)}
+                      onMoveUp={() => reorderExercise(item.id, 'up')}
+                      onMoveDown={() => reorderExercise(item.id, 'down')}
+                      onRemoveExercise={() => removeExercise(item.id)}
+                      onAddSet={() => addSet(item.id)}
+                      onAddDropSetChild={(parentSetId) =>
+                        addDropSetChild(item.id, parentSetId)
+                      }
+                      onAddMyoRepSet={(parentSetId) =>
+                        addMyoRepSet(item.id, parentSetId)
+                      }
+                      onDeleteSet={(setId) => deleteSet(item.id, setId)}
+                      onUpdateSetFields={(setId, patch) =>
+                        updateSetFields(item.id, setId, patch)
+                      }
+                      onCopyPrevious={(setId, prev) =>
+                        copyPreviousSetValues(item.id, setId, prev)
+                      }
+                      onToggleSetCompleted={(setId) =>
+                        toggleSetCompleted(item.id, setId)
+                      }
+                    />
+                  );
+                };
+
+                if (isLinkedGroup) {
+                  return (
+                    <View
+                      key={`ss-${group.supersetGroupId}-${group.items[0].id}`}
+                      style={styles.supersetGroupRow}
+                    >
+                      <View
+                        style={[
+                          styles.supersetRail,
+                          { backgroundColor: theme.accent.rest },
+                        ]}
+                      />
+                      <View style={styles.supersetCardsStack}>
+                        {group.items.map(renderCard)}
+                      </View>
+                    </View>
+                  );
+                }
+
+                return group.items.map(renderCard);
+              })
             )}
 
             {/* Footer Session Actions */}
@@ -524,6 +739,138 @@ export default function ActiveSessionScreen() {
         </KeyboardAvoidingView>
       ) : null}
 
+      {/* iOS Native Keyboard Accessory Toolbar */}
+      <SessionKeyboardToolbar
+        focusedInput={focusedInput}
+        onSyncDraft={handleSyncDraft}
+      />
+
+      {/* Per-Exercise Rest Picker Drawer (IOSWheelPicker) */}
+      <PickerDrawer
+        visible={restPickerExercise !== undefined}
+        mode="wheel"
+        title={
+          restPickerExercise
+            ? `Recupero · ${restPickerExercise.exercise.name}`
+            : 'Recupero esercizio'
+        }
+        options={buildRestPickerOptions(restPickerExercise?.restSec ?? 90)}
+        selectedValue={restPickerExercise?.restSec ?? 90}
+        mono
+        onValueChange={(nextSec) => {
+          if (restPickerExercise) {
+            updateExerciseRestSec(restPickerExercise.id, nextSec);
+          }
+        }}
+        onClose={() => setRestPickerExerciseId(null)}
+      />
+
+      {/* In-Tree Superset Partner Picker Overlay (Zero UIKit Modal/Alert Conflict) */}
+      {supersetSourceExercise ? (
+        <View style={styles.partnerOverlayRoot} accessibilityViewIsModal>
+          <Pressable
+            style={styles.partnerBackdrop}
+            onPress={() => setSupersetSourceExerciseId(null)}
+            accessibilityRole="button"
+            accessibilityLabel="Chiudi selettore partner superserie"
+          />
+          <View
+            style={[
+              styles.partnerSheetWrap,
+              { paddingBottom: Math.max(insets.bottom, spacing.lg) },
+            ]}
+          >
+            <SurfaceCard highlighted contentStyle={styles.partnerSheetInner}>
+              <View style={styles.partnerHeader}>
+                <View style={styles.partnerTitleWrap}>
+                  <Text
+                    style={[typography.micro, { color: theme.accent.rest }]}
+                  >
+                    COLLEGA IN SUPERSERIE
+                  </Text>
+                  <Text
+                    numberOfLines={1}
+                    style={[typography.h2, { color: theme.text.primary }]}
+                  >
+                    {supersetSourceExercise.exercise.name}
+                  </Text>
+                </View>
+
+                <LiquidGlassButton
+                  variant="circle"
+                  size="md"
+                  tone="neutral"
+                  icon="xmark"
+                  iconSize={15}
+                  iconWeight="bold"
+                  accessibilityLabel="Annulla collegamento superserie"
+                  onPress={() => setSupersetSourceExerciseId(null)}
+                />
+              </View>
+
+              <Text
+                style={[typography.caption, { color: theme.text.secondary }]}
+              >
+                Scegli l’esercizio partner da alternare:
+              </Text>
+
+              <ScrollView
+                style={styles.partnerList}
+                contentContainerStyle={styles.partnerListContent}
+                showsVerticalScrollIndicator={false}
+              >
+                {supersetPartnerCandidates.map((candidate) => (
+                  <Pressable
+                    key={candidate.id}
+                    onPress={() => {
+                      linkSuperset(supersetSourceExercise.id, candidate.id);
+                      setSupersetSourceExerciseId(null);
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Collega con ${candidate.exercise.name}`}
+                    style={({ pressed }) => [
+                      styles.partnerRow,
+                      {
+                        backgroundColor: theme.surface.cardSubtle,
+                        borderColor: theme.surface.border,
+                        opacity: pressed ? 0.72 : 1,
+                      },
+                    ]}
+                  >
+                    <View style={styles.partnerRowText}>
+                      <Text
+                        numberOfLines={1}
+                        style={[
+                          typography.body,
+                          styles.partnerName,
+                          { color: theme.text.primary },
+                        ]}
+                      >
+                        {candidate.exercise.name}
+                      </Text>
+                      <Text
+                        style={[
+                          typography.caption,
+                          { color: theme.text.secondary },
+                        ]}
+                      >
+                        {getMuscleLabel(candidate.exercise.primaryMuscle)}
+                      </Text>
+                    </View>
+                    <AppSymbol
+                      name="link"
+                      size={16}
+                      color={theme.accent.rest}
+                      weight="semibold"
+                    />
+                  </Pressable>
+                ))}
+              </ScrollView>
+            </SurfaceCard>
+          </View>
+        </View>
+      ) : null}
+
       <SessionSummaryModal
         summary={lastFinishedSummary}
         weightUnit={globalWeightUnit}
@@ -577,6 +924,20 @@ const styles = StyleSheet.create({
     paddingHorizontal: layoutMetrics.screenPaddingHorizontal,
     paddingTop: spacing.lg,
     gap: spacing.lg,
+  },
+  supersetGroupRow: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    gap: spacing.sm,
+  },
+  supersetRail: {
+    width: 3.5,
+    borderRadius: 2,
+    marginVertical: spacing.sm,
+  },
+  supersetCardsStack: {
+    flex: 1,
+    gap: spacing.sm + 2,
   },
   emptyCard: {
     marginTop: spacing.sm,
@@ -637,5 +998,56 @@ const styles = StyleSheet.create({
     left: spacing.lg,
     right: spacing.lg,
     zIndex: 35,
+  },
+  partnerOverlayRoot: {
+    ...StyleSheet.absoluteFill,
+    zIndex: 65,
+    justifyContent: 'flex-end',
+  },
+  partnerBackdrop: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: 'rgba(0, 0, 0, 0.62)',
+  },
+  partnerSheetWrap: {
+    paddingHorizontal: layoutMetrics.screenPaddingHorizontal,
+    paddingTop: spacing.md,
+  },
+  partnerSheetInner: {
+    padding: spacing.lg,
+    gap: spacing.md,
+  },
+  partnerHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  partnerTitleWrap: {
+    flex: 1,
+    gap: 2,
+  },
+  partnerList: {
+    maxHeight: 280,
+  },
+  partnerListContent: {
+    gap: spacing.sm,
+  },
+  partnerRow: {
+    minHeight: touchTargets.sessionControl + 4,
+    borderRadius: radii.input,
+    borderWidth: 0.5,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  partnerRowText: {
+    flex: 1,
+    gap: 2,
+  },
+  partnerName: {
+    fontWeight: '600',
   },
 });

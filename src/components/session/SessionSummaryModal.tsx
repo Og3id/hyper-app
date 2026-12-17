@@ -3,9 +3,13 @@ import {
   AccessibilityInfo,
   BackHandler,
   Keyboard,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
@@ -28,7 +32,7 @@ import type { CompletedSessionSummary } from '@/types/domain';
 export interface SessionSummaryModalProps {
   summary: CompletedSessionSummary | null;
   weightUnit: WeightUnit;
-  onClose: () => void;
+  onClose: (notes?: string | null) => void;
 }
 
 function formatDurationHuman(totalSec: number): string {
@@ -49,6 +53,15 @@ export function SessionSummaryModal({
 }: SessionSummaryModalProps) {
   const { theme } = useAppTheme();
   const [reduceMotion, setReduceMotion] = useState(false);
+  const [notesState, setNotesState] = useState<{
+    sessionId: string | null;
+    text: string;
+  }>({ sessionId: null, text: '' });
+
+  const notesDraft =
+    summary && notesState.sessionId === summary.id
+      ? notesState.text
+      : (summary?.notes ?? '');
 
   useEffect(() => {
     let active = true;
@@ -79,20 +92,33 @@ export function SessionSummaryModal({
     }
 
     Keyboard.dismiss();
+  }, [summary]);
+
+  useEffect(() => {
+    if (!summary) {
+      return;
+    }
 
     const backSub = BackHandler.addEventListener('hardwareBackPress', () => {
-      onClose();
+      onClose(notesDraft);
       return true;
     });
 
     return () => {
       backSub.remove();
     };
-  }, [summary, onClose]);
+  }, [summary, onClose, notesDraft]);
 
   if (!summary) {
     return null;
   }
+
+  const prDetails = summary.prDetails ?? [];
+
+  const handleConfirmClose = () => {
+    Keyboard.dismiss();
+    onClose(notesDraft);
+  };
 
   return (
     <Animated.View
@@ -113,180 +139,332 @@ export function SessionSummaryModal({
         edges={['top', 'bottom', 'left', 'right']}
         style={styles.safeContainer}
       >
-        <SurfaceCard highlighted style={styles.sheetCard}>
-          <View style={styles.headerBlock}>
-            <View
-              style={[
-                styles.heroBadge,
-                {
-                  backgroundColor:
-                    summary.prCount > 0
-                      ? theme.accent.prSoft
-                      : theme.accent.positiveSoft,
-                },
-              ]}
-            >
-              <AppSymbol
-                name={
-                  summary.prCount > 0 ? 'trophy.fill' : 'checkmark.circle.fill'
-                }
-                size={26}
-                color={
-                  summary.prCount > 0 ? theme.accent.pr : theme.accent.positive
-                }
-                weight="semibold"
-              />
-            </View>
-
-            <Text style={[typography.micro, { color: theme.accent.positive }]}>
-              SESSIONE SALVATA
-            </Text>
-            <Text
-              style={[
-                typography.h1,
-                styles.titleText,
-                { color: theme.text.primary },
-              ]}
-            >
-              {summary.title}
-            </Text>
-          </View>
-
-          <View style={styles.metricsGrid}>
-            <View
-              style={[
-                styles.metricBox,
-                { backgroundColor: theme.surface.cardSubtle },
-              ]}
-            >
-              <AppSymbol
-                name="clock.fill"
-                size={15}
-                color={theme.accent.rest}
-                weight="semibold"
-              />
-              <MonoText variant="h2" color={theme.text.primary}>
-                {formatDurationHuman(summary.durationSec)}
-              </MonoText>
-              <Text
-                style={[typography.caption, { color: theme.text.secondary }]}
-              >
-                Durata
-              </Text>
-            </View>
-
-            <View
-              style={[
-                styles.metricBox,
-                { backgroundColor: theme.surface.cardSubtle },
-              ]}
-            >
-              <AppSymbol
-                name="scalemass.fill"
-                size={15}
-                color={theme.text.primary}
-                weight="semibold"
-              />
-              <MonoText variant="h2" color={theme.text.primary}>
-                {formatWeight(summary.totalVolumeKg, weightUnit, 0)}
-              </MonoText>
-              <Text
-                style={[typography.caption, { color: theme.text.secondary }]}
-              >
-                Volume Totale
-              </Text>
-            </View>
-
-            <View
-              style={[
-                styles.metricBox,
-                { backgroundColor: theme.surface.cardSubtle },
-              ]}
-            >
-              <AppSymbol
-                name="flame.fill"
-                size={15}
-                color={theme.accent.positive}
-                weight="semibold"
-              />
-              <MonoText variant="h2" color={theme.accent.positive}>
-                {summary.workingSetsCount}
-              </MonoText>
-              <Text
-                style={[typography.caption, { color: theme.text.secondary }]}
-              >
-                Serie Allenanti
-              </Text>
-            </View>
-
-            <View
-              style={[
-                styles.metricBox,
-                { backgroundColor: theme.surface.cardSubtle },
-              ]}
-            >
-              <AppSymbol
-                name="trophy.fill"
-                size={15}
-                color={
-                  summary.prCount > 0 ? theme.accent.pr : theme.text.muted
-                }
-                weight="semibold"
-              />
-              <MonoText
-                variant="h2"
-                color={
-                  summary.prCount > 0 ? theme.accent.pr : theme.text.primary
-                }
-              >
-                {summary.prCount}
-              </MonoText>
-              <Text
-                style={[typography.caption, { color: theme.text.secondary }]}
-              >
-                PR Sbloccati
-              </Text>
-            </View>
-          </View>
-
-          <Pressable
-            onPress={onClose}
-            accessibilityRole="button"
-            accessibilityLabel="Torna alla tab Allenamento"
-            style={({ pressed }) => [
-              styles.doneButton,
-              {
-                backgroundColor: theme.button.primaryBg,
-                opacity: pressed ? 0.86 : 1,
-                transform: [{ scale: pressed ? 0.985 : 1 }],
-              },
-            ]}
+        <KeyboardAvoidingView
+          style={styles.flex}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        >
+          <ScrollView
+            contentContainerStyle={styles.scrollCenter}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
           >
-            <Text
-              style={[
-                typography.body,
-                styles.doneButtonLabel,
-                { color: theme.button.primaryText },
-              ]}
-            >
-              Torna ad Allenamento
-            </Text>
-          </Pressable>
-        </SurfaceCard>
+            <SurfaceCard highlighted style={styles.sheetCard}>
+              <View style={styles.headerBlock}>
+                <View
+                  style={[
+                    styles.heroBadge,
+                    {
+                      backgroundColor:
+                        summary.prCount > 0
+                          ? theme.accent.prSoft
+                          : theme.accent.positiveSoft,
+                    },
+                  ]}
+                >
+                  <AppSymbol
+                    name={
+                      summary.prCount > 0
+                        ? 'trophy.fill'
+                        : 'checkmark.circle.fill'
+                    }
+                    size={26}
+                    color={
+                      summary.prCount > 0
+                        ? theme.accent.pr
+                        : theme.accent.positive
+                    }
+                    weight="semibold"
+                  />
+                </View>
+
+                <Text
+                  style={[typography.micro, { color: theme.accent.positive }]}
+                >
+                  SESSIONE SALVATA
+                </Text>
+                <Text
+                  style={[
+                    typography.h1,
+                    styles.titleText,
+                    { color: theme.text.primary },
+                  ]}
+                >
+                  {summary.title}
+                </Text>
+              </View>
+
+              <View style={styles.metricsGrid}>
+                <View
+                  style={[
+                    styles.metricBox,
+                    { backgroundColor: theme.surface.cardSubtle },
+                  ]}
+                >
+                  <AppSymbol
+                    name="clock.fill"
+                    size={15}
+                    color={theme.accent.rest}
+                    weight="semibold"
+                  />
+                  <MonoText variant="h2" color={theme.text.primary}>
+                    {formatDurationHuman(summary.durationSec)}
+                  </MonoText>
+                  <Text
+                    style={[
+                      typography.caption,
+                      { color: theme.text.secondary },
+                    ]}
+                  >
+                    Durata
+                  </Text>
+                </View>
+
+                <View
+                  style={[
+                    styles.metricBox,
+                    { backgroundColor: theme.surface.cardSubtle },
+                  ]}
+                >
+                  <AppSymbol
+                    name="scalemass.fill"
+                    size={15}
+                    color={theme.text.primary}
+                    weight="semibold"
+                  />
+                  <MonoText variant="h2" color={theme.text.primary}>
+                    {formatWeight(summary.totalVolumeKg, weightUnit, 0)}
+                  </MonoText>
+                  <Text
+                    style={[
+                      typography.caption,
+                      { color: theme.text.secondary },
+                    ]}
+                  >
+                    Volume Totale
+                  </Text>
+                </View>
+
+                <View
+                  style={[
+                    styles.metricBox,
+                    { backgroundColor: theme.surface.cardSubtle },
+                  ]}
+                >
+                  <AppSymbol
+                    name="flame.fill"
+                    size={15}
+                    color={theme.accent.positive}
+                    weight="semibold"
+                  />
+                  <MonoText variant="h2" color={theme.accent.positive}>
+                    {summary.workingSetsCount}
+                  </MonoText>
+                  <Text
+                    style={[
+                      typography.caption,
+                      { color: theme.text.secondary },
+                    ]}
+                  >
+                    Serie Allenanti
+                  </Text>
+                </View>
+
+                <View
+                  style={[
+                    styles.metricBox,
+                    { backgroundColor: theme.surface.cardSubtle },
+                  ]}
+                >
+                  <AppSymbol
+                    name="trophy.fill"
+                    size={15}
+                    color={
+                      summary.prCount > 0 ? theme.accent.pr : theme.text.muted
+                    }
+                    weight="semibold"
+                  />
+                  <MonoText
+                    variant="h2"
+                    color={
+                      summary.prCount > 0 ? theme.accent.pr : theme.text.primary
+                    }
+                  >
+                    {summary.prCount}
+                  </MonoText>
+                  <Text
+                    style={[
+                      typography.caption,
+                      { color: theme.text.secondary },
+                    ]}
+                  >
+                    PR Sbloccati
+                  </Text>
+                </View>
+              </View>
+
+              {/* Detailed PR Breakdown */}
+              {prDetails.length > 0 ? (
+                <View style={styles.prSection}>
+                  <View style={styles.sectionHeaderRow}>
+                    <AppSymbol
+                      name="trophy.fill"
+                      size={12}
+                      color={theme.accent.pr}
+                      weight="semibold"
+                    />
+                    <Text
+                      style={[typography.micro, { color: theme.accent.pr }]}
+                    >
+                      RECORD PERSONALI SBLOCCATI
+                    </Text>
+                  </View>
+
+                  <View style={styles.prList}>
+                    {prDetails.map((detail) => (
+                      <View
+                        key={detail.setId}
+                        style={[
+                          styles.prItemCard,
+                          {
+                            backgroundColor: theme.surface.cardSubtle,
+                            borderColor: theme.accent.prSoft,
+                          },
+                        ]}
+                      >
+                        <View style={styles.prItemTop}>
+                          <Text
+                            numberOfLines={1}
+                            style={[
+                              typography.body,
+                              styles.prExerciseName,
+                              { color: theme.text.primary },
+                            ]}
+                          >
+                            {detail.exerciseName}
+                          </Text>
+
+                          {detail.weightKg !== null && detail.reps !== null ? (
+                            <MonoText
+                              variant="caption"
+                              color={theme.text.secondary}
+                            >
+                              {formatWeight(detail.weightKg, weightUnit, 1)} ×{' '}
+                              {detail.reps}
+                            </MonoText>
+                          ) : null}
+                        </View>
+
+                        <View style={styles.prChipsRow}>
+                          {detail.labels.map((label) => (
+                            <View
+                              key={label}
+                              style={[
+                                styles.prTypeChip,
+                                { backgroundColor: theme.accent.prSoft },
+                              ]}
+                            >
+                              <Text
+                                style={[
+                                  typography.micro,
+                                  { color: theme.accent.pr },
+                                ]}
+                              >
+                                {label}
+                              </Text>
+                            </View>
+                          ))}
+                        </View>
+                      </View>
+                    ))}
+                  </View>
+                </View>
+              ) : null}
+
+              {/* Optional Workout Notes */}
+              <View style={styles.notesSection}>
+                <View style={styles.sectionHeaderRow}>
+                  <AppSymbol
+                    name="note.text"
+                    size={12}
+                    color={theme.text.secondary}
+                    weight="semibold"
+                  />
+                  <Text
+                    style={[typography.micro, { color: theme.text.secondary }]}
+                  >
+                    NOTE ALLENAMENTO (OPZIONALE)
+                  </Text>
+                </View>
+
+                <TextInput
+                  value={notesDraft}
+                  onChangeText={(text) =>
+                    setNotesState({ sessionId: summary.id, text })
+                  }
+                  placeholder="Sensazioni, energia, tecnica o appunti per la prossima seduta..."
+                  placeholderTextColor={theme.text.muted}
+                  multiline
+                  numberOfLines={3}
+                  textAlignVertical="top"
+                  accessibilityLabel="Note allenamento"
+                  style={[
+                    typography.caption,
+                    styles.notesInput,
+                    {
+                      backgroundColor: theme.surface.cardSubtle,
+                      borderColor: theme.surface.border,
+                      color: theme.text.primary,
+                    },
+                  ]}
+                />
+              </View>
+
+              <Pressable
+                onPress={handleConfirmClose}
+                accessibilityRole="button"
+                accessibilityLabel="Salva note e torna alla tab Allenamento"
+                style={({ pressed }) => [
+                  styles.doneButton,
+                  {
+                    backgroundColor: theme.button.primaryBg,
+                    opacity: pressed ? 0.86 : 1,
+                    transform: [{ scale: pressed ? 0.985 : 1 }],
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    typography.body,
+                    styles.doneButtonLabel,
+                    { color: theme.button.primaryText },
+                  ]}
+                >
+                  Torna ad Allenamento
+                </Text>
+              </Pressable>
+            </SurfaceCard>
+          </ScrollView>
+        </KeyboardAvoidingView>
       </SafeAreaView>
     </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
+  flex: {
+    flex: 1,
+  },
   overlayRoot: {
     zIndex: 80,
     elevation: 20,
   },
   safeContainer: {
     flex: 1,
-    justifyContent: 'center',
     paddingHorizontal: layoutMetrics.screenPaddingHorizontal,
+  },
+  scrollCenter: {
+    flexGrow: 1,
+    justifyContent: 'center',
     paddingVertical: spacing.xl,
   },
   sheetCard: {
@@ -295,7 +473,7 @@ const styles = StyleSheet.create({
   headerBlock: {
     alignItems: 'center',
     gap: spacing.xs + 2,
-    marginBottom: spacing.xl,
+    marginBottom: spacing.lg,
   },
   heroBadge: {
     width: 56,
@@ -312,7 +490,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: spacing.sm,
-    marginBottom: spacing.xl,
+    marginBottom: spacing.lg,
   },
   metricBox: {
     width: '48%',
@@ -321,6 +499,56 @@ const styles = StyleSheet.create({
     padding: spacing.md,
     alignItems: 'center',
     gap: 4,
+  },
+  sectionHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  prSection: {
+    gap: spacing.sm,
+    marginBottom: spacing.lg,
+  },
+  prList: {
+    gap: spacing.xs + 2,
+  },
+  prItemCard: {
+    borderRadius: radii.input,
+    borderWidth: 0.75,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm + 2,
+    gap: 6,
+  },
+  prItemTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  prExerciseName: {
+    flex: 1,
+    fontWeight: '600',
+  },
+  prChipsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  prTypeChip: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: radii.badge,
+  },
+  notesSection: {
+    gap: spacing.sm,
+    marginBottom: spacing.lg,
+  },
+  notesInput: {
+    minHeight: 82,
+    borderRadius: radii.input,
+    borderWidth: 0.5,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm + 2,
   },
   doneButton: {
     minHeight: touchTargets.sessionControl + 4,

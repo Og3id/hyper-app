@@ -3,9 +3,11 @@ import { Platform } from 'react-native';
 import { create } from 'zustand';
 
 import {
+  addDropSetChild as addDropSetChildDb,
   addExercisesToSession,
+  addMyoRepSet as addMyoRepSetDb,
   addSessionSet,
-  deleteSessionSet,
+  deleteSessionSetAtomic,
   discardSession,
   finishSession,
   getActiveSession,
@@ -13,15 +15,21 @@ import {
   getLatestBodyWeightKg,
   getRecentCompletedSessions,
   getWeeklyCompletedSummary,
+  insertWarmupSets as insertWarmupSetsDb,
+  linkSuperset as linkSupersetDb,
   removeSessionExercise,
   reorderSessionExercise,
   saveClockState,
   setSessionExerciseSkipped,
   startEmptySession as startEmptySessionDb,
+  unlinkSuperset as unlinkSupersetDb,
+  updateCompletedSessionNotes,
   updateSessionExerciseNotes,
+  updateSessionExerciseRestSec as updateSessionExerciseRestSecDb,
   updateSessionExerciseWeightUnit,
-  updateSessionSet,
+  updateSessionSetAtomic,
   updateSessionTotals,
+  type SessionPrFlagsPatch,
   type SessionSetUpdatePatch,
 } from '@/db/repositories/sessionRepository';
 import { getSetting } from '@/db/repositories/settingsRepository';
@@ -46,7 +54,9 @@ import {
   evaluateSetPRs,
   type HistoricalBest,
 } from '@/domain/prs';
+import { resolveDropClusterPendingState } from '@/domain/sessionTools';
 import {
+  resolveExerciseWeightUnit,
   roundClean,
   type DistanceUnit,
   type WeightUnit,
@@ -132,8 +142,18 @@ interface ActiveSessionState {
     sessionExerciseId: string,
     unit: WeightUnit | null,
   ) => void;
+  updateExerciseRestSec: (sessionExerciseId: string, restSec: number) => void;
+  linkSuperset: (exerciseAId: string, exerciseBId: string) => void;
+  unlinkSuperset: (sessionExerciseId: string) => void;
+  insertWarmupSets: (
+    sessionExerciseId: string,
+    warmupSets: readonly { readonly weightKg: number; readonly reps: number }[],
+    replaceUncompletedWarmups: boolean,
+  ) => void;
 
   addSet: (sessionExerciseId: string) => void;
+  addDropSetChild: (sessionExerciseId: string, parentSetId: string) => void;
+  addMyoRepSet: (sessionExerciseId: string, parentSetId: string) => void;
   deleteSet: (sessionExerciseId: string, setId: string) => void;
   updateSetFields: (
     sessionExerciseId: string,
@@ -163,6 +183,7 @@ interface ActiveSessionState {
     notes?: string | null;
     removeIncompleteSets?: boolean;
   }) => CompletedSessionSummary | null;
+  saveCompletedSessionNotes: (sessionId: string, notes: string | null) => void;
   clearLastFinishedSummary: () => void;
   discardActiveSession: () => void;
 }
@@ -784,6 +805,90 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
       });
     },
 
+    updateExerciseRestSec: (sessionExerciseId, restSec) => {
+      const current = get().session;
+      if (!current) {
+        return;
+      }
+      const safeRestSec = Math.max(0, Math.round(restSec));
+      updateSessionExerciseRestSecDb(current.id, sessionExerciseId, safeRestSec);
+
+      set({
+        session: {
+          ...current,
+          updatedAtMs: Date.now(),
+          exercises: current.exercises.map((item) =>
+            item.id === sessionExerciseId
+              ? { ...item, restSec: safeRestSec }
+              : item,
+          ),
+        },
+      });
+    },
+
+    linkSuperset: (exerciseAId, exerciseBId) => {
+      const current = get().session;
+      if (!current || exerciseAId === exerciseBId) {
+        return;
+      }
+      const updated = linkSupersetDb(current.id, exerciseAId, exerciseBId);
+      set({ session: updated });
+      triggerImpactHaptic(
+        get().hapticsEnabled,
+        Haptics.ImpactFeedbackStyle.Medium,
+      );
+      useUiPreviewStore.getState().showToast({
+        title: 'Superserie collegata',
+        subtitle: 'Il recupero partirà a fine giro',
+        symbol: 'link',
+        tone: 'positive',
+      });
+    },
+
+    unlinkSuperset: (sessionExerciseId) => {
+      const current = get().session;
+      if (!current) {
+        return;
+      }
+      const updated = unlinkSupersetDb(current.id, sessionExerciseId);
+      set({ session: updated });
+      triggerImpactHaptic(
+        get().hapticsEnabled,
+        Haptics.ImpactFeedbackStyle.Light,
+      );
+      useUiPreviewStore.getState().showToast({
+        title: 'Superserie scollegata',
+        symbol: 'link',
+        tone: 'neutral',
+      });
+    },
+
+    insertWarmupSets: (
+      sessionExerciseId,
+      warmupSets,
+      replaceUncompletedWarmups,
+    ) => {
+      const current = get().session;
+      if (!current || warmupSets.length === 0) {
+        return;
+      }
+      const updated = insertWarmupSetsDb(
+        current.id,
+        sessionExerciseId,
+        warmupSets,
+        replaceUncompletedWarmups,
+      );
+      const metrics = computeMetricsForSession(
+        updated,
+        get().userBodyWeightKg,
+      );
+      set({ session: updated, metrics });
+      triggerNotificationHaptic(
+        get().hapticsEnabled,
+        Haptics.NotificationFeedbackType.Success,
+      );
+    },
+
     addSet: (sessionExerciseId) => {
       const current = get().session;
       if (!current) {
@@ -818,15 +923,66 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
       set({ session: nextSession });
     },
 
+    addDropSetChild: (sessionExerciseId, parentSetId) => {
+      const state = get();
+      const current = state.session;
+      if (!current) {
+        return;
+      }
+      const exItem = current.exercises.find((e) => e.id === sessionExerciseId);
+      if (!exItem) {
+        return;
+      }
+      const effectiveUnit = resolveExerciseWeightUnit(
+        exItem.weightUnitOverride,
+        state.globalWeightUnit,
+      );
+      const updated = addDropSetChildDb(
+        current.id,
+        sessionExerciseId,
+        parentSetId,
+        effectiveUnit,
+      );
+      set({ session: updated });
+      triggerImpactHaptic(
+        state.hapticsEnabled,
+        Haptics.ImpactFeedbackStyle.Light,
+      );
+    },
+
+    addMyoRepSet: (sessionExerciseId, parentSetId) => {
+      const state = get();
+      const current = state.session;
+      if (!current) {
+        return;
+      }
+      const updated = addMyoRepSetDb(
+        current.id,
+        sessionExerciseId,
+        parentSetId,
+      );
+      set({ session: updated });
+      triggerImpactHaptic(
+        state.hapticsEnabled,
+        Haptics.ImpactFeedbackStyle.Light,
+      );
+    },
+
     deleteSet: (sessionExerciseId, setId) => {
       const current = get().session;
       if (!current) {
         return;
       }
 
-      deleteSessionSet(current.id, sessionExerciseId, setId);
+      const targetEx = current.exercises.find(
+        (e) => e.id === sessionExerciseId,
+      );
+      const deletedAnyCompleted =
+        targetEx?.sets.some(
+          (s) => (s.id === setId || s.parentSetId === setId) && s.isCompleted,
+        ) ?? false;
 
-      const nextSession: ActiveWorkoutSession = {
+      let nextSession: ActiveWorkoutSession = {
         ...current,
         updatedAtMs: Date.now(),
         exercises: current.exercises.map((item) => {
@@ -834,21 +990,49 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
             return item;
           }
           const filtered = item.sets
-            .filter((s) => s.id !== setId)
+            .filter((s) => s.id !== setId && s.parentSetId !== setId)
             .map((s, idx) => ({ ...s, setOrder: idx }));
           return { ...item, sets: filtered };
         }),
       };
 
-      const metrics = computeMetricsForSession(
-        nextSession,
-        get().userBodyWeightKg,
-      );
-      updateSessionTotals(
-        current.id,
-        metrics.totalVolumeKg,
-        metrics.workingSetsCount,
-      );
+      const userBodyWeightKg = get().userBodyWeightKg;
+      const siblingPrUpdates: { setId: string; flags: SessionPrFlagsPatch }[] =
+        [];
+
+      if (deletedAnyCompleted && targetEx) {
+        const exerciseMeta: VolumeExerciseInput = {
+          trackingMode: targetEx.exercise.trackingMode,
+          dumbbellWeightMode: targetEx.exercise.dumbbellWeightMode,
+          primaryMuscle: targetEx.exercise.primaryMuscle,
+        };
+        const {
+          nextSession: recalculatedSession,
+          changedFlagsBySetId,
+        } = recalculateExercisePRsInSession(
+          nextSession,
+          targetEx.exerciseId,
+          exerciseMeta,
+          userBodyWeightKg,
+        );
+        nextSession = recalculatedSession;
+        for (const [changedId, flags] of changedFlagsBySetId.entries()) {
+          siblingPrUpdates.push({ setId: changedId, flags });
+        }
+      }
+
+      const metrics = computeMetricsForSession(nextSession, userBodyWeightKg);
+
+      deleteSessionSetAtomic({
+        sessionId: current.id,
+        sessionExerciseId,
+        setId,
+        siblingPrUpdates,
+        totals: {
+          totalVolumeKg: metrics.totalVolumeKg,
+          workingSetsCount: metrics.workingSetsCount,
+        },
+      });
 
       set({ session: nextSession, metrics });
     },
@@ -925,7 +1109,12 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
       };
 
       const userBodyWeightKg = get().userBodyWeightKg;
-      if (existingSet.isCompleted || finalSet.isCompleted) {
+      const affectsTotalsOrPrs =
+        existingSet.isCompleted || finalSet.isCompleted;
+      const siblingPrUpdates: { setId: string; flags: SessionPrFlagsPatch }[] =
+        [];
+
+      if (affectsTotalsOrPrs) {
         const exerciseMeta: VolumeExerciseInput = {
           trackingMode: exItem.exercise.trackingMode,
           dumbbellWeightMode: exItem.exercise.dumbbellWeightMode,
@@ -952,30 +1141,27 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
           };
         }
 
-        updateSessionSet(current.id, setId, dbPatch);
-
         for (const [changedId, flags] of changedFlagsBySetId.entries()) {
-          if (changedId === setId) {
-            continue;
+          if (changedId !== setId) {
+            siblingPrUpdates.push({ setId: changedId, flags });
           }
-          updateSessionSet(current.id, changedId, {
-            isPrWeight: flags.isPrWeight,
-            isPrE1rm: flags.isPrE1rm,
-            isPrSetVolume: flags.isPrSetVolume,
-          });
         }
-      } else {
-        updateSessionSet(current.id, setId, dbPatch);
       }
 
       const metrics = computeMetricsForSession(nextSession, userBodyWeightKg);
-      if (existingSet.isCompleted || finalSet.isCompleted) {
-        updateSessionTotals(
-          current.id,
-          metrics.totalVolumeKg,
-          metrics.workingSetsCount,
-        );
-      }
+
+      updateSessionSetAtomic({
+        sessionId: current.id,
+        setId,
+        patch: dbPatch,
+        siblingPrUpdates,
+        totals: affectsTotalsOrPrs
+          ? {
+              totalVolumeKg: metrics.totalVolumeKg,
+              workingSetsCount: metrics.workingSetsCount,
+            }
+          : undefined,
+      });
 
       set({ session: nextSession, metrics });
     },
@@ -1007,15 +1193,7 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
 
       // Toggle OFF
       if (targetSet.isCompleted) {
-        updateSessionSet(current.id, setId, {
-          isCompleted: false,
-          completedAtMs: null,
-          isPrWeight: false,
-          isPrE1rm: false,
-          isPrSetVolume: false,
-        });
-
-        const nextSession: ActiveWorkoutSession = {
+        let nextSession: ActiveWorkoutSession = {
           ...current,
           updatedAtMs: Date.now(),
           exercises: current.exercises.map((item) =>
@@ -1039,15 +1217,54 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
           ),
         };
 
+        const exerciseMeta: VolumeExerciseInput = {
+          trackingMode: exItem.exercise.trackingMode,
+          dumbbellWeightMode: exItem.exercise.dumbbellWeightMode,
+          primaryMuscle: exItem.exercise.primaryMuscle,
+        };
+        const {
+          nextSession: recalculatedSession,
+          changedFlagsBySetId,
+        } = recalculateExercisePRsInSession(
+          nextSession,
+          exItem.exerciseId,
+          exerciseMeta,
+          state.userBodyWeightKg,
+        );
+        nextSession = recalculatedSession;
+
+        const siblingPrUpdates: {
+          setId: string;
+          flags: SessionPrFlagsPatch;
+        }[] = [];
+        for (const [changedId, flags] of changedFlagsBySetId.entries()) {
+          if (changedId !== setId) {
+            siblingPrUpdates.push({ setId: changedId, flags });
+          }
+        }
+
         const metrics = computeMetricsForSession(
           nextSession,
           state.userBodyWeightKg,
         );
-        updateSessionTotals(
-          current.id,
-          metrics.totalVolumeKg,
-          metrics.workingSetsCount,
-        );
+
+        updateSessionSetAtomic({
+          sessionId: current.id,
+          setId,
+          patch: {
+            isCompleted: false,
+            completedAtMs: null,
+            isPrWeight: false,
+            isPrE1rm: false,
+            isPrSetVolume: false,
+          },
+          siblingPrUpdates,
+          totals: {
+            totalVolumeKg: metrics.totalVolumeKg,
+            workingSetsCount: metrics.workingSetsCount,
+          },
+        });
+
         set({ session: nextSession, metrics });
         triggerImpactHaptic(
           state.hapticsEnabled,
@@ -1092,14 +1309,6 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
         state.userBodyWeightKg,
       );
 
-      updateSessionSet(current.id, setId, {
-        isCompleted: true,
-        completedAtMs: nowMs,
-        isPrWeight: prEval.isPrWeight,
-        isPrE1rm: prEval.isPrE1rm,
-        isPrSetVolume: prEval.isPrSetVolume,
-      });
-
       const updatedSet: SessionSet = {
         ...targetSet,
         isCompleted: true,
@@ -1126,31 +1335,15 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
         nextSession,
         state.userBodyWeightKg,
       );
-      updateSessionTotals(
-        current.id,
-        metrics.totalVolumeKg,
-        metrics.workingSetsCount,
-      );
 
       // Evaluate auto-start rest timer
       const updatedExerciseItem = nextSession.exercises.find(
         (e) => e.id === sessionExerciseId,
       )!;
-      const nextSetInExercise = updatedExerciseItem.sets[setIndex + 1];
-      const hasLinkedPendingDrop =
-        updatedExerciseItem.sets.some(
-          (s) => s.parentSetId === setId && !s.isCompleted,
-        ) ||
-        (nextSetInExercise !== undefined &&
-          nextSetInExercise.setType === 'D' &&
-          !nextSetInExercise.isCompleted);
-
-      const hasPendingDropChildren =
-        hasLinkedPendingDrop
-          ? true
-          : updatedSet.setType === 'D'
-            ? false
-            : undefined;
+      const hasPendingDropChildren = resolveDropClusterPendingState(
+        updatedExerciseItem.sets,
+        setId,
+      );
 
       let supersetPeers: SupersetPeerProgress[] | undefined;
       if (updatedExerciseItem.supersetGroupId) {
@@ -1182,14 +1375,32 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
       });
 
       let nextClock = state.clock;
+      let shouldPersistClock = false;
       if (restDecision.shouldStart && restDecision.durationSec > 0) {
         nextClock = startRestTimer(
           { ...state.clock, sessionId: current.id },
           restDecision.durationSec,
           nowMs,
         );
-        saveClockState(nextClock);
+        shouldPersistClock = true;
       }
+
+      updateSessionSetAtomic({
+        sessionId: current.id,
+        setId,
+        patch: {
+          isCompleted: true,
+          completedAtMs: nowMs,
+          isPrWeight: prEval.isPrWeight,
+          isPrE1rm: prEval.isPrE1rm,
+          isPrSetVolume: prEval.isPrSetVolume,
+        },
+        totals: {
+          totalVolumeKg: metrics.totalVolumeKg,
+          workingSetsCount: metrics.workingSetsCount,
+        },
+        clock: shouldPersistClock ? nextClock : undefined,
+      });
 
       set({
         session: nextSession,
@@ -1390,6 +1601,22 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
       );
 
       return summary;
+    },
+
+    saveCompletedSessionNotes: (sessionId, notes) => {
+      const normalized =
+        notes && notes.trim().length > 0 ? notes.trim() : null;
+      updateCompletedSessionNotes(sessionId, normalized);
+      const currentSummary = get().lastFinishedSummary;
+      const nextSummary =
+        currentSummary && currentSummary.id === sessionId
+          ? { ...currentSummary, notes: normalized }
+          : currentSummary;
+
+      set({
+        lastFinishedSummary: nextSummary,
+        recentSessions: getRecentCompletedSessions(5),
+      });
     },
 
     clearLastFinishedSummary: () => {

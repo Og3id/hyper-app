@@ -296,6 +296,15 @@ export interface ActiveWorkoutSession {
   readonly exercises: readonly SessionExerciseItem[];
 }
 
+export interface SessionPrDetail {
+  readonly setId: string;
+  readonly exerciseId: string;
+  readonly exerciseName: string;
+  readonly labels: readonly string[];
+  readonly weightKg: number | null;
+  readonly reps: number | null;
+}
+
 export interface CompletedSessionSummary {
   readonly id: string;
   readonly title: string;
@@ -307,6 +316,7 @@ export interface CompletedSessionSummary {
   readonly exerciseCount: number;
   readonly prCount: number;
   readonly notes: string | null;
+  readonly prDetails?: readonly SessionPrDetail[];
 }
 
 export interface WeeklySummaryStats {

@@ -128,6 +128,28 @@ export default function RootLayout() {
               contentStyle: { backgroundColor: theme.bg.canvas },
             }}
           />
+          <Stack.Screen
+            name="plate-calculator-modal"
+            options={{
+              presentation: 'formSheet',
+              sheetAllowedDetents: [0.88, 1.0],
+              sheetGrabberVisible: true,
+              sheetCornerRadius: 32,
+              headerShown: false,
+              contentStyle: { backgroundColor: theme.bg.canvas },
+            }}
+          />
+          <Stack.Screen
+            name="warmup-generator-modal"
+            options={{
+              presentation: 'formSheet',
+              sheetAllowedDetents: [0.84, 1.0],
+              sheetGrabberVisible: true,
+              sheetCornerRadius: 32,
+              headerShown: false,
+              contentStyle: { backgroundColor: theme.bg.canvas },
+            }}
+          />
         </Stack>
         <ActiveClockWatcher />
         <LiquidGlassToast />

@@ -10,6 +10,7 @@ import {
   type TimerStatus,
 } from '@/domain/clock';
 import { estimateE1RM, type HistoricalBest } from '@/domain/prs';
+import { calculateDropSetWeightKg } from '@/domain/sessionTools';
 import { roundClean, type WeightUnit } from '@/domain/units';
 import {
   calculateSessionMetrics,
@@ -22,6 +23,7 @@ import type {
   CompletedSessionSummary,
   PreviousSetReference,
   SessionExerciseItem,
+  SessionPrDetail,
   SessionSet,
   SessionStatus,
   SetType,
@@ -159,6 +161,40 @@ export interface FinishSessionOptions {
   notes?: string | null;
   removeIncompleteSets?: boolean;
   userBodyWeightKg?: number | null;
+}
+
+export interface SessionPrFlagsPatch {
+  readonly isPrWeight: boolean;
+  readonly isPrE1rm: boolean;
+  readonly isPrSetVolume: boolean;
+}
+
+export interface SessionTotalsPatch {
+  readonly totalVolumeKg: number;
+  readonly workingSetsCount: number;
+}
+
+export interface UpdateSessionSetAtomicParams {
+  readonly sessionId: string;
+  readonly setId: string;
+  readonly patch: SessionSetUpdatePatch;
+  readonly siblingPrUpdates?: readonly {
+    readonly setId: string;
+    readonly flags: SessionPrFlagsPatch;
+  }[];
+  readonly totals?: SessionTotalsPatch;
+  readonly clock?: ActiveClockState;
+}
+
+export interface DeleteSessionSetAtomicParams {
+  readonly sessionId: string;
+  readonly sessionExerciseId: string;
+  readonly setId: string;
+  readonly siblingPrUpdates?: readonly {
+    readonly setId: string;
+    readonly flags: SessionPrFlagsPatch;
+  }[];
+  readonly totals: SessionTotalsPatch;
 }
 
 function mapSetRow(row: SessionSetRow): SessionSet {
@@ -663,10 +699,30 @@ export function removeSessionExercise(
   const nowMs = Date.now();
 
   db.withTransactionSync(() => {
+    const targetRow = db.getFirstSync<{ superset_group_id: string | null }>(
+      'SELECT superset_group_id FROM session_exercises WHERE id = ? AND session_id = ?;',
+      [sessionExerciseId, sessionId],
+    );
+
     db.runSync(
       'DELETE FROM session_exercises WHERE id = ? AND session_id = ?;',
       [sessionExerciseId, sessionId],
     );
+
+    if (targetRow?.superset_group_id) {
+      const peers = db.getAllSync<{ id: string }>(
+        `SELECT id
+         FROM session_exercises
+         WHERE session_id = ? AND superset_group_id = ?;`,
+        [sessionId, targetRow.superset_group_id],
+      );
+      if (peers.length <= 1) {
+        db.runSync(
+          'UPDATE session_exercises SET superset_group_id = NULL WHERE session_id = ? AND superset_group_id = ?;',
+          [sessionId, targetRow.superset_group_id],
+        );
+      }
+    }
 
     const remaining = db.getAllSync<{ id: string }>(
       `SELECT id
@@ -796,6 +852,468 @@ export function updateSessionExerciseWeightUnit(
   });
 }
 
+export function updateSessionExerciseRestSec(
+  sessionId: string,
+  sessionExerciseId: string,
+  restSec: number,
+): void {
+  const db = getDatabase();
+  const nowMs = Date.now();
+  const safeRestSec = Math.max(0, Math.round(restSec));
+
+  db.withTransactionSync(() => {
+    db.runSync(
+      'UPDATE session_exercises SET rest_sec = ? WHERE id = ? AND session_id = ?;',
+      [safeRestSec, sessionExerciseId, sessionId],
+    );
+    touchSessionUpdatedAt(sessionId, nowMs);
+  });
+}
+
+export function linkSuperset(
+  sessionId: string,
+  exerciseAId: string,
+  exerciseBId: string,
+): ActiveWorkoutSession {
+  if (exerciseAId === exerciseBId) {
+    const existing = loadSessionById(sessionId);
+    if (!existing) {
+      throw new Error('Sessione attiva non trovata.');
+    }
+    return existing;
+  }
+
+  const db = getDatabase();
+  const nowMs = Date.now();
+
+  db.withTransactionSync(() => {
+    const ordered = db.getAllSync<{
+      id: string;
+      sort_order: number;
+      superset_group_id: string | null;
+    }>(
+      `SELECT id, sort_order, superset_group_id
+       FROM session_exercises
+       WHERE session_id = ?
+       ORDER BY sort_order ASC;`,
+      [sessionId],
+    );
+
+    const exA = ordered.find((row) => row.id === exerciseAId);
+    const exB = ordered.find((row) => row.id === exerciseBId);
+    if (!exA || !exB) {
+      return;
+    }
+
+    const oldGroupB = exB.superset_group_id;
+    const targetGroupId =
+      exA.superset_group_id ?? exB.superset_group_id ?? generateUuidV4();
+
+    // Assign group ID to A and B (and if B belonged to a different group, detach B cleanly first)
+    db.runSync(
+      'UPDATE session_exercises SET superset_group_id = ? WHERE id IN (?, ?) AND session_id = ?;',
+      [targetGroupId, exerciseAId, exerciseBId, sessionId],
+    );
+
+    if (oldGroupB && oldGroupB !== targetGroupId) {
+      const remainingInOldB = db.getAllSync<{ id: string }>(
+        `SELECT id
+         FROM session_exercises
+         WHERE session_id = ? AND superset_group_id = ?;`,
+        [sessionId, oldGroupB],
+      );
+      if (remainingInOldB.length <= 1) {
+        db.runSync(
+          'UPDATE session_exercises SET superset_group_id = NULL WHERE session_id = ? AND superset_group_id = ?;',
+          [sessionId, oldGroupB],
+        );
+      }
+    }
+
+    // Position B immediately adjacent to A's group (or directly after A)
+    const withoutB = ordered.filter((row) => row.id !== exerciseBId);
+    let insertAfterIdx = withoutB.findIndex((row) => row.id === exerciseAId);
+    if (insertAfterIdx < 0) {
+      return;
+    }
+
+    // If A already has group peers adjacent after it, place B at the end of A's group
+    for (let i = insertAfterIdx + 1; i < withoutB.length; i += 1) {
+      if (withoutB[i].superset_group_id === targetGroupId) {
+        insertAfterIdx = i;
+      } else {
+        break;
+      }
+    }
+
+    const reordered = [...withoutB];
+    reordered.splice(insertAfterIdx + 1, 0, {
+      ...exB,
+      superset_group_id: targetGroupId,
+    });
+
+    reordered.forEach((row, index) => {
+      db.runSync(
+        'UPDATE session_exercises SET sort_order = ? WHERE id = ?;',
+        [index, row.id],
+      );
+    });
+
+    touchSessionUpdatedAt(sessionId, nowMs);
+  });
+
+  const updated = loadSessionById(sessionId);
+  if (!updated) {
+    throw new Error('Sessione attiva non trovata.');
+  }
+  return updated;
+}
+
+export function unlinkSuperset(
+  sessionId: string,
+  sessionExerciseId: string,
+): ActiveWorkoutSession {
+  const db = getDatabase();
+  const nowMs = Date.now();
+
+  db.withTransactionSync(() => {
+    const targetRow = db.getFirstSync<{ superset_group_id: string | null }>(
+      'SELECT superset_group_id FROM session_exercises WHERE id = ? AND session_id = ?;',
+      [sessionExerciseId, sessionId],
+    );
+
+    if (!targetRow?.superset_group_id) {
+      return;
+    }
+
+    const oldGroupId = targetRow.superset_group_id;
+    db.runSync(
+      'UPDATE session_exercises SET superset_group_id = NULL WHERE id = ? AND session_id = ?;',
+      [sessionExerciseId, sessionId],
+    );
+
+    const remainingPeers = db.getAllSync<{ id: string }>(
+      `SELECT id
+       FROM session_exercises
+       WHERE session_id = ? AND superset_group_id = ?;`,
+      [sessionId, oldGroupId],
+    );
+
+    if (remainingPeers.length <= 1) {
+      db.runSync(
+        'UPDATE session_exercises SET superset_group_id = NULL WHERE session_id = ? AND superset_group_id = ?;',
+        [sessionId, oldGroupId],
+      );
+    }
+
+    touchSessionUpdatedAt(sessionId, nowMs);
+  });
+
+  const updated = loadSessionById(sessionId);
+  if (!updated) {
+    throw new Error('Sessione attiva non trovata.');
+  }
+  return updated;
+}
+
+export function addDropSetChild(
+  sessionId: string,
+  sessionExerciseId: string,
+  parentSetId: string,
+  weightUnit: WeightUnit = 'kg',
+): ActiveWorkoutSession {
+  const db = getDatabase();
+  const nowMs = Date.now();
+  const newSetId = generateUuidV4();
+
+  db.withTransactionSync(() => {
+    const sets = db.getAllSync<SessionSetRow>(
+      `SELECT *
+       FROM session_sets
+       WHERE session_exercise_id = ?
+       ORDER BY set_order ASC;`,
+      [sessionExerciseId],
+    );
+
+    const targetIndex = sets.findIndex((row) => row.id === parentSetId);
+    if (targetIndex < 0) {
+      return;
+    }
+
+    const targetRow = sets[targetIndex];
+    const clusterRootId = targetRow.parent_set_id ?? targetRow.id;
+
+    let lastClusterIndex = targetIndex;
+    for (let i = 0; i < sets.length; i += 1) {
+      if (sets[i].id === clusterRootId || sets[i].parent_set_id === clusterRootId) {
+        lastClusterIndex = Math.max(lastClusterIndex, i);
+      }
+    }
+
+    const sourceRow = sets[lastClusterIndex] ?? targetRow;
+    const suggestedWeightKg = calculateDropSetWeightKg(
+      sourceRow.weight_kg,
+      weightUnit,
+    );
+
+    db.runSync(
+      `INSERT INTO session_sets (
+        id,
+        session_exercise_id,
+        parent_set_id,
+        set_order,
+        set_type,
+        side,
+        weight_kg,
+        reps,
+        rir,
+        duration_sec,
+        distance_m,
+        intensity_value,
+        is_completed,
+        completed_at_ms,
+        is_pr_weight,
+        is_pr_e1rm,
+        is_pr_set_volume
+      ) VALUES (?, ?, ?, ?, 'D', ?, ?, NULL, NULL, NULL, NULL, NULL, 0, NULL, 0, 0, 0);`,
+      [
+        newSetId,
+        sessionExerciseId,
+        clusterRootId,
+        sets.length,
+        targetRow.side,
+        suggestedWeightKg,
+      ],
+    );
+
+    const nextIds = sets.map((row) => row.id);
+    nextIds.splice(lastClusterIndex + 1, 0, newSetId);
+
+    nextIds.forEach((id, idx) => {
+      db.runSync('UPDATE session_sets SET set_order = ? WHERE id = ?;', [
+        idx,
+        id,
+      ]);
+    });
+
+    touchSessionUpdatedAt(sessionId, nowMs);
+  });
+
+  const updated = loadSessionById(sessionId);
+  if (!updated) {
+    throw new Error('Sessione attiva non trovata.');
+  }
+  return updated;
+}
+
+export function addMyoRepSet(
+  sessionId: string,
+  sessionExerciseId: string,
+  parentSetId: string,
+): ActiveWorkoutSession {
+  const db = getDatabase();
+  const nowMs = Date.now();
+  const newSetId = generateUuidV4();
+
+  db.withTransactionSync(() => {
+    const sets = db.getAllSync<SessionSetRow>(
+      `SELECT *
+       FROM session_sets
+       WHERE session_exercise_id = ?
+       ORDER BY set_order ASC;`,
+      [sessionExerciseId],
+    );
+
+    const targetIndex = sets.findIndex((row) => row.id === parentSetId);
+    if (targetIndex < 0) {
+      return;
+    }
+
+    const targetRow = sets[targetIndex];
+    const clusterRootId = targetRow.parent_set_id ?? targetRow.id;
+
+    let lastClusterIndex = targetIndex;
+    for (let i = 0; i < sets.length; i += 1) {
+      if (sets[i].id === clusterRootId || sets[i].parent_set_id === clusterRootId) {
+        lastClusterIndex = Math.max(lastClusterIndex, i);
+      }
+    }
+
+    const sourceRow = sets[lastClusterIndex] ?? targetRow;
+
+    db.runSync(
+      `INSERT INTO session_sets (
+        id,
+        session_exercise_id,
+        parent_set_id,
+        set_order,
+        set_type,
+        side,
+        weight_kg,
+        reps,
+        rir,
+        duration_sec,
+        distance_m,
+        intensity_value,
+        is_completed,
+        completed_at_ms,
+        is_pr_weight,
+        is_pr_e1rm,
+        is_pr_set_volume
+      ) VALUES (?, ?, ?, ?, 'M', ?, ?, NULL, NULL, NULL, NULL, NULL, 0, NULL, 0, 0, 0);`,
+      [
+        newSetId,
+        sessionExerciseId,
+        clusterRootId,
+        sets.length,
+        targetRow.side,
+        sourceRow.weight_kg,
+      ],
+    );
+
+    const nextIds = sets.map((row) => row.id);
+    nextIds.splice(lastClusterIndex + 1, 0, newSetId);
+
+    nextIds.forEach((id, idx) => {
+      db.runSync('UPDATE session_sets SET set_order = ? WHERE id = ?;', [
+        idx,
+        id,
+      ]);
+    });
+
+    touchSessionUpdatedAt(sessionId, nowMs);
+  });
+
+  const updated = loadSessionById(sessionId);
+  if (!updated) {
+    throw new Error('Sessione attiva non trovata.');
+  }
+  return updated;
+}
+
+export function insertWarmupSets(
+  sessionId: string,
+  sessionExerciseId: string,
+  warmupSets: readonly { readonly weightKg: number; readonly reps: number }[],
+  replaceUncompletedWarmups: boolean,
+): ActiveWorkoutSession {
+  const db = getDatabase();
+  const nowMs = Date.now();
+
+  db.withTransactionSync(() => {
+    const exRow = db.getFirstSync<{ exercise_id: string }>(
+      'SELECT exercise_id FROM session_exercises WHERE id = ? AND session_id = ?;',
+      [sessionExerciseId, sessionId],
+    );
+    if (!exRow) {
+      return;
+    }
+
+    const exerciseMeta = getExerciseById(exRow.exercise_id);
+    const defaultSide: Side = exerciseMeta?.isUnilateral ? 'left' : 'both';
+
+    if (replaceUncompletedWarmups) {
+      db.runSync(
+        `DELETE FROM session_sets
+         WHERE session_exercise_id = ?
+           AND set_type = 'W'
+           AND is_completed = 0;`,
+        [sessionExerciseId],
+      );
+    }
+
+    const remaining = db.getAllSync<{
+      id: string;
+      set_type: string;
+      is_completed: number;
+    }>(
+      `SELECT id, set_type, is_completed
+       FROM session_sets
+       WHERE session_exercise_id = ?
+       ORDER BY set_order ASC;`,
+      [sessionExerciseId],
+    );
+
+    const insertedIds: string[] = [];
+    for (let i = 0; i < warmupSets.length; i += 1) {
+      const preset = warmupSets[i];
+      const newId = generateUuidV4();
+      insertedIds.push(newId);
+      db.runSync(
+        `INSERT INTO session_sets (
+          id,
+          session_exercise_id,
+          parent_set_id,
+          set_order,
+          set_type,
+          side,
+          weight_kg,
+          reps,
+          rir,
+          duration_sec,
+          distance_m,
+          intensity_value,
+          is_completed,
+          completed_at_ms,
+          is_pr_weight,
+          is_pr_e1rm,
+          is_pr_set_volume
+        ) VALUES (?, ?, NULL, ?, 'W', ?, ?, ?, NULL, NULL, NULL, NULL, 0, NULL, 0, 0, 0);`,
+        [
+          newId,
+          sessionExerciseId,
+          remaining.length + i,
+          defaultSide,
+          roundClean(preset.weightKg, 2),
+          Math.max(1, Math.round(preset.reps)),
+        ],
+      );
+    }
+
+    // Keep any already-completed leading 'W' sets first, then insert new 'W' sets ahead of working sets
+    let insertIndex = 0;
+    while (
+      insertIndex < remaining.length &&
+      remaining[insertIndex].set_type === 'W' &&
+      remaining[insertIndex].is_completed === 1
+    ) {
+      insertIndex += 1;
+    }
+
+    const finalOrderIds = remaining.map((row) => row.id);
+    finalOrderIds.splice(insertIndex, 0, ...insertedIds);
+
+    finalOrderIds.forEach((id, idx) => {
+      db.runSync('UPDATE session_sets SET set_order = ? WHERE id = ?;', [
+        idx,
+        id,
+      ]);
+    });
+
+    touchSessionUpdatedAt(sessionId, nowMs);
+  });
+
+  const updated = loadSessionById(sessionId);
+  if (!updated) {
+    throw new Error('Sessione attiva non trovata.');
+  }
+  return updated;
+}
+
+export function updateCompletedSessionNotes(
+  sessionId: string,
+  notes: string | null,
+): void {
+  const db = getDatabase();
+  const nowMs = Date.now();
+  const normalized = notes && notes.trim().length > 0 ? notes.trim() : null;
+
+  db.runSync(
+    'UPDATE workout_sessions SET notes = ?, updated_at_ms = ? WHERE id = ?;',
+    [normalized, nowMs, sessionId],
+  );
+}
+
 export function addSessionSet(
   sessionId: string,
   sessionExerciseId: string,
@@ -862,11 +1380,10 @@ export function addSessionSet(
   return mapSetRow(row);
 }
 
-export function updateSessionSet(
-  sessionId: string,
+function runUpdateSessionSetQuery(
   setId: string,
   patch: SessionSetUpdatePatch,
-): void {
+): boolean {
   const db = getDatabase();
   const setClauses: string[] = [];
   const params: SQLiteBindValue[] = [];
@@ -929,62 +1446,50 @@ export function updateSessionSet(
   }
 
   if (setClauses.length === 0) {
-    return;
+    return false;
   }
 
-  const nowMs = Date.now();
   params.push(setId);
-
-  db.withTransactionSync(() => {
-    db.runSync(
-      `UPDATE session_sets SET ${setClauses.join(', ')} WHERE id = ?;`,
-      params,
-    );
-    touchSessionUpdatedAt(sessionId, nowMs);
-  });
+  db.runSync(
+    `UPDATE session_sets SET ${setClauses.join(', ')} WHERE id = ?;`,
+    params,
+  );
+  return true;
 }
 
-export function deleteSessionSet(
-  sessionId: string,
+function runDeleteSessionSetQueries(
   sessionExerciseId: string,
   setId: string,
 ): void {
   const db = getDatabase();
-  const nowMs = Date.now();
+  db.runSync(
+    'DELETE FROM session_sets WHERE id = ? AND session_exercise_id = ?;',
+    [setId, sessionExerciseId],
+  );
 
-  db.withTransactionSync(() => {
-    db.runSync(
-      'DELETE FROM session_sets WHERE id = ? AND session_exercise_id = ?;',
-      [setId, sessionExerciseId],
-    );
+  const remaining = db.getAllSync<{ id: string }>(
+    `SELECT id
+     FROM session_sets
+     WHERE session_exercise_id = ?
+     ORDER BY set_order ASC;`,
+    [sessionExerciseId],
+  );
 
-    const remaining = db.getAllSync<{ id: string }>(
-      `SELECT id
-       FROM session_sets
-       WHERE session_exercise_id = ?
-       ORDER BY set_order ASC;`,
-      [sessionExerciseId],
-    );
-
-    remaining.forEach((row, index) => {
-      db.runSync('UPDATE session_sets SET set_order = ? WHERE id = ?;', [
-        index,
-        row.id,
-      ]);
-    });
-
-    touchSessionUpdatedAt(sessionId, nowMs);
+  remaining.forEach((row, index) => {
+    db.runSync('UPDATE session_sets SET set_order = ? WHERE id = ?;', [
+      index,
+      row.id,
+    ]);
   });
 }
 
-export function updateSessionTotals(
+function runUpdateSessionTotalsQuery(
   sessionId: string,
   totalVolumeKg: number,
   workingSetsCount: number,
+  nowMs: number,
 ): void {
   const db = getDatabase();
-  const nowMs = Date.now();
-
   db.runSync(
     `UPDATE workout_sessions
      SET total_volume_kg = ?,
@@ -997,6 +1502,107 @@ export function updateSessionTotals(
       nowMs,
       sessionId,
     ],
+  );
+}
+
+export function updateSessionSet(
+  sessionId: string,
+  setId: string,
+  patch: SessionSetUpdatePatch,
+): void {
+  const db = getDatabase();
+  const nowMs = Date.now();
+
+  db.withTransactionSync(() => {
+    if (runUpdateSessionSetQuery(setId, patch)) {
+      touchSessionUpdatedAt(sessionId, nowMs);
+    }
+  });
+}
+
+export function updateSessionSetAtomic(
+  params: UpdateSessionSetAtomicParams,
+): void {
+  const db = getDatabase();
+  const nowMs = Date.now();
+
+  db.withTransactionSync(() => {
+    runUpdateSessionSetQuery(params.setId, params.patch);
+
+    if (params.siblingPrUpdates) {
+      for (const sibling of params.siblingPrUpdates) {
+        if (sibling.setId === params.setId) {
+          continue;
+        }
+        runUpdateSessionSetQuery(sibling.setId, sibling.flags);
+      }
+    }
+
+    if (params.totals) {
+      runUpdateSessionTotalsQuery(
+        params.sessionId,
+        params.totals.totalVolumeKg,
+        params.totals.workingSetsCount,
+        nowMs,
+      );
+    } else {
+      touchSessionUpdatedAt(params.sessionId, nowMs);
+    }
+
+    if (params.clock) {
+      saveClockState(params.clock);
+    }
+  });
+}
+
+export function deleteSessionSet(
+  sessionId: string,
+  sessionExerciseId: string,
+  setId: string,
+): void {
+  const db = getDatabase();
+  const nowMs = Date.now();
+
+  db.withTransactionSync(() => {
+    runDeleteSessionSetQueries(sessionExerciseId, setId);
+    touchSessionUpdatedAt(sessionId, nowMs);
+  });
+}
+
+export function deleteSessionSetAtomic(
+  params: DeleteSessionSetAtomicParams,
+): void {
+  const db = getDatabase();
+  const nowMs = Date.now();
+
+  db.withTransactionSync(() => {
+    runDeleteSessionSetQueries(params.sessionExerciseId, params.setId);
+
+    if (params.siblingPrUpdates) {
+      for (const sibling of params.siblingPrUpdates) {
+        runUpdateSessionSetQuery(sibling.setId, sibling.flags);
+      }
+    }
+
+    runUpdateSessionTotalsQuery(
+      params.sessionId,
+      params.totals.totalVolumeKg,
+      params.totals.workingSetsCount,
+      nowMs,
+    );
+  });
+}
+
+export function updateSessionTotals(
+  sessionId: string,
+  totalVolumeKg: number,
+  workingSetsCount: number,
+): void {
+  runUpdateSessionTotalsQuery(
+    sessionId,
+    totalVolumeKg,
+    workingSetsCount,
+    Date.now(),
   );
 }
 
@@ -1073,6 +1679,8 @@ export function finishSession(
 
     let prCount = 0;
     let exerciseCount = 0;
+    const prDetails: SessionPrDetail[] = [];
+
     for (const ex of loaded.exercises) {
       if (ex.isSkipped) {
         continue;
@@ -1084,6 +1692,24 @@ export function finishSession(
       for (const s of completedInEx) {
         if (s.isPrWeight || s.isPrE1rm || s.isPrSetVolume) {
           prCount += 1;
+          const labels: string[] = [];
+          if (s.isPrWeight) {
+            labels.push('Peso Max');
+          }
+          if (s.isPrE1rm) {
+            labels.push('1RM Stimato');
+          }
+          if (s.isPrSetVolume) {
+            labels.push('Volume Serie');
+          }
+          prDetails.push({
+            setId: s.id,
+            exerciseId: ex.exerciseId,
+            exerciseName: ex.exercise.name,
+            labels,
+            weightKg: s.weightKg,
+            reps: s.reps,
+          });
         }
       }
     }
@@ -1120,6 +1746,7 @@ export function finishSession(
       exerciseCount,
       prCount,
       notes: normalizedNotes,
+      prDetails,
     };
   });
 
