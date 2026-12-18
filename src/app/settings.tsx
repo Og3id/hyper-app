@@ -47,7 +47,7 @@ import {
 } from '@/domain/sessionTools';
 import { formatWeight, type WeightUnit } from '@/domain/units';
 import {
-  sanitizeNumericText,
+  sanitizeDecimalInput,
   validateBodyWeightKg,
   validateRestSec,
 } from '@/domain/validation';
@@ -1264,7 +1264,7 @@ export default function SettingsScreen() {
                 }
                 onChangeText={(text) => {
                   setBodyWeightInput(
-                    sanitizeNumericText(text, { decimal: true }),
+                    sanitizeDecimalInput(text, { maxDecimals: 2 }),
                   );
                   if (bodyWeightError) {
                     setBodyWeightError(null);

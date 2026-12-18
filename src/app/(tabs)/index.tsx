@@ -27,6 +27,7 @@ import { useActiveSessionStore } from '@/store/activeSessionStore';
 import { useRoutineStore } from '@/store/routineStore';
 import { useAppTheme } from '@/store/themeStore';
 import {
+  continuousCurve,
   layoutMetrics,
   radii,
   spacing,
@@ -263,16 +264,14 @@ export default function WorkoutScreen() {
         ]}
         showsVerticalScrollIndicator={false}
       >
-        {/* Header */}
-        <View style={styles.headerRow}>
-          <View style={styles.headerTextBlock}>
-            <Text style={[typography.micro, { color: theme.text.secondary }]}>
-              HYPER
-            </Text>
-            <Text style={[typography.h1, { color: theme.text.primary }]}>
-              Allenamento
-            </Text>
-          </View>
+        {/* Header (clean title block, zero top-right action buttons) */}
+        <View style={styles.headerBlock}>
+          <Text style={[typography.micro, { color: theme.text.secondary }]}>
+            HYPER
+          </Text>
+          <Text style={[typography.h1, { color: theme.text.primary }]}>
+            Allenamento
+          </Text>
         </View>
 
         {/* Active Minimized Session Card OR Start Free Workout CTA */}
@@ -301,7 +300,7 @@ export default function WorkoutScreen() {
 
                 <Text
                   style={[
-                    typography.h2,
+                    typography.cardTitle,
                     styles.resumeTitle,
                     { color: theme.text.primary },
                   ]}
@@ -408,7 +407,7 @@ export default function WorkoutScreen() {
               <Text style={[typography.micro, { color: theme.text.secondary }]}>
                 AVVIO RAPIDO
               </Text>
-              <Text style={[typography.h2, { color: theme.text.primary }]}>
+              <Text style={[typography.cardTitle, { color: theme.text.primary }]}>
                 Sessione Libera
               </Text>
               <Text
@@ -493,23 +492,23 @@ export default function WorkoutScreen() {
           {quickRoutines.length > 0 ? (
             <View style={styles.quickRoutinesList}>
               {quickRoutines.map((routine, index) => (
-                <Pressable
-                  key={routine.id}
-                  onPress={() =>
-                    handleQuickStartRoutine(routine.id, routine.name)
-                  }
-                  accessibilityRole="button"
-                  accessibilityLabel={`Avvia seduta ${routine.name}`}
-                  style={({ pressed }) => [
-                    styles.quickRoutineRow,
-                    index > 0 && {
-                      borderTopColor: theme.surface.border,
-                      borderTopWidth: theme.surface.borderWidth,
-                      paddingTop: spacing.md,
-                    },
-                    { opacity: pressed ? 0.72 : 1 },
-                  ]}
-                >
+                  <Pressable
+                    key={routine.id}
+                    onPress={() =>
+                      handleQuickStartRoutine(routine.id, routine.name)
+                    }
+                    accessibilityRole="button"
+                    accessibilityLabel={`Avvia seduta ${routine.name}`}
+                    style={({ pressed }) => [
+                      styles.quickRoutineRow,
+                      index > 0 && {
+                        borderTopColor: theme.surface.divider,
+                        borderTopWidth: StyleSheet.hairlineWidth,
+                        paddingTop: spacing.sm + 2,
+                      },
+                      { opacity: pressed ? 0.72 : 1 },
+                    ]}
+                  >
                   <View style={styles.quickRoutineInfo}>
                     <View style={styles.quickRoutineTitleLine}>
                       <Text
@@ -659,9 +658,9 @@ export default function WorkoutScreen() {
                   style={({ pressed }) => [
                     styles.recentSessionRow,
                     idx > 0 && {
-                      borderTopColor: theme.surface.border,
-                      borderTopWidth: theme.surface.borderWidth,
-                      paddingTop: spacing.md,
+                      borderTopColor: theme.surface.divider,
+                      borderTopWidth: StyleSheet.hairlineWidth,
+                      paddingTop: spacing.sm + 2,
                     },
                     { opacity: pressed ? 0.72 : 1 },
                   ]}
@@ -706,7 +705,7 @@ export default function WorkoutScreen() {
                     </View>
                   </View>
 
-                  <MonoText variant="caption" color={theme.text.muted}>
+                  <MonoText variant="microSubtle" color={theme.text.muted}>
                     {formatSessionDate(item.startedAtMs)}
                   </MonoText>
 
@@ -760,32 +759,26 @@ export default function WorkoutScreen() {
 const styles = StyleSheet.create({
   scrollContent: {
     paddingHorizontal: layoutMetrics.screenPaddingHorizontal,
-    gap: spacing.lg,
-  },
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
     gap: spacing.md,
-    marginBottom: spacing.xs,
   },
-  headerTextBlock: {
+  headerBlock: {
     gap: 2,
+    marginBottom: 2,
   },
   heroHeader: {
-    gap: spacing.xs + 2,
-    marginBottom: spacing.xl,
+    gap: 4,
+    marginBottom: spacing.md,
   },
   resumeTopRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     justifyContent: 'space-between',
     gap: spacing.md,
-    marginBottom: spacing.lg,
+    marginBottom: spacing.md,
   },
   resumeTitleGroup: {
     flex: 1,
-    gap: spacing.xs + 2,
+    gap: 4,
   },
   livePill: {
     alignSelf: 'flex-start',
@@ -795,6 +788,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: radii.pill,
+    ...continuousCurve,
   },
   resumeTitle: {
     marginTop: 2,
@@ -803,8 +797,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingTop: spacing.md,
-    marginBottom: spacing.xl,
+    paddingTop: spacing.sm + 2,
+    marginBottom: spacing.md,
   },
   liveStatItem: {
     flex: 1,
@@ -812,12 +806,13 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   statDivider: {
-    width: 1,
-    height: 28,
+    width: StyleSheet.hairlineWidth,
+    height: 26,
   },
   primaryPillButton: {
-    minHeight: touchTargets.sessionControl + 4,
+    minHeight: touchTargets.sessionControl,
     borderRadius: radii.pill,
+    ...continuousCurve,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -835,7 +830,7 @@ const styles = StyleSheet.create({
   },
   sectionHeaderTextBlock: {
     flex: 1,
-    gap: 2,
+    gap: 1,
   },
   seeAllButton: {
     minHeight: touchTargets.min,
@@ -849,11 +844,11 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   quickRoutinesList: {
-    marginTop: spacing.md,
-    gap: spacing.md,
+    marginTop: spacing.sm + 2,
+    gap: spacing.sm + 2,
   },
   quickRoutineRow: {
-    minHeight: touchTargets.sessionControl,
+    minHeight: touchTargets.min,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -861,7 +856,7 @@ const styles = StyleSheet.create({
   },
   quickRoutineInfo: {
     flex: 1,
-    gap: 3,
+    gap: 2,
   },
   quickRoutineTitleLine: {
     flexDirection: 'row',
@@ -877,26 +872,29 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 2,
     borderRadius: radii.pill,
+    ...continuousCurve,
   },
   quickPlayBadge: {
     width: touchTargets.min,
     height: touchTargets.min,
     borderRadius: touchTargets.min / 2,
+    ...continuousCurve,
     alignItems: 'center',
     justifyContent: 'center',
   },
   emptyRoutinesRow: {
-    marginTop: spacing.md,
-    gap: spacing.md,
+    marginTop: spacing.sm + 2,
+    gap: spacing.sm + 2,
   },
   emptyRoutinesText: {
-    lineHeight: 19,
+    lineHeight: 18,
   },
   createRoutinePill: {
     alignSelf: 'flex-start',
     minHeight: touchTargets.min,
     paddingHorizontal: spacing.lg,
     borderRadius: radii.pill,
+    ...continuousCurve,
     borderWidth: 0.75,
     flexDirection: 'row',
     alignItems: 'center',
@@ -906,37 +904,22 @@ const styles = StyleSheet.create({
   createRoutineLabel: {
     fontWeight: '600',
   },
-  weeklyMetricsRow: {
-    marginTop: spacing.lg,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  weeklyMetricCell: {
-    flex: 1,
-    alignItems: 'center',
-    gap: 2,
-    paddingHorizontal: 2,
-  },
-  weeklyDivider: {
-    width: 1,
-    height: 36,
-  },
   prBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
     paddingHorizontal: 8,
-    paddingVertical: 4,
+    paddingVertical: 3,
     borderRadius: radii.pill,
+    ...continuousCurve,
   },
   recentSessionsList: {
-    marginTop: spacing.md,
-    gap: spacing.md,
+    marginTop: spacing.sm + 2,
+    gap: spacing.sm + 2,
   },
   recentSessionRow: {
-    minHeight: touchTargets.sessionControl,
-    gap: spacing.xs + 2,
+    minHeight: touchTargets.min,
+    gap: 4,
   },
   recentSessionTitle: {
     flex: 1,
@@ -956,18 +939,19 @@ const styles = StyleSheet.create({
   lastSessionStatsGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: spacing.sm,
+    gap: spacing.xs + 2,
   },
   lastStatChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
     borderRadius: radii.pill,
+    ...continuousCurve,
   },
   emptyHistoryBox: {
-    marginTop: spacing.md,
+    marginTop: spacing.sm + 2,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,

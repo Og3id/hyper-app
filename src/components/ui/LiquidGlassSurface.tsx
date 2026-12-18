@@ -16,7 +16,7 @@ import {
 } from 'react-native';
 
 import { useAppTheme } from '@/store/themeStore';
-import { radii } from '@/theme/tokens';
+import { continuousCurve, radii } from '@/theme/tokens';
 
 export interface LiquidGlassSurfaceProps {
   children: ReactNode;
@@ -136,8 +136,10 @@ export function LiquidGlassSurface({
 const styles = StyleSheet.create({
   nativeGlass: {
     overflow: 'hidden',
+    ...continuousCurve,
   },
   fallbackContainer: {
     overflow: 'hidden',
+    ...continuousCurve,
   },
 });

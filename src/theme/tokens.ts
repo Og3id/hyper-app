@@ -30,6 +30,7 @@ export interface ThemeTokens {
     readonly cardSubtle: string;
     readonly border: string;
     readonly borderHighlight: string;
+    readonly divider: string;
     readonly borderWidth: number;
   };
   readonly glass: {
@@ -88,13 +89,25 @@ export const spacing = {
 
 export const radii = {
   badge: 8,
-  input: 14,
-  cardCompact: 20,
-  card: 26,
+  input: 12,
+  cardCompact: 18,
+  card: 24,
   cardLarge: 28,
+  miniBar: 28,
   button: 999,
   pill: 999,
 } as const;
+
+export const continuousCurve = {
+  borderCurve: 'continuous' as const,
+};
+
+export function squircle(borderRadius: number) {
+  return {
+    borderRadius,
+    borderCurve: 'continuous' as const,
+  };
+}
 
 export const touchTargets = {
   min: 44,
@@ -103,39 +116,61 @@ export const touchTargets = {
 
 export const typography = {
   displayTimer: {
-    fontSize: 34,
-    lineHeight: 38,
+    fontSize: 32,
+    lineHeight: 36,
     fontWeight: '700' as const,
     letterSpacing: -0.6,
   },
+  // Livello 1: Titoli schermata & Card esercizio
   h1: {
     fontSize: 30,
     lineHeight: 36,
     fontWeight: '700' as const,
-    letterSpacing: -0.5,
+    letterSpacing: -0.6,
   },
-  h2: {
+  cardTitle: {
     fontSize: 19,
     lineHeight: 24,
-    fontWeight: '600' as const,
-    letterSpacing: -0.3,
+    fontWeight: '700' as const,
+    letterSpacing: -0.35,
   },
+  // Livello 2: Header controllo, etichette sezione, titoli sedute
+  h2: {
+    fontSize: 17,
+    lineHeight: 22,
+    fontWeight: '600' as const,
+    letterSpacing: -0.25,
+  },
+  sectionLabel: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: '700' as const,
+    letterSpacing: 0.45,
+  },
+  // Livello 3: Righe serie, input numerici, controlli secondari
   body: {
     fontSize: 15,
-    lineHeight: 21,
+    lineHeight: 20,
     fontWeight: '500' as const,
     letterSpacing: -0.1,
   },
   caption: {
     fontSize: 13,
-    lineHeight: 18,
+    lineHeight: 17,
     fontWeight: '500' as const,
   },
+  // Livello 4: Micro-riga Prec:, sottotitoli, unità
   micro: {
     fontSize: 11,
     lineHeight: 14,
     fontWeight: '600' as const,
-    letterSpacing: 0.4,
+    letterSpacing: 0.35,
+  },
+  microSubtle: {
+    fontSize: 11,
+    lineHeight: 14,
+    fontWeight: '500' as const,
+    letterSpacing: 0,
   },
 } as const;
 
@@ -153,6 +188,7 @@ export const obsidianTheme: ThemeTokens = {
     cardSubtle: 'rgba(255, 255, 255, 0.06)',
     border: 'rgba(255, 255, 255, 0.09)',
     borderHighlight: 'rgba(255, 255, 255, 0.16)',
+    divider: 'rgba(255, 255, 255, 0.08)',
     borderWidth: 0.5,
   },
   glass: {
@@ -233,6 +269,7 @@ export const highContrastTheme: ThemeTokens = {
     cardSubtle: '#E8EBEF',
     border: '#CBD5E1',
     borderHighlight: '#94A3B8',
+    divider: '#CBD5E1',
     borderWidth: 1,
   },
   glass: {
@@ -308,8 +345,11 @@ export const themes: Record<ThemeMode, ThemeTokens> = {
 
 export const layoutMetrics = {
   screenPaddingHorizontal: spacing.lg,
-  cardPadding: spacing.xl,
+  cardPadding: spacing.lg,
   nativeTabBarClearance: 96,
   accessoryClearance: 72,
   pillHeight: 56,
+  miniBarCircleSize: 44,
+  miniBarPadding: 6,
+  miniBarRadius: 28,
 } as const;

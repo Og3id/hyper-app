@@ -39,6 +39,7 @@ import { useRoutineStore } from '@/store/routineStore';
 import { useAppTheme } from '@/store/themeStore';
 import { useUiPreviewStore } from '@/store/uiPreviewStore';
 import {
+  continuousCurve,
   layoutMetrics,
   radii,
   spacing,
@@ -473,7 +474,7 @@ export default function RoutinesScreen() {
           >
             <Text
               numberOfLines={1}
-              style={[typography.h2, { color: theme.text.primary }]}
+              style={[typography.cardTitle, { color: theme.text.primary }]}
             >
               {routine.name}
             </Text>
@@ -532,10 +533,21 @@ export default function RoutinesScreen() {
               <View key={`${routine.id}_${idx}`} style={styles.previewLine}>
                 <View
                   style={[
-                    styles.previewBullet,
-                    { backgroundColor: theme.text.muted },
+                    styles.previewIndexBadge,
+                    {
+                      backgroundColor: theme.surface.cardSubtle,
+                      borderColor: theme.surface.border,
+                    },
                   ]}
-                />
+                >
+                  <MonoText
+                    variant="micro"
+                    color={theme.text.secondary}
+                    style={styles.previewIndexText}
+                  >
+                    {idx + 1}
+                  </MonoText>
+                </View>
                 <Text
                   numberOfLines={1}
                   style={[
@@ -550,7 +562,7 @@ export default function RoutinesScreen() {
             ))}
             {remainingExercises > 0 ? (
               <MonoText
-                variant="micro"
+                variant="microSubtle"
                 color={theme.text.muted}
                 style={styles.moreExercisesText}
               >
@@ -1132,8 +1144,8 @@ export default function RoutinesScreen() {
 const styles = StyleSheet.create({
   topArea: {
     paddingHorizontal: layoutMetrics.screenPaddingHorizontal,
-    gap: spacing.md,
-    paddingBottom: spacing.md,
+    gap: spacing.sm + 2,
+    paddingBottom: spacing.sm + 2,
   },
   headerRow: {
     flexDirection: 'row',
@@ -1153,6 +1165,7 @@ const styles = StyleSheet.create({
   segmentedControl: {
     flexDirection: 'row',
     borderRadius: radii.pill,
+    ...continuousCurve,
     padding: 4,
     gap: 4,
   },
@@ -1160,6 +1173,7 @@ const styles = StyleSheet.create({
     flex: 1,
     minHeight: touchTargets.min,
     borderRadius: radii.pill,
+    ...continuousCurve,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1173,16 +1187,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: 7,
     paddingVertical: 2,
     borderRadius: radii.pill,
+    ...continuousCurve,
   },
   scrollContent: {
     paddingHorizontal: layoutMetrics.screenPaddingHorizontal,
-    gap: spacing.lg,
+    gap: spacing.md,
   },
   sectionsStack: {
-    gap: spacing.xl,
+    gap: spacing.lg,
   },
   folderSection: {
-    gap: spacing.md,
+    gap: spacing.sm + 2,
   },
   folderHeaderRow: {
     flexDirection: 'row',
@@ -1194,18 +1209,19 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm + 2,
+    gap: spacing.sm,
   },
   folderIconBox: {
-    width: 36,
-    height: 36,
-    borderRadius: 12,
+    width: 34,
+    height: 34,
+    borderRadius: 11,
+    ...continuousCurve,
     alignItems: 'center',
     justifyContent: 'center',
   },
   folderTitleGroup: {
     flex: 1,
-    gap: 2,
+    gap: 1,
   },
   folderTitleLine: {
     flexDirection: 'row',
@@ -1224,6 +1240,7 @@ const styles = StyleSheet.create({
     width: touchTargets.min,
     height: touchTargets.min,
     borderRadius: touchTargets.min / 2,
+    ...continuousCurve,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1231,7 +1248,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 2,
   },
   cardsStack: {
-    gap: spacing.md,
+    gap: spacing.sm + 2,
   },
   routineCard: {
     width: '100%',
@@ -1246,13 +1263,13 @@ const styles = StyleSheet.create({
     flex: 1,
     minHeight: touchTargets.min,
     justifyContent: 'center',
-    gap: 4,
+    gap: 3,
   },
   routineMetaRow: {
     flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'wrap',
-    gap: 6,
+    gap: 5,
   },
   lastPerformedText: {
     flexShrink: 1,
@@ -1261,46 +1278,56 @@ const styles = StyleSheet.create({
     width: touchTargets.min,
     height: touchTargets.min,
     borderRadius: touchTargets.min / 2,
+    ...continuousCurve,
     alignItems: 'center',
     justifyContent: 'center',
   },
   exercisePreviewList: {
-    marginTop: spacing.md,
-    gap: 5,
+    marginTop: spacing.sm + 2,
+    gap: 4,
   },
   previewLine: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
   },
-  previewBullet: {
-    width: 4,
-    height: 4,
-    borderRadius: 2,
+  previewIndexBadge: {
+    minWidth: 20,
+    height: 20,
+    paddingHorizontal: 5,
+    borderRadius: 6,
+    ...continuousCurve,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  previewIndexText: {
+    fontWeight: '700',
   },
   previewExerciseText: {
     flex: 1,
   },
   moreExercisesText: {
     marginTop: 2,
-    marginLeft: 12,
+    marginLeft: 28,
   },
   emptyRoutineHint: {
-    marginTop: spacing.md,
+    marginTop: spacing.sm + 2,
   },
   musclesRow: {
-    marginTop: spacing.md,
+    marginTop: spacing.sm + 2,
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 6,
+    gap: 5,
   },
   muscleChip: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
     borderRadius: radii.pill,
+    ...continuousCurve,
   },
   cardFooterRow: {
-    marginTop: spacing.lg,
+    marginTop: spacing.md,
     flexDirection: 'row',
     alignItems: 'center',
   },
@@ -1308,6 +1335,7 @@ const styles = StyleSheet.create({
     flex: 1,
     minHeight: touchTargets.sessionControl,
     borderRadius: radii.pill,
+    ...continuousCurve,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1333,23 +1361,25 @@ const styles = StyleSheet.create({
     minHeight: touchTargets.min,
     paddingHorizontal: spacing.md,
     borderRadius: radii.pill,
+    ...continuousCurve,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
   },
   emptyStateCard: {
-    marginTop: spacing.sm,
+    marginTop: spacing.xs,
   },
   emptyStateInner: {
     alignItems: 'center',
-    paddingVertical: spacing.lg,
+    paddingVertical: spacing.md,
     gap: spacing.md,
   },
   emptyIconCircle: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    ...continuousCurve,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1362,13 +1392,14 @@ const styles = StyleSheet.create({
   },
   emptyActionsStack: {
     width: '100%',
-    marginTop: spacing.sm,
+    marginTop: spacing.xs,
     gap: spacing.sm,
   },
   primaryCtaButton: {
     width: '100%',
-    minHeight: touchTargets.sessionControl + 4,
+    minHeight: touchTargets.sessionControl,
     borderRadius: radii.pill,
+    ...continuousCurve,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1382,6 +1413,7 @@ const styles = StyleSheet.create({
     width: '100%',
     minHeight: touchTargets.sessionControl,
     borderRadius: radii.pill,
+    ...continuousCurve,
     borderWidth: 0.75,
     flexDirection: 'row',
     alignItems: 'center',

@@ -9,6 +9,7 @@
 import type {
   EquipmentKey,
   MuscleKey,
+  SetType,
   TrackingMode,
 } from '@/types/domain';
 
@@ -260,26 +261,128 @@ export function validateRir(raw: NumericInput): ValidationResult<number> {
   });
 }
 
+export interface SanitizeDecimalOptions {
+  readonly allowNegative?: boolean;
+  readonly maxDecimals?: number;
+}
+
+/**
+ * Sanifica un input intero mantenendo solo cifre e rimuovendo gli zeri
+ * iniziali superflui (`"050"` -> `"50"`, `"00"` -> `"0"`, `"012"` -> `"12"`).
+ */
+export function sanitizeIntegerInput(raw: string): string {
+  const digits = raw.replace(/[^0-9]/g, '');
+  if (digits.length === 0) {
+    return '';
+  }
+  return digits.replace(/^0+(?=\d)/, '');
+}
+
+/**
+ * Sanifica un input decimale mantenendo cifre, un solo separatore decimale
+ * (`,` o `.`) e un solo `-` iniziale se `allowNegative` è attivo.
+ * Rimuove sempre gli zeri iniziali superflui preservando gli zeri legittimi
+ * prima della virgola/punto (`"0,5"`, `"0.25"`, `"-0,5"`, `"0"`).
+ */
+export function sanitizeDecimalInput(
+  raw: string,
+  options?: SanitizeDecimalOptions,
+): string {
+  const allowNegative = options?.allowNegative === true;
+  const trimmedStart = raw.trimStart();
+  const negative = allowNegative && trimmedStart.startsWith('-');
+  let cleaned = raw.replace(/[^0-9.,]/g, '');
+
+  const firstSep = cleaned.search(/[.,]/);
+  if (firstSep >= 0) {
+    const rawInt = cleaned.slice(0, firstSep);
+    const sep = cleaned[firstSep];
+    let rawFrac = cleaned.slice(firstSep + 1).replace(/[.,]/g, '');
+    const normalizedInt =
+      rawInt.length > 0 ? rawInt.replace(/^0+(?=\d)/, '') : '';
+
+    if (options?.maxDecimals !== undefined) {
+      const maxDecimals = Math.max(0, Math.floor(options.maxDecimals));
+      if (maxDecimals === 0) {
+        cleaned = normalizedInt;
+      } else {
+        rawFrac = rawFrac.slice(0, maxDecimals);
+        cleaned = `${normalizedInt}${sep}${rawFrac}`;
+      }
+    } else {
+      cleaned = `${normalizedInt}${sep}${rawFrac}`;
+    }
+  } else if (cleaned.length > 0) {
+    cleaned = cleaned.replace(/^0+(?=\d)/, '');
+  }
+
+  return negative ? `-${cleaned}` : cleaned;
+}
+
 /**
  * Filtra il testo digitato in un campo numerico mantenendo solo caratteri
- * ammessi (cifre, un solo separatore decimale, `-` iniziale se consentito).
+ * ammessi (cifre, un solo separatore decimale, `-` iniziale se consentito)
+ * e rimuovendo zeri iniziali non validi.
  */
 export function sanitizeNumericText(
   raw: string,
-  options: { readonly decimal: boolean; readonly allowNegative?: boolean },
+  options: {
+    readonly decimal: boolean;
+    readonly allowNegative?: boolean;
+    readonly maxDecimals?: number;
+  },
 ): string {
-  const allowNegative = options.allowNegative === true;
-  const negative = allowNegative && raw.trimStart().startsWith('-');
-  let cleaned = raw.replace(options.decimal ? /[^0-9.,]/g : /[^0-9]/g, '');
   if (options.decimal) {
-    const firstSep = cleaned.search(/[.,]/);
-    if (firstSep >= 0) {
-      cleaned =
-        cleaned.slice(0, firstSep + 1) +
-        cleaned.slice(firstSep + 1).replace(/[.,]/g, '');
-    }
+    return sanitizeDecimalInput(raw, {
+      allowNegative: options.allowNegative,
+      maxDecimals: options.maxDecimals,
+    });
   }
-  return negative ? `-${cleaned}` : cleaned;
+  return sanitizeIntegerInput(raw);
+}
+
+// ---------------------------------------------------------------------------
+// Copia automatica chili alle serie sottostanti
+// ---------------------------------------------------------------------------
+
+export interface WeightCascadeCandidateSet {
+  readonly id: string;
+  readonly setOrder: number;
+  readonly setType: SetType;
+  readonly isCompleted?: boolean;
+}
+
+const WORKING_WEIGHT_CASCADE_TYPES: ReadonlySet<SetType> = new Set([
+  'N',
+  'M',
+  'F',
+]);
+
+/**
+ * Restituisce gli ID delle serie sottostanti dello stesso esercizio che devono
+ * ricevere la copia automatica del carico confermato sulla serie sorgente:
+ * - Propaga solo se la serie sorgente è una serie di lavoro (`N`, `M`, `F`).
+ * - Se la serie sorgente è `W` o `D`, non propaga nulla.
+ * - Include solo serie con `setOrder > source.setOrder`, non completate
+ *   (`isCompleted !== true`) e di tipo lavoro (`N`, `M`, `F`), saltando `W` e `D`.
+ */
+export function selectWeightCascadeTargetSetIds<
+  T extends WeightCascadeCandidateSet,
+>(sets: readonly T[], sourceSetId: string): string[] {
+  const source = sets.find((s) => s.id === sourceSetId);
+  if (!source || !WORKING_WEIGHT_CASCADE_TYPES.has(source.setType)) {
+    return [];
+  }
+
+  return sets
+    .filter(
+      (candidate) =>
+        candidate.id !== source.id &&
+        candidate.setOrder > source.setOrder &&
+        candidate.isCompleted !== true &&
+        WORKING_WEIGHT_CASCADE_TYPES.has(candidate.setType),
+    )
+    .map((candidate) => candidate.id);
 }
 
 // ---------------------------------------------------------------------------

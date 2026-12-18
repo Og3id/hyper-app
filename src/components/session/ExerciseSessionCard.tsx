@@ -1,5 +1,5 @@
 import * as Haptics from 'expo-haptics';
-import { useRef, useState, type ComponentRef } from 'react';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
   ActionSheetIOS,
   Alert,
@@ -12,10 +12,12 @@ import {
 } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
+  Easing,
   Extrapolation,
   interpolate,
   runOnJS,
   useAnimatedStyle,
+  useReducedMotion,
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
@@ -48,20 +50,23 @@ import {
   type WeightUnit,
 } from '@/domain/units';
 import {
-  sanitizeNumericText,
+  sanitizeDecimalInput,
+  sanitizeIntegerInput,
   validateDistanceM,
   validateDurationSec,
   validateIntensity,
   validateLoadKg,
   validateReps,
 } from '@/domain/validation';
-import type {
-  SetFieldPatch,
-  ToggleSetCompletedResult,
+import {
+  useActiveSessionStore,
+  type SetFieldPatch,
+  type ToggleSetCompletedResult,
 } from '@/store/activeSessionStore';
 import { useAppTheme } from '@/store/themeStore';
 import { useUiPreviewStore } from '@/store/uiPreviewStore';
 import {
+  continuousCurve,
   radii,
   spacing,
   touchTargets,
@@ -75,15 +80,38 @@ import type {
   Side,
 } from '@/types/domain';
 
-const SWIPE_ACTION_WIDTH = 92;
-const SWIPE_OPEN_THRESHOLD = 44;
-const SWIPE_FULL_DELETE_THRESHOLD = 148;
-const SWIPE_FLING_VELOCITY = -900;
+const SWIPE_ACTION_WIDTH = 56;
+const SWIPE_OPEN_THRESHOLD = 28;
+
+type SwipeRowCloser = () => void;
+const openSwipeRegistry = new Map<string, SwipeRowCloser>();
+
+function registerOpenSwipeRow(setId: string, close: SwipeRowCloser): void {
+  for (const [id, closeOther] of openSwipeRegistry.entries()) {
+    if (id !== setId) {
+      closeOther();
+      openSwipeRegistry.delete(id);
+    }
+  }
+  openSwipeRegistry.set(setId, close);
+}
+
+function unregisterOpenSwipeRow(setId: string): void {
+  openSwipeRegistry.delete(setId);
+}
+
+function closeAllOpenSwipeRows(exceptSetId?: string): void {
+  for (const [id, closeRow] of openSwipeRegistry.entries()) {
+    if (id !== exceptSetId) {
+      closeRow();
+      openSwipeRegistry.delete(id);
+    }
+  }
+}
 
 export interface ExerciseSessionCardProps {
   item: SessionExerciseItem;
-  isFirst: boolean;
-  isLast: boolean;
+  canReorder: boolean;
   canLinkSuperset: boolean;
   supersetBadge?: SupersetBadgeInfo;
   globalWeightUnit: WeightUnit;
@@ -102,8 +130,8 @@ export interface ExerciseSessionCardProps {
   onUnlinkSuperset: (sessionExerciseId: string) => void;
   onUpdateNotes: (notes: string | null) => void;
   onToggleSkipped: () => void;
-  onMoveUp: () => void;
-  onMoveDown: () => void;
+  onEnterReorderMode: () => void;
+  onReplaceExercise: () => void;
   onRemoveExercise: () => void;
   onAddSet: () => void;
   onDeleteSet: (
@@ -148,14 +176,30 @@ function formatRestClockLabel(restSec: number): string {
 function sanitizeWeightDraft(raw: string, allowSigned: boolean): string {
   const trimmedStart = raw.trimStart();
   const hasLeadingPlus = allowSigned && trimmedStart.startsWith('+');
-  const sanitized = sanitizeNumericText(raw, {
-    decimal: true,
-    allowNegative: allowSigned,
-  });
-  if (hasLeadingPlus && !sanitized.startsWith('-')) {
+  const sanitized = sanitizeDecimalInput(
+    hasLeadingPlus ? trimmedStart.slice(1) : raw,
+    {
+      allowNegative: allowSigned && !hasLeadingPlus,
+      maxDecimals: 2,
+    },
+  );
+  if (hasLeadingPlus) {
     return `+${sanitized}`;
   }
   return sanitized;
+}
+
+function sanitizeCardioDurationDraft(raw: string): string {
+  const colonIndex = raw.indexOf(':');
+  if (colonIndex >= 0) {
+    const minsClean = sanitizeIntegerInput(raw.slice(0, colonIndex));
+    const secsClean = raw
+      .slice(colonIndex + 1)
+      .replace(/[^0-9]/g, '')
+      .slice(0, 2);
+    return `${minsClean}:${secsClean}`;
+  }
+  return sanitizeDecimalInput(raw, { maxDecimals: 2 });
 }
 
 function parseDecimalInput(raw: string): { valid: boolean; value: number | null } {
@@ -363,6 +407,7 @@ interface SetRowItemProps {
   onToggleSide: () => void;
   onCopyPrevious: (prev: PreviousSetReference) => void;
   onUpdateFields: (patch: SetFieldPatch) => void;
+  onCommitWeight: (weightKg: number | null, propagateDown: boolean) => void;
   onToggleCompleted: () => void;
   onRequestDelete: () => void;
   onValidationError: (message: string) => void;
@@ -387,11 +432,13 @@ function SetRowItem({
   onToggleSide,
   onCopyPrevious,
   onUpdateFields,
+  onCommitWeight,
   onToggleCompleted,
   onRequestDelete,
   onValidationError,
 }: SetRowItemProps) {
   const { theme } = useAppTheme();
+  const reduceMotion = useReducedMotion();
   const mode = exercise.trackingMode;
   const isBodyweight = mode === 'bodyweight';
   const isTimed = mode === 'timed';
@@ -425,50 +472,86 @@ function SetRowItem({
   const [invalidDrafts, setInvalidDrafts] = useState<
     Partial<Record<SessionInputField, { text: string; error: string }>>
   >({});
+  const weightDirtyRef = useRef(false);
 
-  // Swipe-to-delete shared values
+  // Swipe-to-reveal trash action (delete ONLY on tap, zero auto-delete)
   const translateX = useSharedValue(0);
   const swipeStartX = useSharedValue(0);
 
-  const handleTriggerDeleteFromSwipe = () => {
+  const closeSwipeRow = () => {
+    translateX.value = reduceMotion ? 0 : withTiming(0, { duration: 160 });
+    unregisterOpenSwipeRow(setItem.id);
+  };
+
+  useEffect(() => {
+    return () => {
+      unregisterOpenSwipeRow(setItem.id);
+    };
+  }, [setItem.id]);
+
+  const handleSwipeBegin = () => {
+    closeAllOpenSwipeRows(setItem.id);
+  };
+
+  const handleSwipeSnapOpen = () => {
+    registerOpenSwipeRow(setItem.id, closeSwipeRow);
+  };
+
+  const handleSwipeSnapClosed = () => {
+    unregisterOpenSwipeRow(setItem.id);
+  };
+
+  const handleTapTrashButton = () => {
+    closeSwipeRow();
     triggerMediumHaptic();
     onRequestDelete();
   };
 
   const swipePanGesture = Gesture.Pan()
     .enabled(!disabled)
-    .activeOffsetX([-16, 16])
-    .failOffsetY([-10, 10])
+    .activeOffsetX([-12, 12])
+    .failOffsetY([-8, 8])
     .onStart(() => {
       swipeStartX.value = translateX.value;
+      runOnJS(handleSwipeBegin)();
     })
     .onUpdate((event) => {
       const next = swipeStartX.value + event.translationX;
-      translateX.value = Math.max(-180, Math.min(0, next));
+      translateX.value = Math.max(-SWIPE_ACTION_WIDTH, Math.min(0, next));
     })
     .onEnd((event) => {
       const currentX = translateX.value;
-      if (
-        currentX <= -SWIPE_FULL_DELETE_THRESHOLD ||
-        (event.velocityX < SWIPE_FLING_VELOCITY && currentX < -56)
-      ) {
-        translateX.value = withTiming(0, { duration: 160 });
-        runOnJS(handleTriggerDeleteFromSwipe)();
-      } else if (currentX <= -SWIPE_OPEN_THRESHOLD) {
-        translateX.value = withTiming(-SWIPE_ACTION_WIDTH, { duration: 160 });
+      const shouldOpen =
+        event.velocityX <= 200 &&
+        (currentX <= -SWIPE_OPEN_THRESHOLD ||
+          (event.velocityX < -280 && currentX < -10));
+      if (shouldOpen) {
+        translateX.value = reduceMotion
+          ? -SWIPE_ACTION_WIDTH
+          : withTiming(-SWIPE_ACTION_WIDTH, { duration: 160 });
+        runOnJS(handleSwipeSnapOpen)();
       } else {
-        translateX.value = withTiming(0, { duration: 160 });
+        translateX.value = reduceMotion ? 0 : withTiming(0, { duration: 160 });
+        runOnJS(handleSwipeSnapClosed)();
+      }
+    })
+    .onFinalize((_, success) => {
+      if (!success && translateX.value < -1) {
+        translateX.value = reduceMotion ? 0 : withTiming(0, { duration: 160 });
+        runOnJS(handleSwipeSnapClosed)();
       }
     });
 
+  const cardSurfaceBg = theme.surface.card;
   const animatedForegroundStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: translateX.value }],
+    backgroundColor: translateX.value < -0.5 ? cardSurfaceBg : 'transparent',
   }));
 
   const animatedDeleteBgStyle = useAnimatedStyle(() => ({
     opacity: interpolate(
       -translateX.value,
-      [0, 10, 32],
+      [0, 8, 24],
       [0, 0, 1],
       Extrapolation.CLAMP,
     ),
@@ -682,7 +765,34 @@ function SetRowItem({
     return validateIntensity(trimmed);
   };
 
+  const commitWeightDraft = (
+    raw: string,
+    treatBareSignAsEmpty: boolean,
+    wasEdited: boolean,
+  ):
+    | { readonly ok: true; readonly value: number | null }
+    | { readonly ok: false; readonly error: string } => {
+    const validation = evaluateWeightDraft(raw, treatBareSignAsEmpty);
+    if (!validation.ok) {
+      setFieldInvalidDraft('weight', {
+        text: raw,
+        error: validation.error,
+      });
+      return validation;
+    }
+
+    setFieldInvalidDraft('weight', null);
+    const valueChanged = validation.value !== setItem.weightKg;
+    if (wasEdited || valueChanged) {
+      onCommitWeight(validation.value, validation.value !== null);
+      weightDirtyRef.current = false;
+    }
+    return validation;
+  };
+
   const handleWeightFocus = () => {
+    closeAllOpenSwipeRows();
+    weightDirtyRef.current = false;
     const initialDraft = invalidDrafts.weight?.text ?? externalWeightText;
     setWeightDraftState({
       text: initialDraft,
@@ -699,6 +809,7 @@ function SetRowItem({
 
   const handleWeightChange = (text: string) => {
     const cleaned = sanitizeWeightDraft(text, allowSignedLoad);
+    weightDirtyRef.current = true;
     setWeightDraftState({ text: cleaned, baseSyncSeq: currentSyncSeq });
     onDraftChange(setItem.id, 'weight', cleaned);
     const trimmed = cleaned.trim();
@@ -709,25 +820,28 @@ function SetRowItem({
     const validation = evaluateWeightDraft(cleaned, false);
     if (validation.ok) {
       setFieldInvalidDraft('weight', null);
-      onUpdateFields({ weightKg: validation.value });
     } else {
       setFieldInvalidDraft('weight', { text: cleaned, error: validation.error });
     }
   };
 
   const handleWeightBlur = () => {
-    const validation = evaluateWeightDraft(activeWeightDraft, true);
+    const toolbarEdited = Boolean(
+      toolbarSync &&
+        toolbarSync.setId === setItem.id &&
+        toolbarSync.field === 'weight' &&
+        toolbarSync.seq > weightDraftState.baseSyncSeq,
+    );
+    const validation = commitWeightDraft(
+      activeWeightDraft,
+      true,
+      weightDirtyRef.current || toolbarEdited,
+    );
     if (validation.ok) {
-      setFieldInvalidDraft('weight', null);
-      onUpdateFields({ weightKg: validation.value });
       if (validation.value === null) {
         setWeightDraftState({ text: '', baseSyncSeq: currentSyncSeq });
       }
     } else {
-      setFieldInvalidDraft('weight', {
-        text: activeWeightDraft,
-        error: validation.error,
-      });
       onValidationError(validation.error);
     }
     setFocusedField(null);
@@ -735,6 +849,7 @@ function SetRowItem({
   };
 
   const handleRepsFocus = () => {
+    closeAllOpenSwipeRows();
     const initialDraft = invalidDrafts.reps?.text ?? externalRepsText;
     setRepsDraftState({ text: initialDraft, baseSyncSeq: currentSyncSeq });
     setFocusedField('reps');
@@ -747,7 +862,7 @@ function SetRowItem({
   };
 
   const handleRepsChange = (text: string) => {
-    const cleaned = sanitizeNumericText(text, { decimal: false });
+    const cleaned = sanitizeIntegerInput(text);
     setRepsDraftState({ text: cleaned, baseSyncSeq: currentSyncSeq });
     onDraftChange(setItem.id, 'reps', cleaned);
     const validation = evaluateRepsDraft(cleaned);
@@ -776,6 +891,7 @@ function SetRowItem({
   };
 
   const handleDurationFocus = () => {
+    closeAllOpenSwipeRows();
     const initialDraft = invalidDrafts.duration?.text ?? externalDurationText;
     setDurationDraft(initialDraft);
     setFocusedField('duration');
@@ -789,8 +905,8 @@ function SetRowItem({
 
   const handleDurationChange = (text: string) => {
     const cleaned = isCardio
-      ? text.replace(/[^0-9:.,]/g, '')
-      : sanitizeNumericText(text, { decimal: false });
+      ? sanitizeCardioDurationDraft(text)
+      : sanitizeIntegerInput(text);
     setDurationDraft(cleaned);
     onDraftChange(setItem.id, 'duration', cleaned);
     const validation = evaluateDurationDraft(cleaned);
@@ -822,6 +938,7 @@ function SetRowItem({
   };
 
   const handleDistanceFocus = () => {
+    closeAllOpenSwipeRows();
     const initialDraft = invalidDrafts.distance?.text ?? externalDistanceText;
     setDistanceDraft(initialDraft);
     setFocusedField('distance');
@@ -834,7 +951,7 @@ function SetRowItem({
   };
 
   const handleDistanceChange = (text: string) => {
-    const cleaned = sanitizeNumericText(text, { decimal: true });
+    const cleaned = sanitizeDecimalInput(text, { maxDecimals: 2 });
     setDistanceDraft(cleaned);
     onDraftChange(setItem.id, 'distance', cleaned);
     const validation = evaluateDistanceDraft(cleaned);
@@ -866,6 +983,7 @@ function SetRowItem({
   };
 
   const handleIntensityFocus = () => {
+    closeAllOpenSwipeRows();
     const initialDraft = invalidDrafts.intensity?.text ?? externalIntensityText;
     setIntensityDraft(initialDraft);
     setFocusedField('intensity');
@@ -878,7 +996,7 @@ function SetRowItem({
   };
 
   const handleIntensityChange = (text: string) => {
-    const cleaned = sanitizeNumericText(text, { decimal: true });
+    const cleaned = sanitizeDecimalInput(text, { maxDecimals: 2 });
     setIntensityDraft(cleaned);
     onDraftChange(setItem.id, 'intensity', cleaned);
     const validation = evaluateIntensityDraft(cleaned);
@@ -910,6 +1028,7 @@ function SetRowItem({
   };
 
   const handlePressCheck = () => {
+    closeAllOpenSwipeRows();
     if (!setItem.isCompleted) {
       const applicableFields: readonly SessionInputField[] = isCardio
         ? ['duration', 'distance', 'intensity']
@@ -919,19 +1038,27 @@ function SetRowItem({
 
       if (focusedField && applicableFields.includes(focusedField)) {
         if (focusedField === 'weight') {
-          const check = evaluateWeightDraft(activeWeightDraft, false);
+          const toolbarEdited = Boolean(
+            toolbarSync &&
+              toolbarSync.setId === setItem.id &&
+              toolbarSync.field === 'weight' &&
+              toolbarSync.seq > weightDraftState.baseSyncSeq,
+          );
+          const check = commitWeightDraft(
+            activeWeightDraft,
+            false,
+            weightDirtyRef.current || toolbarEdited,
+          );
           if (!check.ok) {
-            setFieldInvalidDraft('weight', {
-              text: activeWeightDraft,
-              error: check.error,
-            });
             triggerErrorHaptic();
             onValidationError(check.error);
             focusFieldInput('weight');
             return;
           }
-          setFieldInvalidDraft('weight', null);
-          onUpdateFields({ weightKg: check.value });
+          setWeightDraftState({
+            text: activeWeightDraft,
+            baseSyncSeq: currentSyncSeq,
+          });
         } else if (focusedField === 'reps') {
           const check = evaluateRepsDraft(activeRepsDraft);
           if (!check.ok) {
@@ -1068,8 +1195,9 @@ function SetRowItem({
       : theme.surface.borderHighlight;
 
   const subRowPaddingLeft = exercise.isUnilateral
-    ? touchTargets.min * 2 + 10
-    : touchTargets.min + spacing.sm;
+    ? touchTargets.min * 2 + 9
+    : touchTargets.min + 6;
+  const showSubRow = Boolean(previousMicroText) || hasRir || hasPr;
 
   return (
     <View style={isChildRow ? styles.childRowOuter : undefined}>
@@ -1093,47 +1221,36 @@ function SetRowItem({
           isChildRow && styles.childRowWrapperFlex,
         ]}
       >
-        {/* Red Swipe-to-Delete Action Layer */}
+        {/* Red Swipe Trash-Only Action Layer (delete exclusively on tap) */}
         <Animated.View
-          style={[
-            styles.swipeDeleteBg,
-            { backgroundColor: theme.accent.danger },
-            animatedDeleteBgStyle,
-          ]}
+          style={[styles.swipeDeleteBg, animatedDeleteBgStyle]}
         >
           <Pressable
-            onPress={() => {
-              translateX.value = withTiming(0, { duration: 160 });
-              handleTriggerDeleteFromSwipe();
-            }}
+            onPress={handleTapTrashButton}
             disabled={disabled}
             accessibilityRole="button"
             accessibilityLabel="Elimina serie"
             style={({ pressed }) => [
               styles.swipeDeleteBtn,
-              { opacity: pressed ? 0.78 : 1 },
+              {
+                backgroundColor: theme.accent.danger,
+                opacity: pressed ? 0.78 : 1,
+              },
             ]}
           >
             <AppSymbol
               name="trash.fill"
-              size={16}
+              size={18}
               color="#FFFFFF"
               weight="semibold"
             />
-            <Text style={[typography.micro, styles.swipeDeleteLabel]}>
-              Elimina
-            </Text>
           </Pressable>
         </Animated.View>
 
         {/* Sliding Foreground Row */}
         <GestureDetector gesture={swipePanGesture}>
           <Animated.View
-            style={[
-              styles.swipeForeground,
-              { backgroundColor: theme.surface.card },
-              animatedForegroundStyle,
-            ]}
+            style={[styles.swipeForeground, animatedForegroundStyle]}
           >
             <View
               style={[
@@ -1285,6 +1402,7 @@ function SetRowItem({
                       onChangeText={handleWeightChange}
                       onFocus={handleWeightFocus}
                       onBlur={handleWeightBlur}
+                      onSubmitEditing={() => weightInputRef.current?.blur()}
                       editable={!disabled}
                       placeholder={weightPlaceholder}
                       placeholderTextColor={theme.text.muted}
@@ -1383,104 +1501,122 @@ function SetRowItem({
                 </Pressable>
               </View>
 
-              {/* Discrete tappable "Prec:" micro-row under inputs (>= 44pt native touch area, zero vertical hitSlop) */}
-              {previousMicroText ? (
-                <View style={[styles.previousMicroRowWrap, { paddingLeft: subRowPaddingLeft }]}>
-                  <Pressable
-                    onPress={() => {
-                      if (!canTapFillPrevious || !previousSet) {
-                        return;
-                      }
-                      triggerLightHaptic();
-                      setInvalidDrafts({});
-                      onCopyPrevious(previousSet);
-                    }}
-                    disabled={!canTapFillPrevious}
-                    accessibilityRole={canTapFillPrevious ? 'button' : 'text'}
-                    accessibilityLabel={
-                      canTapFillPrevious
-                        ? `Precedente ${previousMicroText}, tocca per precompilare`
-                        : `Precedente ${previousMicroText}`
-                    }
-                    style={({ pressed }) => [
-                      styles.previousMicroPressable,
-                      canTapFillPrevious && pressed && { opacity: 0.6 },
-                    ]}
-                  >
-                    <MonoText
-                      variant="micro"
-                      color={
-                        setItem.isCompleted
-                          ? theme.text.muted
-                          : theme.text.secondary
-                      }
-                      numberOfLines={1}
-                    >
-                      {`Prec: ${previousMicroText}`}
-                    </MonoText>
-                  </Pressable>
-                </View>
-              ) : null}
-
-              {/* Discrete PR & RIR Badges Row (Progressive Disclosure, >= 44pt native RIR target) */}
-              {hasPr || hasRir ? (
+              {/* Unified sub-row: aligned "Prec:" tap-to-fill + RIR & PR badges */}
+              {showSubRow ? (
                 <View
                   style={[
-                    styles.metaBadgesRow,
+                    styles.setSubRow,
                     { paddingLeft: subRowPaddingLeft },
                   ]}
                 >
-                  {hasRir ? (
-                    <Pressable
-                      onPress={() => {
-                        triggerLightHaptic();
-                        onOpenRirMenu();
-                      }}
-                      disabled={disabled}
-                      accessibilityRole="button"
-                      accessibilityLabel={`${formatRirBadgeLabel(setItem.rir)}, tocca per modificare`}
-                      style={({ pressed }) => [
-                        styles.rirBadgeTouchTarget,
-                        { opacity: pressed ? 0.72 : 1 },
-                      ]}
-                    >
-                      <View
-                        style={[
-                          styles.rirBadgePill,
-                          { backgroundColor: theme.accent.restSoft },
+                  {previousMicroText ? (
+                    canTapFillPrevious && previousSet ? (
+                      <Pressable
+                        onPress={() => {
+                          closeAllOpenSwipeRows();
+                          triggerLightHaptic();
+                          setInvalidDrafts({});
+                          onCopyPrevious(previousSet);
+                        }}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Precedente ${previousMicroText}, tocca per precompilare`}
+                        style={({ pressed }) => [
+                          styles.previousMicroPressable,
+                          pressed && { opacity: 0.65 },
                         ]}
                       >
-                        <MonoText variant="micro" color={theme.accent.rest}>
-                          {formatRirBadgeLabel(setItem.rir)}
+                        <View
+                          style={[
+                            styles.previousMicroChip,
+                            { backgroundColor: theme.surface.cardSubtle },
+                          ]}
+                        >
+                          <MonoText
+                            variant="microSubtle"
+                            color={theme.text.secondary}
+                            numberOfLines={1}
+                          >
+                            {`Prec: ${previousMicroText}`}
+                          </MonoText>
+                        </View>
+                      </Pressable>
+                    ) : (
+                      <View
+                        accessible
+                        accessibilityRole="text"
+                        accessibilityLabel={`Precedente ${previousMicroText}`}
+                        style={styles.previousMicroStatic}
+                      >
+                        <MonoText
+                          variant="microSubtle"
+                          color={theme.text.muted}
+                          numberOfLines={1}
+                        >
+                          {`Prec: ${previousMicroText}`}
                         </MonoText>
                       </View>
-                    </Pressable>
+                    )
                   ) : null}
 
-                  {hasPr ? (
-                    <View
-                      style={[
-                        styles.prPill,
-                        { backgroundColor: theme.accent.prSoft },
-                      ]}
-                    >
-                      <AppSymbol
-                        name="trophy.fill"
-                        size={11}
-                        color={theme.accent.pr}
-                        weight="semibold"
-                      />
-                      <Text
-                        style={[typography.micro, { color: theme.accent.pr }]}
-                      >
-                        {[
-                          setItem.isPrWeight ? 'PR Carico' : null,
-                          setItem.isPrE1rm ? 'PR 1RM' : null,
-                          setItem.isPrSetVolume ? 'PR Volume' : null,
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </Text>
+                  {hasRir || hasPr ? (
+                    <View style={styles.metaBadgesCluster}>
+                      {hasRir ? (
+                        <Pressable
+                          onPress={() => {
+                            closeAllOpenSwipeRows();
+                            triggerLightHaptic();
+                            onOpenRirMenu();
+                          }}
+                          disabled={disabled}
+                          accessibilityRole="button"
+                          accessibilityLabel={`${formatRirBadgeLabel(setItem.rir)}, tocca per modificare`}
+                          style={({ pressed }) => [
+                            styles.rirBadgeTouchTarget,
+                            { opacity: pressed ? 0.72 : 1 },
+                          ]}
+                        >
+                          <View
+                            style={[
+                              styles.rirBadgePill,
+                              { backgroundColor: theme.accent.restSoft },
+                            ]}
+                          >
+                            <MonoText variant="micro" color={theme.accent.rest}>
+                              {formatRirBadgeLabel(setItem.rir)}
+                            </MonoText>
+                          </View>
+                        </Pressable>
+                      ) : null}
+
+                      {hasPr ? (
+                        <View
+                          style={[
+                            styles.prPill,
+                            { backgroundColor: theme.accent.prSoft },
+                          ]}
+                        >
+                          <AppSymbol
+                            name="trophy.fill"
+                            size={11}
+                            color={theme.accent.pr}
+                            weight="semibold"
+                          />
+                          <Text
+                            style={[
+                              typography.micro,
+                              { color: theme.accent.pr },
+                            ]}
+                          >
+                            {[
+                              setItem.isPrWeight ? 'PR Carico' : null,
+                              setItem.isPrE1rm ? 'PR 1RM' : null,
+                              setItem.isPrSetVolume ? 'PR Volume' : null,
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </Text>
+                        </View>
+                      ) : null}
                     </View>
                   ) : null}
                 </View>
@@ -1495,8 +1631,7 @@ function SetRowItem({
 
 export function ExerciseSessionCard({
   item,
-  isFirst,
-  isLast,
+  canReorder,
   canLinkSuperset,
   supersetBadge,
   globalWeightUnit,
@@ -1515,8 +1650,8 @@ export function ExerciseSessionCard({
   onUnlinkSuperset,
   onUpdateNotes,
   onToggleSkipped,
-  onMoveUp,
-  onMoveDown,
+  onEnterReorderMode,
+  onReplaceExercise,
   onRemoveExercise,
   onAddSet,
   onDeleteSet,
@@ -1525,10 +1660,47 @@ export function ExerciseSessionCard({
   onToggleSetCompleted,
 }: ExerciseSessionCardProps) {
   const { theme } = useAppTheme();
+  const reduceMotion = useReducedMotion();
   const showToast = useUiPreviewStore((state) => state.showToast);
+  const updateSetFieldsStore = useActiveSessionStore(
+    (state) => state.updateSetFields,
+  );
 
   const [isEditingNote, setIsEditingNote] = useState(false);
   const [noteDraft, setNoteDraft] = useState('');
+  const lastReplaceTapMsRef = useRef(0);
+  const cardTouchStartRef = useRef<{ x: number; y: number } | null>(null);
+
+  const isExerciseCompleted =
+    !item.isSkipped &&
+    item.sets.length > 0 &&
+    item.sets.every((s) => s.isCompleted);
+
+  const completionFill = useSharedValue(isExerciseCompleted ? 1 : 0);
+
+  useEffect(() => {
+    const target = isExerciseCompleted ? 1 : 0;
+    completionFill.value = reduceMotion
+      ? target
+      : withTiming(target, {
+          duration: isExerciseCompleted ? 420 : 240,
+          easing: Easing.out(Easing.cubic),
+        });
+  }, [isExerciseCompleted, reduceMotion, completionFill]);
+
+  const animatedCompletionWashStyle = useAnimatedStyle(() => ({
+    height: `${completionFill.value * 100}%`,
+    opacity: interpolate(
+      completionFill.value,
+      [0, 0.12, 1],
+      [0, 0.65, 1],
+      Extrapolation.CLAMP,
+    ),
+  }));
+
+  const completionWashColor = theme.isDark
+    ? 'rgba(52, 211, 153, 0.10)'
+    : 'rgba(16, 185, 129, 0.09)';
 
   const startEditingNote = () => {
     triggerLightHaptic();
@@ -1543,12 +1715,16 @@ export function ExerciseSessionCard({
   const mode = item.exercise.trackingMode;
   const isBarbell = item.exercise.equipment === 'barbell';
   const supportsPlateCalc = isBarbell || mode === 'strength';
-  const hasPositiveBodyweightLoad =
-    mode === 'bodyweight' &&
-    (item.sets.some((s) => s.weightKg !== null && s.weightKg > 0) ||
-      item.previousSets.some((p) => p.weightKg !== null && p.weightKg > 0));
-  const showWarmupHeaderButton =
-    mode === 'strength' || mode === 'dumbbell' || hasPositiveBodyweightLoad;
+  const hasWarmupSets = item.sets.some((s) => s.setType === 'W');
+
+  const triggerReplaceGuarded = () => {
+    const now = Date.now();
+    if (now - lastReplaceTapMsRef.current < 650) {
+      return;
+    }
+    lastReplaceTapMsRef.current = now;
+    onReplaceExercise();
+  };
 
   const openExerciseMenu = () => {
     triggerLightHaptic();
@@ -1560,6 +1736,18 @@ export function ExerciseSessionCard({
     }
 
     const actions: MenuAction[] = [];
+
+    actions.push({
+      label: 'Sostituisci esercizio',
+      onPress: triggerReplaceGuarded,
+    });
+
+    if (canReorder) {
+      actions.push({
+        label: 'Sposta',
+        onPress: onEnterReorderMode,
+      });
+    }
 
     if (supportsPlateCalc) {
       actions.push({
@@ -1584,13 +1772,6 @@ export function ExerciseSessionCard({
       label: item.isSkipped ? 'Ripristina esercizio' : 'Salta esercizio',
       onPress: onToggleSkipped,
     });
-
-    if (!isFirst) {
-      actions.push({ label: 'Sposta su', onPress: onMoveUp });
-    }
-    if (!isLast) {
-      actions.push({ label: 'Sposta giù', onPress: onMoveDown });
-    }
 
     actions.push({
       label: 'Rimuovi esercizio',
@@ -1743,10 +1924,48 @@ export function ExerciseSessionCard({
   const trimmedNote = item.notes?.trim() ?? '';
 
   return (
-    <SurfaceCard
-      style={item.isSkipped ? styles.skippedCard : undefined}
-      contentStyle={styles.cardInner}
+    <View
+      onTouchStart={(e) => {
+        cardTouchStartRef.current = {
+          x: e.nativeEvent.pageX,
+          y: e.nativeEvent.pageY,
+        };
+      }}
+      onTouchMove={(e) => {
+        if (openSwipeRegistry.size === 0 || !cardTouchStartRef.current) {
+          return;
+        }
+        const dx = Math.abs(e.nativeEvent.pageX - cardTouchStartRef.current.x);
+        const dy = Math.abs(e.nativeEvent.pageY - cardTouchStartRef.current.y);
+        if (dy > 8 && dy > dx) {
+          closeAllOpenSwipeRows();
+        }
+      }}
+      onTouchEnd={() => {
+        cardTouchStartRef.current = null;
+      }}
+      onTouchCancel={() => {
+        cardTouchStartRef.current = null;
+      }}
     >
+      <SurfaceCard
+        style={[
+          styles.cardOverflow,
+          isExerciseCompleted && { borderColor: theme.accent.positive },
+          item.isSkipped && styles.skippedCard,
+        ]}
+        contentStyle={styles.cardInner}
+      >
+        {/* Animated Exercise Completion Background Fill */}
+        <View pointerEvents="none" style={styles.completionWashClip}>
+          <Animated.View
+            style={[
+              styles.completionWashFill,
+              { backgroundColor: completionWashColor },
+              animatedCompletionWashStyle,
+            ]}
+          />
+        </View>
       {/* Streamlined Gym Header */}
       <View style={styles.headerBlock}>
         <View style={styles.headerRow}>
@@ -1762,12 +1981,12 @@ export function ExerciseSessionCard({
               { opacity: pressed ? 0.72 : 1 },
             ]}
           >
-            <ExerciseThumbnail exercise={item.exercise} size={38} />
+            <ExerciseThumbnail exercise={item.exercise} size={36} />
             <View style={styles.titleTextCluster}>
               <Text
                 numberOfLines={2}
                 style={[
-                  typography.h2,
+                  typography.cardTitle,
                   styles.exerciseTitleText,
                   item.isSkipped && styles.skippedTitle,
                   { color: theme.text.primary },
@@ -1819,30 +2038,28 @@ export function ExerciseSessionCard({
           </Pressable>
 
           <View style={styles.headerActionsCluster}>
-            {showWarmupHeaderButton ? (
-              <Pressable
-                onPress={() => {
-                  triggerLightHaptic();
-                  onOpenWarmupGenerator(item.id);
-                }}
-                accessibilityRole="button"
-                accessibilityLabel={`Genera riscaldamento per ${item.exercise.name}`}
-                style={({ pressed }) => [
-                  styles.headerActionButton,
-                  {
-                    backgroundColor: theme.accent.warningSoft,
-                    opacity: pressed ? 0.72 : 1,
-                  },
-                ]}
-              >
-                <AppSymbol
-                  name="flame.fill"
-                  size={16}
-                  color={theme.accent.warning}
-                  weight="semibold"
-                />
-              </Pressable>
-            ) : null}
+            <Pressable
+              onPress={() => {
+                triggerLightHaptic();
+                onOpenWarmupGenerator(item.id);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={`Genera riscaldamento per ${item.exercise.name}`}
+              style={({ pressed }) => [
+                styles.headerActionButton,
+                {
+                  backgroundColor: theme.accent.warningSoft,
+                  opacity: pressed ? 0.72 : 1,
+                },
+              ]}
+            >
+              <AppSymbol
+                name={hasWarmupSets ? 'flame.fill' : 'flame'}
+                size={16}
+                color={theme.accent.warning}
+                weight="semibold"
+              />
+            </Pressable>
 
             <Pressable
               onPress={openExerciseMenu}
@@ -1988,120 +2205,142 @@ export function ExerciseSessionCard({
         </View>
       ) : null}
 
-      {/* Adaptive Table Header (No PREC. column) */}
+      {/* Adaptive Table Header + Compact Set Rows */}
       {!item.isSkipped ? (
         <>
-          <View style={styles.tableHeaderRow}>
-            <Text
-              style={[
-                typography.micro,
-                styles.setHeaderCol,
-                item.exercise.isUnilateral && styles.setHeaderColUnilateral,
-                { color: theme.text.muted },
-              ]}
-            >
-              SET
-            </Text>
+          <View style={styles.tableSection}>
+            <View style={styles.tableHeaderRow}>
+              <Text
+                style={[
+                  typography.micro,
+                  styles.setHeaderCol,
+                  item.exercise.isUnilateral && styles.setHeaderColUnilateral,
+                  { color: theme.text.muted },
+                ]}
+              >
+                SET
+              </Text>
 
-            {mode === 'cardio' ? (
-              <View style={styles.cardioInputsCluster}>
-                <Text
-                  style={[
-                    typography.micro,
-                    styles.cardioDurHeader,
-                    { color: theme.text.muted },
-                  ]}
-                >
-                  MIN:SEC
-                </Text>
-                <Text
-                  style={[
-                    typography.micro,
-                    styles.cardioSubHeader,
-                    { color: theme.text.muted },
-                  ]}
-                >
-                  {globalDistanceUnit.toUpperCase()}
-                </Text>
-                <Text
-                  style={[
-                    typography.micro,
-                    styles.cardioSubHeader,
-                    { color: theme.text.muted },
-                  ]}
-                >
-                  INT.
-                </Text>
-              </View>
-            ) : (
-              <View style={styles.standardInputsCluster}>
-                <Text
-                  style={[
-                    typography.micro,
-                    styles.flexHeader,
-                    { color: theme.text.muted },
-                  ]}
-                >
-                  {mode === 'bodyweight'
-                    ? `+/- ${effectiveWeightUnit.toUpperCase()}`
-                    : mode === 'timed'
-                      ? `${effectiveWeightUnit.toUpperCase()} OPZ.`
-                      : effectiveWeightUnit.toUpperCase()}
-                </Text>
-                <Text
-                  style={[
-                    typography.micro,
-                    styles.flexHeader,
-                    { color: theme.text.muted },
-                  ]}
-                >
-                  {mode === 'timed' ? 'SEC' : 'RIP'}
-                </Text>
-              </View>
-            )}
+              {mode === 'cardio' ? (
+                <View style={styles.cardioInputsCluster}>
+                  <Text
+                    style={[
+                      typography.micro,
+                      styles.cardioDurHeader,
+                      { color: theme.text.muted },
+                    ]}
+                  >
+                    MIN:SEC
+                  </Text>
+                  <Text
+                    style={[
+                      typography.micro,
+                      styles.cardioSubHeader,
+                      { color: theme.text.muted },
+                    ]}
+                  >
+                    {globalDistanceUnit.toUpperCase()}
+                  </Text>
+                  <Text
+                    style={[
+                      typography.micro,
+                      styles.cardioSubHeader,
+                      { color: theme.text.muted },
+                    ]}
+                  >
+                    INT.
+                  </Text>
+                </View>
+              ) : (
+                <View style={styles.standardInputsCluster}>
+                  <Text
+                    style={[
+                      typography.micro,
+                      styles.flexHeader,
+                      { color: theme.text.muted },
+                    ]}
+                  >
+                    {mode === 'bodyweight'
+                      ? `+/- ${effectiveWeightUnit.toUpperCase()}`
+                      : mode === 'timed'
+                        ? `${effectiveWeightUnit.toUpperCase()} OPZ.`
+                        : effectiveWeightUnit.toUpperCase()}
+                  </Text>
+                  <Text
+                    style={[
+                      typography.micro,
+                      styles.flexHeader,
+                      { color: theme.text.muted },
+                    ]}
+                  >
+                    {mode === 'timed' ? 'SEC' : 'RIP'}
+                  </Text>
+                </View>
+              )}
 
-            <View style={styles.checkHeaderCol}>
-              <AppSymbol
-                name="checkmark"
-                size={11}
-                color={theme.text.muted}
-                weight="bold"
-              />
+              <View style={styles.checkHeaderCol}>
+                <AppSymbol
+                  name="checkmark"
+                  size={11}
+                  color={theme.text.muted}
+                  weight="bold"
+                />
+              </View>
             </View>
-          </View>
 
-          {/* Set Rows */}
-          <View style={styles.setsList}>
-            {item.sets.map((setRow, index) => (
-              <SetRowItem
-                key={setRow.id}
-                sessionExerciseId={item.id}
-                setItem={setRow}
-                displayIndex={displayIndices[index]}
-                previousSet={matchedPreviousSets[index]}
-                exercise={item.exercise}
-                weightUnit={effectiveWeightUnit}
-                distanceUnit={globalDistanceUnit}
-                userBodyWeightKg={userBodyWeightKg}
-                disabled={item.isSkipped}
-                toolbarSync={toolbarSync}
-                onFocusInput={onFocusInput}
-                onBlurInput={onBlurInput}
-                onDraftChange={onDraftChange}
-                onOpenSetTypeSheet={() => onOpenSetTypeSheet(setRow)}
-                onOpenRirMenu={() => openRirMenu(setRow)}
-                onToggleSide={() =>
-                  onUpdateSetFields(setRow.id, {
-                    side: getNextUnilateralSide(setRow.side),
-                  })
-                }
-                onCopyPrevious={(prev) => onCopyPrevious(setRow.id, prev)}
-                onUpdateFields={(patch) => onUpdateSetFields(setRow.id, patch)}
-                onToggleCompleted={() => handleToggleCompleted(setRow.id)}
-                onRequestDelete={() => handleRequestDeleteSet(setRow)}
-                onValidationError={handleValidationError}
-              />
-            ))}
+            {/* Set Rows with internal inset hairline separator */}
+            <View style={styles.setsList}>
+              {item.sets.map((setRow, index) => (
+                <View key={setRow.id}>
+                  <SetRowItem
+                    sessionExerciseId={item.id}
+                    setItem={setRow}
+                    displayIndex={displayIndices[index]}
+                    previousSet={matchedPreviousSets[index]}
+                    exercise={item.exercise}
+                    weightUnit={effectiveWeightUnit}
+                    distanceUnit={globalDistanceUnit}
+                    userBodyWeightKg={userBodyWeightKg}
+                    disabled={item.isSkipped}
+                    toolbarSync={toolbarSync}
+                    onFocusInput={onFocusInput}
+                    onBlurInput={onBlurInput}
+                    onDraftChange={onDraftChange}
+                    onOpenSetTypeSheet={() => onOpenSetTypeSheet(setRow)}
+                    onOpenRirMenu={() => openRirMenu(setRow)}
+                    onToggleSide={() =>
+                      onUpdateSetFields(setRow.id, {
+                        side: getNextUnilateralSide(setRow.side),
+                      })
+                    }
+                    onCopyPrevious={(prev) => onCopyPrevious(setRow.id, prev)}
+                    onUpdateFields={(patch) =>
+                      onUpdateSetFields(setRow.id, patch)
+                    }
+                    onCommitWeight={(weightKg, propagateDown) =>
+                      updateSetFieldsStore(
+                        item.id,
+                        setRow.id,
+                        { weightKg },
+                        { propagateWeightDown: propagateDown },
+                      )
+                    }
+                    onToggleCompleted={() => handleToggleCompleted(setRow.id)}
+                    onRequestDelete={() => handleRequestDeleteSet(setRow)}
+                    onValidationError={handleValidationError}
+                  />
+                  {index < item.sets.length - 1 ? (
+                    <View
+                      pointerEvents="none"
+                      style={[
+                        styles.setRowDivider,
+                        { backgroundColor: theme.surface.divider },
+                      ]}
+                    />
+                  ) : null}
+                </View>
+              ))}
+            </View>
           </View>
 
           {/* Add Set Button */}
@@ -2140,20 +2379,38 @@ export function ExerciseSessionCard({
           </Pressable>
         </>
       ) : null}
-    </SurfaceCard>
+      </SurfaceCard>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  cardOverflow: {
+    overflow: 'hidden',
+  },
+  completionWashClip: {
+    ...StyleSheet.absoluteFill,
+    borderRadius: radii.cardLarge,
+    ...continuousCurve,
+    overflow: 'hidden',
+  },
+  completionWashFill: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+  },
   skippedCard: {
     opacity: 0.56,
   },
   cardInner: {
-    padding: spacing.lg,
-    gap: spacing.md,
+    position: 'relative',
+    padding: 14,
+    gap: spacing.sm,
+    overflow: 'hidden',
   },
   headerBlock: {
-    gap: spacing.sm,
+    gap: 6,
   },
   headerRow: {
     flexDirection: 'row',
@@ -2170,7 +2427,7 @@ const styles = StyleSheet.create({
   },
   titleTextCluster: {
     flex: 1,
-    gap: 4,
+    gap: 3,
   },
   exerciseTitleText: {
     flexShrink: 1,
@@ -2190,12 +2447,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 7,
     paddingVertical: 2,
     borderRadius: radii.badge,
+    ...continuousCurve,
     borderWidth: 0.75,
   },
   skippedBadgePill: {
     paddingHorizontal: 7,
     paddingVertical: 2,
     borderRadius: radii.badge,
+    ...continuousCurve,
   },
   headerActionsCluster: {
     flexDirection: 'row',
@@ -2206,41 +2465,49 @@ const styles = StyleSheet.create({
     width: touchTargets.min,
     height: touchTargets.min,
     borderRadius: touchTargets.min / 2,
+    ...continuousCurve,
     alignItems: 'center',
     justifyContent: 'center',
   },
   quickControlsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
+    gap: 6,
   },
   restControlPill: {
+    alignSelf: 'flex-start',
     minHeight: touchTargets.min,
-    paddingHorizontal: spacing.md,
+    minWidth: touchTargets.min,
+    paddingHorizontal: 12,
     borderRadius: radii.pill,
+    ...continuousCurve,
     borderWidth: 0.5,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
+    gap: 5,
   },
   noteControlPill: {
-    flex: 1,
+    alignSelf: 'flex-start',
+    flexShrink: 1,
     minHeight: touchTargets.min,
-    paddingHorizontal: spacing.md,
+    minWidth: touchTargets.min,
+    paddingHorizontal: 12,
     borderRadius: radii.pill,
+    ...continuousCurve,
     borderWidth: 0.5,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 7,
+    gap: 6,
   },
   noteControlText: {
-    flex: 1,
+    flexShrink: 1,
   },
   noteEditorRow: {
     flexDirection: 'row',
     alignItems: 'center',
     borderRadius: radii.input,
+    ...continuousCurve,
     borderWidth: 1,
     paddingHorizontal: spacing.md,
     minHeight: touchTargets.min,
@@ -2252,15 +2519,19 @@ const styles = StyleSheet.create({
   },
   noteSaveBtn: {
     minHeight: touchTargets.min,
+    minWidth: touchTargets.min,
     paddingHorizontal: spacing.sm,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  tableSection: {
+    gap: 3,
+  },
   tableHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.xs,
+    gap: 6,
+    paddingHorizontal: 2,
   },
   setHeaderCol: {
     width: touchTargets.min,
@@ -2274,13 +2545,13 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
+    gap: 6,
   },
   cardioInputsCluster: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.xs + 2,
+    gap: 6,
   },
   flexHeader: {
     flex: 1,
@@ -2299,7 +2570,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   setsList: {
-    gap: spacing.sm,
+    gap: 0,
+  },
+  setRowDivider: {
+    height: StyleSheet.hairlineWidth,
+    marginHorizontal: 12,
+    marginVertical: 2,
   },
   childRowOuter: {
     flexDirection: 'row',
@@ -2314,7 +2590,7 @@ const styles = StyleSheet.create({
   },
   childConnectorBranch: {
     width: 10,
-    height: 26,
+    height: 24,
     borderLeftWidth: 1.5,
     borderBottomWidth: 1.5,
     borderBottomLeftRadius: 6,
@@ -2325,44 +2601,45 @@ const styles = StyleSheet.create({
   },
   swipeContainer: {
     position: 'relative',
-    borderRadius: radii.input + 2,
+    borderRadius: radii.input,
+    ...continuousCurve,
     overflow: 'hidden',
   },
   swipeDeleteBg: {
     ...StyleSheet.absoluteFill,
-    borderRadius: radii.input + 2,
     flexDirection: 'row',
     justifyContent: 'flex-end',
     alignItems: 'stretch',
+    paddingVertical: 2,
   },
   swipeDeleteBtn: {
-    width: SWIPE_ACTION_WIDTH,
+    width: SWIPE_ACTION_WIDTH - 4,
+    minWidth: touchTargets.min,
     minHeight: touchTargets.min,
+    borderRadius: radii.input,
+    ...continuousCurve,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 3,
-  },
-  swipeDeleteLabel: {
-    color: '#FFFFFF',
-    fontWeight: '700',
   },
   swipeForeground: {
-    borderRadius: radii.input + 2,
+    borderRadius: radii.input,
+    ...continuousCurve,
   },
   setRowWrapper: {
-    borderRadius: radii.input + 2,
-    paddingHorizontal: spacing.xs,
-    paddingVertical: spacing.xs,
-    gap: 4,
+    borderRadius: radii.input,
+    ...continuousCurve,
+    paddingHorizontal: 2,
+    paddingVertical: 4,
+    gap: 0,
   },
   setRowMain: {
     minHeight: touchTargets.min,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
+    gap: 6,
   },
   setRowMainUnilateral: {
-    gap: 6,
+    gap: 5,
   },
   setBadgeCluster: {
     width: touchTargets.min,
@@ -2377,7 +2654,8 @@ const styles = StyleSheet.create({
     minWidth: touchTargets.min,
     minHeight: touchTargets.min,
     paddingHorizontal: 6,
-    borderRadius: radii.input - 2,
+    borderRadius: radii.input,
+    ...continuousCurve,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -2385,14 +2663,16 @@ const styles = StyleSheet.create({
     minWidth: touchTargets.min,
     minHeight: touchTargets.min,
     paddingHorizontal: 5,
-    borderRadius: radii.input - 2,
+    borderRadius: radii.input,
+    ...continuousCurve,
     borderWidth: 0.5,
     alignItems: 'center',
     justifyContent: 'center',
   },
   cellInput: {
     minHeight: touchTargets.min,
-    borderRadius: radii.input - 2,
+    borderRadius: radii.input,
+    ...continuousCurve,
     borderWidth: 0.5,
     textAlign: 'center',
     fontSize: 15,
@@ -2413,37 +2693,59 @@ const styles = StyleSheet.create({
   checkButton: {
     width: touchTargets.min,
     height: touchTargets.min,
-    borderRadius: radii.input - 2,
+    borderRadius: radii.input,
+    ...continuousCurve,
     borderWidth: 0.75,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  previousMicroRowWrap: {
+  setSubRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
+    justifyContent: 'space-between',
+    columnGap: spacing.sm,
+    rowGap: 0,
+    paddingRight: 2,
   },
   previousMicroPressable: {
     minHeight: touchTargets.min,
     minWidth: touchTargets.min,
-    paddingHorizontal: spacing.xs,
     justifyContent: 'center',
+    alignItems: 'flex-start',
+    flexShrink: 1,
   },
-  metaBadgesRow: {
+  previousMicroChip: {
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: radii.badge,
+    ...continuousCurve,
+    maxWidth: '100%',
+  },
+  previousMicroStatic: {
+    minHeight: 26,
+    paddingHorizontal: 2,
+    paddingVertical: 3,
+    justifyContent: 'center',
+    flexShrink: 1,
+  },
+  metaBadgesCluster: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
-    gap: spacing.sm,
+    gap: spacing.xs + 2,
   },
   rirBadgeTouchTarget: {
     minHeight: touchTargets.min,
     minWidth: touchTargets.min,
     justifyContent: 'center',
-    alignItems: 'flex-start',
+    alignItems: 'center',
   },
   rirBadgePill: {
     paddingHorizontal: 8,
-    paddingVertical: 4,
+    paddingVertical: 3,
     borderRadius: radii.badge,
+    ...continuousCurve,
   },
   prPill: {
     flexDirection: 'row',
@@ -2452,10 +2754,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: radii.badge,
+    ...continuousCurve,
   },
   addSetButton: {
     minHeight: touchTargets.min,
     borderRadius: radii.pill,
+    ...continuousCurve,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',

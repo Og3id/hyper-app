@@ -24,6 +24,8 @@ import {
   linkSuperset as linkSupersetDb,
   removeSessionExercise,
   reorderSessionExercise,
+  reorderSessionExercises,
+  replaceSessionExercise as replaceSessionExerciseDb,
   restoreSessionSetAtomic,
   saveClockState,
   setSessionExerciseSkipped,
@@ -32,6 +34,7 @@ import {
   startSessionFromRoutine as startSessionFromRoutineDb,
   unlinkSuperset as unlinkSupersetDb,
   type StartSessionFromRoutineOptions,
+  type WarmupSetInsertInput,
   updateSessionExerciseNotes,
   updateSessionExerciseRestSec as updateSessionExerciseRestSecDb,
   updateSessionExerciseWeightUnit,
@@ -77,6 +80,7 @@ import {
   type VolumeExerciseInput,
 } from '@/domain/volume';
 import {
+  selectWeightCascadeTargetSetIds,
   validateDistanceM,
   validateDurationSec,
   validateIntensity,
@@ -84,6 +88,7 @@ import {
   validateReps,
   validateRir,
 } from '@/domain/validation';
+import { computeProgressiveWarmupRestSec } from '@/domain/warmup';
 import {
   cancelRestTimerNotification,
   playTimerCompleteFeedback,
@@ -141,6 +146,10 @@ export type SetFieldPatch = Pick<
   | 'parentSetId'
 >;
 
+export interface UpdateSetFieldsOptions {
+  readonly propagateWeightDown?: boolean;
+}
+
 interface ActiveSessionState {
   session: ActiveWorkoutSession | null;
   clock: ActiveClockState;
@@ -174,6 +183,11 @@ interface ActiveSessionState {
   addExercises: (exerciseIds: readonly string[]) => void;
   removeExercise: (sessionExerciseId: string) => void;
   reorderExercise: (sessionExerciseId: string, direction: 'up' | 'down') => void;
+  reorderExercises: (orderedExerciseIds: readonly string[]) => readonly string[];
+  replaceSessionExercise: (
+    sessionExerciseId: string,
+    newExerciseId: string,
+  ) => boolean;
   toggleExerciseSkipped: (sessionExerciseId: string) => void;
   updateExerciseNotes: (sessionExerciseId: string, notes: string | null) => void;
   setExerciseWeightUnitOverride: (
@@ -185,7 +199,7 @@ interface ActiveSessionState {
   unlinkSuperset: (sessionExerciseId: string) => void;
   insertWarmupSets: (
     sessionExerciseId: string,
-    warmupSets: readonly { readonly weightKg: number; readonly reps: number }[],
+    warmupSets: readonly WarmupSetInsertInput[],
     replaceUncompletedWarmups: boolean,
   ) => void;
 
@@ -201,6 +215,7 @@ interface ActiveSessionState {
     sessionExerciseId: string,
     setId: string,
     patch: SetFieldPatch,
+    options?: UpdateSetFieldsOptions,
   ) => void;
   copyPreviousSetValues: (
     sessionExerciseId: string,
@@ -853,6 +868,68 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
       set({ session: updated });
     },
 
+    reorderExercises: (orderedExerciseIds) => {
+      const state = get();
+      const current = state.session;
+      if (!current || orderedExerciseIds.length === 0) {
+        return [];
+      }
+      const result = reorderSessionExercises(current.id, orderedExerciseIds);
+      set({ session: result.session });
+      if (result.detachedSupersetGroupIds.length > 0) {
+        useUiPreviewStore.getState().showToast({
+          title: 'Ordine aggiornato',
+          subtitle: 'Superserie non adiacente scollegata',
+          symbol: 'link',
+          tone: 'neutral',
+        });
+      }
+      return result.detachedSupersetGroupIds;
+    },
+
+    replaceSessionExercise: (sessionExerciseId, newExerciseId) => {
+      const state = get();
+      const current = state.session;
+      if (!current) {
+        return false;
+      }
+      const existingItem = current.exercises.find(
+        (ex) => ex.id === sessionExerciseId,
+      );
+      if (!existingItem || existingItem.exerciseId === newExerciseId) {
+        return false;
+      }
+
+      const updated = replaceSessionExerciseDb(
+        current.id,
+        sessionExerciseId,
+        newExerciseId,
+        state.userBodyWeightKg,
+      );
+      const metrics = computeMetricsForSession(updated, state.userBodyWeightKg);
+      updateSessionTotals(
+        updated.id,
+        metrics.totalVolumeKg,
+        metrics.workingSetsCount,
+      );
+      set({ session: updated, metrics });
+
+      const replacedItem = updated.exercises.find(
+        (ex) => ex.id === sessionExerciseId,
+      );
+      triggerNotificationHaptic(
+        state.hapticsEnabled,
+        Haptics.NotificationFeedbackType.Success,
+      );
+      useUiPreviewStore.getState().showToast({
+        title: 'Esercizio sostituito',
+        subtitle: replacedItem?.exercise.name,
+        symbol: 'arrow.triangle.2.circlepath',
+        tone: 'positive',
+      });
+      return true;
+    },
+
     toggleExerciseSkipped: (sessionExerciseId) => {
       const current = get().session;
       if (!current) {
@@ -1283,7 +1360,7 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
       return true;
     },
 
-    updateSetFields: (sessionExerciseId, setId, patch) => {
+    updateSetFields: (sessionExerciseId, setId, patch, options) => {
       const current = get().session;
       if (!current) {
         return;
@@ -1344,6 +1421,26 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
         }
       }
 
+      const shouldPropagateWeight =
+        options?.propagateWeightDown === true &&
+        patch.weightKg !== undefined &&
+        patch.weightKg !== null;
+      const cascadeWeightKg = shouldPropagateWeight ? patch.weightKg : undefined;
+      const cascadeTargetIds = shouldPropagateWeight
+        ? selectWeightCascadeTargetSetIds(
+            exItem.sets.map((s) => (s.id === setId ? finalSet : s)),
+            setId,
+          )
+        : [];
+      const cascadeTargetIdSet = new Set(cascadeTargetIds);
+      const extraSetUpdates =
+        cascadeTargetIds.length > 0 && cascadeWeightKg !== undefined
+          ? cascadeTargetIds.map((targetId) => ({
+              setId: targetId,
+              patch: { weightKg: cascadeWeightKg },
+            }))
+          : undefined;
+
       const nowMs = Date.now();
       let nextSession: ActiveWorkoutSession = {
         ...current,
@@ -1352,7 +1449,18 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
           item.id === sessionExerciseId
             ? {
                 ...item,
-                sets: item.sets.map((s) => (s.id === setId ? finalSet : s)),
+                sets: item.sets.map((s) => {
+                  if (s.id === setId) {
+                    return finalSet;
+                  }
+                  if (
+                    cascadeWeightKg !== undefined &&
+                    cascadeTargetIdSet.has(s.id)
+                  ) {
+                    return { ...s, weightKg: cascadeWeightKg };
+                  }
+                  return s;
+                }),
               }
             : item,
         ),
@@ -1404,6 +1512,7 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
         sessionId: current.id,
         setId,
         patch: dbPatch,
+        extraSetUpdates,
         siblingPrUpdates,
         totals: affectsTotalsOrPrs
           ? {
@@ -1690,11 +1799,27 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
           }));
       }
 
+      let effectiveWarmupRestSec = updatedExerciseItem.warmupRestSec;
+      if (updatedSet.setType === 'W') {
+        const warmupSets = updatedExerciseItem.sets.filter(
+          (s) => s.setType === 'W',
+        );
+        const warmupStepIndex = warmupSets.findIndex(
+          (s) => s.id === updatedSet.id,
+        );
+        effectiveWarmupRestSec = computeProgressiveWarmupRestSec(
+          warmupStepIndex >= 0 ? warmupStepIndex : 0,
+          Math.max(1, warmupSets.length),
+          updatedExerciseItem.restSec,
+          updatedExerciseItem.warmupRestSec,
+        );
+      }
+
       const restDecision = resolveAutoStartRest({
         autoStartEnabled: state.autoStartRest,
         setType: updatedSet.setType,
         restSec: updatedExerciseItem.restSec,
-        warmupRestSec: updatedExerciseItem.warmupRestSec,
+        warmupRestSec: effectiveWarmupRestSec,
         myoRestSec: updatedExerciseItem.myoRestSec,
         hasPendingDropChildren,
         supersetGroupId: updatedExerciseItem.supersetGroupId,

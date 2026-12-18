@@ -24,6 +24,7 @@ import { getTimerSnapshot, type ClockMode } from '@/domain/clock';
 import { useActiveSessionStore } from '@/store/activeSessionStore';
 import { useAppTheme } from '@/store/themeStore';
 import {
+  continuousCurve,
   radii,
   spacing,
   touchTargets,
@@ -121,6 +122,10 @@ export function LiquidGlassTimerDock({
       : timerSnapshot.remainingMs;
   const displayProgressRatio =
     clock.timerStatus === 'idle' ? 1 : timerSnapshot.progress;
+  const clampedProgressPct = Math.max(
+    0,
+    Math.min(100, displayProgressRatio * 100),
+  );
 
   const hasStopwatchElapsed = clock.stopwatchAccumulatedMs > 0;
 
@@ -270,177 +275,178 @@ export function LiquidGlassTimerDock({
   );
 
   const dockBody = (
-    <View style={styles.dockInner}>
-      <View style={styles.topBarRow}>
-        {modeSwitcher}
+    <View style={styles.dockClipBox}>
+      <View style={styles.dockInner}>
+        <View style={styles.topBarRow}>
+          {modeSwitcher}
 
-        {clock.mode === 'timer' && clock.timerStatus !== 'idle' ? (
-          <View style={styles.topRightCluster}>
-            {isTimerFinalWindow && warningWindow > 0 ? (
-              <Text style={[typography.micro, { color: theme.accent.warning }]}>
-                {`ULTIMI ${warningWindow}S`}
-              </Text>
-            ) : null}
-
-            <Pressable
-              onPress={handleTimerSkip}
-              accessibilityRole="button"
-              accessibilityLabel="Salta e reimposta timer"
-              style={({ pressed }) => [
-                styles.skipPill,
-                { opacity: pressed ? 0.65 : 1 },
+          {clock.mode === 'timer' && clock.timerStatus !== 'idle' ? (
+            <View style={styles.topRightCluster}>
+              <Pressable
+                onPress={handleTimerSkip}
+                accessibilityRole="button"
+                accessibilityLabel="Salta e reimposta timer"
+                style={({ pressed }) => [
+                  styles.skipPill,
+                  { opacity: pressed ? 0.65 : 1 },
+                ]}
+              >
+                <AppSymbol
+                  name="forward.end.fill"
+                  size={12}
+                  color={theme.text.secondary}
+                  weight="semibold"
+                />
+                <Text
+                  style={[typography.micro, { color: theme.text.secondary }]}
+                >
+                  Salta
+                </Text>
+              </Pressable>
+            </View>
+          ) : (
+            <Text
+              style={[
+                typography.micro,
+                {
+                  color:
+                    dockTone === 'warning'
+                      ? theme.accent.warning
+                      : dockTone === 'rest'
+                        ? theme.accent.rest
+                        : theme.text.muted,
+                },
               ]}
             >
-              <AppSymbol
-                name="forward.end.fill"
-                size={12}
-                color={theme.text.secondary}
-                weight="semibold"
-              />
-              <Text style={[typography.micro, { color: theme.text.secondary }]}>
-                Salta
-              </Text>
-            </Pressable>
-          </View>
-        ) : (
-          <Text
-            style={[
-              typography.micro,
-              {
-                color:
-                  dockTone === 'warning'
-                    ? theme.accent.warning
-                    : dockTone === 'rest'
-                      ? theme.accent.rest
-                      : theme.text.muted,
-              },
-            ]}
-          >
-            {clock.mode === 'timer'
-              ? isTimerFinalWindow && warningWindow > 0
-                ? `ULTIMI ${warningWindow}S`
-                : isTimerResting
+              {clock.mode === 'timer'
+                ? isTimerResting
                   ? 'RECUPERO'
                   : 'PRONTO'
-              : clock.stopwatchStatus === 'running'
-                ? 'IN CORSO'
-                : 'FERMO'}
-          </Text>
+                : clock.stopwatchStatus === 'running'
+                  ? 'IN CORSO'
+                  : 'FERMO'}
+            </Text>
+          )}
+        </View>
+
+        {clock.mode === 'timer' ? (
+          <View style={styles.controlsRow}>
+            <LiquidGlassButton
+              variant="compact"
+              tone="neutral"
+              label="-15s"
+              monoLabel
+              accessibilityLabel="Riduci recupero di 15 secondi"
+              onPress={() => handleTimerAdjust(-15)}
+            />
+
+            <Pressable
+              onPress={handleTimerToggle}
+              accessibilityRole="button"
+              accessibilityLabel={
+                clock.timerStatus === 'running'
+                  ? 'Metti in pausa il timer'
+                  : 'Avvia il timer di recupero'
+              }
+              style={({ pressed }) => [
+                styles.centerTimerPressable,
+                { opacity: pressed ? 0.78 : 1 },
+              ]}
+            >
+              <View style={styles.centerTimerTop}>
+                <AppSymbol
+                  name={
+                    clock.timerStatus === 'running' ? 'pause.fill' : 'play.fill'
+                  }
+                  size={15}
+                  color={dockAccentColor}
+                  weight="bold"
+                />
+                <MonoText variant="displayTimer" color={dockAccentColor}>
+                  {formatClockMs(displayTimerMs, true)}
+                </MonoText>
+              </View>
+            </Pressable>
+
+            <LiquidGlassButton
+              variant="compact"
+              tone="neutral"
+              label="+15s"
+              monoLabel
+              accessibilityLabel="Aumenta recupero di 15 secondi"
+              onPress={() => handleTimerAdjust(15)}
+            />
+          </View>
+        ) : (
+          <View style={styles.controlsRow}>
+            <View style={styles.stopwatchDisplay}>
+              <StopwatchTimeDisplay
+                status={clock.stopwatchStatus}
+                startedAtMs={clock.stopwatchStartedAtMs}
+                accumulatedMs={clock.stopwatchAccumulatedMs}
+                color={theme.text.primary}
+              />
+            </View>
+
+            <View style={styles.stopwatchActions}>
+              {clock.stopwatchStatus === 'idle' && hasStopwatchElapsed ? (
+                <LiquidGlassButton
+                  variant="compact"
+                  tone="neutral"
+                  icon="arrow.counterclockwise"
+                  label="Reset"
+                  accessibilityLabel="Azzera cronometro"
+                  onPress={handleStopwatchReset}
+                />
+              ) : null}
+
+              <LiquidGlassButton
+                variant="pill"
+                tone={
+                  clock.stopwatchStatus === 'running' ? 'danger' : 'success'
+                }
+                icon={
+                  clock.stopwatchStatus === 'running'
+                    ? 'stop.fill'
+                    : 'play.fill'
+                }
+                label={clock.stopwatchStatus === 'running' ? 'Stop' : 'Avvia'}
+                accessibilityLabel={
+                  clock.stopwatchStatus === 'running'
+                    ? 'Ferma cronometro'
+                    : 'Avvia cronometro'
+                }
+                onPress={handleStopwatchToggle}
+              />
+            </View>
+          </View>
         )}
       </View>
 
       {clock.mode === 'timer' ? (
-        <View style={styles.controlsRow}>
-          <LiquidGlassButton
-            variant="compact"
-            tone="neutral"
-            label="-15s"
-            monoLabel
-            accessibilityLabel="Riduci recupero di 15 secondi"
-            onPress={() => handleTimerAdjust(-15)}
-          />
-
-          <Pressable
-            onPress={handleTimerToggle}
-            accessibilityRole="button"
-            accessibilityLabel={
-              clock.timerStatus === 'running'
-                ? 'Metti in pausa il timer'
-                : 'Avvia il timer di recupero'
-            }
-            style={({ pressed }) => [
-              styles.centerTimerPressable,
-              { opacity: pressed ? 0.78 : 1 },
+        <View
+          pointerEvents="none"
+          style={[
+            styles.progressTrack,
+            {
+              backgroundColor: theme.isDark
+                ? 'rgba(255, 255, 255, 0.12)'
+                : '#E2E8F0',
+            },
+          ]}
+        >
+          <View
+            style={[
+              styles.progressFill,
+              {
+                width: `${clampedProgressPct}%`,
+                backgroundColor:
+                  dockTone === 'neutral' ? theme.text.primary : dockAccentColor,
+              },
             ]}
-          >
-            <View style={styles.centerTimerTop}>
-              <AppSymbol
-                name={
-                  clock.timerStatus === 'running' ? 'pause.fill' : 'play.fill'
-                }
-                size={15}
-                color={dockAccentColor}
-                weight="bold"
-              />
-              <MonoText variant="displayTimer" color={dockAccentColor}>
-                {formatClockMs(displayTimerMs, true)}
-              </MonoText>
-            </View>
-
-            <View
-              style={[
-                styles.progressTrack,
-                {
-                  backgroundColor: theme.isDark
-                    ? 'rgba(255, 255, 255, 0.14)'
-                    : '#E2E8F0',
-                },
-              ]}
-            >
-              <View
-                style={[
-                  styles.progressFill,
-                  {
-                    width: `${displayProgressRatio * 100}%`,
-                    backgroundColor:
-                      dockTone === 'neutral'
-                        ? theme.text.primary
-                        : dockAccentColor,
-                  },
-                ]}
-              />
-            </View>
-          </Pressable>
-
-          <LiquidGlassButton
-            variant="compact"
-            tone="neutral"
-            label="+15s"
-            monoLabel
-            accessibilityLabel="Aumenta recupero di 15 secondi"
-            onPress={() => handleTimerAdjust(15)}
           />
         </View>
-      ) : (
-        <View style={styles.controlsRow}>
-          <View style={styles.stopwatchDisplay}>
-            <StopwatchTimeDisplay
-              status={clock.stopwatchStatus}
-              startedAtMs={clock.stopwatchStartedAtMs}
-              accumulatedMs={clock.stopwatchAccumulatedMs}
-              color={theme.text.primary}
-            />
-          </View>
-
-          <View style={styles.stopwatchActions}>
-            {clock.stopwatchStatus === 'idle' && hasStopwatchElapsed ? (
-              <LiquidGlassButton
-                variant="compact"
-                tone="neutral"
-                icon="arrow.counterclockwise"
-                label="Reset"
-                accessibilityLabel="Azzera cronometro"
-                onPress={handleStopwatchReset}
-              />
-            ) : null}
-
-            <LiquidGlassButton
-              variant="pill"
-              tone={clock.stopwatchStatus === 'running' ? 'danger' : 'success'}
-              icon={
-                clock.stopwatchStatus === 'running' ? 'stop.fill' : 'play.fill'
-              }
-              label={clock.stopwatchStatus === 'running' ? 'Stop' : 'Avvia'}
-              accessibilityLabel={
-                clock.stopwatchStatus === 'running'
-                  ? 'Ferma cronometro'
-                  : 'Avvia cronometro'
-              }
-              onPress={handleStopwatchToggle}
-            />
-          </View>
-        </View>
-      )}
+      ) : null}
     </View>
   );
 
@@ -507,18 +513,27 @@ const styles = StyleSheet.create({
     elevation: 12,
   },
   dockGlass: {
-    borderRadius: 28,
+    borderRadius: radii.cardLarge,
+    ...continuousCurve,
     overflow: 'hidden',
   },
   dockFallback: {
-    borderRadius: 28,
+    borderRadius: radii.cardLarge,
+    ...continuousCurve,
+    overflow: 'hidden',
+  },
+  dockClipBox: {
+    position: 'relative',
+    width: '100%',
+    borderRadius: radii.cardLarge,
+    ...continuousCurve,
     overflow: 'hidden',
   },
   dockInner: {
     paddingHorizontal: spacing.md,
-    paddingTop: spacing.sm + 2,
-    paddingBottom: spacing.md,
-    gap: spacing.sm + 2,
+    paddingTop: spacing.xs + 2,
+    paddingBottom: spacing.sm + 6,
+    gap: spacing.xs + 2,
   },
   topBarRow: {
     flexDirection: 'row',
@@ -536,6 +551,7 @@ const styles = StyleSheet.create({
     minWidth: touchTargets.min,
     paddingHorizontal: 12,
     borderRadius: radii.pill,
+    ...continuousCurve,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -551,6 +567,7 @@ const styles = StyleSheet.create({
     minWidth: touchTargets.min,
     paddingHorizontal: 10,
     borderRadius: radii.pill,
+    ...continuousCurve,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -568,7 +585,6 @@ const styles = StyleSheet.create({
     minHeight: touchTargets.sessionControl,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
     paddingHorizontal: spacing.xs,
   },
   centerTimerTop: {
@@ -578,15 +594,16 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   progressTrack: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
     width: '100%',
-    maxWidth: 132,
-    height: 3.5,
-    borderRadius: radii.pill,
+    height: 5,
     overflow: 'hidden',
   },
   progressFill: {
     height: '100%',
-    borderRadius: radii.pill,
   },
   stopwatchDisplay: {
     flex: 1,

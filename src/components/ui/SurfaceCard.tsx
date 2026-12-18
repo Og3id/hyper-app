@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { useAppTheme } from '@/store/themeStore';
-import { layoutMetrics, radii } from '@/theme/tokens';
+import { continuousCurve, layoutMetrics, radii } from '@/theme/tokens';
 
 export interface SurfaceCardProps {
   children: ReactNode;
@@ -52,6 +52,7 @@ export function SurfaceCard({
 const styles = StyleSheet.create({
   container: {
     overflow: 'hidden',
+    ...continuousCurve,
   },
   padded: {
     padding: layoutMetrics.cardPadding,

@@ -27,6 +27,7 @@ import {
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
 import { useAppTheme } from '@/store/themeStore';
 import {
+  continuousCurve,
   layoutMetrics,
   radii,
   spacing,
@@ -489,18 +490,19 @@ const styles = StyleSheet.create({
   },
   optionCard: {
     borderRadius: radii.input,
+    ...continuousCurve,
     borderWidth: 0.75,
     overflow: 'hidden',
   },
   optionRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    minHeight: touchTargets.sessionControl + 4,
+    minHeight: touchTargets.sessionControl,
     paddingRight: spacing.xs,
   },
   optionSelectArea: {
     flex: 1,
-    minHeight: touchTargets.sessionControl + 4,
+    minHeight: touchTargets.sessionControl,
     paddingLeft: spacing.md,
     paddingRight: spacing.sm,
     flexDirection: 'row',
@@ -511,6 +513,7 @@ const styles = StyleSheet.create({
     width: 30,
     height: 30,
     borderRadius: radii.badge,
+    ...continuousCurve,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -522,6 +525,7 @@ const styles = StyleSheet.create({
     width: touchTargets.min,
     height: touchTargets.min,
     borderRadius: touchTargets.min / 2,
+    ...continuousCurve,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -544,6 +548,7 @@ const styles = StyleSheet.create({
     flex: 1,
     minHeight: touchTargets.min,
     borderRadius: radii.pill,
+    ...continuousCurve,
     borderWidth: 0.5,
     paddingHorizontal: spacing.md,
     flexDirection: 'row',

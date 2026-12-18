@@ -12,7 +12,7 @@ import type { SFSymbol } from 'sf-symbols-typescript';
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { LiquidGlassSurface } from '@/components/ui/LiquidGlassSurface';
 import { useAppTheme } from '@/store/themeStore';
-import { radii, touchTargets } from '@/theme/tokens';
+import { continuousCurve, radii, touchTargets } from '@/theme/tokens';
 
 export interface IconButtonProps {
   icon: SFSymbol;
@@ -176,6 +176,7 @@ const styles = StyleSheet.create({
   base: {
     alignItems: 'center',
     justifyContent: 'center',
+    ...continuousCurve,
   },
   centeredFill: {
     flex: 1,

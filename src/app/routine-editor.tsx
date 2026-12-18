@@ -56,6 +56,7 @@ import { useSettingsStore } from '@/store/settingsStore';
 import { useAppTheme } from '@/store/themeStore';
 import { useUiPreviewStore } from '@/store/uiPreviewStore';
 import {
+  continuousCurve,
   layoutMetrics,
   radii,
   spacing,
@@ -956,6 +957,7 @@ export default function RoutineEditorScreen() {
                       <RoutineExerciseEditorCard
                         key={item.id}
                         item={item}
+                        exerciseNumber={globalIndex + 1}
                         isFirst={globalIndex === 0}
                         isLast={globalIndex === exercises.length - 1}
                         canLinkSuperset={exercises.length >= 2}
@@ -1238,6 +1240,7 @@ const styles = StyleSheet.create({
     minHeight: touchTargets.min,
     minWidth: 74,
     borderRadius: radii.pill,
+    ...continuousCurve,
     paddingHorizontal: spacing.lg,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1247,25 +1250,27 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingHorizontal: layoutMetrics.screenPaddingHorizontal,
-    paddingTop: spacing.lg,
-    gap: spacing.xl,
+    paddingTop: spacing.md,
+    gap: spacing.lg,
   },
   formStack: {
-    gap: spacing.md,
+    gap: spacing.sm + 2,
   },
   fieldGroup: {
-    gap: spacing.xs + 2,
+    gap: 4,
   },
   inputBox: {
     minHeight: touchTargets.sessionControl,
     borderRadius: radii.input,
+    ...continuousCurve,
     borderWidth: 0.75,
     paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm + 2,
+    paddingVertical: spacing.sm,
   },
   folderSelectorRow: {
     minHeight: touchTargets.sessionControl,
     borderRadius: radii.input,
+    ...continuousCurve,
     borderWidth: 0.75,
     paddingHorizontal: spacing.md,
     flexDirection: 'row',
@@ -1280,14 +1285,15 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   notesBox: {
-    minHeight: 72,
+    minHeight: 68,
     borderRadius: radii.input,
+    ...continuousCurve,
     borderWidth: 0.75,
     paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm + 2,
+    paddingVertical: spacing.sm,
   },
   exercisesSection: {
-    gap: spacing.md,
+    gap: spacing.sm + 2,
   },
   sectionHeaderRow: {
     paddingHorizontal: 2,
@@ -1301,6 +1307,7 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 24,
+    ...continuousCurve,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1312,7 +1319,7 @@ const styles = StyleSheet.create({
     maxWidth: 300,
   },
   groupsStack: {
-    gap: spacing.md,
+    gap: spacing.sm + 2,
   },
   singleWrap: {
     width: '100%',
@@ -1320,7 +1327,7 @@ const styles = StyleSheet.create({
   supersetGroupRow: {
     flexDirection: 'row',
     alignItems: 'stretch',
-    gap: spacing.sm,
+    gap: spacing.xs + 2,
   },
   supersetRail: {
     width: 3,
@@ -1332,14 +1339,15 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   addExercisesButton: {
-    minHeight: touchTargets.sessionControl + 4,
+    minHeight: touchTargets.sessionControl,
     borderRadius: radii.pill,
+    ...continuousCurve,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing.xs + 2,
     paddingHorizontal: spacing.xl,
-    marginTop: spacing.xs,
+    marginTop: 2,
   },
   addExercisesLabel: {
     fontWeight: '700',
@@ -1391,8 +1399,9 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   partnerRow: {
-    minHeight: touchTargets.sessionControl + 4,
+    minHeight: touchTargets.sessionControl,
     borderRadius: radii.input,
+    ...continuousCurve,
     borderWidth: 0.5,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,

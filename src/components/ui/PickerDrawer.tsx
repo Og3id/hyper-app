@@ -30,7 +30,13 @@ import {
 } from '@/components/ui/IOSWheelPicker';
 import { MonoText } from '@/components/ui/MonoText';
 import { useAppTheme } from '@/store/themeStore';
-import { radii, spacing, touchTargets, typography } from '@/theme/tokens';
+import {
+  continuousCurve,
+  radii,
+  spacing,
+  touchTargets,
+  typography,
+} from '@/theme/tokens';
 
 export interface MultiSelectOption<T extends string = string> {
   readonly value: T;
@@ -232,7 +238,6 @@ export function PickerDrawer<T extends string | number = string>(
 
           <Pressable
             onPress={handleClose}
-            hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
             accessibilityRole="button"
             accessibilityLabel="Conferma e chiudi selettore"
             style={({ pressed }) => [
@@ -401,6 +406,7 @@ const styles = StyleSheet.create({
   drawerSurface: {
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
+    ...continuousCurve,
     overflow: 'hidden',
     shadowColor: '#000000',
     shadowOffset: { width: 0, height: -8 },
@@ -448,6 +454,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 2,
     borderRadius: radii.pill,
+    ...continuousCurve,
   },
   toolbarActions: {
     flexDirection: 'row',
@@ -456,15 +463,17 @@ const styles = StyleSheet.create({
   },
   clearActionButton: {
     minHeight: touchTargets.min,
+    minWidth: touchTargets.min,
     paddingHorizontal: spacing.sm,
     alignItems: 'center',
     justifyContent: 'center',
   },
   doneButton: {
-    minHeight: 36,
-    minWidth: 64,
+    minHeight: touchTargets.min,
+    minWidth: 68,
     paddingHorizontal: 16,
     borderRadius: radii.pill,
+    ...continuousCurve,
     alignItems: 'center',
     justifyContent: 'center',
   },

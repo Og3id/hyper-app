@@ -18,7 +18,7 @@ import { AppSymbol } from '@/components/ui/AppSymbol';
 import { LiquidGlassSurface } from '@/components/ui/LiquidGlassSurface';
 import { useAppTheme } from '@/store/themeStore';
 import { useUiPreviewStore } from '@/store/uiPreviewStore';
-import { radii, spacing, typography } from '@/theme/tokens';
+import { continuousCurve, radii, spacing, typography } from '@/theme/tokens';
 
 const AUTO_DISMISS_MS = 2800;
 
@@ -205,6 +205,7 @@ const styles = StyleSheet.create({
     width: 30,
     height: 30,
     borderRadius: 15,
+    ...continuousCurve,
     alignItems: 'center',
     justifyContent: 'center',
   },

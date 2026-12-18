@@ -12,6 +12,10 @@ import {
 } from '@/domain/clock';
 import { estimateE1RM, type HistoricalBest } from '@/domain/prs';
 import { parseTargetSetsJson } from '@/domain/routines';
+import {
+  normalizeReorderedExercises,
+  sanitizeSetsForExerciseReplacement,
+} from '@/domain/sessionReorder';
 import { calculateDropSetWeightKg } from '@/domain/sessionTools';
 import { roundClean, type WeightUnit } from '@/domain/units';
 import {
@@ -182,6 +186,10 @@ export interface UpdateSessionSetAtomicParams {
   readonly sessionId: string;
   readonly setId: string;
   readonly patch: SessionSetUpdatePatch;
+  readonly extraSetUpdates?: readonly {
+    readonly setId: string;
+    readonly patch: SessionSetUpdatePatch;
+  }[];
   readonly siblingPrUpdates?: readonly {
     readonly setId: string;
     readonly flags: SessionPrFlagsPatch;
@@ -1321,6 +1329,169 @@ export function reorderSessionExercise(
   return updated;
 }
 
+export interface ReorderSessionExercisesResult {
+  readonly session: ActiveWorkoutSession;
+  readonly detachedSupersetGroupIds: readonly string[];
+}
+
+export function reorderSessionExercises(
+  sessionId: string,
+  orderedExerciseIds: readonly string[],
+): ReorderSessionExercisesResult {
+  const db = getDatabase();
+  const nowMs = Date.now();
+  let detachedSupersetGroupIds: readonly string[] = [];
+
+  db.withTransactionSync(() => {
+    const existing = db.getAllSync<{
+      id: string;
+      superset_group_id: string | null;
+    }>(
+      `SELECT id, superset_group_id
+       FROM session_exercises
+       WHERE session_id = ?
+       ORDER BY sort_order ASC;`,
+      [sessionId],
+    );
+
+    if (existing.length === 0) {
+      return;
+    }
+
+    const normalized = normalizeReorderedExercises(
+      existing.map((row) => ({
+        id: row.id,
+        supersetGroupId: row.superset_group_id,
+      })),
+      orderedExerciseIds,
+    );
+
+    detachedSupersetGroupIds = normalized.detachedSupersetGroupIds;
+
+    for (const entry of normalized.entries) {
+      db.runSync(
+        `UPDATE session_exercises
+         SET sort_order = ?, superset_group_id = ?
+         WHERE id = ? AND session_id = ?;`,
+        [entry.sortOrder, entry.supersetGroupId, entry.id, sessionId],
+      );
+    }
+
+    touchSessionUpdatedAt(sessionId, nowMs);
+  });
+
+  const updated = loadSessionById(sessionId);
+  if (!updated) {
+    throw new Error('Sessione attiva non trovata.');
+  }
+  return {
+    session: updated,
+    detachedSupersetGroupIds,
+  };
+}
+
+export function replaceSessionExercise(
+  sessionId: string,
+  sessionExerciseId: string,
+  newExerciseId: string,
+  userBodyWeightKg: number | null,
+): ActiveWorkoutSession {
+  const db = getDatabase();
+  const nowMs = Date.now();
+
+  db.withTransactionSync(() => {
+    const existingExRow = db.getFirstSync<SessionExerciseRow>(
+      'SELECT * FROM session_exercises WHERE id = ? AND session_id = ?;',
+      [sessionExerciseId, sessionId],
+    );
+    if (!existingExRow) {
+      return;
+    }
+
+    if (existingExRow.exercise_id === newExerciseId) {
+      return;
+    }
+
+    const oldExercise = getExerciseById(existingExRow.exercise_id);
+    const newExercise = getExerciseById(newExerciseId);
+    if (!oldExercise || !newExercise) {
+      throw new Error('Esercizio non trovato nel catalogo.');
+    }
+
+    const setRows = db.getAllSync<SessionSetRow>(
+      `SELECT *
+       FROM session_sets
+       WHERE session_exercise_id = ?
+       ORDER BY set_order ASC;`,
+      [sessionExerciseId],
+    );
+
+    const mappedSets = setRows.map(mapSetRow);
+    const sanitizedSets = sanitizeSetsForExerciseReplacement({
+      sets: mappedSets,
+      fromMode: oldExercise.trackingMode,
+      toMode: newExercise.trackingMode,
+      toIsUnilateral: newExercise.isUnilateral,
+      userBodyWeightKg,
+    });
+
+    // Preserve sort_order, rest_sec, superset_group_id, notes, weight_unit_override, is_skipped
+    db.runSync(
+      `UPDATE session_exercises
+       SET exercise_id = ?
+       WHERE id = ? AND session_id = ?;`,
+      [newExerciseId, sessionExerciseId, sessionId],
+    );
+
+    for (const s of sanitizedSets) {
+      db.runSync(
+        `UPDATE session_sets
+         SET parent_set_id = ?,
+             set_type = ?,
+             side = ?,
+             weight_kg = ?,
+             reps = ?,
+             rir = ?,
+             duration_sec = ?,
+             distance_m = ?,
+             intensity_value = ?,
+             is_completed = ?,
+             completed_at_ms = ?,
+             is_pr_weight = ?,
+             is_pr_e1rm = ?,
+             is_pr_set_volume = ?
+         WHERE id = ? AND session_exercise_id = ?;`,
+        [
+          s.parentSetId,
+          s.setType,
+          s.side,
+          s.weightKg,
+          s.reps,
+          s.rir,
+          s.durationSec,
+          s.distanceM,
+          s.intensityValue,
+          s.isCompleted ? 1 : 0,
+          s.completedAtMs,
+          s.isPrWeight ? 1 : 0,
+          s.isPrE1rm ? 1 : 0,
+          s.isPrSetVolume ? 1 : 0,
+          s.id,
+          sessionExerciseId,
+        ],
+      );
+    }
+
+    touchSessionUpdatedAt(sessionId, nowMs);
+  });
+
+  const updated = loadSessionById(sessionId);
+  if (!updated) {
+    throw new Error('Sessione attiva non trovata.');
+  }
+  return updated;
+}
+
 export function setSessionExerciseSkipped(
   sessionId: string,
   sessionExerciseId: string,
@@ -1712,10 +1883,18 @@ export function addMyoRepSet(
   return updated;
 }
 
+export interface WarmupSetInsertInput {
+  readonly weightKg?: number | null;
+  readonly reps?: number | null;
+  readonly durationSec?: number | null;
+  readonly distanceM?: number | null;
+  readonly intensityValue?: number | null;
+}
+
 export function insertWarmupSets(
   sessionId: string,
   sessionExerciseId: string,
-  warmupSets: readonly { readonly weightKg: number; readonly reps: number }[],
+  warmupSets: readonly WarmupSetInsertInput[],
   replaceUncompletedWarmups: boolean,
 ): ActiveWorkoutSession {
   const db = getDatabase();
@@ -1732,6 +1911,7 @@ export function insertWarmupSets(
 
     const exerciseMeta = getExerciseById(exRow.exercise_id);
     const defaultSide: Side = exerciseMeta?.isUnilateral ? 'left' : 'both';
+    const mode = exerciseMeta?.trackingMode ?? 'strength';
 
     if (replaceUncompletedWarmups) {
       db.runSync(
@@ -1760,6 +1940,58 @@ export function insertWarmupSets(
       const preset = warmupSets[i];
       const newId = generateUuidV4();
       insertedIds.push(newId);
+
+      const safeWeightKg =
+        mode === 'cardio'
+          ? null
+          : preset.weightKg !== undefined &&
+              preset.weightKg !== null &&
+              Number.isFinite(preset.weightKg)
+            ? mode === 'bodyweight' || mode === 'timed'
+              ? preset.weightKg === 0
+                ? null
+                : roundClean(preset.weightKg, 2)
+              : roundClean(preset.weightKg, 2)
+            : null;
+
+      const safeReps =
+        mode === 'timed' || mode === 'cardio'
+          ? null
+          : preset.reps !== undefined &&
+              preset.reps !== null &&
+              Number.isFinite(preset.reps) &&
+              preset.reps > 0
+            ? Math.max(1, Math.round(preset.reps))
+            : null;
+
+      const safeDurationSec =
+        mode === 'timed' || mode === 'cardio'
+          ? preset.durationSec !== undefined &&
+            preset.durationSec !== null &&
+            Number.isFinite(preset.durationSec) &&
+            preset.durationSec > 0
+            ? Math.max(1, Math.round(preset.durationSec))
+            : null
+          : null;
+
+      const safeDistanceM =
+        mode === 'cardio' &&
+        preset.distanceM !== undefined &&
+        preset.distanceM !== null &&
+        Number.isFinite(preset.distanceM) &&
+        preset.distanceM > 0
+          ? roundClean(preset.distanceM, 1)
+          : null;
+
+      const safeIntensityValue =
+        mode === 'cardio' &&
+        preset.intensityValue !== undefined &&
+        preset.intensityValue !== null &&
+        Number.isFinite(preset.intensityValue) &&
+        preset.intensityValue >= 0
+          ? roundClean(preset.intensityValue, 2)
+          : null;
+
       db.runSync(
         `INSERT INTO session_sets (
           id,
@@ -1779,14 +2011,17 @@ export function insertWarmupSets(
           is_pr_weight,
           is_pr_e1rm,
           is_pr_set_volume
-        ) VALUES (?, ?, NULL, ?, 'W', ?, ?, ?, NULL, NULL, NULL, NULL, 0, NULL, 0, 0, 0);`,
+        ) VALUES (?, ?, NULL, ?, 'W', ?, ?, ?, NULL, ?, ?, ?, 0, NULL, 0, 0, 0);`,
         [
           newId,
           sessionExerciseId,
           remaining.length + i,
           defaultSide,
-          roundClean(preset.weightKg, 2),
-          Math.max(1, Math.round(preset.reps)),
+          safeWeightKg,
+          safeReps,
+          safeDurationSec,
+          safeDistanceM,
+          safeIntensityValue,
         ],
       );
     }
@@ -2049,6 +2284,15 @@ export function updateSessionSetAtomic(
 
   db.withTransactionSync(() => {
     runUpdateSessionSetQuery(params.setId, params.patch);
+
+    if (params.extraSetUpdates) {
+      for (const extra of params.extraSetUpdates) {
+        if (extra.setId === params.setId) {
+          continue;
+        }
+        runUpdateSessionSetQuery(extra.setId, extra.patch);
+      }
+    }
 
     if (params.siblingPrUpdates) {
       for (const sibling of params.siblingPrUpdates) {

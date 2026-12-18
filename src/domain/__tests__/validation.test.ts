@@ -5,8 +5,11 @@ import {
   getCompatibleTrackingModes,
   isTrackingEquipmentCompatible,
   parseNumericInput,
+  sanitizeDecimalInput,
+  sanitizeIntegerInput,
   sanitizeNumericText,
   sanitizeSecondaryMuscles,
+  selectWeightCascadeTargetSetIds,
   validateBodyWeightKg,
   validateCustomExercise,
   validateDistanceM,
@@ -178,15 +181,66 @@ describe('validatori decimali', () => {
   });
 });
 
-describe('sanitizeNumericText', () => {
-  it('rimuove caratteri non ammessi e virgole nei campi interi', () => {
-    expect(sanitizeNumericText('1,2a3', { decimal: false })).toBe('123');
-    expect(sanitizeNumericText('-5', { decimal: false })).toBe('5');
+describe('sanitizeIntegerInput', () => {
+  it('mantiene solo cifre e rimuove zeri iniziali non validi', () => {
+    expect(sanitizeIntegerInput('')).toBe('');
+    expect(sanitizeIntegerInput('0')).toBe('0');
+    expect(sanitizeIntegerInput('00')).toBe('0');
+    expect(sanitizeIntegerInput('000')).toBe('0');
+    expect(sanitizeIntegerInput('050')).toBe('50');
+    expect(sanitizeIntegerInput('012')).toBe('12');
+    expect(sanitizeIntegerInput('007')).toBe('7');
+    expect(sanitizeIntegerInput('105')).toBe('105');
+    expect(sanitizeIntegerInput('-05')).toBe('5');
+    expect(sanitizeIntegerInput('1,2a3')).toBe('123');
+  });
+});
+
+describe('sanitizeDecimalInput', () => {
+  it('rimuove zeri iniziali superflui preservando gli zeri prima della virgola o del punto', () => {
+    expect(sanitizeDecimalInput('050')).toBe('50');
+    expect(sanitizeDecimalInput('005,5')).toBe('5,5');
+    expect(sanitizeDecimalInput('00,5')).toBe('0,5');
+    expect(sanitizeDecimalInput('0,5')).toBe('0,5');
+    expect(sanitizeDecimalInput('0.25')).toBe('0.25');
+    expect(sanitizeDecimalInput('00')).toBe('0');
+    expect(sanitizeDecimalInput('0')).toBe('0');
+    expect(sanitizeDecimalInput('000.75')).toBe('0.75');
   });
 
-  it('mantiene un solo separatore decimale', () => {
+  it('gestisce segno negativo solo quando allowNegative è true e blocca doppi segni', () => {
+    expect(sanitizeDecimalInput('-050', { allowNegative: true })).toBe('-50');
+    expect(sanitizeDecimalInput('-0,5', { allowNegative: true })).toBe('-0,5');
+    expect(sanitizeDecimalInput('-00,5', { allowNegative: true })).toBe('-0,5');
+    expect(sanitizeDecimalInput('--050', { allowNegative: true })).toBe('-50');
+    expect(sanitizeDecimalInput('-', { allowNegative: true })).toBe('-');
+    expect(sanitizeDecimalInput('2-0', { allowNegative: true })).toBe('20');
+    expect(sanitizeDecimalInput('-050')).toBe('50');
+    expect(sanitizeDecimalInput('-0,5')).toBe('0,5');
+  });
+
+  it('blocca doppi separatori, caratteri non numerici e applica maxDecimals', () => {
+    expect(sanitizeDecimalInput('12,5,3')).toBe('12,53');
+    expect(sanitizeDecimalInput('12.5,3')).toBe('12.53');
+    expect(sanitizeDecimalInput('012,5abc')).toBe('12,5');
+    expect(sanitizeDecimalInput('12,345', { maxDecimals: 2 })).toBe('12,34');
+    expect(sanitizeDecimalInput('007.899', { maxDecimals: 1 })).toBe('7.8');
+  });
+});
+
+describe('sanitizeNumericText', () => {
+  it('rimuove caratteri non ammessi, virgole nei campi interi e zeri iniziali superflui', () => {
+    expect(sanitizeNumericText('1,2a3', { decimal: false })).toBe('123');
+    expect(sanitizeNumericText('-5', { decimal: false })).toBe('5');
+    expect(sanitizeNumericText('050', { decimal: false })).toBe('50');
+    expect(sanitizeNumericText('00', { decimal: false })).toBe('0');
+  });
+
+  it('mantiene un solo separatore decimale e rimuove zeri iniziali superflui', () => {
     expect(sanitizeNumericText('12,5,3', { decimal: true })).toBe('12,53');
     expect(sanitizeNumericText('-12', { decimal: true })).toBe('12');
+    expect(sanitizeNumericText('005,5', { decimal: true })).toBe('5,5');
+    expect(sanitizeNumericText('00,5', { decimal: true })).toBe('0,5');
   });
 
   it('consente il segno meno solo se richiesto', () => {
@@ -194,8 +248,48 @@ describe('sanitizeNumericText', () => {
       sanitizeNumericText('-20,5', { decimal: true, allowNegative: true }),
     ).toBe('-20,5');
     expect(
+      sanitizeNumericText('-050', { decimal: true, allowNegative: true }),
+    ).toBe('-50');
+    expect(
       sanitizeNumericText('2-0', { decimal: true, allowNegative: true }),
     ).toBe('20');
+  });
+});
+
+describe('selectWeightCascadeTargetSetIds', () => {
+  const sampleSets = [
+    { id: 'w1', setOrder: 0, setType: 'W' as const, isCompleted: false },
+    { id: 'n1', setOrder: 1, setType: 'N' as const, isCompleted: true },
+    { id: 'n2', setOrder: 2, setType: 'N' as const, isCompleted: false },
+    { id: 'd1', setOrder: 3, setType: 'D' as const, isCompleted: false },
+    { id: 'n3', setOrder: 4, setType: 'N' as const, isCompleted: true },
+    { id: 'm1', setOrder: 5, setType: 'M' as const, isCompleted: false },
+    { id: 'w2', setOrder: 6, setType: 'W' as const, isCompleted: false },
+    { id: 'f1', setOrder: 7, setType: 'F' as const, isCompleted: false },
+  ];
+
+  it('propaga da serie di lavoro (N/M/F) solo alle serie sottostanti N/M/F non completate, saltando W, D e completate', () => {
+    expect(selectWeightCascadeTargetSetIds(sampleSets, 'n2')).toEqual([
+      'm1',
+      'f1',
+    ]);
+    expect(selectWeightCascadeTargetSetIds(sampleSets, 'n1')).toEqual([
+      'n2',
+      'm1',
+      'f1',
+    ]);
+    expect(selectWeightCascadeTargetSetIds(sampleSets, 'm1')).toEqual(['f1']);
+    expect(selectWeightCascadeTargetSetIds(sampleSets, 'f1')).toEqual([]);
+  });
+
+  it('non propaga mai se la serie modificata è riscaldamento (W) o drop-set (D)', () => {
+    expect(selectWeightCascadeTargetSetIds(sampleSets, 'w1')).toEqual([]);
+    expect(selectWeightCascadeTargetSetIds(sampleSets, 'd1')).toEqual([]);
+    expect(selectWeightCascadeTargetSetIds(sampleSets, 'w2')).toEqual([]);
+  });
+
+  it('restituisce lista vuota per serie inesistente', () => {
+    expect(selectWeightCascadeTargetSetIds(sampleSets, 'missing')).toEqual([]);
   });
 });
 

@@ -1,7 +1,14 @@
 import * as Haptics from 'expo-haptics';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useRef, useState } from 'react';
+import {
+  Alert,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -16,6 +23,7 @@ import type {
   ExerciseFilterCategory,
   MuscleGroupId,
 } from '@/domain/exerciseFilters';
+import { areTrackingModesCompatible } from '@/domain/sessionReorder';
 import { useExerciseFilters } from '@/hooks/useExerciseFilters';
 import { useActiveSessionStore } from '@/store/activeSessionStore';
 import { useExerciseStore } from '@/store/exerciseStore';
@@ -34,11 +42,24 @@ export default function ExercisePickerModal() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { theme } = useAppTheme();
-  const params = useLocalSearchParams<{ target?: string }>();
+  const params = useLocalSearchParams<{
+    target?: string;
+    mode?: string;
+    sessionExerciseId?: string;
+  }>();
   const isRoutineTarget = params.target === 'routine-editor';
+  const replaceSessionExerciseId =
+    params.mode === 'replace' && typeof params.sessionExerciseId === 'string'
+      ? params.sessionExerciseId
+      : null;
+  const isReplaceMode =
+    replaceSessionExerciseId !== null && replaceSessionExerciseId.length > 0;
 
   const session = useActiveSessionStore((state) => state.session);
   const addExercises = useActiveSessionStore((state) => state.addExercises);
+  const replaceSessionExercise = useActiveSessionStore(
+    (state) => state.replaceSessionExercise,
+  );
   const editorExistingExerciseIds = useRoutineStore(
     (state) => state.editorExistingExerciseIds,
   );
@@ -51,6 +72,11 @@ export default function ExercisePickerModal() {
   const [openPickerFilter, setOpenPickerFilter] =
     useState<ExerciseFilterCategory | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const isSubmittingRef = useRef(false);
+
+  const replaceTargetItem = isReplaceMode
+    ? session?.exercises.find((item) => item.id === replaceSessionExerciseId)
+    : undefined;
 
   const getSelectedValuesForPickerCategory = (
     category: ExerciseFilterCategory | null,
@@ -86,15 +112,81 @@ export default function ExercisePickerModal() {
     : (session?.exercises.map((item) => item.exerciseId) ?? []);
 
   const handleToggleSelect = (id: string) => {
+    if (isReplaceMode) {
+      if (replaceTargetItem && id === replaceTargetItem.exerciseId) {
+        return;
+      }
+      setSelectedIds((prev) => (prev[0] === id ? [] : [id]));
+      return;
+    }
     setSelectedIds((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
     );
   };
 
+  const executeReplace = (sessionExerciseId: string, newExerciseId: string) => {
+    replaceSessionExercise(sessionExerciseId, newExerciseId);
+    router.back();
+  };
+
   const handleConfirm = () => {
-    if (selectedIds.length === 0) {
+    if (selectedIds.length === 0 || isSubmittingRef.current) {
       return;
     }
+
+    if (isReplaceMode) {
+      if (!replaceTargetItem) {
+        router.back();
+        return;
+      }
+      const nextExerciseId = selectedIds[0];
+      if (!nextExerciseId || nextExerciseId === replaceTargetItem.exerciseId) {
+        return;
+      }
+      const nextExercise = allExercises.find((e) => e.id === nextExerciseId);
+      if (!nextExercise) {
+        return;
+      }
+
+      const compatible = areTrackingModesCompatible(
+        replaceTargetItem.exercise.trackingMode,
+        nextExercise.trackingMode,
+      );
+      const hasCompletedSets = replaceTargetItem.sets.some(
+        (s) => s.isCompleted,
+      );
+
+      if (!compatible && hasCompletedSets) {
+        isSubmittingRef.current = true;
+        Alert.alert(
+          'Modello di tracciamento diverso',
+          `Stai sostituendo "${replaceTargetItem.exercise.name}" con "${nextExercise.name}". Le serie già completate verranno adattate al nuovo modello senza dati incoerenti. Vuoi continuare?`,
+          [
+            {
+              text: 'Annulla',
+              style: 'cancel',
+              onPress: () => {
+                isSubmittingRef.current = false;
+              },
+            },
+            {
+              text: 'Sostituisci',
+              style: 'destructive',
+              onPress: () => {
+                executeReplace(replaceTargetItem.id, nextExerciseId);
+              },
+            },
+          ],
+        );
+        return;
+      }
+
+      isSubmittingRef.current = true;
+      executeReplace(replaceTargetItem.id, nextExerciseId);
+      return;
+    }
+
+    isSubmittingRef.current = true;
     if (isRoutineTarget) {
       submitPickedExercisesForEditor(selectedIds);
     } else {
@@ -128,10 +220,15 @@ export default function ExercisePickerModal() {
         <View style={styles.topHeader}>
           <View style={styles.titleBlock}>
             <Text style={[typography.micro, { color: theme.text.secondary }]}>
-              CATALOGO ESERCIZI
+              {isReplaceMode ? 'SOSTITUISCI ESERCIZIO' : 'CATALOGO ESERCIZI'}
             </Text>
-            <Text style={[typography.h1, { color: theme.text.primary }]}>
-              Aggiungi Esercizi
+            <Text
+              numberOfLines={1}
+              style={[typography.h1, { color: theme.text.primary }]}
+            >
+              {isReplaceMode
+                ? (replaceTargetItem?.exercise.name ?? 'Sostituisci Esercizio')
+                : 'Aggiungi Esercizi'}
             </Text>
           </View>
 
@@ -187,9 +284,11 @@ export default function ExercisePickerModal() {
             accessibilityState={{ disabled: selectedIds.length === 0 }}
             accessibilityLabel={
               selectedIds.length > 0
-                ? isRoutineTarget
-                  ? `Aggiungi ${selectedIds.length} esercizi alla seduta`
-                  : `Aggiungi ${selectedIds.length} esercizi alla sessione`
+                ? isReplaceMode
+                  ? 'Conferma sostituzione esercizio'
+                  : isRoutineTarget
+                    ? `Aggiungi ${selectedIds.length} esercizi alla seduta`
+                    : `Aggiungi ${selectedIds.length} esercizi alla sessione`
                 : 'Seleziona almeno un esercizio'
             }
             style={({ pressed }) => [
@@ -207,7 +306,7 @@ export default function ExercisePickerModal() {
             ]}
           >
             <AppSymbol
-              name="plus"
+              name={isReplaceMode ? 'arrow.triangle.2.circlepath' : 'plus'}
               size={15}
               color={theme.button.primaryText}
               weight="bold"
@@ -219,9 +318,9 @@ export default function ExercisePickerModal() {
                 { color: theme.button.primaryText },
               ]}
             >
-              Aggiungi
+              {isReplaceMode ? 'Sostituisci' : 'Aggiungi'}
             </Text>
-            {selectedIds.length > 0 ? (
+            {!isReplaceMode && selectedIds.length > 0 ? (
               <MonoText
                 variant="body"
                 color={theme.button.primaryText}

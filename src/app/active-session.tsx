@@ -26,6 +26,7 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ExerciseSessionCard } from '@/components/session/ExerciseSessionCard';
+import { ReorderExercisesList } from '@/components/session/ReorderExercisesList';
 import {
   SessionKeyboardToolbar,
   type FocusedSessionInput,
@@ -61,6 +62,7 @@ import { useSettingsStore } from '@/store/settingsStore';
 import { useAppTheme } from '@/store/themeStore';
 import { useUiPreviewStore } from '@/store/uiPreviewStore';
 import {
+  continuousCurve,
   layoutMetrics,
   radii,
   spacing,
@@ -131,8 +133,8 @@ export default function ActiveSessionScreen() {
     (state) => state.setSessionScreenOpen,
   );
   const removeExercise = useActiveSessionStore((state) => state.removeExercise);
-  const reorderExercise = useActiveSessionStore(
-    (state) => state.reorderExercise,
+  const reorderExercises = useActiveSessionStore(
+    (state) => state.reorderExercises,
   );
   const toggleExerciseSkipped = useActiveSessionStore(
     (state) => state.toggleExerciseSkipped,
@@ -191,8 +193,11 @@ export default function ActiveSessionScreen() {
   } | null>(null);
   const [undoDeleteSnapshot, setUndoDeleteSnapshot] =
     useState<DeletedSetUndoSnapshot | null>(null);
+  const [isReorderMode, setIsReorderMode] = useState(false);
 
   const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const reorderDraftIdsRef = useRef<readonly string[]>([]);
+  const replaceNavLockRef = useRef(0);
 
   useEffect(() => {
     return () => {
@@ -301,6 +306,47 @@ export default function ActiveSessionScreen() {
     Keyboard.dismiss();
     triggerLightHaptic();
     router.push('/exercise-picker-modal');
+  };
+
+  const handleEnterReorderMode = () => {
+    if (!session || session.exercises.length < 2) {
+      return;
+    }
+    Keyboard.dismiss();
+    setFocusedInput(null);
+    setRestPickerExerciseId(null);
+    setSupersetSourceExerciseId(null);
+    setSetTypeSheetTarget(null);
+    reorderDraftIdsRef.current = session.exercises.map((ex) => ex.id);
+    triggerLightHaptic();
+    setIsReorderMode(true);
+  };
+
+  const handleFinishReorderMode = () => {
+    triggerLightHaptic();
+    const draftIds = reorderDraftIdsRef.current;
+    if (draftIds.length > 0) {
+      reorderExercises(draftIds);
+    }
+    setIsReorderMode(false);
+  };
+
+  const handleReplaceExercise = (sessionExerciseId: string) => {
+    const now = Date.now();
+    if (now - replaceNavLockRef.current < 650) {
+      return;
+    }
+    replaceNavLockRef.current = now;
+    Keyboard.dismiss();
+    setFocusedInput(null);
+    triggerLightHaptic();
+    router.push({
+      pathname: '/exercise-picker-modal',
+      params: {
+        mode: 'replace',
+        sessionExerciseId,
+      },
+    });
   };
 
   const handleOpenExerciseDetail = (exerciseId: string) => {
@@ -626,88 +672,148 @@ export default function ActiveSessionScreen() {
           style={styles.flex}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
-          {/* Compact Top Bar */}
-          <View
-            style={[
-              styles.headerBar,
-              {
-                paddingTop: insets.top + spacing.sm,
-                borderBottomColor: theme.surface.border,
-                borderBottomWidth: theme.surface.borderWidth,
-              },
-            ]}
-          >
-            <LiquidGlassButton
-              variant="circle"
-              size="md"
-              tone="neutral"
-              icon="chevron.down"
-              iconSize={17}
-              iconWeight="bold"
-              accessibilityLabel="Riduci sessione a pillola"
-              onPress={handleMinimize}
-            />
-
-            <View style={styles.headerCenter}>
-              <View style={styles.headerMetricsRow}>
-                <MonoText
-                  variant="h2"
-                  color={theme.text.primary}
-                  style={styles.durationDigits}
-                >
-                  {formatElapsedMs(elapsedMs)}
-                </MonoText>
-                <View
-                  style={[
-                    styles.headerDot,
-                    { backgroundColor: theme.surface.borderHighlight },
-                  ]}
-                />
-                <MonoText variant="caption" color={theme.text.secondary}>
-                  {formatWeight(metrics.totalVolumeKg, globalWeightUnit, 0)}
-                </MonoText>
-              </View>
-              <Text
-                numberOfLines={1}
-                style={[typography.micro, { color: theme.text.muted }]}
-              >
-                {session.title.toUpperCase()} • {metrics.workingSetsCount} SERIE
-              </Text>
-            </View>
-
-            <Pressable
-              onPress={handleFinishPress}
-              accessibilityRole="button"
-              accessibilityLabel="Termina allenamento"
-              style={({ pressed }) => [
-                styles.finishButton,
+          {/* Compact Top Bar (Normal vs iOS Reorder Mode) */}
+          {isReorderMode ? (
+            <View
+              style={[
+                styles.headerBar,
                 {
-                  backgroundColor: theme.button.primaryBg,
-                  opacity: pressed ? 0.85 : 1,
+                  paddingTop: insets.top + spacing.sm,
+                  borderBottomColor: theme.surface.border,
+                  borderBottomWidth: theme.surface.borderWidth,
                 },
               ]}
             >
-              <Text
-                style={[
-                  typography.caption,
-                  styles.finishButtonText,
-                  { color: theme.button.primaryText },
+              <View style={styles.reorderHeaderTitleWrap}>
+                <Text
+                  numberOfLines={1}
+                  style={[typography.h2, { color: theme.text.primary }]}
+                >
+                  Riordina esercizi
+                </Text>
+                <Text
+                  numberOfLines={1}
+                  style={[typography.micro, { color: theme.text.secondary }]}
+                >
+                  {totalExercises} ESERCIZI · TRASCINA PER SPOSTARE
+                </Text>
+              </View>
+
+              <Pressable
+                onPress={handleFinishReorderMode}
+                accessibilityRole="button"
+                accessibilityLabel="Fine riordino esercizi"
+                style={({ pressed }) => [
+                  styles.finishButton,
+                  {
+                    backgroundColor: theme.button.primaryBg,
+                    opacity: pressed ? 0.85 : 1,
+                  },
                 ]}
               >
-                Termina
-              </Text>
-            </Pressable>
-          </View>
+                <Text
+                  style={[
+                    typography.caption,
+                    styles.finishButtonText,
+                    { color: theme.button.primaryText },
+                  ]}
+                >
+                  Fine
+                </Text>
+              </Pressable>
+            </View>
+          ) : (
+            <View
+              style={[
+                styles.headerBar,
+                {
+                  paddingTop: insets.top + spacing.sm,
+                  borderBottomColor: theme.surface.border,
+                  borderBottomWidth: theme.surface.borderWidth,
+                },
+              ]}
+            >
+              <LiquidGlassButton
+                variant="circle"
+                size="md"
+                tone="neutral"
+                icon="chevron.down"
+                iconSize={17}
+                iconWeight="bold"
+                accessibilityLabel="Riduci sessione a pillola"
+                onPress={handleMinimize}
+              />
 
-          {/* Main Scrollable Exercise List */}
-          <ScrollView
-            contentContainerStyle={[
-              styles.scrollContent,
-              { paddingBottom: scrollBottomPadding },
-            ]}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-          >
+              <View style={styles.headerCenter}>
+                <View style={styles.headerMetricsRow}>
+                  <MonoText
+                    variant="h2"
+                    color={theme.text.primary}
+                    style={styles.durationDigits}
+                  >
+                    {formatElapsedMs(elapsedMs)}
+                  </MonoText>
+                  <View
+                    style={[
+                      styles.headerDot,
+                      { backgroundColor: theme.surface.borderHighlight },
+                    ]}
+                  />
+                  <MonoText variant="caption" color={theme.text.secondary}>
+                    {formatWeight(metrics.totalVolumeKg, globalWeightUnit, 0)}
+                  </MonoText>
+                </View>
+                <Text
+                  numberOfLines={1}
+                  style={[typography.micro, { color: theme.text.muted }]}
+                >
+                  {session.title.toUpperCase()} • {metrics.workingSetsCount} SERIE
+                </Text>
+              </View>
+
+              <Pressable
+                onPress={handleFinishPress}
+                accessibilityRole="button"
+                accessibilityLabel="Termina allenamento"
+                style={({ pressed }) => [
+                  styles.finishButton,
+                  {
+                    backgroundColor: theme.button.primaryBg,
+                    opacity: pressed ? 0.85 : 1,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    typography.caption,
+                    styles.finishButtonText,
+                    { color: theme.button.primaryText },
+                  ]}
+                >
+                  Termina
+                </Text>
+              </Pressable>
+            </View>
+          )}
+
+          {/* Main Exercise List or iOS Reorder Mode */}
+          {isReorderMode ? (
+            <ReorderExercisesList
+              items={session.exercises}
+              bottomPadding={Math.max(insets.bottom, spacing.xl) + spacing.lg}
+              onOrderChange={(nextIds) => {
+                reorderDraftIdsRef.current = nextIds;
+              }}
+            />
+          ) : (
+            <ScrollView
+              contentContainerStyle={[
+                styles.scrollContent,
+                { paddingBottom: scrollBottomPadding },
+              ]}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+            >
             {session.exercises.length === 0 ? (
               <SurfaceCard style={styles.emptyCard}>
                 <View style={styles.emptyInner}>
@@ -780,15 +886,11 @@ export default function ActiveSessionScreen() {
                   group.supersetGroupId !== null && group.items.length >= 2;
 
                 const renderCard = (item: (typeof session.exercises)[number]) => {
-                  const globalIdx = session.exercises.findIndex(
-                    (ex) => ex.id === item.id,
-                  );
                   return (
                     <ExerciseSessionCard
                       key={item.id}
                       item={item}
-                      isFirst={globalIdx === 0}
-                      isLast={globalIdx === totalExercises - 1}
+                      canReorder={totalExercises >= 2}
                       canLinkSuperset={totalExercises >= 2}
                       supersetBadge={supersetBadges[item.id]}
                       globalWeightUnit={globalWeightUnit}
@@ -811,8 +913,8 @@ export default function ActiveSessionScreen() {
                         updateExerciseNotes(item.id, notes)
                       }
                       onToggleSkipped={() => toggleExerciseSkipped(item.id)}
-                      onMoveUp={() => reorderExercise(item.id, 'up')}
-                      onMoveDown={() => reorderExercise(item.id, 'down')}
+                      onEnterReorderMode={handleEnterReorderMode}
+                      onReplaceExercise={() => handleReplaceExercise(item.id)}
                       onRemoveExercise={() => removeExercise(item.id)}
                       onAddSet={() => addSet(item.id)}
                       onDeleteSet={(setId, options) =>
@@ -919,9 +1021,10 @@ export default function ActiveSessionScreen() {
               </Pressable>
             </View>
           </ScrollView>
+          )}
 
           {/* Discrete 3s Bottom Undo Toast for Swipe-to-Delete */}
-          {undoDeleteSnapshot ? (
+          {!isReorderMode && undoDeleteSnapshot ? (
             <View
               pointerEvents="box-none"
               style={[styles.undoToastWrap, { bottom: dockBottomInset + 132 }]}
@@ -994,18 +1097,20 @@ export default function ActiveSessionScreen() {
           ) : null}
 
           {/* Anchored UTC Liquid Glass Timer / Stopwatch Dock */}
-          <View
-            pointerEvents="box-none"
-            style={[styles.dockOverlay, { bottom: dockBottomInset }]}
-          >
-            <LiquidGlassTimerDock />
-          </View>
+          {!isReorderMode ? (
+            <View
+              pointerEvents="box-none"
+              style={[styles.dockOverlay, { bottom: dockBottomInset }]}
+            >
+              <LiquidGlassTimerDock />
+            </View>
+          ) : null}
         </KeyboardAvoidingView>
       ) : null}
 
       {/* iOS Native Keyboard Accessory Toolbar */}
       <SessionKeyboardToolbar
-        focusedInput={focusedInput}
+        focusedInput={isReorderMode ? null : focusedInput}
         onSyncDraft={handleSyncDraft}
       />
 
@@ -1224,6 +1329,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 2,
   },
+  reorderHeaderTitleWrap: {
+    flex: 1,
+    gap: 2,
+  },
   headerMetricsRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1241,6 +1350,7 @@ const styles = StyleSheet.create({
     minHeight: touchTargets.min,
     paddingHorizontal: spacing.lg,
     borderRadius: radii.pill,
+    ...continuousCurve,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1249,22 +1359,22 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingHorizontal: layoutMetrics.screenPaddingHorizontal,
-    paddingTop: spacing.lg,
-    gap: spacing.lg,
+    paddingTop: spacing.md,
+    gap: spacing.md,
   },
   supersetGroupRow: {
     flexDirection: 'row',
     alignItems: 'stretch',
-    gap: spacing.sm,
+    gap: spacing.xs + 2,
   },
   supersetRail: {
-    width: 3.5,
+    width: 3,
     borderRadius: 2,
     marginVertical: spacing.sm,
   },
   supersetCardsStack: {
     flex: 1,
-    gap: spacing.sm + 2,
+    gap: spacing.sm,
   },
   emptyCard: {
     marginTop: spacing.sm,
@@ -1291,13 +1401,14 @@ const styles = StyleSheet.create({
     marginBottom: spacing.md,
   },
   footerActions: {
-    gap: spacing.md,
-    marginTop: spacing.xs,
+    gap: spacing.sm + 2,
+    marginTop: 2,
   },
   primaryAddButton: {
     width: '100%',
-    minHeight: touchTargets.sessionControl + 2,
+    minHeight: touchTargets.sessionControl,
     borderRadius: radii.pill,
+    ...continuousCurve,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1311,6 +1422,7 @@ const styles = StyleSheet.create({
     width: '100%',
     minHeight: touchTargets.sessionControl,
     borderRadius: radii.pill,
+    ...continuousCurve,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1340,7 +1452,8 @@ const styles = StyleSheet.create({
     paddingLeft: spacing.md,
     paddingRight: spacing.xs + 2,
     paddingVertical: spacing.xs + 2,
-    borderRadius: radii.card - 4,
+    borderRadius: radii.cardCompact,
+    ...continuousCurve,
     borderWidth: 1,
     shadowColor: '#000000',
     shadowOffset: { width: 0, height: 8 },
@@ -1366,6 +1479,7 @@ const styles = StyleSheet.create({
     minWidth: 84,
     paddingHorizontal: spacing.md,
     borderRadius: radii.pill,
+    ...continuousCurve,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1421,8 +1535,9 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   partnerRow: {
-    minHeight: touchTargets.sessionControl + 4,
+    minHeight: touchTargets.sessionControl,
     borderRadius: radii.input,
+    ...continuousCurve,
     borderWidth: 0.5,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,

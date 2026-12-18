@@ -19,9 +19,16 @@ import { LiquidGlassSurface } from '@/components/ui/LiquidGlassSurface';
 import { MonoText } from '@/components/ui/MonoText';
 import { getTimerSnapshot } from '@/domain/clock';
 import { useActiveSessionStore } from '@/store/activeSessionStore';
+import { useSettingsStore } from '@/store/settingsStore';
 import { useAppTheme } from '@/store/themeStore';
-import { layoutMetrics, radii, spacing, typography } from '@/theme/tokens';
-import type { ActiveWorkoutSession } from '@/types/domain';
+import { continuousCurve, spacing, typography } from '@/theme/tokens';
+import type { ActiveWorkoutSession, SessionExerciseItem } from '@/types/domain';
+
+const MINI_BAR_CIRCLE_DIAMETER = 44;
+const MINI_BAR_CIRCLE_RADIUS = MINI_BAR_CIRCLE_DIAMETER / 2; // 22 pt
+const MINI_BAR_PADDING = 6;
+const MINI_BAR_OUTER_RADIUS = MINI_BAR_CIRCLE_RADIUS + MINI_BAR_PADDING; // 28 pt
+const MINI_BAR_OUTER_HEIGHT = MINI_BAR_CIRCLE_DIAMETER + MINI_BAR_PADDING * 2; // 56 pt
 
 function formatCountdown(remainingMs: number): string {
   const totalSeconds = Math.ceil(Math.max(0, remainingMs) / 1000);
@@ -41,18 +48,33 @@ function formatSessionDuration(elapsedMs: number): string {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
-function getActiveExerciseLabel(session: ActiveWorkoutSession): string {
+function getActiveExerciseItem(
+  session: ActiveWorkoutSession,
+): SessionExerciseItem | undefined {
   const nextActive = session.exercises.find(
     (ex) => !ex.isSkipped && ex.sets.some((s) => !s.isCompleted),
   );
   if (nextActive) {
-    return nextActive.exercise.name;
+    return nextActive;
   }
-  const lastExercise = session.exercises[session.exercises.length - 1];
-  if (lastExercise) {
-    return lastExercise.exercise.name;
+  return session.exercises[session.exercises.length - 1];
+}
+
+function getActiveExerciseLabel(session: ActiveWorkoutSession): string {
+  const active = getActiveExerciseItem(session);
+  return active ? active.exercise.name : session.title;
+}
+
+function resolveMiniBarRestDurationSec(session: ActiveWorkoutSession): number {
+  const active = getActiveExerciseItem(session);
+  if (active && Number.isFinite(active.restSec) && active.restSec > 0) {
+    return Math.round(active.restSec);
   }
-  return session.title;
+  const defaultRest = useSettingsStore.getState().settings.default_rest_sec;
+  if (Number.isFinite(defaultRest) && defaultRest > 0) {
+    return Math.round(defaultRest);
+  }
+  return 90;
 }
 
 function useLiveSessionPillState() {
@@ -60,6 +82,7 @@ function useLiveSessionPillState() {
   const clock = useActiveSessionStore((state) => state.clock);
   const metrics = useActiveSessionStore((state) => state.metrics);
   const restWarningSec = useActiveSessionStore((state) => state.restWarningSec);
+  const startTimer = useActiveSessionStore((state) => state.startTimer);
   const toggleTimerPause = useActiveSessionStore(
     (state) => state.toggleTimerPause,
   );
@@ -92,22 +115,29 @@ function useLiveSessionPillState() {
   const timerSnapshot = getTimerSnapshot(clock, nowMs, warningSec);
   const showRestCountdown =
     isTimerActive && !timerSnapshot.isFinished && timerSnapshot.remainingMs > 0;
+  const isTimerRunning = showRestCountdown && clock.timerStatus === 'running';
   const elapsedMs = Math.max(0, nowMs - session.startedAtMs);
+
+  const handleToggleOrStartTimer = () => {
+    setNowMs(Date.now());
+    if (showRestCountdown) {
+      toggleTimerPause();
+    } else {
+      startTimer(resolveMiniBarRestDurationSec(session));
+    }
+  };
 
   return {
     title: getActiveExerciseLabel(session),
-    subtitle: showRestCountdown
-      ? clock.timerStatus === 'paused'
-        ? 'Recupero in pausa'
-        : 'Recupero in corso'
-      : `${session.title} • ${metrics.completedSetsCount} serie`,
+    subtitle: `${session.title} • ${metrics.completedSetsCount} serie`,
     displayTime: showRestCountdown
       ? formatCountdown(timerSnapshot.remainingMs)
       : formatSessionDuration(elapsedMs),
     showRestCountdown,
+    isTimerRunning,
     timerStatus: clock.timerStatus,
     isWarningWindow: showRestCountdown && timerSnapshot.isWarning,
-    toggleTimerPause,
+    handleToggleOrStartTimer,
   };
 }
 
@@ -124,16 +154,14 @@ function SessionPillBody({ compact }: { compact: boolean }) {
   const timerAccentColor = state.showRestCountdown
     ? state.isWarningWindow
       ? theme.accent.warning
-      : state.timerStatus === 'paused'
-        ? theme.text.secondary
-        : theme.accent.rest
+      : state.isTimerRunning
+        ? theme.accent.rest
+        : theme.text.secondary
     : theme.accent.positive;
 
-  const statusSymbol: SFSymbol = state.showRestCountdown
-    ? state.timerStatus === 'paused'
-      ? 'pause.fill'
-      : 'timer'
-    : 'dumbbell.fill';
+  const rightActionSymbol: SFSymbol = state.isTimerRunning
+    ? 'pause.fill'
+    : 'play.fill';
 
   const navigateToActiveSession = () => {
     const now = Date.now();
@@ -154,42 +182,35 @@ function SessionPillBody({ compact }: { compact: boolean }) {
     navigateToActiveSession();
   };
 
-  const handleQuickAction = () => {
+  const handleTimerQuickAction = () => {
     if (Platform.OS !== 'web') {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     }
-    if (state.showRestCountdown) {
-      state.toggleTimerPause();
-    } else {
-      navigateToActiveSession();
-    }
+    state.handleToggleOrStartTimer();
   };
 
   return (
-    <View style={[styles.row, compact && styles.rowCompact]}>
+    <View style={styles.row}>
       <Pressable
         onPress={handleOpenSession}
-        hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
         accessibilityRole="button"
-        accessibilityLabel="Riapri sessione attiva"
+        accessibilityLabel="Riespandi sessione attiva"
         style={({ pressed }) => [styles.infoArea, pressed && styles.pressed]}
       >
         <View
           style={[
-            styles.iconCircle,
+            styles.leftExpandCircle,
             {
-              backgroundColor: state.isWarningWindow
-                ? theme.accent.warningSoft
-                : state.showRestCountdown
-                  ? theme.accent.restSoft
-                  : theme.accent.positiveSoft,
+              backgroundColor: theme.button.secondaryBg,
+              borderColor: theme.button.secondaryBorder,
+              borderWidth: theme.surface.borderWidth,
             },
           ]}
         >
           <AppSymbol
-            name={statusSymbol}
-            size={compact ? 14 : 16}
-            color={timerAccentColor}
+            name="chevron.up"
+            size={17}
+            color={theme.text.primary}
             weight="semibold"
           />
         </View>
@@ -208,7 +229,10 @@ function SessionPillBody({ compact }: { compact: boolean }) {
           {!compact ? (
             <Text
               numberOfLines={1}
-              style={[typography.caption, { color: theme.text.secondary }]}
+              style={[
+                typography.microSubtle,
+                { color: theme.text.secondary },
+              ]}
             >
               {state.subtitle}
             </Text>
@@ -226,34 +250,39 @@ function SessionPillBody({ compact }: { compact: boolean }) {
         </MonoText>
 
         <Pressable
-          onPress={handleQuickAction}
-          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+          onPress={handleTimerQuickAction}
           accessibilityRole="button"
           accessibilityLabel={
-            state.showRestCountdown
-              ? state.timerStatus === 'running'
-                ? 'Metti in pausa recupero'
-                : 'Riprendi recupero'
-              : 'Apri sessione attiva'
+            state.isTimerRunning
+              ? 'Metti in pausa timer di recupero'
+              : state.showRestCountdown
+                ? 'Riprendi timer di recupero'
+                : 'Avvia timer di recupero'
           }
           style={({ pressed }) => [
-            styles.quickActionButton,
+            styles.rightActionCircle,
             {
-              backgroundColor: theme.button.secondaryBg,
+              backgroundColor: state.isTimerRunning
+                ? state.isWarningWindow
+                  ? theme.accent.warningSoft
+                  : theme.accent.restSoft
+                : theme.button.secondaryBg,
+              borderColor: state.isTimerRunning
+                ? state.isWarningWindow
+                  ? theme.accent.warning
+                  : theme.accent.rest
+                : theme.button.secondaryBorder,
+              borderWidth: theme.surface.borderWidth,
               opacity: pressed ? 0.72 : 1,
             },
           ]}
         >
           <AppSymbol
-            name={
-              state.showRestCountdown
-                ? state.timerStatus === 'running'
-                  ? 'pause.fill'
-                  : 'play.fill'
-                : 'chevron.up'
+            name={rightActionSymbol}
+            size={15}
+            color={
+              state.isTimerRunning ? timerAccentColor : theme.text.primary
             }
-            size={14}
-            color={theme.text.primary}
             weight="bold"
           />
         </Pressable>
@@ -267,7 +296,7 @@ export function SessionBottomAccessoryContent() {
   const isInline = placement === 'inline';
 
   return (
-    <View style={[styles.accessoryRoot, isInline && styles.accessoryInline]}>
+    <View style={styles.accessoryRoot}>
       <SessionPillBody compact={isInline} />
     </View>
   );
@@ -317,8 +346,8 @@ export function FloatingSessionPillFallback() {
     >
       <LiquidGlassSurface
         isInteractive
-        radius={radii.pill}
-        style={styles.fallbackShadow}
+        radius={MINI_BAR_OUTER_RADIUS}
+        style={styles.fallbackSurface}
       >
         <SessionPillBody compact={false} />
       </LiquidGlassSurface>
@@ -330,10 +359,6 @@ const styles = StyleSheet.create({
   accessoryRoot: {
     flex: 1,
     justifyContent: 'center',
-    paddingHorizontal: spacing.md,
-  },
-  accessoryInline: {
-    paddingHorizontal: spacing.sm,
   },
   fallbackWrapper: {
     position: 'absolute',
@@ -341,7 +366,12 @@ const styles = StyleSheet.create({
     right: spacing.lg,
     zIndex: 40,
   },
-  fallbackShadow: {
+  fallbackSurface: {
+    height: MINI_BAR_OUTER_HEIGHT,
+    borderRadius: MINI_BAR_OUTER_RADIUS,
+    ...continuousCurve,
+    overflow: 'hidden',
+    justifyContent: 'center',
     shadowColor: '#000000',
     shadowOffset: { width: 0, height: 10 },
     shadowOpacity: 0.3,
@@ -349,31 +379,32 @@ const styles = StyleSheet.create({
     elevation: 10,
   },
   row: {
-    minHeight: layoutMetrics.pillHeight,
+    width: '100%',
+    height: MINI_BAR_OUTER_HEIGHT,
+    borderRadius: MINI_BAR_OUTER_RADIUS,
+    ...continuousCurve,
+    padding: MINI_BAR_PADDING,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: spacing.sm,
     gap: spacing.sm,
-  },
-  rowCompact: {
-    minHeight: 40,
-    paddingHorizontal: spacing.xs,
   },
   infoArea: {
     flex: 1,
-    minHeight: 44,
+    minWidth: MINI_BAR_CIRCLE_DIAMETER,
+    height: MINI_BAR_CIRCLE_DIAMETER,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
+    gap: spacing.sm + 2,
   },
   pressed: {
     opacity: 0.72,
   },
-  iconCircle: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+  leftExpandCircle: {
+    width: MINI_BAR_CIRCLE_DIAMETER,
+    height: MINI_BAR_CIRCLE_DIAMETER,
+    borderRadius: MINI_BAR_CIRCLE_RADIUS,
+    ...continuousCurve,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -385,18 +416,20 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   rightCluster: {
+    height: MINI_BAR_CIRCLE_DIAMETER,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
   },
   countdownText: {
-    minWidth: 50,
+    minWidth: 48,
     textAlign: 'right',
   },
-  quickActionButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+  rightActionCircle: {
+    width: MINI_BAR_CIRCLE_DIAMETER,
+    height: MINI_BAR_CIRCLE_DIAMETER,
+    borderRadius: MINI_BAR_CIRCLE_RADIUS,
+    ...continuousCurve,
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -20,6 +20,7 @@ import { LiquidGlassButton } from '@/components/ui/LiquidGlassButton';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
 import { useAppTheme } from '@/store/themeStore';
 import {
+  continuousCurve,
   layoutMetrics,
   radii,
   spacing,
@@ -375,6 +376,7 @@ const styles = StyleSheet.create({
   textInput: {
     minHeight: touchTargets.sessionControl,
     borderRadius: radii.input,
+    ...continuousCurve,
     borderWidth: 0.75,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm + 2,
@@ -388,6 +390,7 @@ const styles = StyleSheet.create({
     flex: 1,
     minHeight: touchTargets.sessionControl,
     borderRadius: radii.pill,
+    ...continuousCurve,
     borderWidth: 0.75,
     alignItems: 'center',
     justifyContent: 'center',
@@ -397,6 +400,7 @@ const styles = StyleSheet.create({
     flex: 1.2,
     minHeight: touchTargets.sessionControl,
     borderRadius: radii.pill,
+    ...continuousCurve,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',

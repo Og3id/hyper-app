@@ -21,8 +21,6 @@ import {
   formatRepsRangeDisplay,
   formatRoutineDistanceDisplay,
   formatRoutineDurationDisplay,
-  sanitizeRoutineRepsRangeText,
-  sanitizeRoutineWeightText,
   validateRoutineDistanceDraft,
   validateRoutineDurationDraft,
   validateRoutineRepsRangeDraft,
@@ -38,9 +36,14 @@ import {
   type DistanceUnit,
   type WeightUnit,
 } from '@/domain/units';
-import { sanitizeNumericText } from '@/domain/validation';
+import {
+  sanitizeDecimalInput,
+  sanitizeIntegerInput,
+  selectWeightCascadeTargetSetIds,
+} from '@/domain/validation';
 import { useAppTheme } from '@/store/themeStore';
 import {
+  continuousCurve,
   radii,
   spacing,
   touchTargets,
@@ -70,6 +73,7 @@ export type RoutineSetInputField = 'weight' | 'reps' | 'duration' | 'distance';
 
 export interface RoutineExerciseEditorCardProps {
   item: RoutineDraftExercise;
+  exerciseNumber?: number;
   isFirst: boolean;
   isLast: boolean;
   canLinkSuperset: boolean;
@@ -117,6 +121,42 @@ function triggerLightHaptic(): void {
   }
 }
 
+function sanitizeRoutineWeightDraft(raw: string, allowSigned: boolean): string {
+  const trimmedStart = raw.trimStart();
+  const hasLeadingPlus = allowSigned && trimmedStart.startsWith('+');
+  const sanitized = sanitizeDecimalInput(
+    hasLeadingPlus ? trimmedStart.slice(1) : raw,
+    {
+      allowNegative: allowSigned && !hasLeadingPlus,
+      maxDecimals: 2,
+    },
+  );
+  return hasLeadingPlus ? `+${sanitized}` : sanitized;
+}
+
+function sanitizeRoutineRepsDraft(raw: string): string {
+  const dashIndex = raw.indexOf('-');
+  if (dashIndex >= 0) {
+    const minClean = sanitizeIntegerInput(raw.slice(0, dashIndex));
+    const maxClean = sanitizeIntegerInput(raw.slice(dashIndex + 1));
+    return `${minClean}-${maxClean}`;
+  }
+  return sanitizeIntegerInput(raw);
+}
+
+function sanitizeRoutineCardioDurationDraft(raw: string): string {
+  const colonIndex = raw.indexOf(':');
+  if (colonIndex >= 0) {
+    const minsClean = sanitizeIntegerInput(raw.slice(0, colonIndex));
+    const secsClean = raw
+      .slice(colonIndex + 1)
+      .replace(/[^0-9]/g, '')
+      .slice(0, 2);
+    return `${minsClean}:${secsClean}`;
+  }
+  return sanitizeDecimalInput(raw, { maxDecimals: 2 });
+}
+
 function computeSetBadgeLabels(targetSets: readonly RoutineTargetSet[]): string[] {
   let normalIndex = 0;
   const labels: string[] = [];
@@ -151,6 +191,7 @@ function getTrackingBadge(exercise: Exercise): string | null {
 
 export function RoutineExerciseEditorCard({
   item,
+  exerciseNumber,
   isFirst,
   isLast,
   canLinkSuperset,
@@ -282,7 +323,7 @@ export function RoutineExerciseEditorCard({
     badgeLabel: string,
     text: string,
   ) => {
-    const cleaned = sanitizeRoutineWeightText(text, allowSignedLoad);
+    const cleaned = sanitizeRoutineWeightDraft(text, allowSignedLoad);
     const key = makeDraftKey(setItem.id, 'weight');
     setDrafts((prev) => ({ ...prev, [key]: cleaned }));
 
@@ -322,6 +363,23 @@ export function RoutineExerciseEditorCard({
       onUpdateSet(setItem.id, { weightKg: result.value });
       clearDraftKey(setItem.id, 'weight');
       setFieldValidationError(setItem.id, 'weight', badgeLabel, null);
+
+      if (result.value !== null) {
+        const cascadeTargetIds = selectWeightCascadeTargetSetIds(
+          item.targetSets.map((s, idx) => ({
+            id: s.id,
+            setOrder: idx,
+            setType: s.setType,
+            isCompleted: false,
+          })),
+          setItem.id,
+        );
+        for (const targetId of cascadeTargetIds) {
+          onUpdateSet(targetId, { weightKg: result.value });
+          clearDraftKey(targetId, 'weight');
+          setFieldValidationError(targetId, 'weight', '', null);
+        }
+      }
     } else {
       setFieldValidationError(setItem.id, 'weight', badgeLabel, result.error);
     }
@@ -332,7 +390,7 @@ export function RoutineExerciseEditorCard({
     badgeLabel: string,
     text: string,
   ) => {
-    const cleaned = sanitizeRoutineRepsRangeText(text);
+    const cleaned = sanitizeRoutineRepsDraft(text);
     const key = makeDraftKey(setItem.id, 'reps');
     setDrafts((prev) => ({ ...prev, [key]: cleaned }));
 
@@ -374,8 +432,8 @@ export function RoutineExerciseEditorCard({
     const mode = trackingMode === 'cardio' ? 'cardio' : 'timed';
     const cleaned =
       mode === 'cardio'
-        ? text.replace(/[^0-9:.,]/g, '')
-        : sanitizeNumericText(text, { decimal: false });
+        ? sanitizeRoutineCardioDurationDraft(text)
+        : sanitizeIntegerInput(text);
     const key = makeDraftKey(setItem.id, 'duration');
     setDrafts((prev) => ({ ...prev, [key]: cleaned }));
 
@@ -412,7 +470,7 @@ export function RoutineExerciseEditorCard({
     badgeLabel: string,
     text: string,
   ) => {
-    const cleaned = sanitizeNumericText(text, { decimal: true });
+    const cleaned = sanitizeDecimalInput(text, { maxDecimals: 2 });
     const key = makeDraftKey(setItem.id, 'distance');
     setDrafts((prev) => ({ ...prev, [key]: cleaned }));
 
@@ -585,7 +643,26 @@ export function RoutineExerciseEditorCard({
           style={styles.titlePressable}
         >
           <View style={styles.titleRow}>
-            <ExerciseThumbnail exercise={item.exercise} size={38} />
+            {exerciseNumber !== undefined ? (
+              <View
+                style={[
+                  styles.exerciseNumberBadge,
+                  {
+                    backgroundColor: theme.surface.cardSubtle,
+                    borderColor: theme.surface.border,
+                  },
+                ]}
+              >
+                <MonoText
+                  variant="micro"
+                  color={theme.text.secondary}
+                  style={styles.exerciseNumberText}
+                >
+                  {exerciseNumber}
+                </MonoText>
+              </View>
+            ) : null}
+            <ExerciseThumbnail exercise={item.exercise} size={36} />
             <View style={styles.titleBadgeLine}>
               {supersetBadge ? (
                 <View
@@ -607,7 +684,7 @@ export function RoutineExerciseEditorCard({
               <Text
                 numberOfLines={2}
                 style={[
-                  typography.h2,
+                  typography.cardTitle,
                   styles.exerciseTitle,
                   { color: theme.text.primary },
                 ]}
@@ -681,22 +758,6 @@ export function RoutineExerciseEditorCard({
             />
           </Pressable>
         </View>
-
-        {activeCardError ? (
-          <View
-            style={[
-              styles.inlineErrorBanner,
-              {
-                backgroundColor: theme.accent.dangerSoft,
-                borderColor: theme.accent.danger,
-              },
-            ]}
-          >
-            <Text style={[typography.caption, { color: theme.accent.danger }]}>
-              {activeCardError}
-            </Text>
-          </View>
-        ) : null}
       </View>
 
       {/* Optional Recurring Technical Notes */}
@@ -733,8 +794,9 @@ export function RoutineExerciseEditorCard({
             const canDeleteSet = item.targetSets.length > 1;
 
             return (
-              <View key={setItem.id} style={styles.setRow}>
-                {/* Set Type / Index Badge */}
+              <View key={setItem.id}>
+                <View style={styles.setRow}>
+                  {/* Set Type / Index Badge */}
                 <Pressable
                   onPress={() => handleOpenSetTypePicker(setItem)}
                   accessibilityRole="button"
@@ -955,6 +1017,16 @@ export function RoutineExerciseEditorCard({
                     weight="medium"
                   />
                 </Pressable>
+                </View>
+                {index < item.targetSets.length - 1 ? (
+                  <View
+                    pointerEvents="none"
+                    style={[
+                      styles.setRowDivider,
+                      { backgroundColor: theme.surface.divider },
+                    ]}
+                  />
+                ) : null}
               </View>
             );
           })}
@@ -1015,8 +1087,8 @@ export function RoutineExerciseEditorCard({
 
 const styles = StyleSheet.create({
   cardInner: {
-    padding: spacing.lg,
-    gap: spacing.md,
+    padding: 14,
+    gap: spacing.sm,
   },
   headerRow: {
     flexDirection: 'row',
@@ -1033,7 +1105,20 @@ const styles = StyleSheet.create({
   titleRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
+    gap: spacing.xs + 2,
+  },
+  exerciseNumberBadge: {
+    minWidth: 24,
+    height: 24,
+    paddingHorizontal: 6,
+    borderRadius: radii.badge,
+    ...continuousCurve,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  exerciseNumberText: {
+    fontWeight: '700',
   },
   titleBadgeLine: {
     flex: 1,
@@ -1044,8 +1129,9 @@ const styles = StyleSheet.create({
   },
   supersetBadge: {
     paddingHorizontal: 7,
-    paddingVertical: 3,
+    paddingVertical: 2,
     borderRadius: radii.badge,
+    ...continuousCurve,
   },
   supersetBadgeText: {
     fontWeight: '700',
@@ -1062,12 +1148,14 @@ const styles = StyleSheet.create({
   headerActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.xs + 2,
+    gap: 6,
   },
   restPill: {
     minHeight: touchTargets.min,
+    minWidth: touchTargets.min,
     paddingHorizontal: 11,
     borderRadius: radii.pill,
+    ...continuousCurve,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1077,23 +1165,25 @@ const styles = StyleSheet.create({
     width: touchTargets.min,
     height: touchTargets.min,
     borderRadius: touchTargets.min / 2,
+    ...continuousCurve,
     alignItems: 'center',
     justifyContent: 'center',
   },
   notesInput: {
     minHeight: touchTargets.min,
     borderRadius: radii.input,
+    ...continuousCurve,
     borderWidth: 0.5,
     paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
+    paddingVertical: spacing.xs + 2,
   },
   tableWrap: {
-    gap: spacing.xs + 2,
+    gap: 3,
   },
   tableHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
+    gap: 6,
     paddingHorizontal: 2,
   },
   colSetHeader: {
@@ -1108,17 +1198,24 @@ const styles = StyleSheet.create({
     width: touchTargets.min,
   },
   rowsStack: {
-    gap: spacing.xs + 2,
+    gap: 0,
   },
   setRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
+    gap: 6,
+    paddingVertical: 2,
+  },
+  setRowDivider: {
+    height: StyleSheet.hairlineWidth,
+    marginHorizontal: 14,
+    marginVertical: 2,
   },
   setTypeButton: {
     width: touchTargets.min,
     height: touchTargets.min,
     borderRadius: radii.input,
+    ...continuousCurve,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1129,8 +1226,9 @@ const styles = StyleSheet.create({
     flex: 1,
     height: touchTargets.min,
     borderRadius: radii.input,
+    ...continuousCurve,
     borderWidth: 0.5,
-    paddingHorizontal: spacing.sm,
+    paddingHorizontal: 6,
     textAlign: 'center',
     fontSize: 15,
     fontWeight: '600',
@@ -1145,6 +1243,7 @@ const styles = StyleSheet.create({
   addSetButton: {
     minHeight: touchTargets.min,
     borderRadius: radii.pill,
+    ...continuousCurve,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1159,6 +1258,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.sm + 2,
     paddingVertical: spacing.xs + 2,
     borderRadius: radii.input,
+    ...continuousCurve,
     borderWidth: 0.75,
   },
 });

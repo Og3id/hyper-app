@@ -18,6 +18,7 @@ import { AppSymbol } from '@/components/ui/AppSymbol';
 import { MonoText } from '@/components/ui/MonoText';
 import { useAppTheme } from '@/store/themeStore';
 import {
+  continuousCurve,
   radii,
   spacing,
   touchTargets,
@@ -319,11 +320,13 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     justifyContent: 'center',
     alignItems: 'center',
+    ...continuousCurve,
   },
   fallbackSurface: {
     overflow: 'hidden',
     justifyContent: 'center',
     alignItems: 'center',
+    ...continuousCurve,
   },
   innerBase: {
     flexDirection: 'row',
