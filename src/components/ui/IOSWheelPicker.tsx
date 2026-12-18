@@ -73,13 +73,13 @@ function WheelRow({
     const opacity = interpolate(
       clamped,
       [0, 1, 2],
-      [1, 0.56, 0.24],
+      [1, 0.78, 0.46],
       Extrapolation.CLAMP,
     );
     const scale = interpolate(
       clamped,
       [0, 1, 2],
-      [1, 0.92, 0.84],
+      [1, 0.94, 0.87],
       Extrapolation.CLAMP,
     );
 
@@ -191,6 +191,10 @@ export function IOSWheelPicker<T extends string | number = string>({
       lastHapticIndexRef.current = nextIndex;
       setActiveIndex(nextIndex);
       triggerSelectionHaptic();
+      const nextOption = options[nextIndex];
+      if (nextOption && nextOption.value !== selectedValue) {
+        onValueChange(nextOption.value);
+      }
     }
   };
 
@@ -254,12 +258,14 @@ export function IOSWheelPicker<T extends string | number = string>({
       : maskColor.toUpperCase() === '#121214'
         ? 'rgba(18, 18, 20, 0)'
         : 'transparent';
+  const wheelPrimaryColor = theme.isDark ? '#FFFFFF' : '#000000';
+  const wheelSecondaryColor = theme.isDark ? '#E4E4E7' : '#18181B';
   const highlightBg = theme.isDark
-    ? 'rgba(255, 255, 255, 0.10)'
-    : 'rgba(15, 23, 42, 0.08)';
-  const highlightBorder = theme.isDark
     ? 'rgba(255, 255, 255, 0.12)'
-    : 'rgba(15, 23, 42, 0.10)';
+    : 'rgba(9, 9, 11, 0.08)';
+  const highlightBorder = theme.isDark
+    ? 'rgba(255, 255, 255, 0.18)'
+    : 'rgba(9, 9, 11, 0.16)';
 
   return (
     <View style={styles.container}>
@@ -304,8 +310,8 @@ export function IOSWheelPicker<T extends string | number = string>({
             isSelected={index === activeIndex}
             mono={mono}
             scrollY={scrollY}
-            primaryColor={theme.text.primary}
-            secondaryColor={theme.text.secondary}
+            primaryColor={wheelPrimaryColor}
+            secondaryColor={wheelSecondaryColor}
             onPress={handlePressRow}
           />
         )}
@@ -315,7 +321,7 @@ export function IOSWheelPicker<T extends string | number = string>({
       <LinearGradient
         pointerEvents="none"
         colors={[maskColor, maskTransparent]}
-        locations={[0.08, 1]}
+        locations={[0, 0.85]}
         style={[styles.fadeMask, styles.topMask]}
       />
 
@@ -323,7 +329,7 @@ export function IOSWheelPicker<T extends string | number = string>({
       <LinearGradient
         pointerEvents="none"
         colors={[maskTransparent, maskColor]}
-        locations={[0, 0.92]}
+        locations={[0.15, 1]}
         style={[styles.fadeMask, styles.bottomMask]}
       />
     </View>
@@ -371,7 +377,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 0,
     right: 0,
-    height: WHEEL_VERTICAL_PADDING - 4,
+    height: WHEEL_ITEM_HEIGHT * 1.4,
   },
   topMask: {
     top: 0,

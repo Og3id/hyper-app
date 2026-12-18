@@ -194,4 +194,44 @@ describe('volume', () => {
       chest: 1,
     });
   });
+
+  it('never reports positive historical volume with 0 working sets (excludes W, incomplete, zero reps, and aligns orphaned D sets)', () => {
+    // 1. Only warmup, incomplete, and zero-rep sets -> strictly 0 kg and 0 working sets
+    const zeroMetrics = calculateSessionMetrics([
+      {
+        exercise: {
+          trackingMode: 'strength',
+          primaryMuscle: 'quads',
+        },
+        sets: [
+          { setType: 'W', weightKg: 50, reps: 10, isCompleted: true },
+          { setType: 'N', weightKg: 80, reps: 8, isCompleted: false },
+          { setType: 'N', weightKg: 50, reps: 0, isCompleted: true },
+        ],
+      },
+    ]);
+
+    expect(zeroMetrics.totalVolumeKg).toBe(0);
+    expect(zeroMetrics.workingSetsCount).toBe(0);
+    expect(zeroMetrics.weeklySetsByMuscle).toEqual({});
+
+    // 2. Orphaned completed drop set (5 kg x 10 = 50 kg) with no completed N/F/M parent
+    const orphanDropMetrics = calculateSessionMetrics([
+      {
+        exercise: {
+          trackingMode: 'strength',
+          primaryMuscle: 'biceps',
+        },
+        sets: [
+          { setType: 'W', weightKg: 10, reps: 10, isCompleted: true },
+          { setType: 'N', weightKg: 15, reps: 10, isCompleted: false },
+          { setType: 'D', weightKg: 5, reps: 10, isCompleted: true },
+        ],
+      },
+    ]);
+
+    expect(orphanDropMetrics.totalVolumeKg).toBe(50);
+    expect(orphanDropMetrics.workingSetsCount).toBe(1);
+    expect(orphanDropMetrics.weeklySetsByMuscle).toEqual({ biceps: 1 });
+  });
 });

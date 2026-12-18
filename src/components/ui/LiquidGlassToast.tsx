@@ -21,6 +21,7 @@ import { useUiPreviewStore } from '@/store/uiPreviewStore';
 import { continuousCurve, radii, spacing, typography } from '@/theme/tokens';
 
 const AUTO_DISMISS_MS = 2800;
+const BOTTOM_SAFE_OFFSET = 76;
 
 export function LiquidGlassToast() {
   const insets = useSafeAreaInsets();
@@ -31,7 +32,7 @@ export function LiquidGlassToast() {
 
   const [reduceMotion, setReduceMotion] = useState(false);
 
-  const translateY = useSharedValue(-84);
+  const translateY = useSharedValue(84);
   const opacity = useSharedValue(0);
   const scale = useSharedValue(0.94);
 
@@ -60,7 +61,7 @@ export function LiquidGlassToast() {
 
   useEffect(() => {
     if (!toast) {
-      translateY.value = reduceMotion ? -84 : withTiming(-84, { duration: 160 });
+      translateY.value = reduceMotion ? 84 : withTiming(84, { duration: 160 });
       opacity.value = reduceMotion ? 0 : withTiming(0, { duration: 140 });
       scale.value = 0.94;
       return;
@@ -71,7 +72,7 @@ export function LiquidGlassToast() {
       opacity.value = 1;
       scale.value = 1;
     } else {
-      translateY.value = -64;
+      translateY.value = 64;
       opacity.value = 0;
       scale.value = 0.92;
 
@@ -118,7 +119,7 @@ export function LiquidGlassToast() {
       pointerEvents="box-none"
       style={[
         styles.container,
-        { top: insets.top + spacing.sm },
+        { bottom: Math.max(insets.bottom, spacing.md) + BOTTOM_SAFE_OFFSET },
         animatedStyle,
       ]}
     >
@@ -126,11 +127,19 @@ export function LiquidGlassToast() {
         onPress={dismissToast}
         accessibilityRole="button"
         accessibilityLabel={`Notifica: ${toast.title}. Tocca per chiudere`}
+        style={styles.pressableWrap}
       >
         <LiquidGlassSurface
           isInteractive
-          radius={radii.pill}
-          style={styles.pillShadow}
+          radius={toast.subtitle ? 22 : radii.pill}
+          style={[
+            styles.pillShadow,
+            {
+              backgroundColor: theme.isDark
+                ? 'rgba(20, 20, 24, 0.92)'
+                : 'rgba(255, 255, 255, 0.96)',
+            },
+          ]}
           contentStyle={styles.pillContent}
         >
           <View
@@ -163,7 +172,7 @@ export function LiquidGlassToast() {
             </Text>
             {toast.subtitle ? (
               <Text
-                numberOfLines={1}
+                numberOfLines={2}
                 style={[typography.caption, { color: theme.text.secondary }]}
               >
                 {toast.subtitle}
@@ -184,8 +193,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     zIndex: 100,
   },
+  pressableWrap: {
+    maxWidth: '100%',
+  },
   pillShadow: {
-    maxWidth: 360,
+    maxWidth: 380,
     shadowColor: '#000000',
     shadowOffset: { width: 0, height: 10 },
     shadowOpacity: 0.32,

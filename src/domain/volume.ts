@@ -138,6 +138,10 @@ export function calculateSessionMetrics(
       entry.exercise.trackingMode !== 'cardio' &&
       entry.exercise.trackingMode !== 'timed';
 
+    let exerciseWorkingSetsCount = 0;
+    let exerciseDropVolumeKg = 0;
+    let exerciseCompletedDropWeight = 0;
+
     for (const set of entry.sets) {
       if (!set.isCompleted) {
         continue;
@@ -149,29 +153,45 @@ export function calculateSessionMetrics(
         continue;
       }
 
-      totalVolumeKg += calculateSetVolumeKg(
+      const setVolumeKg = calculateSetVolumeKg(
         set,
         entry.exercise,
         userBodyWeightKg,
       );
+      totalVolumeKg += setVolumeKg;
 
       const hasPositiveReps =
         set.reps !== null && Number.isFinite(set.reps) && set.reps > 0;
+      const sideWeight = isUnilateralSingleSide(set.side) ? 0.5 : 1;
+      const isDropOrChildSet = set.setType === 'D' || Boolean(set.parentSetId);
       const isWorkingSet =
-        isResistanceTracking &&
-        hasPositiveReps &&
-        set.setType !== 'D' &&
-        !set.parentSetId;
+        isResistanceTracking && hasPositiveReps && !isDropOrChildSet;
 
       if (isWorkingSet) {
-        const weight = isUnilateralSingleSide(set.side) ? 0.5 : 1;
-        workingSetsCount += weight;
+        exerciseWorkingSetsCount += sideWeight;
+      } else if (isResistanceTracking && hasPositiveReps && isDropOrChildSet) {
+        exerciseDropVolumeKg += setVolumeKg;
+        exerciseCompletedDropWeight += sideWeight;
+      }
+    }
 
-        const muscle = entry.exercise.primaryMuscle;
-        if (muscle) {
-          rawWeeklySetsByMuscle[muscle] =
-            (rawWeeklySetsByMuscle[muscle] ?? 0) + weight;
-        }
+    // If an exercise has completed drop/child sets contributing volume without
+    // any completed primary working set (N/F/M), count the orphaned drop effort
+    // coherently so history never reports positive volume with 0 working sets.
+    const effectiveExerciseWorkingSets =
+      exerciseWorkingSetsCount > 0
+        ? exerciseWorkingSetsCount
+        : exerciseCompletedDropWeight > 0 && exerciseDropVolumeKg > 0
+          ? Math.min(1, exerciseCompletedDropWeight)
+          : 0;
+
+    if (effectiveExerciseWorkingSets > 0) {
+      workingSetsCount += effectiveExerciseWorkingSets;
+
+      const muscle = entry.exercise.primaryMuscle;
+      if (muscle) {
+        rawWeeklySetsByMuscle[muscle] =
+          (rawWeeklySetsByMuscle[muscle] ?? 0) + effectiveExerciseWorkingSets;
       }
     }
   }

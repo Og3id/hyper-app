@@ -5,6 +5,7 @@ import {
   AccessibilityInfo,
   ActivityIndicator,
   Alert,
+  InputAccessoryView,
   Keyboard,
   KeyboardAvoidingView,
   Platform,
@@ -45,7 +46,7 @@ import {
   formatRestDurationCompact,
   formatWeightInputDisplay,
 } from '@/domain/sessionTools';
-import { formatWeight, type WeightUnit } from '@/domain/units';
+import { formatWeight, lbToKg, type WeightUnit } from '@/domain/units';
 import {
   sanitizeDecimalInput,
   validateBodyWeightKg,
@@ -71,6 +72,7 @@ import {
 import { useAppTheme } from '@/store/themeStore';
 import { useUiPreviewStore } from '@/store/uiPreviewStore';
 import {
+  continuousCurve,
   layoutMetrics,
   radii,
   spacing,
@@ -79,7 +81,10 @@ import {
 } from '@/theme/tokens';
 
 const BARBELL_TARE_PRESETS_KG: readonly number[] = [20, 15, 10, 0];
+const BARBELL_TARE_PRESETS_LB: readonly number[] = [45, 35, 25, 0];
 const CATALOG_PLATES_KG: readonly number[] = [25, 20, 15, 10, 5, 2.5, 1.25, 0.5];
+const CATALOG_PLATES_LB: readonly number[] = [45, 35, 25, 10, 5, 2.5];
+const BODYWEIGHT_ACCESSORY_ID = 'hyper-settings-bodyweight-accessory';
 const WORKING_REST_PRESETS_SEC: readonly number[] = [
   30, 45, 60, 75, 90, 105, 120, 150, 180, 210, 240, 300,
 ];
@@ -175,6 +180,7 @@ export default function SettingsScreen() {
   const closeLockRef = useRef(false);
 
   const handleClose = () => {
+    Keyboard.dismiss();
     if (closeLockRef.current) {
       return;
     }
@@ -251,9 +257,63 @@ export default function SettingsScreen() {
       ? formatWeight(settings.user_bodyweight_kg, weightUnit, 1)
       : 'Non impostato';
 
-  const allPlateChips = Array.from(
-    new Set([...CATALOG_PLATES_KG, ...settings.available_plates_kg]),
-  ).sort((a, b) => b - a);
+  const tarePresets =
+    weightUnit === 'lb'
+      ? BARBELL_TARE_PRESETS_LB.map((lb) => ({
+          displayValue: lb,
+          kgValue: lbToKg(lb, 2),
+          label: `${lb} lb`,
+          a11yLabel: `Tara bilanciere ${lb} libbre`,
+        }))
+      : BARBELL_TARE_PRESETS_KG.map((kg) => ({
+          displayValue: kg,
+          kgValue: kg,
+          label: `${kg} kg`,
+          a11yLabel: `Tara bilanciere ${kg} chilogrammi`,
+        }));
+
+  const formattedBarbellTare =
+    weightUnit === 'lb'
+      ? formatWeight(settings.barbell_tare_kg, 'lb', 1)
+      : `${settings.barbell_tare_kg} kg`;
+
+  const plateChips =
+    weightUnit === 'lb'
+      ? CATALOG_PLATES_LB.map((lb) => ({
+          displayLabel: String(lb).replace('.', ','),
+          kgValue: lbToKg(lb, 2),
+          a11yLabel: `Disco da ${String(lb).replace('.', ',')} lb`,
+        }))
+      : Array.from(
+          new Set([...CATALOG_PLATES_KG, ...settings.available_plates_kg]),
+        )
+          .sort((a, b) => b - a)
+          .map((kg) => ({
+            displayLabel: String(kg).replace('.', ','),
+            kgValue: kg,
+            a11yLabel: `Disco da ${String(kg).replace('.', ',')} kg`,
+          }));
+
+  const activePlatesCount = plateChips.filter((chip) =>
+    settings.available_plates_kg.some(
+      (p) => Math.abs(p - chip.kgValue) < 0.015,
+    ),
+  ).length;
+
+  // High Contrast WCAG AAA palette overrides for Settings
+  const pageBg = isHighContrast ? '#E5E5EA' : theme.bg.canvas;
+  const cardOverrideStyle = isHighContrast
+    ? {
+        backgroundColor: '#FFFFFF',
+        borderColor: '#AEAEB2',
+        borderWidth: 1,
+      }
+    : undefined;
+  const secondaryTextColor = isHighContrast ? '#3A3A3C' : theme.text.secondary;
+  const mutedTextColor = isHighContrast ? '#48484A' : theme.text.muted;
+  const dividerColor = isHighContrast ? '#C7C7CC' : theme.surface.border;
+  const subtleSurfaceBg = isHighContrast ? '#F2F2F7' : theme.surface.cardSubtle;
+  const subtleSurfaceBorder = isHighContrast ? '#AEAEB2' : theme.surface.border;
 
   const openBodyWeightEditor = () => {
     triggerHapticIfEnabled(settings.haptics_enabled);
@@ -276,6 +336,7 @@ export default function SettingsScreen() {
   };
 
   const handleSaveBodyWeight = () => {
+    Keyboard.dismiss();
     const trimmed = bodyWeightInput.trim();
     if (trimmed.length === 0) {
       setUserBodyWeightKg(null);
@@ -296,6 +357,7 @@ export default function SettingsScreen() {
   };
 
   const handleClearBodyWeight = () => {
+    Keyboard.dismiss();
     setUserBodyWeightKg(null);
     triggerHapticIfEnabled(settings.haptics_enabled);
     closeBodyWeightEditor();
@@ -481,708 +543,743 @@ export default function SettingsScreen() {
 
   return (
     <ScreenBackground glowPlacement="none">
-      <ScrollView
-        contentContainerStyle={[
-          styles.scrollContent,
-          {
-            paddingTop: insets.top + spacing.md,
-            paddingBottom: bottomPadding,
-          },
-        ]}
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
-      >
-        {/* Header */}
-        <View style={styles.headerRow}>
-          <View style={styles.headerTextBlock}>
-            <Text style={[typography.micro, { color: theme.text.secondary }]}>
-              PREFERENZE
-            </Text>
-            <Text style={[typography.h1, { color: theme.text.primary }]}>
-              Impostazioni
-            </Text>
-          </View>
+      <View style={[styles.screenRoot, { backgroundColor: pageBg }]}>
+        {/* Sticky Header with Safe Area */}
+        <View
+          style={[
+            styles.stickyHeader,
+            {
+              paddingTop: insets.top + spacing.sm,
+              backgroundColor: pageBg,
+              borderBottomColor: dividerColor,
+              borderBottomWidth: theme.surface.borderWidth,
+            },
+          ]}
+        >
+          <View style={styles.headerRow}>
+            <View style={styles.headerTextBlock}>
+              <Text style={[typography.micro, { color: secondaryTextColor }]}>
+                PREFERENZE
+              </Text>
+              <Text style={[typography.h1, { color: theme.text.primary }]}>
+                Impostazioni
+              </Text>
+            </View>
 
-          <IconButton
-            icon="xmark"
-            accessibilityLabel="Chiudi impostazioni"
-            onPress={handleClose}
-            variant="glass"
-            size="md"
-          />
+            <IconButton
+              icon="xmark"
+              accessibilityLabel="Chiudi impostazioni"
+              onPress={handleClose}
+              variant="glass"
+              size="md"
+            />
+          </View>
         </View>
 
-        {/* 2. Allenamento & Calcoli */}
-        <SurfaceCard>
-          <Text style={[typography.micro, { color: theme.text.secondary }]}>
-            ALLENAMENTO & CALCOLI
-          </Text>
+        <ScrollView
+          style={styles.flex}
+          contentContainerStyle={[
+            styles.scrollContent,
+            {
+              paddingTop: spacing.md,
+              paddingBottom: bottomPadding,
+            },
+          ]}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
+          {/* 2. Allenamento & Calcoli */}
+          <SurfaceCard style={cardOverrideStyle}>
+            <Text style={[typography.micro, { color: secondaryTextColor }]}>
+              ALLENAMENTO & CALCOLI
+            </Text>
 
-          <View style={styles.sectionBody}>
-            {/* Peso corporeo */}
-            <Pressable
-              onPress={openBodyWeightEditor}
-              accessibilityRole="button"
-              accessibilityLabel="Modifica peso corporeo utente"
-              style={({ pressed }) => [
-                styles.settingRow,
-                { opacity: pressed ? 0.72 : 1 },
-              ]}
-            >
-              <View style={styles.rowIconWrap}>
-                <View
-                  style={[
-                    styles.itemIcon,
-                    { backgroundColor: theme.surface.cardSubtle },
-                  ]}
-                >
+            <View style={styles.sectionBody}>
+              {/* Peso corporeo */}
+              <Pressable
+                onPress={openBodyWeightEditor}
+                accessibilityRole="button"
+                accessibilityLabel="Modifica peso corporeo utente"
+                style={({ pressed }) => [
+                  styles.settingRow,
+                  { opacity: pressed ? 0.72 : 1 },
+                ]}
+              >
+                <View style={styles.rowIconWrap}>
+                  <View
+                    style={[
+                      styles.itemIcon,
+                      { backgroundColor: subtleSurfaceBg },
+                    ]}
+                  >
+                    <AppSymbol
+                      name="figure.stand"
+                      size={16}
+                      color={theme.text.primary}
+                      weight="semibold"
+                    />
+                  </View>
+                </View>
+                <View style={styles.rowTextBlock}>
+                  <Text style={[typography.body, { color: theme.text.primary }]}>
+                    Peso corporeo
+                  </Text>
+                  <Text
+                    style={[typography.caption, { color: secondaryTextColor }]}
+                  >
+                    Usato negli esercizi a corpo libero e assistiti
+                  </Text>
+                </View>
+                <View style={styles.rowRightValue}>
+                  <MonoText
+                    variant="body"
+                    color={
+                      settings.user_bodyweight_kg !== null
+                        ? theme.text.primary
+                        : mutedTextColor
+                    }
+                  >
+                    {formattedBodyWeight}
+                  </MonoText>
                   <AppSymbol
-                    name="figure.stand"
-                    size={16}
-                    color={theme.text.primary}
+                    name="chevron.right"
+                    size={12}
+                    color={mutedTextColor}
                     weight="semibold"
                   />
                 </View>
-              </View>
-              <View style={styles.rowTextBlock}>
-                <Text style={[typography.body, { color: theme.text.primary }]}>
-                  Peso corporeo
-                </Text>
-                <Text
-                  style={[typography.caption, { color: theme.text.secondary }]}
-                >
-                  Usato negli esercizi a corpo libero e assistiti
-                </Text>
-              </View>
-              <View style={styles.rowRightValue}>
-                <MonoText
-                  variant="body"
-                  color={
-                    settings.user_bodyweight_kg !== null
-                      ? theme.text.primary
-                      : theme.text.muted
-                  }
-                >
-                  {formattedBodyWeight}
-                </MonoText>
-                <AppSymbol
-                  name="chevron.right"
-                  size={12}
-                  color={theme.text.muted}
-                  weight="semibold"
-                />
-              </View>
-            </Pressable>
+              </Pressable>
 
-            <View
-              style={[styles.divider, { backgroundColor: theme.surface.border }]}
-            />
-
-            {/* Unità di misura */}
-            <View style={styles.stackedBlock}>
-              <View style={styles.stackedHeader}>
-                <Text style={[typography.body, { color: theme.text.primary }]}>
-                  Unità di misura carichi
-                </Text>
-                <MonoText variant="caption" color={theme.text.secondary}>
-                  {weightUnit.toUpperCase()}
-                </MonoText>
-              </View>
               <View
-                style={[
-                  styles.segmentedTrack,
-                  {
-                    backgroundColor: theme.surface.cardSubtle,
-                    borderColor: theme.surface.border,
-                    borderWidth: theme.surface.borderWidth,
-                  },
-                ]}
-              >
-                {(['kg', 'lb'] as const).map((unitOption) => {
-                  const selected = weightUnit === unitOption;
-                  return (
-                    <Pressable
-                      key={unitOption}
-                      onPress={() => {
-                        triggerHapticIfEnabled(settings.haptics_enabled);
-                        setWeightUnit(unitOption);
-                      }}
-                      accessibilityRole="radio"
-                      accessibilityState={{ selected }}
-                      accessibilityLabel={
-                        unitOption === 'kg'
-                          ? 'Chilogrammi (kg)'
-                          : 'Libbre (lb)'
-                      }
-                      style={[
-                        styles.segmentedButton,
-                        selected && {
-                          backgroundColor: theme.button.primaryBg,
-                        },
-                      ]}
-                    >
-                      <MonoText
-                        variant="caption"
-                        color={
-                          selected
-                            ? theme.button.primaryText
-                            : theme.text.secondary
-                        }
-                        style={styles.segmentLabelWeight}
-                      >
-                        {unitOption === 'kg' ? 'Chilogrammi (kg)' : 'Libbre (lb)'}
-                      </MonoText>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
-
-            <View
-              style={[styles.divider, { backgroundColor: theme.surface.border }]}
-            />
-
-            {/* Tara bilanciere predefinita */}
-            <View style={styles.stackedBlock}>
-              <View style={styles.stackedHeader}>
-                <Text style={[typography.body, { color: theme.text.primary }]}>
-                  Tara bilanciere predefinita
-                </Text>
-                <MonoText variant="caption" color={theme.text.secondary}>
-                  {`${settings.barbell_tare_kg} kg`}
-                </MonoText>
-              </View>
-              <View
-                style={[
-                  styles.segmentedTrack,
-                  {
-                    backgroundColor: theme.surface.cardSubtle,
-                    borderColor: theme.surface.border,
-                    borderWidth: theme.surface.borderWidth,
-                  },
-                ]}
-              >
-                {BARBELL_TARE_PRESETS_KG.map((tareKg) => {
-                  const selected = Math.abs(settings.barbell_tare_kg - tareKg) < 0.01;
-                  return (
-                    <Pressable
-                      key={tareKg}
-                      onPress={() => {
-                        triggerHapticIfEnabled(settings.haptics_enabled);
-                        setBarbellTareKg(tareKg);
-                      }}
-                      accessibilityRole="radio"
-                      accessibilityState={{ selected }}
-                      accessibilityLabel={`Tara bilanciere ${tareKg} chilogrammi`}
-                      style={[
-                        styles.segmentedButton,
-                        selected && {
-                          backgroundColor: theme.button.primaryBg,
-                        },
-                      ]}
-                    >
-                      <MonoText
-                        variant="caption"
-                        color={
-                          selected
-                            ? theme.button.primaryText
-                            : theme.text.secondary
-                        }
-                        style={styles.segmentLabelWeight}
-                      >
-                        {`${tareKg} kg`}
-                      </MonoText>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
-
-            <View
-              style={[styles.divider, { backgroundColor: theme.surface.border }]}
-            />
-
-            {/* Dischi disponibili */}
-            <View style={styles.stackedBlock}>
-              <View style={styles.stackedHeader}>
-                <Text style={[typography.body, { color: theme.text.primary }]}>
-                  Dischi disponibili (kg)
-                </Text>
-                <MonoText variant="caption" color={theme.text.secondary}>
-                  {`${settings.available_plates_kg.length} attivi`}
-                </MonoText>
-              </View>
-              <View style={styles.plateChipsWrap}>
-                {allPlateChips.map((plateKg) => {
-                  const active = settings.available_plates_kg.some(
-                    (p) => Math.abs(p - plateKg) < 1e-4,
-                  );
-                  return (
-                    <Pressable
-                      key={plateKg}
-                      onPress={() => {
-                        triggerHapticIfEnabled(settings.haptics_enabled);
-                        toggleAvailablePlateKg(plateKg);
-                      }}
-                      accessibilityRole="checkbox"
-                      accessibilityState={{ checked: active }}
-                      accessibilityLabel={`Disco da ${plateKg} kg`}
-                      style={({ pressed }) => [
-                        styles.plateChip,
-                        {
-                          backgroundColor: active
-                            ? theme.accent.positiveSoft
-                            : theme.surface.cardSubtle,
-                          borderColor: active
-                            ? theme.accent.positive
-                            : theme.surface.border,
-                          borderWidth: active ? 1 : theme.surface.borderWidth,
-                          opacity: pressed ? 0.72 : 1,
-                        },
-                      ]}
-                    >
-                      <MonoText
-                        variant="caption"
-                        color={
-                          active ? theme.accent.positive : theme.text.secondary
-                        }
-                        style={styles.segmentLabelWeight}
-                      >
-                        {String(plateKg).replace('.', ',')}
-                      </MonoText>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
-
-            <View
-              style={[styles.divider, { backgroundColor: theme.surface.border }]}
-            />
-
-            {/* Recupero default serie allenanti */}
-            <Pressable
-              onPress={() => {
-                triggerHapticIfEnabled(settings.haptics_enabled);
-                setActivePicker('defaultRest');
-              }}
-              accessibilityRole="button"
-              accessibilityLabel="Modifica recupero predefinito serie allenanti"
-              style={({ pressed }) => [
-                styles.settingRow,
-                { opacity: pressed ? 0.72 : 1 },
-              ]}
-            >
-              <View style={styles.rowTextBlock}>
-                <Text style={[typography.body, { color: theme.text.primary }]}>
-                  Recupero default serie
-                </Text>
-                <Text
-                  style={[typography.caption, { color: theme.text.secondary }]}
-                >
-                  Durata predefinita del timer tra le serie allenanti
-                </Text>
-              </View>
-              <View style={styles.rowRightValue}>
-                <MonoText variant="body" color={theme.text.primary}>
-                  {formatRestDurationCompact(settings.default_rest_sec)}
-                </MonoText>
-                <AppSymbol
-                  name="chevron.up.chevron.down"
-                  size={12}
-                  color={theme.text.muted}
-                  weight="semibold"
-                />
-              </View>
-            </Pressable>
-
-            <View
-              style={[styles.divider, { backgroundColor: theme.surface.border }]}
-            />
-
-            {/* Recupero default riscaldamento */}
-            <Pressable
-              onPress={() => {
-                triggerHapticIfEnabled(settings.haptics_enabled);
-                setActivePicker('warmupRest');
-              }}
-              accessibilityRole="button"
-              accessibilityLabel="Modifica recupero predefinito riscaldamento"
-              style={({ pressed }) => [
-                styles.settingRow,
-                { opacity: pressed ? 0.72 : 1 },
-              ]}
-            >
-              <View style={styles.rowTextBlock}>
-                <Text style={[typography.body, { color: theme.text.primary }]}>
-                  Recupero default warm-up
-                </Text>
-                <Text
-                  style={[typography.caption, { color: theme.text.secondary }]}
-                >
-                  Timer dedicato alle serie di riscaldamento (W)
-                </Text>
-              </View>
-              <View style={styles.rowRightValue}>
-                <MonoText variant="body" color={theme.text.primary}>
-                  {settings.default_warmup_rest_sec === 0
-                    ? 'Off'
-                    : formatRestDurationCompact(
-                        settings.default_warmup_rest_sec,
-                      )}
-                </MonoText>
-                <AppSymbol
-                  name="chevron.up.chevron.down"
-                  size={12}
-                  color={theme.text.muted}
-                  weight="semibold"
-                />
-              </View>
-            </Pressable>
-
-            <View
-              style={[styles.divider, { backgroundColor: theme.surface.border }]}
-            />
-
-            {/* Soglia warning timer */}
-            <View style={styles.stackedBlock}>
-              <View style={styles.stackedHeader}>
-                <Text style={[typography.body, { color: theme.text.primary }]}>
-                  Pre-avviso fine recupero
-                </Text>
-                <MonoText variant="caption" color={theme.text.secondary}>
-                  {settings.rest_countdown_warning_sec === 0
-                    ? 'Disattivato'
-                    : `Ultimi ${settings.rest_countdown_warning_sec}s`}
-                </MonoText>
-              </View>
-              <View
-                style={[
-                  styles.segmentedTrack,
-                  {
-                    backgroundColor: theme.surface.cardSubtle,
-                    borderColor: theme.surface.border,
-                    borderWidth: theme.surface.borderWidth,
-                  },
-                ]}
-              >
-                {WARNING_OPTIONS.map((option) => {
-                  const selected =
-                    settings.rest_countdown_warning_sec === option.value;
-                  return (
-                    <Pressable
-                      key={option.value}
-                      onPress={() => {
-                        triggerHapticIfEnabled(settings.haptics_enabled);
-                        setRestWarningSec(option.value);
-                      }}
-                      accessibilityRole="radio"
-                      accessibilityState={{ selected }}
-                      accessibilityLabel={`Pre-avviso fine timer ${option.label}`}
-                      style={[
-                        styles.segmentedButton,
-                        selected && {
-                          backgroundColor: theme.button.primaryBg,
-                        },
-                      ]}
-                    >
-                      <MonoText
-                        variant="caption"
-                        color={
-                          selected
-                            ? theme.button.primaryText
-                            : theme.text.secondary
-                        }
-                        style={styles.segmentLabelWeight}
-                      >
-                        {option.label}
-                      </MonoText>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
-          </View>
-        </SurfaceCard>
-
-        {/* 3. Esperienza in Palestra */}
-        <SurfaceCard>
-          <Text style={[typography.micro, { color: theme.text.secondary }]}>
-            ESPERIENZA IN PALESTRA
-          </Text>
-
-          <View style={styles.sectionBody}>
-            <SettingSwitchRow
-              icon="timer"
-              title="Auto-start recupero"
-              subtitle="Avvia il timer automaticamente alla spunta della serie"
-              value={settings.auto_start_rest}
-              onValueChange={setAutoStartRest}
-              trackColor={switchTrackColor}
-            />
-
-            <View
-              style={[styles.divider, { backgroundColor: theme.surface.border }]}
-            />
-
-            <View style={styles.soundRowWrapper}>
-              <SettingSwitchRow
-                icon="speaker.wave.2.fill"
-                title="Suono fine recupero"
-                subtitle="Audio ducking non distruttivo: non mette in pausa la musica"
-                value={settings.sound_enabled}
-                onValueChange={setSoundEnabled}
-                trackColor={switchTrackColor}
+                style={[styles.divider, { backgroundColor: dividerColor }]}
               />
-              <View style={styles.soundTestRow}>
-                <Pressable
-                  onPress={handleTestSound}
-                  disabled={testingSound}
-                  accessibilityRole="button"
-                  accessibilityLabel="Prova il suono di fine recupero con audio ducking"
-                  style={({ pressed }) => [
-                    styles.testSoundPill,
+
+              {/* Unità di misura */}
+              <View style={styles.stackedBlock}>
+                <View style={styles.stackedHeader}>
+                  <Text style={[typography.body, { color: theme.text.primary }]}>
+                    Unità di misura carichi
+                  </Text>
+                  <MonoText variant="caption" color={secondaryTextColor}>
+                    {weightUnit.toUpperCase()}
+                  </MonoText>
+                </View>
+                <View
+                  style={[
+                    styles.segmentedTrack,
                     {
-                      backgroundColor: theme.surface.cardSubtle,
-                      borderColor: theme.surface.border,
+                      backgroundColor: subtleSurfaceBg,
+                      borderColor: subtleSurfaceBorder,
                       borderWidth: theme.surface.borderWidth,
-                      opacity: pressed || testingSound ? 0.65 : 1,
                     },
                   ]}
                 >
+                  {(['kg', 'lb'] as const).map((unitOption) => {
+                    const selected = weightUnit === unitOption;
+                    return (
+                      <Pressable
+                        key={unitOption}
+                        onPress={() => {
+                          triggerHapticIfEnabled(settings.haptics_enabled);
+                          setWeightUnit(unitOption);
+                        }}
+                        accessibilityRole="radio"
+                        accessibilityState={{ selected }}
+                        accessibilityLabel={
+                          unitOption === 'kg'
+                            ? 'Chilogrammi (kg)'
+                            : 'Libbre (lb)'
+                        }
+                        style={[
+                          styles.segmentedButton,
+                          selected && {
+                            backgroundColor: theme.button.primaryBg,
+                          },
+                        ]}
+                      >
+                        <MonoText
+                          variant="caption"
+                          color={
+                            selected
+                              ? theme.button.primaryText
+                              : secondaryTextColor
+                          }
+                          style={styles.segmentLabelWeight}
+                        >
+                          {unitOption === 'kg' ? 'Chilogrammi (kg)' : 'Libbre (lb)'}
+                        </MonoText>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+
+              <View
+                style={[styles.divider, { backgroundColor: dividerColor }]}
+              />
+
+              {/* Tara bilanciere predefinita */}
+              <View style={styles.stackedBlock}>
+                <View style={styles.stackedHeader}>
+                  <Text style={[typography.body, { color: theme.text.primary }]}>
+                    Tara bilanciere predefinita
+                  </Text>
+                  <MonoText variant="caption" color={secondaryTextColor}>
+                    {formattedBarbellTare}
+                  </MonoText>
+                </View>
+                <View
+                  style={[
+                    styles.segmentedTrack,
+                    {
+                      backgroundColor: subtleSurfaceBg,
+                      borderColor: subtleSurfaceBorder,
+                      borderWidth: theme.surface.borderWidth,
+                    },
+                  ]}
+                >
+                  {tarePresets.map((preset) => {
+                    const selected =
+                      Math.abs(settings.barbell_tare_kg - preset.kgValue) < 0.05;
+                    return (
+                      <Pressable
+                        key={preset.label}
+                        onPress={() => {
+                          triggerHapticIfEnabled(settings.haptics_enabled);
+                          setBarbellTareKg(preset.kgValue);
+                        }}
+                        accessibilityRole="radio"
+                        accessibilityState={{ selected }}
+                        accessibilityLabel={preset.a11yLabel}
+                        style={[
+                          styles.segmentedButton,
+                          selected && {
+                            backgroundColor: theme.button.primaryBg,
+                          },
+                        ]}
+                      >
+                        <MonoText
+                          variant="caption"
+                          color={
+                            selected
+                              ? theme.button.primaryText
+                              : secondaryTextColor
+                          }
+                          style={styles.segmentLabelWeight}
+                        >
+                          {preset.label}
+                        </MonoText>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+
+              <View
+                style={[styles.divider, { backgroundColor: dividerColor }]}
+              />
+
+              {/* Dischi disponibili */}
+              <View style={styles.stackedBlock}>
+                <View style={styles.stackedHeader}>
+                  <Text style={[typography.body, { color: theme.text.primary }]}>
+                    {`Dischi disponibili (${weightUnit})`}
+                  </Text>
+                  <MonoText variant="caption" color={secondaryTextColor}>
+                    {`${activePlatesCount} attivi`}
+                  </MonoText>
+                </View>
+                <View style={styles.plateChipsWrap}>
+                  {plateChips.map((chip) => {
+                    const active = settings.available_plates_kg.some(
+                      (p) => Math.abs(p - chip.kgValue) < 0.015,
+                    );
+                    return (
+                      <Pressable
+                        key={`${weightUnit}-${chip.displayLabel}`}
+                        onPress={() => {
+                          triggerHapticIfEnabled(settings.haptics_enabled);
+                          toggleAvailablePlateKg(chip.kgValue);
+                        }}
+                        accessibilityRole="checkbox"
+                        accessibilityState={{ checked: active }}
+                        accessibilityLabel={chip.a11yLabel}
+                        style={({ pressed }) => [
+                          styles.plateChip,
+                          {
+                            backgroundColor: active
+                              ? theme.accent.positiveSoft
+                              : subtleSurfaceBg,
+                            borderColor: active
+                              ? theme.accent.positive
+                              : subtleSurfaceBorder,
+                            borderWidth: active ? 1 : theme.surface.borderWidth,
+                            opacity: pressed ? 0.72 : 1,
+                          },
+                        ]}
+                      >
+                        <MonoText
+                          variant="caption"
+                          color={
+                            active ? theme.accent.positive : secondaryTextColor
+                          }
+                          style={styles.segmentLabelWeight}
+                        >
+                          {chip.displayLabel}
+                        </MonoText>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+
+              <View
+                style={[styles.divider, { backgroundColor: dividerColor }]}
+              />
+
+              {/* Recupero default serie allenanti */}
+              <Pressable
+                onPress={() => {
+                  triggerHapticIfEnabled(settings.haptics_enabled);
+                  setActivePicker('defaultRest');
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Modifica recupero predefinito serie allenanti"
+                style={({ pressed }) => [
+                  styles.settingRow,
+                  { opacity: pressed ? 0.72 : 1 },
+                ]}
+              >
+                <View style={styles.rowTextBlock}>
+                  <Text style={[typography.body, { color: theme.text.primary }]}>
+                    Recupero default serie
+                  </Text>
+                  <Text
+                    style={[typography.caption, { color: secondaryTextColor }]}
+                  >
+                    Durata predefinita del timer tra le serie allenanti
+                  </Text>
+                </View>
+                <View style={styles.rowRightValue}>
+                  <MonoText variant="body" color={theme.text.primary}>
+                    {formatRestDurationCompact(settings.default_rest_sec)}
+                  </MonoText>
                   <AppSymbol
-                    name="play.fill"
+                    name="chevron.up.chevron.down"
                     size={12}
+                    color={mutedTextColor}
+                    weight="semibold"
+                  />
+                </View>
+              </Pressable>
+
+              <View
+                style={[styles.divider, { backgroundColor: dividerColor }]}
+              />
+
+              {/* Recupero default riscaldamento */}
+              <Pressable
+                onPress={() => {
+                  triggerHapticIfEnabled(settings.haptics_enabled);
+                  setActivePicker('warmupRest');
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Modifica recupero predefinito riscaldamento"
+                style={({ pressed }) => [
+                  styles.settingRow,
+                  { opacity: pressed ? 0.72 : 1 },
+                ]}
+              >
+                <View style={styles.rowTextBlock}>
+                  <Text style={[typography.body, { color: theme.text.primary }]}>
+                    Recupero default warm-up
+                  </Text>
+                  <Text
+                    style={[typography.caption, { color: secondaryTextColor }]}
+                  >
+                    Timer dedicato alle serie di riscaldamento (W)
+                  </Text>
+                </View>
+                <View style={styles.rowRightValue}>
+                  <MonoText variant="body" color={theme.text.primary}>
+                    {settings.default_warmup_rest_sec === 0
+                      ? 'Off'
+                      : formatRestDurationCompact(
+                          settings.default_warmup_rest_sec,
+                        )}
+                  </MonoText>
+                  <AppSymbol
+                    name="chevron.up.chevron.down"
+                    size={12}
+                    color={mutedTextColor}
+                    weight="semibold"
+                  />
+                </View>
+              </Pressable>
+
+              <View
+                style={[styles.divider, { backgroundColor: dividerColor }]}
+              />
+
+              {/* Soglia warning timer */}
+              <View style={styles.stackedBlock}>
+                <View style={styles.stackedHeader}>
+                  <Text style={[typography.body, { color: theme.text.primary }]}>
+                    Pre-avviso fine recupero
+                  </Text>
+                  <MonoText variant="caption" color={secondaryTextColor}>
+                    {settings.rest_countdown_warning_sec === 0
+                      ? 'Disattivato'
+                      : `Ultimi ${settings.rest_countdown_warning_sec}s`}
+                  </MonoText>
+                </View>
+                <View
+                  style={[
+                    styles.segmentedTrack,
+                    {
+                      backgroundColor: subtleSurfaceBg,
+                      borderColor: subtleSurfaceBorder,
+                      borderWidth: theme.surface.borderWidth,
+                    },
+                  ]}
+                >
+                  {WARNING_OPTIONS.map((option) => {
+                    const selected =
+                      settings.rest_countdown_warning_sec === option.value;
+                    return (
+                      <Pressable
+                        key={option.value}
+                        onPress={() => {
+                          triggerHapticIfEnabled(settings.haptics_enabled);
+                          setRestWarningSec(option.value);
+                        }}
+                        accessibilityRole="radio"
+                        accessibilityState={{ selected }}
+                        accessibilityLabel={`Pre-avviso fine timer ${option.label}`}
+                        style={[
+                          styles.segmentedButton,
+                          selected && {
+                            backgroundColor: theme.button.primaryBg,
+                          },
+                        ]}
+                      >
+                        <MonoText
+                          variant="caption"
+                          color={
+                            selected
+                              ? theme.button.primaryText
+                              : secondaryTextColor
+                          }
+                          style={styles.segmentLabelWeight}
+                        >
+                          {option.label}
+                        </MonoText>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+            </View>
+          </SurfaceCard>
+
+          {/* 3. Esperienza in Palestra */}
+          <SurfaceCard style={cardOverrideStyle}>
+            <Text style={[typography.micro, { color: secondaryTextColor }]}>
+              ESPERIENZA IN PALESTRA
+            </Text>
+
+            <View style={styles.sectionBody}>
+              <SettingSwitchRow
+                icon="timer"
+                title="Auto-start recupero"
+                subtitle="Avvia il timer automaticamente alla spunta della serie"
+                value={settings.auto_start_rest}
+                onValueChange={setAutoStartRest}
+                trackColor={switchTrackColor}
+                secondaryTextColor={secondaryTextColor}
+                subtleBg={subtleSurfaceBg}
+              />
+
+              <View
+                style={[styles.divider, { backgroundColor: dividerColor }]}
+              />
+
+              <View style={styles.soundRowWrapper}>
+                <SettingSwitchRow
+                  icon="speaker.wave.2.fill"
+                  title="Suono fine recupero"
+                  subtitle="Audio ducking non distruttivo: non mette in pausa la musica"
+                  value={settings.sound_enabled}
+                  onValueChange={setSoundEnabled}
+                  trackColor={switchTrackColor}
+                  secondaryTextColor={secondaryTextColor}
+                  subtleBg={subtleSurfaceBg}
+                />
+                <View style={styles.soundTestRow}>
+                  <Pressable
+                    onPress={handleTestSound}
+                    disabled={testingSound}
+                    accessibilityRole="button"
+                    accessibilityLabel="Prova il suono di fine recupero con audio ducking"
+                    style={({ pressed }) => [
+                      styles.testSoundPill,
+                      {
+                        backgroundColor: subtleSurfaceBg,
+                        borderColor: subtleSurfaceBorder,
+                        borderWidth: theme.surface.borderWidth,
+                        opacity: pressed || testingSound ? 0.65 : 1,
+                      },
+                    ]}
+                  >
+                    <AppSymbol
+                      name="play.fill"
+                      size={12}
+                      color={theme.accent.positive}
+                      weight="semibold"
+                    />
+                    <Text
+                      style={[
+                        typography.caption,
+                        styles.testSoundLabel,
+                        { color: theme.text.primary },
+                      ]}
+                    >
+                      {testingSound ? 'Riproduzione…' : 'Test suono'}
+                    </Text>
+                  </Pressable>
+                </View>
+              </View>
+
+              <View
+                style={[styles.divider, { backgroundColor: dividerColor }]}
+              />
+
+              <SettingSwitchRow
+                icon="bell.badge"
+                title="Notifiche a schermo bloccato"
+                subtitle="Avviso puntuale anche con schermo spento o altra app aperta"
+                value={settings.notifications_enabled}
+                onValueChange={handleToggleNotifications}
+                trackColor={switchTrackColor}
+                secondaryTextColor={secondaryTextColor}
+                subtleBg={subtleSurfaceBg}
+              />
+
+              <View
+                style={[styles.divider, { backgroundColor: dividerColor }]}
+              />
+
+              <SettingSwitchRow
+                icon="hand.tap"
+                title="Feedback aptico"
+                subtitle="Vibrazione leggera per serie, PR e conto alla rovescia"
+                value={settings.haptics_enabled}
+                onValueChange={setHapticsEnabled}
+                trackColor={switchTrackColor}
+                secondaryTextColor={secondaryTextColor}
+                subtleBg={subtleSurfaceBg}
+              />
+
+              <View
+                style={[styles.divider, { backgroundColor: dividerColor }]}
+              />
+
+              <SettingSwitchRow
+                icon="sun.max.fill"
+                title="Mantieni schermo attivo"
+                subtitle="Impedisce il blocco schermo solo durante la sessione attiva"
+                value={settings.keep_awake_enabled}
+                onValueChange={setKeepAwakeEnabled}
+                trackColor={switchTrackColor}
+                secondaryTextColor={secondaryTextColor}
+                subtleBg={subtleSurfaceBg}
+              />
+
+              <View
+                style={[styles.divider, { backgroundColor: dividerColor }]}
+              />
+
+              {/* Tema */}
+              <View style={styles.stackedBlock}>
+                <Text style={[typography.body, { color: theme.text.primary }]}>
+                  Tema interfaccia
+                </Text>
+                <View
+                  style={[
+                    styles.segmentedTrack,
+                    {
+                      backgroundColor: subtleSurfaceBg,
+                      borderColor: subtleSurfaceBorder,
+                      borderWidth: theme.surface.borderWidth,
+                    },
+                  ]}
+                >
+                  {(
+                    [
+                      { value: 'obsidian', label: 'Obsidian Glass' },
+                      { value: 'highContrast', label: 'High Contrast' },
+                    ] as const
+                  ).map((themeOpt) => {
+                    const selected = mode === themeOpt.value;
+                    return (
+                      <Pressable
+                        key={themeOpt.value}
+                        onPress={() => {
+                          triggerHapticIfEnabled(settings.haptics_enabled);
+                          setMode(themeOpt.value);
+                        }}
+                        accessibilityRole="radio"
+                        accessibilityState={{ selected }}
+                        accessibilityLabel={`Tema ${themeOpt.label}`}
+                        style={[
+                          styles.segmentedButton,
+                          selected && {
+                            backgroundColor: theme.button.primaryBg,
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            typography.caption,
+                            styles.segmentLabelWeight,
+                            {
+                              color: selected
+                                ? theme.button.primaryText
+                                : secondaryTextColor,
+                            },
+                          ]}
+                        >
+                          {themeOpt.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+            </View>
+          </SurfaceCard>
+
+          {/* 4. Dati & Backup */}
+          <SurfaceCard style={cardOverrideStyle}>
+            <Text style={[typography.micro, { color: secondaryTextColor }]}>
+              DATI & BACKUP
+            </Text>
+
+            <View style={styles.sectionBody}>
+              <DataActionRow
+                icon="square.and.arrow.up"
+                title="Esporta Backup Completo (JSON)"
+                subtitle="Impostazioni, esercizi custom, sedute e storico completo"
+                busy={busyAction === 'exportJson'}
+                disabled={busyAction !== null}
+                onPress={handleExportJson}
+                secondaryTextColor={secondaryTextColor}
+                mutedTextColor={mutedTextColor}
+                subtleBg={subtleSurfaceBg}
+              />
+
+              <View
+                style={[styles.divider, { backgroundColor: dividerColor }]}
+              />
+
+              <DataActionRow
+                icon="tablecells"
+                title="Esporta Storico (CSV)"
+                subtitle="Foglio compatibile Excel / Numbers con tutte le serie completate"
+                busy={busyAction === 'exportCsv'}
+                disabled={busyAction !== null}
+                onPress={handleExportCsv}
+                secondaryTextColor={secondaryTextColor}
+                mutedTextColor={mutedTextColor}
+                subtleBg={subtleSurfaceBg}
+              />
+
+              <View
+                style={[styles.divider, { backgroundColor: dividerColor }]}
+              />
+
+              <DataActionRow
+                icon="arrow.counterclockwise.circle"
+                title="Ripristina da Backup (JSON)"
+                subtitle="Sovrascrive i dati locali con un file backup HYPER valido"
+                busy={busyAction === 'importJson'}
+                disabled={busyAction !== null}
+                destructiveAccent
+                onPress={handleImportJson}
+                secondaryTextColor={secondaryTextColor}
+                mutedTextColor={mutedTextColor}
+                subtleBg={subtleSurfaceBg}
+              />
+            </View>
+          </SurfaceCard>
+
+          {/* 5. Piano HYPER */}
+          <SurfaceCard style={cardOverrideStyle}>
+            <View style={styles.planHeaderRow}>
+              <View style={styles.planTitleCluster}>
+                <View
+                  style={[
+                    styles.itemIcon,
+                    { backgroundColor: theme.accent.positiveSoft },
+                  ]}
+                >
+                  <AppSymbol
+                    name="checkmark.shield.fill"
+                    size={17}
                     color={theme.accent.positive}
                     weight="semibold"
                   />
-                  <Text
-                    style={[
-                      typography.caption,
-                      styles.testSoundLabel,
-                      { color: theme.text.primary },
-                    ]}
-                  >
-                    {testingSound ? 'Riproduzione…' : 'Test suono'}
+                </View>
+                <View style={styles.planTitleText}>
+                  <Text style={[typography.micro, { color: secondaryTextColor }]}>
+                    PIANO HYPER
                   </Text>
-                </Pressable>
+                  <Text style={[typography.h2, { color: theme.text.primary }]}>
+                    {entitlement.planLabel}
+                  </Text>
+                </View>
               </View>
-            </View>
 
-            <View
-              style={[styles.divider, { backgroundColor: theme.surface.border }]}
-            />
-
-            <SettingSwitchRow
-              icon="bell.badge"
-              title="Notifiche a schermo bloccato"
-              subtitle="Avviso puntuale anche con schermo spento o altra app aperta"
-              value={settings.notifications_enabled}
-              onValueChange={handleToggleNotifications}
-              trackColor={switchTrackColor}
-            />
-
-            <View
-              style={[styles.divider, { backgroundColor: theme.surface.border }]}
-            />
-
-            <SettingSwitchRow
-              icon="hand.tap"
-              title="Feedback aptico"
-              subtitle="Vibrazione leggera per serie, PR e conto alla rovescia"
-              value={settings.haptics_enabled}
-              onValueChange={setHapticsEnabled}
-              trackColor={switchTrackColor}
-            />
-
-            <View
-              style={[styles.divider, { backgroundColor: theme.surface.border }]}
-            />
-
-            <SettingSwitchRow
-              icon="sun.max.fill"
-              title="Mantieni schermo attivo"
-              subtitle="Impedisce il blocco schermo solo durante la sessione attiva"
-              value={settings.keep_awake_enabled}
-              onValueChange={setKeepAwakeEnabled}
-              trackColor={switchTrackColor}
-            />
-
-            <View
-              style={[styles.divider, { backgroundColor: theme.surface.border }]}
-            />
-
-            {/* Tema */}
-            <View style={styles.stackedBlock}>
-              <Text style={[typography.body, { color: theme.text.primary }]}>
-                Tema interfaccia
-              </Text>
               <View
                 style={[
-                  styles.segmentedTrack,
+                  styles.planBadge,
                   {
-                    backgroundColor: theme.surface.cardSubtle,
-                    borderColor: theme.surface.border,
+                    backgroundColor: theme.accent.positiveSoft,
+                    borderColor: theme.accent.positive,
                     borderWidth: theme.surface.borderWidth,
                   },
                 ]}
               >
-                {(
-                  [
-                    { value: 'obsidian', label: 'Obsidian Glass' },
-                    { value: 'highContrast', label: 'High Contrast' },
-                  ] as const
-                ).map((themeOpt) => {
-                  const selected = mode === themeOpt.value;
-                  return (
-                    <Pressable
-                      key={themeOpt.value}
-                      onPress={() => {
-                        triggerHapticIfEnabled(settings.haptics_enabled);
-                        setMode(themeOpt.value);
-                      }}
-                      accessibilityRole="radio"
-                      accessibilityState={{ selected }}
-                      accessibilityLabel={`Tema ${themeOpt.label}`}
-                      style={[
-                        styles.segmentedButton,
-                        selected && {
-                          backgroundColor: theme.button.primaryBg,
-                        },
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          typography.caption,
-                          styles.segmentLabelWeight,
-                          {
-                            color: selected
-                              ? theme.button.primaryText
-                              : theme.text.secondary,
-                          },
-                        ]}
-                      >
-                        {themeOpt.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
-          </View>
-        </SurfaceCard>
-
-        {/* 4. Dati & Backup */}
-        <SurfaceCard>
-          <Text style={[typography.micro, { color: theme.text.secondary }]}>
-            DATI & BACKUP
-          </Text>
-
-          <View style={styles.sectionBody}>
-            <DataActionRow
-              icon="square.and.arrow.up"
-              title="Esporta Backup Completo (JSON)"
-              subtitle="Impostazioni, esercizi custom, sedute e storico completo"
-              busy={busyAction === 'exportJson'}
-              disabled={busyAction !== null}
-              onPress={handleExportJson}
-            />
-
-            <View
-              style={[styles.divider, { backgroundColor: theme.surface.border }]}
-            />
-
-            <DataActionRow
-              icon="tablecells"
-              title="Esporta Storico (CSV)"
-              subtitle="Foglio compatibile Excel / Numbers con tutte le serie completate"
-              busy={busyAction === 'exportCsv'}
-              disabled={busyAction !== null}
-              onPress={handleExportCsv}
-            />
-
-            <View
-              style={[styles.divider, { backgroundColor: theme.surface.border }]}
-            />
-
-            <DataActionRow
-              icon="arrow.counterclockwise.circle"
-              title="Ripristina da Backup (JSON)"
-              subtitle="Sovrascrive i dati locali con un file backup HYPER valido"
-              busy={busyAction === 'importJson'}
-              disabled={busyAction !== null}
-              destructiveAccent
-              onPress={handleImportJson}
-            />
-          </View>
-        </SurfaceCard>
-
-        {/* 5. Piano HYPER (Predisposizione Milestone 6B) */}
-        <SurfaceCard>
-          <View style={styles.planHeaderRow}>
-            <View style={styles.planTitleCluster}>
-              <View
-                style={[
-                  styles.itemIcon,
-                  { backgroundColor: theme.accent.positiveSoft },
-                ]}
-              >
-                <AppSymbol
-                  name="checkmark.shield.fill"
-                  size={17}
-                  color={theme.accent.positive}
-                  weight="semibold"
-                />
-              </View>
-              <View style={styles.planTitleText}>
-                <Text style={[typography.micro, { color: theme.text.secondary }]}>
-                  PIANO HYPER
-                </Text>
-                <Text style={[typography.h2, { color: theme.text.primary }]}>
-                  {entitlement.planLabel}
+                <Text
+                  style={[typography.micro, { color: theme.accent.positive }]}
+                >
+                  ATTIVO
                 </Text>
               </View>
             </View>
 
-            <View
+            <Text
               style={[
-                styles.planBadge,
-                {
-                  backgroundColor: theme.accent.positiveSoft,
-                  borderColor: theme.accent.positive,
-                  borderWidth: theme.surface.borderWidth,
-                },
+                typography.caption,
+                styles.planSummary,
+                { color: secondaryTextColor },
               ]}
             >
-              <Text
-                style={[typography.micro, { color: theme.accent.positive }]}
-              >
-                ATTIVO
-              </Text>
-            </View>
-          </View>
+              {entitlement.planSummary}
+            </Text>
 
-          <Text
-            style={[
-              typography.caption,
-              styles.planSummary,
-              { color: theme.text.secondary },
-            ]}
-          >
-            {entitlement.planSummary}
-          </Text>
-
-          <Text
-            style={[
-              typography.micro,
-              styles.planFootnote,
-              { color: theme.text.muted },
-            ]}
-          >
-            {entitlement.upcomingUpgradeLabel}
-          </Text>
-        </SurfaceCard>
-      </ScrollView>
+            <Text
+              style={[
+                typography.micro,
+                styles.planFootnote,
+                { color: mutedTextColor },
+              ]}
+            >
+              {entitlement.upcomingUpgradeLabel}
+            </Text>
+          </SurfaceCard>
+        </ScrollView>
+      </View>
 
       {/* Wheel Picker: Default Rest */}
       <PickerDrawer
@@ -1289,6 +1386,8 @@ interface SettingSwitchRowProps {
   readonly value: boolean;
   readonly onValueChange: (value: boolean) => void;
   readonly trackColor: { readonly false: string; readonly true: string };
+  readonly secondaryTextColor: string;
+  readonly subtleBg: string;
 }
 
 function SettingSwitchRow({
@@ -1298,6 +1397,8 @@ function SettingSwitchRow({
   value,
   onValueChange,
   trackColor,
+  secondaryTextColor,
+  subtleBg,
 }: SettingSwitchRowProps) {
   const { theme } = useAppTheme();
 
@@ -1307,7 +1408,7 @@ function SettingSwitchRow({
         <View
           style={[
             styles.itemIcon,
-            { backgroundColor: theme.surface.cardSubtle },
+            { backgroundColor: subtleBg },
           ]}
         >
           <AppSymbol
@@ -1322,7 +1423,7 @@ function SettingSwitchRow({
         <Text style={[typography.body, { color: theme.text.primary }]}>
           {title}
         </Text>
-        <Text style={[typography.caption, { color: theme.text.secondary }]}>
+        <Text style={[typography.caption, { color: secondaryTextColor }]}>
           {subtitle}
         </Text>
       </View>
@@ -1346,6 +1447,9 @@ interface DataActionRowProps {
   readonly disabled: boolean;
   readonly destructiveAccent?: boolean;
   readonly onPress: () => void;
+  readonly secondaryTextColor: string;
+  readonly mutedTextColor: string;
+  readonly subtleBg: string;
 }
 
 function DataActionRow({
@@ -1356,6 +1460,9 @@ function DataActionRow({
   disabled,
   destructiveAccent = false,
   onPress,
+  secondaryTextColor,
+  mutedTextColor,
+  subtleBg,
 }: DataActionRowProps) {
   const { theme } = useAppTheme();
   const iconColor = destructiveAccent
@@ -1380,7 +1487,7 @@ function DataActionRow({
             {
               backgroundColor: destructiveAccent
                 ? theme.accent.warningSoft
-                : theme.surface.cardSubtle,
+                : subtleBg,
             },
           ]}
         >
@@ -1391,7 +1498,7 @@ function DataActionRow({
         <Text style={[typography.body, { color: theme.text.primary }]}>
           {title}
         </Text>
-        <Text style={[typography.caption, { color: theme.text.secondary }]}>
+        <Text style={[typography.caption, { color: secondaryTextColor }]}>
           {subtitle}
         </Text>
       </View>
@@ -1401,7 +1508,7 @@ function DataActionRow({
         <AppSymbol
           name="chevron.right"
           size={13}
-          color={theme.text.muted}
+          color={mutedTextColor}
           weight="semibold"
         />
       )}
@@ -1547,7 +1654,9 @@ function BodyWeightSheetContent({
             placeholder={unit === 'lb' ? 'Es. 170,5' : 'Es. 77,5'}
             placeholderTextColor={theme.text.muted}
             keyboardType="decimal-pad"
-            returnKeyType="done"
+            inputAccessoryViewID={
+              Platform.OS === 'ios' ? BODYWEIGHT_ACCESSORY_ID : undefined
+            }
             autoFocus
             onSubmitEditing={onSave}
             style={[
@@ -1563,6 +1672,40 @@ function BodyWeightSheetContent({
             {unit}
           </MonoText>
         </View>
+
+        {Platform.OS === 'ios' ? (
+          <InputAccessoryView nativeID={BODYWEIGHT_ACCESSORY_ID}>
+            <View
+              style={[
+                styles.keyboardAccessoryBar,
+                {
+                  backgroundColor: theme.isDark ? '#1C1C1E' : '#F2F2F7',
+                  borderTopColor: theme.surface.border,
+                },
+              ]}
+            >
+              <Pressable
+                onPress={() => Keyboard.dismiss()}
+                accessibilityRole="button"
+                accessibilityLabel="Chiudi tastiera"
+                style={({ pressed }) => [
+                  styles.keyboardAccessoryDoneBtn,
+                  { opacity: pressed ? 0.65 : 1 },
+                ]}
+              >
+                <Text
+                  style={[
+                    typography.body,
+                    styles.keyboardAccessoryDoneLabel,
+                    { color: theme.text.primary },
+                  ]}
+                >
+                  Fatto
+                </Text>
+              </Pressable>
+            </View>
+          </InputAccessoryView>
+        ) : null}
 
         {error ? (
           <Text style={[typography.caption, { color: theme.accent.danger }]}>
@@ -1623,6 +1766,17 @@ function BodyWeightSheetContent({
 }
 
 const styles = StyleSheet.create({
+  flex: {
+    flex: 1,
+  },
+  screenRoot: {
+    flex: 1,
+  },
+  stickyHeader: {
+    paddingHorizontal: layoutMetrics.screenPaddingHorizontal,
+    paddingBottom: spacing.md,
+    zIndex: 10,
+  },
   scrollContent: {
     paddingHorizontal: layoutMetrics.screenPaddingHorizontal,
     gap: spacing.lg,
@@ -1632,7 +1786,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: spacing.md,
-    marginBottom: spacing.xs,
   },
   headerTextBlock: {
     gap: 2,
@@ -1712,12 +1865,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: 3,
     borderRadius: radii.pill,
+    ...continuousCurve,
     gap: 4,
   },
   segmentedButton: {
     flex: 1,
     minHeight: touchTargets.min,
     borderRadius: radii.pill,
+    ...continuousCurve,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: spacing.sm,
@@ -1735,6 +1890,7 @@ const styles = StyleSheet.create({
     minWidth: 52,
     paddingHorizontal: spacing.md,
     borderRadius: radii.pill,
+    ...continuousCurve,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1801,6 +1957,7 @@ const styles = StyleSheet.create({
   drawerSurface: {
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
+    ...continuousCurve,
     overflow: 'hidden',
     shadowColor: '#000000',
     shadowOffset: { width: 0, height: -8 },
@@ -1883,6 +2040,24 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   bwPrimaryLabel: {
+    fontWeight: '700',
+  },
+  keyboardAccessoryBar: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+    paddingHorizontal: spacing.lg,
+    minHeight: 44,
+    borderTopWidth: 0.5,
+  },
+  keyboardAccessoryDoneBtn: {
+    minHeight: touchTargets.min,
+    minWidth: touchTargets.min,
+    paddingHorizontal: spacing.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  keyboardAccessoryDoneLabel: {
     fontWeight: '700',
   },
 });

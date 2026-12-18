@@ -790,7 +790,9 @@ export default function WarmupGeneratorModal() {
                     <Text
                       style={[typography.micro, { color: theme.text.muted }]}
                     >
-                      BILANCIERE · TARA {barbellTareKg} KG INCLUSA
+                      BILANCIERE · TARA{' '}
+                      {formatWeight(barbellTareKg, effectiveUnit, 1).toUpperCase()}{' '}
+                      INCLUSA
                     </Text>
                   ) : null}
                 </>

@@ -386,48 +386,8 @@ export default function ExerciseDetailModal() {
         >
           {activeTab === 'details' ? (
             <>
-              {/* Visual Media Placeholder + Tracking/Rest KPIs */}
+              {/* Tracking & Rest KPIs */}
           <SurfaceCard padded={false}>
-            <View
-              style={[
-                styles.mediaPlaceholder,
-                {
-                  backgroundColor: theme.isDark ? '#0B0B0D' : '#E8EBEF',
-                  borderBottomColor: theme.surface.border,
-                  borderBottomWidth: theme.surface.borderWidth,
-                },
-              ]}
-            >
-              <View
-                style={[
-                  styles.mediaIconCircle,
-                  {
-                    backgroundColor: theme.surface.cardSubtle,
-                    borderColor: theme.surface.borderHighlight,
-                    borderWidth: theme.surface.borderWidth,
-                  },
-                ]}
-              >
-                <AppSymbol
-                  name={equipmentMeta.sfSymbol}
-                  size={34}
-                  color={theme.text.primary}
-                  weight="medium"
-                />
-              </View>
-              <View style={styles.mediaCaptionRow}>
-                <AppSymbol
-                  name="play.rectangle.fill"
-                  size={14}
-                  color={theme.text.muted}
-                  weight="semibold"
-                />
-                <Text style={[typography.caption, { color: theme.text.muted }]}>
-                  Clip esecuzione disponibile in Milestone 6
-                </Text>
-              </View>
-            </View>
-
             <View style={styles.heroMetaBlock}>
               <View style={styles.heroBadgesRow}>
                 <View
@@ -478,6 +438,9 @@ export default function ExerciseDetailModal() {
               <View style={styles.restRow}>
                 <View style={styles.restMetric}>
                   <Text
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.78}
                     style={[typography.micro, { color: theme.text.secondary }]}
                   >
                     RECUPERO SERIE
@@ -496,6 +459,9 @@ export default function ExerciseDetailModal() {
 
                 <View style={styles.restMetric}>
                   <Text
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.78}
                     style={[typography.micro, { color: theme.text.secondary }]}
                   >
                     RISCALDAMENTO
@@ -514,12 +480,17 @@ export default function ExerciseDetailModal() {
 
                 <View style={styles.restMetric}>
                   <Text
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.78}
                     style={[typography.micro, { color: theme.text.secondary }]}
                   >
                     ATTREZZO
                   </Text>
                   <Text
                     numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.82}
                     style={[typography.body, { color: theme.text.primary }]}
                   >
                     {equipmentMeta.label}
@@ -1125,24 +1096,6 @@ const styles = StyleSheet.create({
   scrollBody: {
     gap: spacing.lg,
   },
-  mediaPlaceholder: {
-    height: 152,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.md,
-  },
-  mediaIconCircle: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  mediaCaptionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
   heroMetaBlock: {
     padding: layoutMetrics.cardPadding,
     gap: spacing.lg,
@@ -1159,16 +1112,17 @@ const styles = StyleSheet.create({
   },
   restRow: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     justifyContent: 'space-between',
   },
   restMetric: {
     flex: 1,
-    gap: 3,
+    gap: 4,
   },
   restDivider: {
     width: 1,
-    height: 32,
+    alignSelf: 'stretch',
+    marginVertical: 2,
     marginHorizontal: spacing.sm,
   },
   muscleGroupBlock: {

@@ -4,7 +4,7 @@ import {
   getAllSettings,
   setSetting,
 } from '@/db/repositories/settingsRepository';
-import type { DistanceUnit, WeightUnit } from '@/domain/units';
+import { lbToKg, type DistanceUnit, type WeightUnit } from '@/domain/units';
 import { cancelRestTimerNotification } from '@/services/timerFeedback';
 import type { ThemeMode } from '@/theme/tokens';
 import {
@@ -14,6 +14,30 @@ import {
 } from '@/types/domain';
 
 export type RestWarningThresholdSec = 0 | 3 | 5;
+
+const METRIC_TO_IMPERIAL_TARE_PAIRS: readonly (readonly [number, number])[] = [
+  [20, lbToKg(45, 2)],
+  [15, lbToKg(35, 2)],
+  [10, lbToKg(25, 2)],
+  [0, 0],
+];
+
+const DEFAULT_IMPERIAL_PLATES_KG: readonly number[] = [
+  45, 35, 25, 10, 5, 2.5,
+].map((lb) => lbToKg(lb, 2));
+
+function mapBarbellTareForUnit(currentTareKg: number, nextUnit: WeightUnit): number {
+  if (nextUnit === 'lb') {
+    const match = METRIC_TO_IMPERIAL_TARE_PAIRS.find(
+      ([kg]) => Math.abs(currentTareKg - kg) < 0.05,
+    );
+    return match ? match[1] : currentTareKg;
+  }
+  const match = METRIC_TO_IMPERIAL_TARE_PAIRS.find(
+    ([, imperialKg]) => Math.abs(currentTareKg - imperialKg) < 0.05,
+  );
+  return match ? match[0] : currentTareKg;
+}
 
 interface SettingsStoreState {
   settings: AppSettingsMap;
@@ -110,10 +134,24 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => {
 
     setWeightUnit: (unit) => {
       const normalized: WeightUnit = unit === 'lb' ? 'lb' : 'kg';
-      if (get().settings.weight_unit === normalized) {
+      const current = get().settings;
+      if (current.weight_unit === normalized) {
         return;
       }
+      const nextTareKg = mapBarbellTareForUnit(
+        current.barbell_tare_kg,
+        normalized,
+      );
+      const nextPlatesKg =
+        normalized === 'lb'
+          ? [...DEFAULT_IMPERIAL_PLATES_KG]
+          : [...DEFAULT_APP_SETTINGS.available_plates_kg];
+
       persistAndSet('weight_unit', normalized);
+      if (Math.abs(nextTareKg - current.barbell_tare_kg) >= 0.005) {
+        persistAndSet('barbell_tare_kg', nextTareKg);
+      }
+      persistAndSet('available_plates_kg', nextPlatesKg);
     },
 
     setDistanceUnit: (unit) => {
@@ -162,9 +200,9 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => {
         return;
       }
       const current = get().settings.available_plates_kg;
-      const exists = current.some((p) => Math.abs(p - plateKg) < 1e-4);
+      const exists = current.some((p) => Math.abs(p - plateKg) < 0.015);
       const next = exists
-        ? current.filter((p) => Math.abs(p - plateKg) >= 1e-4)
+        ? current.filter((p) => Math.abs(p - plateKg) >= 0.015)
         : [...current, plateKg].sort((a, b) => b - a);
       persistAndSet('available_plates_kg', next);
     },

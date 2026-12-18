@@ -61,7 +61,7 @@ const NON_IOS_FALLBACK_MAP: Partial<Record<SFSymbol, FallbackGlyph>> = {
   'bolt.fill': 'flash',
   magnifyingglass: 'search',
   ellipsis: 'ellipsis-horizontal',
-  'lightbulb.fill': 'bulb-outline',
+  'lightbulb.fill': 'bulb',
   'play.rectangle.fill': 'play-circle-outline',
   'star.fill': 'star',
   'line.3.horizontal.decrease': 'filter-outline',

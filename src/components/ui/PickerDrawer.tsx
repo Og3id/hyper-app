@@ -1,5 +1,5 @@
 import * as Haptics from 'expo-haptics';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
   FlatList,
@@ -47,6 +47,7 @@ export interface MultiSelectOption<T extends string = string> {
 interface BasePickerDrawerProps {
   visible: boolean;
   title: string;
+  subtitle?: string;
   onClose: () => void;
   extraBottomPadding?: number;
 }
@@ -93,12 +94,27 @@ function triggerSelectionHaptic(): void {
 export function PickerDrawer<T extends string | number = string>(
   props: PickerDrawerProps<T>,
 ) {
-  const { visible, title, onClose, extraBottomPadding = 0 } = props;
+  const { visible, title, subtitle, onClose, extraBottomPadding = 0 } = props;
   const insets = useSafeAreaInsets();
   const { theme, isHighContrast } = useAppTheme();
 
   const [reduceMotion, setReduceMotion] = useState(false);
   const translateY = useSharedValue(0);
+
+  // Local draft value for wheel mode: initialized ONLY when the drawer opens
+  // (visible transitions false -> true) and committed to parent ONLY on "Fine".
+  const [draftWheelValue, setDraftWheelValue] = useState<T | undefined>(() =>
+    props.mode === 'wheel' ? props.selectedValue : undefined,
+  );
+  const wasVisibleRef = useRef(visible);
+
+  useEffect(() => {
+    const justOpened = visible && !wasVisibleRef.current;
+    wasVisibleRef.current = visible;
+    if (justOpened && props.mode === 'wheel') {
+      setDraftWheelValue(props.selectedValue);
+    }
+  }, [visible, props]);
 
   useEffect(() => {
     translateY.value = 0;
@@ -106,6 +122,18 @@ export function PickerDrawer<T extends string | number = string>(
 
   const handleClose = () => {
     triggerLightHaptic();
+    onClose();
+  };
+
+  const handleConfirm = () => {
+    triggerLightHaptic();
+    if (
+      props.mode === 'wheel' &&
+      draftWheelValue !== undefined &&
+      draftWheelValue !== props.selectedValue
+    ) {
+      props.onValueChange(draftWheelValue);
+    }
     onClose();
   };
 
@@ -182,7 +210,14 @@ export function PickerDrawer<T extends string | number = string>(
         >
           <View style={styles.grabberWrap}>
             <View
-              style={[styles.grabber, { backgroundColor: theme.text.muted }]}
+              style={[
+                styles.grabber,
+                {
+                  backgroundColor: isHighContrast
+                    ? 'rgba(0, 0, 0, 0.28)'
+                    : 'rgba(255, 255, 255, 0.36)',
+                },
+              ]}
             />
           </View>
           <View
@@ -195,12 +230,22 @@ export function PickerDrawer<T extends string | number = string>(
             ]}
           >
         <View style={styles.toolbarTitleGroup}>
-          <Text
-            numberOfLines={1}
-            style={[typography.h2, styles.toolbarTitle, { color: theme.text.primary }]}
-          >
-            {title}
-          </Text>
+          <View style={styles.toolbarTitleStack}>
+            <Text
+              numberOfLines={1}
+              style={[typography.h2, styles.toolbarTitle, { color: theme.text.primary }]}
+            >
+              {title}
+            </Text>
+            {subtitle ? (
+              <Text
+                numberOfLines={1}
+                style={[typography.caption, { color: theme.text.secondary }]}
+              >
+                {subtitle}
+              </Text>
+            ) : null}
+          </View>
 
           {props.mode === 'multiSelect' && props.selectedValues.length > 0 ? (
             <View
@@ -237,7 +282,7 @@ export function PickerDrawer<T extends string | number = string>(
           ) : null}
 
           <Pressable
-            onPress={handleClose}
+            onPress={handleConfirm}
             accessibilityRole="button"
             accessibilityLabel="Conferma e chiudi selettore"
             style={({ pressed }) => [
@@ -268,8 +313,8 @@ export function PickerDrawer<T extends string | number = string>(
         <View style={styles.wheelBody}>
           <IOSWheelPicker
             options={props.options}
-            selectedValue={props.selectedValue}
-            onValueChange={props.onValueChange}
+            selectedValue={draftWheelValue ?? props.selectedValue}
+            onValueChange={setDraftWheelValue}
             mono={props.mono}
             fadeBaseColor={sheetBg}
           />
@@ -422,19 +467,20 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   grabberWrap: {
-    height: 22,
+    height: 20,
     alignItems: 'center',
     justifyContent: 'center',
+    paddingTop: spacing.xs,
   },
   grabber: {
-    width: 40,
-    height: 5,
-    borderRadius: 3,
-    opacity: 0.6,
+    width: 36,
+    height: 4,
+    borderRadius: 2,
   },
   toolbar: {
     minHeight: 58,
     paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.xs,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -445,6 +491,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
+  },
+  toolbarTitleStack: {
+    flex: 1,
+    gap: 1,
   },
   toolbarTitle: {
     fontSize: 17,
