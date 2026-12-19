@@ -1,6 +1,6 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
-export const CURRENT_SCHEMA_VERSION = 1;
+export const CURRENT_SCHEMA_VERSION = 2;
 
 const SCHEMA_V1_SQL = `
 CREATE TABLE IF NOT EXISTS exercises (
@@ -153,6 +153,67 @@ interface UserVersionRow {
   user_version: number;
 }
 
+interface TableColumnInfoRow {
+  name: string;
+}
+
+function migrateBodyMeasurementsV2(db: SQLiteDatabase): void {
+  db.execSync(`
+    CREATE TABLE IF NOT EXISTS body_measurements (
+      id TEXT PRIMARY KEY NOT NULL,
+      recorded_at_ms INTEGER NOT NULL,
+      body_weight_kg REAL,
+      chest_cm REAL,
+      waist_cm REAL,
+      hips_cm REAL,
+      arm_left_cm REAL,
+      arm_right_cm REAL,
+      thigh_left_cm REAL,
+      thigh_right_cm REAL,
+      arm_cm REAL,
+      thigh_cm REAL,
+      notes TEXT,
+      created_at_ms INTEGER
+    );
+  `);
+
+  const columns = db.getAllSync<TableColumnInfoRow>(
+    'PRAGMA table_info(body_measurements);',
+  );
+  const existing = new Set(columns.map((col) => col.name));
+
+  if (!existing.has('arm_cm')) {
+    db.execSync('ALTER TABLE body_measurements ADD COLUMN arm_cm REAL;');
+  }
+  if (!existing.has('thigh_cm')) {
+    db.execSync('ALTER TABLE body_measurements ADD COLUMN thigh_cm REAL;');
+  }
+  if (!existing.has('created_at_ms')) {
+    db.execSync(
+      'ALTER TABLE body_measurements ADD COLUMN created_at_ms INTEGER;',
+    );
+  }
+
+  db.execSync(`
+    UPDATE body_measurements
+    SET created_at_ms = recorded_at_ms
+    WHERE created_at_ms IS NULL;
+
+    UPDATE body_measurements
+    SET arm_cm = COALESCE(arm_right_cm, arm_left_cm)
+    WHERE arm_cm IS NULL
+      AND (arm_right_cm IS NOT NULL OR arm_left_cm IS NOT NULL);
+
+    UPDATE body_measurements
+    SET thigh_cm = COALESCE(thigh_right_cm, thigh_left_cm)
+    WHERE thigh_cm IS NULL
+      AND (thigh_right_cm IS NOT NULL OR thigh_left_cm IS NOT NULL);
+
+    CREATE INDEX IF NOT EXISTS idx_body_measurements_recorded_at
+      ON body_measurements(recorded_at_ms DESC);
+  `);
+}
+
 export function runMigrations(db: SQLiteDatabase): void {
   const versionRow = db.getFirstSync<UserVersionRow>('PRAGMA user_version;');
   const currentVersion = versionRow?.user_version ?? 0;
@@ -165,6 +226,10 @@ export function runMigrations(db: SQLiteDatabase): void {
     if (currentVersion < 1) {
       db.execSync(SCHEMA_V1_SQL);
       db.execSync('PRAGMA user_version = 1;');
+    }
+    if (currentVersion < 2) {
+      migrateBodyMeasurementsV2(db);
+      db.execSync('PRAGMA user_version = 2;');
     }
   });
 }

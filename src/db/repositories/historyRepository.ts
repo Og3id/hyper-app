@@ -19,6 +19,13 @@ import {
   calculateWeeklyStreak,
   type LifetimeProfileStats,
 } from '@/domain/profileStats';
+import {
+  buildExercisePrTrendSeries,
+  EMPTY_PR_TREND_SERIES,
+  type ExercisePrTrendSeries,
+  type ExerciseTrendSetRow,
+  type PerformedExerciseSummary,
+} from '@/domain/prTrends';
 import type { WeightUnit } from '@/domain/units';
 import { evaluateSetPRs } from '@/domain/prs';
 import {
@@ -1063,4 +1070,156 @@ export function getLifetimeProfileStats(
     totalPrCount: prRow?.pr_count ?? 0,
     weeklyStreakWeeks,
   };
+}
+
+interface PerformedExerciseQueryRow {
+  exercise_id: string;
+  exercise_name: string;
+  primary_muscle: string;
+  tracking_mode: string;
+  dumbbell_weight_mode: string | null;
+  latest_unit_override: string | null;
+  sessions_count: number;
+  last_performed_at_ms: number;
+}
+
+interface ExercisePrTrendQueryRow {
+  session_id: string;
+  session_title: string;
+  started_at_ms: number;
+  set_type: string;
+  side: string;
+  parent_set_id: string | null;
+  weight_kg: number | null;
+  reps: number | null;
+  is_completed: number;
+}
+
+/**
+ * Lists all exercises performed at least once in completed sessions with valid
+ * non-warmup working sets (excluding timed and cardio exercises), ordered by
+ * most recently performed first.
+ */
+export function getPerformedExercisesForPrTrend(): PerformedExerciseSummary[] {
+  const db = getDatabase();
+  const userBodyWeightKg = getLatestBodyWeightKg();
+  const hasBodyWeight =
+    userBodyWeightKg !== null &&
+    Number.isFinite(userBodyWeightKg) &&
+    userBodyWeightKg > 0;
+
+  const loadCondition = hasBodyWeight
+    ? `((ss.weight_kg IS NOT NULL AND ss.weight_kg > 0) OR (e.tracking_mode = 'bodyweight' AND (? + COALESCE(ss.weight_kg, 0)) > 0))`
+    : `(ss.weight_kg IS NOT NULL AND ss.weight_kg > 0)`;
+  const params: SQLiteBindValue[] = hasBodyWeight ? [userBodyWeightKg] : [];
+
+  const rows = db.getAllSync<PerformedExerciseQueryRow>(
+    `SELECT
+       e.id AS exercise_id,
+       e.name AS exercise_name,
+       e.primary_muscle,
+       e.tracking_mode,
+       e.dumbbell_weight_mode,
+       (
+         SELECT se2.weight_unit_override
+         FROM session_exercises se2
+         INNER JOIN workout_sessions ws2 ON ws2.id = se2.session_id
+         WHERE se2.exercise_id = e.id
+           AND se2.is_skipped = 0
+           AND ws2.status = 'completed'
+         ORDER BY ws2.started_at_ms DESC
+         LIMIT 1
+       ) AS latest_unit_override,
+       COUNT(DISTINCT ws.id) AS sessions_count,
+       MAX(ws.started_at_ms) AS last_performed_at_ms
+     FROM session_sets ss
+     INNER JOIN session_exercises se ON se.id = ss.session_exercise_id
+     INNER JOIN workout_sessions ws ON ws.id = se.session_id
+     INNER JOIN exercises e ON e.id = se.exercise_id
+     WHERE ws.status = 'completed'
+       AND se.is_skipped = 0
+       AND ss.is_completed = 1
+       AND ss.set_type != 'W'
+       AND e.tracking_mode NOT IN ('timed', 'cardio')
+       AND ss.reps IS NOT NULL
+       AND ss.reps > 0
+       AND ${loadCondition}
+     GROUP BY e.id
+     ORDER BY last_performed_at_ms DESC, e.name ASC;`,
+    params,
+  );
+
+  return rows.map((row) => ({
+    exerciseId: row.exercise_id,
+    exerciseName: row.exercise_name,
+    primaryMuscle: row.primary_muscle,
+    trackingMode: row.tracking_mode as TrackingMode,
+    dumbbellWeightMode: normalizeDumbbellMode(row.dumbbell_weight_mode),
+    weightUnitOverride: normalizeUnitOverride(row.latest_unit_override),
+    sessionsCount: row.sessions_count,
+    lastPerformedAtMs: row.last_performed_at_ms,
+  }));
+}
+
+/**
+ * Returns the chronological PR trend series (maxWeightKg & Epley estimated1rmKg)
+ * per completed session for a single exercise, strictly excluding warmup ('W') sets.
+ */
+export function getExercisePrTrend(
+  exerciseId: string,
+  maxPoints = 10,
+): ExercisePrTrendSeries {
+  const exercise = getExerciseById(exerciseId);
+  if (!exercise) {
+    return EMPTY_PR_TREND_SERIES;
+  }
+
+  const db = getDatabase();
+  const userBodyWeightKg = getLatestBodyWeightKg();
+
+  const rows = db.getAllSync<ExercisePrTrendQueryRow>(
+    `SELECT
+       ws.id AS session_id,
+       ws.title AS session_title,
+       ws.started_at_ms,
+       ss.set_type,
+       ss.side,
+       ss.parent_set_id,
+       ss.weight_kg,
+       ss.reps,
+       ss.is_completed
+     FROM session_sets ss
+     INNER JOIN session_exercises se ON se.id = ss.session_exercise_id
+     INNER JOIN workout_sessions ws ON ws.id = se.session_id
+     WHERE se.exercise_id = ?
+       AND se.is_skipped = 0
+       AND ws.status = 'completed'
+       AND ss.is_completed = 1
+       AND ss.set_type != 'W'
+     ORDER BY ws.started_at_ms ASC, se.sort_order ASC, ss.set_order ASC;`,
+    [exerciseId],
+  );
+
+  const sets: ExerciseTrendSetRow[] = rows.map((row) => ({
+    sessionId: row.session_id,
+    sessionTitle: row.session_title,
+    startedAtMs: row.started_at_ms,
+    setType: row.set_type as SetType,
+    side: row.side as Side,
+    parentSetId: row.parent_set_id,
+    weightKg: row.weight_kg,
+    reps: row.reps,
+    isCompleted: row.is_completed === 1,
+  }));
+
+  return buildExercisePrTrendSeries({
+    exercise: {
+      trackingMode: exercise.trackingMode,
+      dumbbellWeightMode: exercise.dumbbellWeightMode,
+      primaryMuscle: exercise.primaryMuscle,
+    },
+    sets,
+    userBodyWeightKg,
+    maxPoints,
+  });
 }

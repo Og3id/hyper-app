@@ -132,7 +132,23 @@ export async function exportFullBackupJson(): Promise<ExportResult> {
      ORDER BY ss.session_exercise_id ASC, ss.set_order ASC;`,
   );
   const bodyMeasurements = db.getAllSync<BackupBodyMeasurementRow>(
-    'SELECT * FROM body_measurements ORDER BY recorded_at_ms ASC;',
+    `SELECT
+       id,
+       recorded_at_ms,
+       body_weight_kg,
+       chest_cm,
+       waist_cm,
+       hips_cm,
+       arm_left_cm,
+       arm_right_cm,
+       thigh_left_cm,
+       thigh_right_cm,
+       arm_cm,
+       thigh_cm,
+       notes,
+       created_at_ms
+     FROM body_measurements
+     ORDER BY recorded_at_ms ASC;`,
   );
 
   const payload: HyperBackupPayload = {
@@ -583,8 +599,9 @@ export function restoreBackupPayload(payload: HyperBackupPayload): void {
       db.runSync(
         `INSERT INTO body_measurements (
           id, recorded_at_ms, body_weight_kg, chest_cm, waist_cm, hips_cm,
-          arm_left_cm, arm_right_cm, thigh_left_cm, thigh_right_cm, notes
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
+          arm_left_cm, arm_right_cm, thigh_left_cm, thigh_right_cm,
+          arm_cm, thigh_cm, notes, created_at_ms
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
         [
           bm.id,
           bm.recorded_at_ms,
@@ -596,7 +613,10 @@ export function restoreBackupPayload(payload: HyperBackupPayload): void {
           bm.arm_right_cm,
           bm.thigh_left_cm,
           bm.thigh_right_cm,
+          bm.arm_cm ?? null,
+          bm.thigh_cm ?? null,
           bm.notes,
+          bm.created_at_ms ?? bm.recorded_at_ms,
         ],
       );
     }

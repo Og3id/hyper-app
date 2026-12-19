@@ -21,6 +21,7 @@ export type ValidationResult<T> =
 
 export const LIMITS = {
   bodyWeightKg: { min: 25, max: 300 },
+  circumferenceCm: { min: 15, max: 200 },
   loadKg: { min: 0, max: 1000 },
   bodyweightAddedKg: { max: 300 },
   bodyweightAssistFallbackKg: 150,
@@ -148,6 +149,34 @@ export function validateBodyWeightKg(
     );
   }
   return succeed(kg);
+}
+
+/** Circonferenza corporea in cm (15–200 cm). */
+export function validateCircumferenceCm(
+  raw: NumericInput,
+  label = 'Circonferenza',
+): ValidationResult<number> {
+  return validateRange(raw, {
+    label,
+    ...LIMITS.circumferenceCm,
+    unit: 'cm',
+    integer: false,
+  });
+}
+
+/** Circonferenza corporea opzionale in cm (vuoto -> null, altrimenti 15–200 cm). */
+export function validateOptionalCircumferenceCm(
+  raw: NumericInput,
+  label = 'Circonferenza',
+): ValidationResult<number | null> {
+  if (isEmpty(raw)) {
+    return succeed(null);
+  }
+  const result = validateCircumferenceCm(raw, label);
+  if (!result.ok) {
+    return result;
+  }
+  return succeed(roundTo(result.value, 1));
 }
 
 export interface LoadValidationContext {
