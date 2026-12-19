@@ -670,9 +670,12 @@ export default function WarmupGeneratorModal() {
           </GestureDetector>
 
           <ScrollView
+            bounces={false}
+            alwaysBounceVertical={false}
+            overScrollMode="never"
             contentContainerStyle={[
               styles.scrollContent,
-              { paddingBottom: spacing.xxl },
+              { paddingBottom: 12 },
             ]}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}

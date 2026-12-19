@@ -470,6 +470,9 @@ export default function ExerciseFormModal() {
           </View>
 
           <ScrollView
+            bounces={false}
+            alwaysBounceVertical={false}
+            overScrollMode="never"
             contentContainerStyle={styles.scrollBody}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
@@ -950,7 +953,7 @@ const styles = StyleSheet.create({
   },
   scrollBody: {
     gap: spacing.lg,
-    paddingBottom: spacing.xxl,
+    paddingBottom: 12,
   },
   errorBanner: {
     paddingHorizontal: spacing.md,

@@ -33,7 +33,11 @@ export const LIMITS = {
   myoRepRestSec: { min: 5, max: 60 },
   rir: { min: 0, max: 10 },
   exerciseName: { min: 2, max: 80 },
+  exerciseNotes: { maxCount: 3, maxLength: 120 },
 } as const;
+
+export const MAX_EXERCISE_NOTES = LIMITS.exerciseNotes.maxCount;
+export const MAX_EXERCISE_NOTE_LENGTH = LIMITS.exerciseNotes.maxLength;
 
 const KG_PER_LB = 0.45359237;
 
@@ -393,6 +397,10 @@ export interface WeightCascadeCandidateSet {
   readonly isCompleted?: boolean;
 }
 
+export interface WeightCascadeOptions {
+  readonly manuallyEditedSetIds?: ReadonlySet<string> | readonly string[];
+}
+
 const WORKING_WEIGHT_CASCADE_TYPES: ReadonlySet<SetType> = new Set([
   'N',
   'M',
@@ -400,20 +408,57 @@ const WORKING_WEIGHT_CASCADE_TYPES: ReadonlySet<SetType> = new Set([
 ]);
 
 /**
+ * Restituisce `true` se il draft numerico del carico rappresenta uno stato
+ * intermedio di digitazione (segno isolato o separatore decimale finale,
+ * es. `"-"`, `"+"`, `"60,"`, `"60."`, `","`) che non va ancora propagato o
+ * considerato errore mentre l'utente sta scrivendo.
+ */
+export function isIncompleteWeightDraft(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) {
+    return false;
+  }
+  if (
+    trimmed === '+' ||
+    trimmed === '-' ||
+    trimmed === '.' ||
+    trimmed === ',' ||
+    trimmed === '+.' ||
+    trimmed === '+,' ||
+    trimmed === '-.' ||
+    trimmed === '-,'
+  ) {
+    return true;
+  }
+  return trimmed.endsWith(',') || trimmed.endsWith('.');
+}
+
+/**
  * Restituisce gli ID delle serie sottostanti dello stesso esercizio che devono
- * ricevere la copia automatica del carico confermato sulla serie sorgente:
+ * ricevere la copia automatica del carico inserito sulla serie sorgente:
  * - Propaga solo se la serie sorgente è una serie di lavoro (`N`, `M`, `F`).
  * - Se la serie sorgente è `W` o `D`, non propaga nulla.
  * - Include solo serie con `setOrder > source.setOrder`, non completate
- *   (`isCompleted !== true`) e di tipo lavoro (`N`, `M`, `F`), saltando `W` e `D`.
+ *   (`isCompleted !== true`), non già personalizzate manualmente
+ *   (`manuallyEditedSetIds`) e di tipo lavoro (`N`, `M`, `F`), saltando `W` e `D`.
  */
 export function selectWeightCascadeTargetSetIds<
   T extends WeightCascadeCandidateSet,
->(sets: readonly T[], sourceSetId: string): string[] {
+>(
+  sets: readonly T[],
+  sourceSetId: string,
+  options?: WeightCascadeOptions,
+): string[] {
   const source = sets.find((s) => s.id === sourceSetId);
   if (!source || !WORKING_WEIGHT_CASCADE_TYPES.has(source.setType)) {
     return [];
   }
+
+  const manualSet: ReadonlySet<string> | null = options?.manuallyEditedSetIds
+    ? options.manuallyEditedSetIds instanceof Set
+      ? options.manuallyEditedSetIds
+      : new Set(options.manuallyEditedSetIds)
+    : null;
 
   return sets
     .filter(
@@ -421,9 +466,106 @@ export function selectWeightCascadeTargetSetIds<
         candidate.id !== source.id &&
         candidate.setOrder > source.setOrder &&
         candidate.isCompleted !== true &&
-        WORKING_WEIGHT_CASCADE_TYPES.has(candidate.setType),
+        WORKING_WEIGHT_CASCADE_TYPES.has(candidate.setType) &&
+        !(manualSet && manualSet.has(candidate.id)),
     )
     .map((candidate) => candidate.id);
+}
+
+// ---------------------------------------------------------------------------
+// Note multiple per esercizio (max 3 note, max 120 caratteri, retrocompatibile)
+// ---------------------------------------------------------------------------
+
+function cleanSingleNoteForStorage(raw: string): string {
+  return raw
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
+    .trim()
+    .slice(0, MAX_EXERCISE_NOTE_LENGTH);
+}
+
+/**
+ * Converte il valore persistito nel campo `notes` di `session_exercises`
+ * in un array normalizzato di al massimo `MAX_EXERCISE_NOTES` (3) stringhe.
+ * Retrocompatibile con vecchie note salvate come stringa singola semplice.
+ */
+export function parseExerciseNotes(raw: string | null | undefined): string[] {
+  if (raw === null || raw === undefined) {
+    return [];
+  }
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) {
+    return [];
+  }
+
+  if (trimmed.startsWith('[')) {
+    try {
+      const parsed: unknown = JSON.parse(trimmed);
+      if (Array.isArray(parsed)) {
+        const result: string[] = [];
+        for (const entry of parsed) {
+          if (typeof entry !== 'string') {
+            continue;
+          }
+          const cleaned = cleanSingleNoteForStorage(entry);
+          if (cleaned.length > 0) {
+            result.push(cleaned);
+            if (result.length >= MAX_EXERCISE_NOTES) {
+              break;
+            }
+          }
+        }
+        return result;
+      }
+    } catch {
+      // Fallback: vecchia nota testuale semplice che iniziava con '['
+    }
+  }
+
+  const single = cleanSingleNoteForStorage(trimmed);
+  return single.length > 0 ? [single] : [];
+}
+
+/**
+ * Serializza un array di note esercizio (fino a 3 stringhe non vuote, max 120
+ * caratteri ciascuna) in formato JSON array compatibile con la colonna `notes`.
+ * Restituisce `null` se non sono presenti note valide.
+ */
+export function serializeExerciseNotes(
+  notes: readonly string[],
+): string | null {
+  const cleaned: string[] = [];
+  for (const entry of notes) {
+    if (typeof entry !== 'string') {
+      continue;
+    }
+    const normalized = cleanSingleNoteForStorage(entry);
+    if (normalized.length > 0) {
+      cleaned.push(normalized);
+      if (cleaned.length >= MAX_EXERCISE_NOTES) {
+        break;
+      }
+    }
+  }
+  if (cleaned.length === 0) {
+    return null;
+  }
+  return JSON.stringify(cleaned);
+}
+
+/**
+ * Normalizza qualsiasi input note (array, JSON array o stringa legacy)
+ * per la persistenza sicura nella colonna `session_exercises.notes`.
+ */
+export function normalizeExerciseNotesForStorage(
+  notes: string | readonly string[] | null | undefined,
+): string | null {
+  if (notes === null || notes === undefined) {
+    return null;
+  }
+  if (Array.isArray(notes)) {
+    return serializeExerciseNotes(notes);
+  }
+  return serializeExerciseNotes(parseExerciseNotes(notes as string));
 }
 
 // ---------------------------------------------------------------------------
@@ -431,11 +573,34 @@ export function selectWeightCascadeTargetSetIds<
 // ---------------------------------------------------------------------------
 
 const EQUIPMENT_BY_TRACKING_MODE: Record<TrackingMode, readonly EquipmentKey[]> = {
-  strength: ['barbell', 'machine', 'cable', 'other'],
+  strength: [
+    'barbell',
+    'ez_special_bar',
+    'machine',
+    'smith_machine',
+    'cable',
+    'kettlebell',
+    'resistance_band',
+    'other',
+  ],
   dumbbell: ['dumbbell', 'kettlebell'],
-  bodyweight: ['bodyweight', 'machine', 'cable', 'other'],
-  timed: ['bodyweight', 'machine', 'cable', 'other'],
-  cardio: ['machine', 'bodyweight', 'cardio_machine', 'other'],
+  bodyweight: [
+    'bodyweight',
+    'suspension',
+    'machine',
+    'cable',
+    'resistance_band',
+    'other',
+  ],
+  timed: [
+    'bodyweight',
+    'suspension',
+    'machine',
+    'cable',
+    'resistance_band',
+    'other',
+  ],
+  cardio: ['cardio_machine', 'machine', 'bodyweight', 'other'],
 };
 
 export function getCompatibleEquipment(

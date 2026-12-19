@@ -3,6 +3,10 @@ import type { SQLiteBindValue } from 'expo-sqlite';
 import { getDatabase } from '@/db/client';
 import {
   TAXONOMY,
+  normalizeEquipmentKey,
+  normalizeMuscleKey,
+  normalizeSecondaryMuscles,
+  normalizeTrainingTypeKey,
   type CustomExerciseInput,
   type DisciplineKey,
   type DumbbellWeightMode,
@@ -11,6 +15,7 @@ import {
   type ExerciseFilterParams,
   type MuscleKey,
   type TrackingMode,
+  type TrainingTypeKey,
 } from '@/types/domain';
 import { generateUuidV4 } from '@/utils/uuid';
 
@@ -18,11 +23,13 @@ interface ExerciseRow {
   id: string;
   name: string;
   discipline: string;
+  training_type?: string | null;
   tracking_mode: string;
   dumbbell_weight_mode: string | null;
   is_unilateral: number;
   primary_muscle: string;
   secondary_muscles_json: string;
+  sub_muscles_json?: string | null;
   equipment: string;
   instructions_json: string;
   tips_json: string;
@@ -31,12 +38,21 @@ interface ExerciseRow {
   media_poster_key: string | null;
   media_video_url: string | null;
   is_custom: number;
+  is_favorite?: number | null;
   created_at_ms: number;
   updated_at_ms: number;
 }
 
 interface CountRow {
   count: number;
+}
+
+interface IdRow {
+  id: string;
+}
+
+interface FavoriteRow {
+  is_favorite: number;
 }
 
 function parseStringArray(raw: string): string[] {
@@ -52,19 +68,34 @@ function parseStringArray(raw: string): string[] {
 }
 
 function mapRowToExercise(row: ExerciseRow): Exercise {
+  const primaryMuscle = normalizeMuscleKey(row.primary_muscle);
+  const secondaryMuscles = normalizeSecondaryMuscles(
+    parseStringArray(row.secondary_muscles_json),
+    primaryMuscle,
+  );
+  const subMuscles = row.sub_muscles_json
+    ? parseStringArray(row.sub_muscles_json)
+    : [];
+  const equipment = normalizeEquipmentKey(row.equipment, { name: row.name });
+  const trainingType = normalizeTrainingTypeKey(row.training_type, {
+    discipline: row.discipline,
+    trackingMode: row.tracking_mode,
+    name: row.name,
+  });
+
   return {
     id: row.id,
     name: row.name,
     discipline: row.discipline as DisciplineKey,
+    trainingType,
     trackingMode: row.tracking_mode as TrackingMode,
     dumbbellWeightMode: (row.dumbbell_weight_mode ??
       null) as DumbbellWeightMode,
     isUnilateral: row.is_unilateral === 1,
-    primaryMuscle: row.primary_muscle as MuscleKey,
-    secondaryMuscles: parseStringArray(
-      row.secondary_muscles_json,
-    ) as MuscleKey[],
-    equipment: row.equipment as EquipmentKey,
+    primaryMuscle,
+    secondaryMuscles,
+    subMuscles,
+    equipment,
     instructions: parseStringArray(row.instructions_json),
     tips: parseStringArray(row.tips_json),
     defaultRestSec: row.default_rest_sec,
@@ -72,6 +103,7 @@ function mapRowToExercise(row: ExerciseRow): Exercise {
     mediaPosterKey: row.media_poster_key,
     mediaVideoUrl: row.media_video_url,
     isCustom: row.is_custom === 1,
+    isFavorite: row.is_favorite === 1,
     createdAtMs: row.created_at_ms,
     updatedAtMs: row.updated_at_ms,
   };
@@ -87,11 +119,13 @@ function sanitizeCustomInput(
 ): {
   name: string;
   discipline: DisciplineKey;
+  trainingType: TrainingTypeKey;
   trackingMode: TrackingMode;
   dumbbellWeightMode: DumbbellWeightMode;
   isUnilateral: number;
   primaryMuscle: MuscleKey;
   secondaryMuscles: MuscleKey[];
+  subMuscles: string[];
   equipment: EquipmentKey;
   defaultRestSec: number;
   defaultWarmupRestSec: number;
@@ -108,11 +142,26 @@ function sanitizeCustomInput(
       ? (input.dumbbellWeightMode ?? 'per_hand')
       : null;
 
-  const uniqueSecondary = Array.from(
+  const primaryMuscle = normalizeMuscleKey(input.primaryMuscle);
+  const uniqueSecondary = normalizeSecondaryMuscles(
+    input.secondaryMuscles,
+    primaryMuscle,
+  );
+  const cleanSubMuscles = Array.from(
     new Set(
-      input.secondaryMuscles.filter((muscle) => muscle !== input.primaryMuscle),
+      (input.subMuscles ?? [])
+        .map((tag) => tag.trim().toLowerCase())
+        .filter((tag) => tag.length > 0),
     ),
   );
+  const equipment = normalizeEquipmentKey(input.equipment, {
+    name: trimmedName,
+  });
+  const trainingType = normalizeTrainingTypeKey(input.trainingType, {
+    discipline: input.discipline,
+    trackingMode: input.trackingMode,
+    name: trimmedName,
+  });
 
   const restSec = Math.max(0, Math.min(600, Math.round(input.defaultRestSec)));
   const warmupRestSec = Math.max(
@@ -130,12 +179,14 @@ function sanitizeCustomInput(
   return {
     name: trimmedName,
     discipline: input.discipline,
+    trainingType,
     trackingMode: input.trackingMode,
     dumbbellWeightMode: normalizedDumbbellMode,
     isUnilateral: input.isUnilateral ? 1 : 0,
-    primaryMuscle: input.primaryMuscle,
+    primaryMuscle,
     secondaryMuscles: uniqueSecondary,
-    equipment: input.equipment,
+    subMuscles: cleanSubMuscles,
+    equipment,
     defaultRestSec: restSec,
     defaultWarmupRestSec: warmupRestSec,
     instructions: cleanInstructions,
@@ -153,6 +204,11 @@ export function listExercises(filters: ExerciseFilterParams): Exercise[] {
     params.push(filters.discipline);
   }
 
+  if (filters.trainingType) {
+    whereClauses.push('training_type = ?');
+    params.push(filters.trainingType);
+  }
+
   if (filters.primaryMuscle) {
     whereClauses.push('primary_muscle = ?');
     params.push(filters.primaryMuscle);
@@ -165,6 +221,10 @@ export function listExercises(filters: ExerciseFilterParams): Exercise[] {
 
   if (filters.onlyCustom) {
     whereClauses.push('is_custom = 1');
+  }
+
+  if (filters.onlyFavorite) {
+    whereClauses.push('is_favorite = 1');
   }
 
   const trimmedQuery = filters.query.trim().toLowerCase();
@@ -237,11 +297,13 @@ export function createCustomExercise(input: CustomExerciseInput): Exercise {
       id,
       name,
       discipline,
+      training_type,
       tracking_mode,
       dumbbell_weight_mode,
       is_unilateral,
       primary_muscle,
       secondary_muscles_json,
+      sub_muscles_json,
       equipment,
       instructions_json,
       tips_json,
@@ -250,18 +312,21 @@ export function createCustomExercise(input: CustomExerciseInput): Exercise {
       media_poster_key,
       media_video_url,
       is_custom,
+      is_favorite,
       created_at_ms,
       updated_at_ms
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, 1, ?, ?);`,
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, 1, 0, ?, ?);`,
     [
       id,
       clean.name,
       clean.discipline,
+      clean.trainingType,
       clean.trackingMode,
       clean.dumbbellWeightMode,
       clean.isUnilateral,
       clean.primaryMuscle,
       JSON.stringify(clean.secondaryMuscles),
+      JSON.stringify(clean.subMuscles),
       clean.equipment,
       JSON.stringify(clean.instructions),
       JSON.stringify(clean.tips),
@@ -300,11 +365,13 @@ export function updateCustomExercise(
     `UPDATE exercises SET
       name = ?,
       discipline = ?,
+      training_type = ?,
       tracking_mode = ?,
       dumbbell_weight_mode = ?,
       is_unilateral = ?,
       primary_muscle = ?,
       secondary_muscles_json = ?,
+      sub_muscles_json = ?,
       equipment = ?,
       instructions_json = ?,
       tips_json = ?,
@@ -315,11 +382,13 @@ export function updateCustomExercise(
     [
       clean.name,
       clean.discipline,
+      clean.trainingType,
       clean.trackingMode,
       clean.dumbbellWeightMode,
       clean.isUnilateral,
       clean.primaryMuscle,
       JSON.stringify(clean.secondaryMuscles),
+      JSON.stringify(clean.subMuscles),
       clean.equipment,
       JSON.stringify(clean.instructions),
       JSON.stringify(clean.tips),
@@ -344,4 +413,81 @@ export function deleteCustomExercise(id: string): boolean {
     [id],
   );
   return result.changes > 0;
+}
+
+/**
+ * Inverte atomicamente il flag preferito di un esercizio (seed o custom)
+ * e restituisce il nuovo stato booleano.
+ */
+export function toggleExerciseFavorite(exerciseId: string): boolean {
+  const db = getDatabase();
+  const nowMs = Date.now();
+  let nextFavorite = false;
+
+  db.withTransactionSync(() => {
+    const result = db.runSync(
+      `UPDATE exercises
+       SET is_favorite = CASE WHEN is_favorite = 1 THEN 0 ELSE 1 END,
+           updated_at_ms = ?
+       WHERE id = ?;`,
+      [nowMs, exerciseId],
+    );
+
+    if (result.changes === 0) {
+      throw new Error('Esercizio non trovato.');
+    }
+
+    const updated = db.getFirstSync<FavoriteRow>(
+      'SELECT is_favorite FROM exercises WHERE id = ?;',
+      [exerciseId],
+    );
+    nextFavorite = updated?.is_favorite === 1;
+  });
+
+  return nextFavorite;
+}
+
+/**
+ * Restituisce gli ID degli esercizi usati nelle ultime sessioni completate,
+ * ordinati dal più recente al meno recente (query leggera solo ID).
+ */
+export function getRecentExerciseIds(limit = 30): string[] {
+  const db = getDatabase();
+  const safeLimit = Math.max(1, Math.min(200, Math.floor(limit)));
+  const rows = db.getAllSync<IdRow>(
+    `SELECT se.exercise_id AS id
+     FROM session_exercises se
+     INNER JOIN workout_sessions ws ON ws.id = se.session_id
+     WHERE ws.status = 'completed'
+       AND se.is_skipped = 0
+     GROUP BY se.exercise_id
+     ORDER BY MAX(COALESCE(ws.ended_at_ms, ws.started_at_ms)) DESC
+     LIMIT ?;`,
+    [safeLimit],
+  );
+  return rows.map((row) => row.id);
+}
+
+/**
+ * Restituisce gli ID degli esercizi contrassegnati come preferiti (query leggera solo ID).
+ */
+export function getFavoriteExerciseIds(): string[] {
+  const db = getDatabase();
+  const rows = db.getAllSync<IdRow>(
+    'SELECT id FROM exercises WHERE is_favorite = 1 ORDER BY name COLLATE NOCASE ASC;',
+  );
+  return rows.map((row) => row.id);
+}
+
+/**
+ * Restituisce in un solo helper gli ID recenti e preferiti per le scorciatoie filtro.
+ */
+export function getRecentAndFavoriteExerciseIds(recentLimit = 30): {
+  readonly recentExerciseIds: string[];
+  readonly favoriteExerciseIds: string[];
+} {
+  return {
+    recentExerciseIds: getRecentExerciseIds(recentLimit),
+    favoriteExerciseIds: getFavoriteExerciseIds(),
+  };
 }

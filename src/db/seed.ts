@@ -10,11 +10,13 @@ interface SeedExerciseRecord {
   readonly slug?: string;
   readonly name: string;
   readonly discipline: string;
+  readonly training_type: string;
   readonly tracking_mode: string;
   readonly dumbbell_weight_mode: string | null;
   readonly is_unilateral: boolean;
   readonly primary_muscle: string;
   readonly secondary_muscles: readonly string[];
+  readonly sub_muscles?: readonly string[];
   readonly equipment: string;
   readonly instructions: readonly string[];
   readonly tips: readonly string[];
@@ -38,11 +40,13 @@ export function seedDatabase(db: SQLiteDatabase): void {
         id,
         name,
         discipline,
+        training_type,
         tracking_mode,
         dumbbell_weight_mode,
         is_unilateral,
         primary_muscle,
         secondary_muscles_json,
+        sub_muscles_json,
         equipment,
         instructions_json,
         tips_json,
@@ -51,9 +55,10 @@ export function seedDatabase(db: SQLiteDatabase): void {
         media_poster_key,
         media_video_url,
         is_custom,
+        is_favorite,
         created_at_ms,
         updated_at_ms
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?);
     `);
 
     try {
@@ -62,11 +67,13 @@ export function seedDatabase(db: SQLiteDatabase): void {
           item.id,
           item.name,
           item.discipline,
+          item.training_type ?? 'strength_hypertrophy',
           item.tracking_mode,
           item.dumbbell_weight_mode,
           item.is_unilateral ? 1 : 0,
           item.primary_muscle,
           JSON.stringify(item.secondary_muscles ?? []),
+          JSON.stringify(item.sub_muscles ?? []),
           item.equipment,
           JSON.stringify(item.instructions ?? []),
           JSON.stringify(item.tips ?? []),

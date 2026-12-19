@@ -1,3 +1,11 @@
+import {
+  extractSubMusclesFromLegacy,
+  normalizeEquipmentKey,
+  normalizeMuscleKey,
+  normalizeSecondaryMuscles,
+  normalizeTrainingTypeKey,
+} from '@/types/domain';
+
 export const BACKUP_FORMAT = 'hyper-backup' as const;
 export const BACKUP_SCHEMA_VERSION = 1 as const;
 
@@ -11,11 +19,13 @@ export interface BackupExerciseRow {
   readonly id: string;
   readonly name: string;
   readonly discipline: string;
+  readonly training_type?: string;
   readonly tracking_mode: string;
   readonly dumbbell_weight_mode: string | null;
   readonly is_unilateral: number;
   readonly primary_muscle: string;
   readonly secondary_muscles_json: string;
+  readonly sub_muscles_json?: string;
   readonly equipment: string;
   readonly instructions_json: string;
   readonly tips_json: string;
@@ -24,6 +34,7 @@ export interface BackupExerciseRow {
   readonly media_poster_key: string | null;
   readonly media_video_url: string | null;
   readonly is_custom: number;
+  readonly is_favorite?: number;
   readonly created_at_ms: number;
   readonly updated_at_ms: number;
 }
@@ -198,6 +209,57 @@ function isBinaryFlag(value: unknown): value is number {
   return value === 0 || value === 1;
 }
 
+function parseBackupStringArray(raw: string | undefined): string[] {
+  if (!raw) {
+    return [];
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      return parsed.filter((entry): entry is string => typeof entry === 'string');
+    }
+    return [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Normalizza una riga esercizio di backup (anche da versioni JSON precedenti)
+ * verso gli ID canonici di muscoli, attrezzatura, categoria allenamento e sotto-capi.
+ */
+export function normalizeBackupExerciseRow(
+  row: BackupExerciseRow,
+): BackupExerciseRow {
+  const rawSecondary = parseBackupStringArray(row.secondary_muscles_json);
+  const existingSubMuscles = parseBackupStringArray(row.sub_muscles_json);
+
+  const primaryMuscle = normalizeMuscleKey(row.primary_muscle);
+  const secondaryMuscles = normalizeSecondaryMuscles(rawSecondary, primaryMuscle);
+  const subMuscles = extractSubMusclesFromLegacy(
+    row.primary_muscle,
+    rawSecondary,
+    existingSubMuscles,
+  );
+  const equipment = normalizeEquipmentKey(row.equipment, { name: row.name });
+  const trainingType = normalizeTrainingTypeKey(row.training_type, {
+    discipline: row.discipline,
+    trackingMode: row.tracking_mode,
+    name: row.name,
+  });
+
+  return {
+    ...row,
+    training_type: trainingType,
+    primary_muscle: primaryMuscle,
+    secondary_muscles_json: JSON.stringify(secondaryMuscles),
+    sub_muscles_json: JSON.stringify(subMuscles),
+    equipment,
+    is_custom: 1,
+    is_favorite: row.is_favorite === 1 ? 1 : 0,
+  };
+}
+
 function validateUniqueIds(
   rows: readonly { readonly id: string }[],
   tableName: string,
@@ -309,7 +371,7 @@ export function validateBackupPayload(raw: unknown): BackupValidationResult {
     });
   }
 
-  // Validate custom_exercises
+  // Validate custom_exercises (retrocompatibile con backup legacy privi di training_type/is_favorite/sub_muscles_json)
   const customExercises: BackupExerciseRow[] = [];
   for (const item of data.custom_exercises as unknown[]) {
     if (
@@ -317,11 +379,13 @@ export function validateBackupPayload(raw: unknown): BackupValidationResult {
       !isNonEmptyString(item.id) ||
       !isNonEmptyString(item.name) ||
       !isNonEmptyString(item.discipline) ||
+      !(item.training_type === undefined || isNonEmptyString(item.training_type)) ||
       !isNonEmptyString(item.tracking_mode) ||
       !isNullableString(item.dumbbell_weight_mode) ||
       !isBinaryFlag(item.is_unilateral) ||
       !isNonEmptyString(item.primary_muscle) ||
       typeof item.secondary_muscles_json !== 'string' ||
+      !(item.sub_muscles_json === undefined || typeof item.sub_muscles_json === 'string') ||
       !isNonEmptyString(item.equipment) ||
       typeof item.instructions_json !== 'string' ||
       typeof item.tips_json !== 'string' ||
@@ -329,31 +393,43 @@ export function validateBackupPayload(raw: unknown): BackupValidationResult {
       !isFiniteNumber(item.default_warmup_rest_sec) ||
       !isNullableString(item.media_poster_key) ||
       !isNullableString(item.media_video_url) ||
+      !(item.is_favorite === undefined || isBinaryFlag(item.is_favorite)) ||
       !isFiniteNumber(item.created_at_ms) ||
       !isFiniteNumber(item.updated_at_ms)
     ) {
       return { ok: false, error: 'Voce non valida in "custom_exercises".' };
     }
-    customExercises.push({
-      id: item.id,
-      name: item.name,
-      discipline: item.discipline,
-      tracking_mode: item.tracking_mode,
-      dumbbell_weight_mode: item.dumbbell_weight_mode,
-      is_unilateral: item.is_unilateral,
-      primary_muscle: item.primary_muscle,
-      secondary_muscles_json: item.secondary_muscles_json,
-      equipment: item.equipment,
-      instructions_json: item.instructions_json,
-      tips_json: item.tips_json,
-      default_rest_sec: item.default_rest_sec,
-      default_warmup_rest_sec: item.default_warmup_rest_sec,
-      media_poster_key: item.media_poster_key,
-      media_video_url: item.media_video_url,
-      is_custom: 1,
-      created_at_ms: item.created_at_ms,
-      updated_at_ms: item.updated_at_ms,
-    });
+    customExercises.push(
+      normalizeBackupExerciseRow({
+        id: item.id,
+        name: item.name,
+        discipline: item.discipline,
+        ...(item.training_type !== undefined
+          ? { training_type: item.training_type }
+          : {}),
+        tracking_mode: item.tracking_mode,
+        dumbbell_weight_mode: item.dumbbell_weight_mode,
+        is_unilateral: item.is_unilateral,
+        primary_muscle: item.primary_muscle,
+        secondary_muscles_json: item.secondary_muscles_json,
+        ...(item.sub_muscles_json !== undefined
+          ? { sub_muscles_json: item.sub_muscles_json }
+          : {}),
+        equipment: item.equipment,
+        instructions_json: item.instructions_json,
+        tips_json: item.tips_json,
+        default_rest_sec: item.default_rest_sec,
+        default_warmup_rest_sec: item.default_warmup_rest_sec,
+        media_poster_key: item.media_poster_key,
+        media_video_url: item.media_video_url,
+        is_custom: 1,
+        ...(item.is_favorite !== undefined
+          ? { is_favorite: item.is_favorite }
+          : {}),
+        created_at_ms: item.created_at_ms,
+        updated_at_ms: item.updated_at_ms,
+      }),
+    );
   }
   const customExerciseIds = validateUniqueIds(customExercises, 'custom_exercises');
   if (typeof customExerciseIds === 'string') {

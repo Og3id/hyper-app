@@ -36,7 +36,7 @@ import {
   touchTargets,
   typography,
 } from '@/theme/tokens';
-import type { TrackingMode } from '@/types/domain';
+import type { TrainingTypeKey } from '@/types/domain';
 
 export default function ExercisePickerModal() {
   const router = useRouter();
@@ -68,7 +68,10 @@ export default function ExercisePickerModal() {
   );
 
   const allExercises = useExerciseStore((state) => state.exercises);
-  const pickerFilters = useExerciseFilters(allExercises);
+  const recentExerciseIds = useExerciseStore(
+    (state) => state.recentExerciseIds,
+  );
+  const pickerFilters = useExerciseFilters(allExercises, { recentExerciseIds });
   const [openPickerFilter, setOpenPickerFilter] =
     useState<ExerciseFilterCategory | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -98,7 +101,7 @@ export default function ExercisePickerModal() {
     values: string[],
   ) => {
     if (category === 'type') {
-      pickerFilters.setSelectedTypes(values as TrackingMode[]);
+      pickerFilters.setSelectedTypes(values as TrainingTypeKey[]);
     } else if (category === 'muscle') {
       pickerFilters.setSelectedMuscles(values as MuscleGroupId[]);
     } else if (category === 'equipment') {
@@ -208,8 +211,12 @@ export default function ExercisePickerModal() {
     router.back();
   };
 
-  const footerBottomPadding = Math.max(insets.bottom, spacing.lg);
-  const listBottomPadding = footerBottomPadding + 88;
+  const footerBottomPadding = Math.max(insets.bottom, spacing.md);
+  const defaultFooterHeight =
+    footerBottomPadding + spacing.md + touchTargets.sessionControl + 4;
+  const [measuredFooterHeight, setMeasuredFooterHeight] =
+    useState<number>(defaultFooterHeight);
+  const listBottomPadding = Math.max(measuredFooterHeight, defaultFooterHeight) + 12;
   const isFilterSheetOpen = openPickerFilter !== null;
 
   return (
@@ -267,6 +274,12 @@ export default function ExercisePickerModal() {
         />
 
         <View
+          onLayout={(event) => {
+            const nextHeight = Math.ceil(event.nativeEvent.layout.height);
+            if (nextHeight > 0 && nextHeight !== measuredFooterHeight) {
+              setMeasuredFooterHeight(nextHeight);
+            }
+          }}
           style={[
             styles.footerBar,
             {

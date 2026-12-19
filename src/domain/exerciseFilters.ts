@@ -2,21 +2,26 @@ import {
   getEquipmentMeta,
   getMuscleLabel,
   getTrackingModeMeta,
+  getTrainingTypeMeta,
   type EquipmentKey,
   type Exercise,
   type MuscleKey,
-  type TrackingMode,
+  type TrainingTypeKey,
 } from '@/types/domain';
 
 export type MuscleGroupId = MuscleKey;
 export type EquipmentId = EquipmentKey;
+export type TrainingTypeId = TrainingTypeKey;
 export type ExerciseFilterCategory = 'type' | 'muscle' | 'equipment';
 
 export interface ExerciseFilterState {
   readonly searchQuery: string;
-  readonly selectedTypes: readonly TrackingMode[];
+  readonly selectedTypes: readonly TrainingTypeId[];
   readonly selectedMuscles: readonly MuscleGroupId[];
   readonly selectedEquipment: readonly EquipmentId[];
+  readonly includeSecondaryMuscles: boolean;
+  readonly onlyCustom: boolean;
+  readonly onlyRecentOrFavorite: boolean;
 }
 
 export const EMPTY_LOCAL_EXERCISE_FILTERS: ExerciseFilterState = {
@@ -24,7 +29,15 @@ export const EMPTY_LOCAL_EXERCISE_FILTERS: ExerciseFilterState = {
   selectedTypes: [],
   selectedMuscles: [],
   selectedEquipment: [],
+  includeSecondaryMuscles: false,
+  onlyCustom: false,
+  onlyRecentOrFavorite: false,
 };
+
+export interface FilterExercisesOptions {
+  readonly recentExerciseIds?: readonly string[];
+  readonly favoriteExerciseIds?: readonly string[] | ReadonlySet<string>;
+}
 
 export interface ActiveFilterCounts {
   readonly type: number;
@@ -80,14 +93,22 @@ export function hasAnyCategoryFilter(filters: ExerciseFilterState): boolean {
   );
 }
 
+export function hasAnyShortcutFilter(filters: ExerciseFilterState): boolean {
+  return filters.onlyCustom || filters.onlyRecentOrFavorite;
+}
+
 export function hasAnyExerciseFilter(filters: ExerciseFilterState): boolean {
   return (
     normalizeSearchText(filters.searchQuery).length > 0 ||
-    hasAnyCategoryFilter(filters)
+    hasAnyCategoryFilter(filters) ||
+    hasAnyShortcutFilter(filters)
   );
 }
 
-function matchesSearchQuery(exercise: Exercise, queryTokens: readonly string[]): boolean {
+function matchesSearchQuery(
+  exercise: Exercise,
+  queryTokens: readonly string[],
+): boolean {
   if (queryTokens.length === 0) {
     return true;
   }
@@ -96,11 +117,15 @@ function matchesSearchQuery(exercise: Exercise, queryTokens: readonly string[]):
   const secondaryMuscleLabels = exercise.secondaryMuscles
     .map((key) => getMuscleLabel(key))
     .join(' ');
+  const subMuscleLabels = (exercise.subMuscles ?? [])
+    .map((tag) => tag.replace(/_/g, ' '))
+    .join(' ');
   const equipmentLabel = getEquipmentMeta(exercise.equipment).label;
+  const trainingTypeLabel = getTrainingTypeMeta(exercise.trainingType).label;
   const trackingLabel = getTrackingModeMeta(exercise.trackingMode).label;
 
   const searchableHaystack = normalizeSearchText(
-    `${exercise.name} ${primaryMuscleLabel} ${secondaryMuscleLabels} ${equipmentLabel} ${trackingLabel}`,
+    `${exercise.name} ${primaryMuscleLabel} ${secondaryMuscleLabels} ${subMuscleLabels} ${equipmentLabel} ${trainingTypeLabel} ${trackingLabel}`,
   );
 
   return queryTokens.every((token) => searchableHaystack.includes(token));
@@ -110,15 +135,47 @@ function compareExercisesAlphabetically(a: Exercise, b: Exercise): number {
   return a.name.localeCompare(b.name, 'it', { sensitivity: 'base' });
 }
 
+function buildFavoriteIdSet(
+  favoriteExerciseIds?: readonly string[] | ReadonlySet<string>,
+): ReadonlySet<string> | null {
+  if (!favoriteExerciseIds) {
+    return null;
+  }
+  return favoriteExerciseIds instanceof Set
+    ? favoriteExerciseIds
+    : new Set(favoriteExerciseIds);
+}
+
+function buildRecentRankMap(
+  recentExerciseIds?: readonly string[],
+): ReadonlyMap<string, number> {
+  const rankMap = new Map<string, number>();
+  if (!recentExerciseIds) {
+    return rankMap;
+  }
+  for (let index = 0; index < recentExerciseIds.length; index += 1) {
+    const id = recentExerciseIds[index];
+    if (!rankMap.has(id)) {
+      rankMap.set(id, index);
+    }
+  }
+  return rankMap;
+}
+
 /**
- * Filtra gli esercizi con logica:
- * - OR all'interno della stessa categoria (Tipo, Muscolo, Attrezzatura)
- * - AND tra categorie diverse e ricerca testuale
- * - Per Muscolo, include match su muscolo primario e secondari dando priorità ai match primari.
+ * Filtra gli esercizi con logica rigorosa:
+ * - OR tra selezioni all'interno della stessa categoria (Tipo, Muscolo, Attrezzatura).
+ * - AND tra categorie diverse, ricerca testuale e scorciatoie (`onlyCustom`, `onlyRecentOrFavorite`).
+ * - Muscolo: di default (`includeSecondaryMuscles = false`) matcha ESCLUSIVAMENTE `primaryMuscle`;
+ *   quando `includeSecondaryMuscles = true` include anche i match su `secondaryMuscles`,
+ *   ordinandoli sempre dopo i match primari.
+ * - `onlyRecentOrFavorite`: matcha esercizi preferiti (`isFavorite` o in `favoriteExerciseIds`)
+ *   o presenti in `recentExerciseIds`, ordinando preferiti e recenti in cima.
  */
 export function filterExercises(
   exercises: readonly Exercise[],
   filters: ExerciseFilterState,
+  options?: FilterExercisesOptions,
 ): Exercise[] {
   const normalizedQuery = normalizeSearchText(filters.searchQuery);
   const queryTokens =
@@ -127,12 +184,31 @@ export function filterExercises(
   const hasTypeFilter = filters.selectedTypes.length > 0;
   const hasMuscleFilter = filters.selectedMuscles.length > 0;
   const hasEquipmentFilter = filters.selectedEquipment.length > 0;
+  const includeSecondary = filters.includeSecondaryMuscles === true;
+
+  const recentRankMap = buildRecentRankMap(options?.recentExerciseIds);
+  const favoriteIdSet = buildFavoriteIdSet(options?.favoriteExerciseIds);
+
+  const isFavorite = (exercise: Exercise): boolean =>
+    exercise.isFavorite === true || (favoriteIdSet?.has(exercise.id) ?? false);
 
   const primaryMatches: Exercise[] = [];
   const secondaryOnlyMatches: Exercise[] = [];
 
   for (const exercise of exercises) {
-    if (hasTypeFilter && !filters.selectedTypes.includes(exercise.trackingMode)) {
+    if (filters.onlyCustom && !exercise.isCustom) {
+      continue;
+    }
+
+    if (filters.onlyRecentOrFavorite) {
+      const fav = isFavorite(exercise);
+      const rec = recentRankMap.has(exercise.id);
+      if (!fav && !rec) {
+        continue;
+      }
+    }
+
+    if (hasTypeFilter && !filters.selectedTypes.includes(exercise.trainingType)) {
       continue;
     }
 
@@ -148,9 +224,12 @@ export function filterExercises(
       const matchesPrimary = filters.selectedMuscles.includes(
         exercise.primaryMuscle,
       );
-      const matchesSecondary = exercise.secondaryMuscles.some((muscle) =>
-        filters.selectedMuscles.includes(muscle),
-      );
+      const matchesSecondary =
+        includeSecondary &&
+        exercise.secondaryMuscles.some((muscle) =>
+          filters.selectedMuscles.includes(muscle),
+        );
+
       if (!matchesPrimary && !matchesSecondary) {
         continue;
       }
@@ -168,7 +247,38 @@ export function filterExercises(
     }
   }
 
-  if (hasMuscleFilter && secondaryOnlyMatches.length > 0) {
+  const compareRecentOrFavorite = (a: Exercise, b: Exercise): number => {
+    const favA = isFavorite(a);
+    const favB = isFavorite(b);
+    if (favA !== favB) {
+      return favA ? -1 : 1;
+    }
+
+    const rankA = recentRankMap.get(a.id);
+    const rankB = recentRankMap.get(b.id);
+    if (rankA !== undefined && rankB !== undefined && rankA !== rankB) {
+      return rankA - rankB;
+    }
+    if (rankA !== undefined && rankB === undefined) {
+      return -1;
+    }
+    if (rankA === undefined && rankB !== undefined) {
+      return 1;
+    }
+
+    return compareExercisesAlphabetically(a, b);
+  };
+
+  if (filters.onlyRecentOrFavorite) {
+    primaryMatches.sort(compareRecentOrFavorite);
+    if (secondaryOnlyMatches.length > 0) {
+      secondaryOnlyMatches.sort(compareRecentOrFavorite);
+      return [...primaryMatches, ...secondaryOnlyMatches];
+    }
+    return primaryMatches;
+  }
+
+  if (hasMuscleFilter && includeSecondary && secondaryOnlyMatches.length > 0) {
     primaryMatches.sort(compareExercisesAlphabetically);
     secondaryOnlyMatches.sort(compareExercisesAlphabetically);
     return [...primaryMatches, ...secondaryOnlyMatches];

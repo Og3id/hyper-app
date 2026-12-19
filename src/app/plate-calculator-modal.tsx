@@ -284,9 +284,15 @@ export default function PlateCalculatorModal() {
         </View>
 
         <ScrollView
+          bounces={false}
+          alwaysBounceVertical={false}
+          overScrollMode="never"
           contentContainerStyle={[
             styles.scrollContent,
-            { paddingBottom: spacing.xxl },
+            {
+              paddingBottom:
+                exerciseItem && targetSet ? 12 : insets.bottom + 12,
+            },
           ]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
@@ -473,6 +479,8 @@ export default function PlateCalculatorModal() {
               {/* Stacked plates */}
               <ScrollView
                 horizontal
+                bounces={false}
+                overScrollMode="never"
                 showsHorizontalScrollIndicator={false}
                 contentContainerStyle={styles.platesStack}
               >

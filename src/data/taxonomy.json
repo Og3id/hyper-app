@@ -26,11 +26,59 @@
       "sfSymbol": "figure.run"
     }
   ],
+  "trainingTypes": [
+    {
+      "key": "strength_hypertrophy",
+      "label": "Forza / Ipertrofia",
+      "description": "Allenamento contro resistenza per forza e massa muscolare",
+      "sfSymbol": "dumbbell.fill"
+    },
+    {
+      "key": "cardio",
+      "label": "Cardio",
+      "description": "Resistenza aerobica, condizionamento metabolico ed ergometri",
+      "sfSymbol": "figure.run"
+    },
+    {
+      "key": "mobility_stretching",
+      "label": "Mobilità / Stretching",
+      "description": "Flessibilità articolare, allungamento e controllo motorio",
+      "sfSymbol": "figure.flexibility"
+    },
+    {
+      "key": "plyometrics_power",
+      "label": "Pliometria / Potenza",
+      "description": "Salti, movimenti balistici ed esplosività neuromuscolare",
+      "sfSymbol": "bolt.fill"
+    },
+    {
+      "key": "isometric",
+      "label": "Isometrico",
+      "description": "Tenute statiche di stabilità, tenuta presa e resistenza isometrica",
+      "sfSymbol": "stopwatch.fill"
+    },
+    {
+      "key": "olympic_weightlifting",
+      "label": "Pesistica Olimpica",
+      "description": "Strappo, slancio e varianti tecniche di sollevamento olimpico",
+      "sfSymbol": "figure.strengthtraining.traditional"
+    }
+  ],
   "equipment": [
+    {
+      "key": "bodyweight",
+      "label": "Corpo libero",
+      "sfSymbol": "figure.stand"
+    },
     {
       "key": "barbell",
       "label": "Bilanciere",
       "sfSymbol": "dumbbell.fill"
+    },
+    {
+      "key": "ez_special_bar",
+      "label": "Bilanciere EZ / Speciale",
+      "sfSymbol": "line.3.horizontal.decrease.circle.fill"
     },
     {
       "key": "dumbbell",
@@ -38,19 +86,19 @@
       "sfSymbol": "dumbbell"
     },
     {
-      "key": "machine",
-      "label": "Macchina",
-      "sfSymbol": "slider.horizontal.3"
-    },
-    {
       "key": "cable",
       "label": "Cavi",
       "sfSymbol": "arrow.up.and.down.circle"
     },
     {
-      "key": "bodyweight",
-      "label": "Corpo Libero",
-      "sfSymbol": "figure.stand"
+      "key": "machine",
+      "label": "Macchine",
+      "sfSymbol": "slider.horizontal.3"
+    },
+    {
+      "key": "smith_machine",
+      "label": "Multipower (Smith Machine)",
+      "sfSymbol": "square.grid.3x1.below.line.grid.1x2"
     },
     {
       "key": "kettlebell",
@@ -58,13 +106,23 @@
       "sfSymbol": "scalemass.fill"
     },
     {
+      "key": "resistance_band",
+      "label": "Bande elastiche",
+      "sfSymbol": "waveform.path"
+    },
+    {
+      "key": "suspension",
+      "label": "Sospensione (TRX, anelli)",
+      "sfSymbol": "figure.climbing"
+    },
+    {
       "key": "cardio_machine",
-      "label": "Cardio",
+      "label": "Cardio / Ergometri",
       "sfSymbol": "heart.circle.fill"
     },
     {
       "key": "other",
-      "label": "Accessori",
+      "label": "Altro",
       "sfSymbol": "circle.grid.2x2"
     }
   ],
@@ -75,44 +133,34 @@
       "group": "upper_push"
     },
     {
+      "key": "shoulders",
+      "label": "Spalle",
+      "group": "upper_push"
+    },
+    {
+      "key": "triceps",
+      "label": "Tricipiti",
+      "group": "upper_push"
+    },
+    {
       "key": "back_lats",
       "label": "Dorsali",
       "group": "upper_pull"
     },
     {
       "key": "back_upper",
-      "label": "Centro Schiena & Trapezio",
+      "label": "Schiena alta",
       "group": "upper_pull"
     },
     {
       "key": "lower_back",
       "label": "Lombari",
-      "group": "posterior_chain"
-    },
-    {
-      "key": "shoulders_front",
-      "label": "Deltoidi Anteriori",
-      "group": "upper_push"
-    },
-    {
-      "key": "shoulders_side",
-      "label": "Deltoidi Laterali",
-      "group": "upper_push"
-    },
-    {
-      "key": "shoulders_rear",
-      "label": "Deltoidi Posteriori",
       "group": "upper_pull"
     },
     {
       "key": "biceps",
       "label": "Bicipiti",
       "group": "upper_pull"
-    },
-    {
-      "key": "triceps",
-      "label": "Tricipiti",
-      "group": "upper_push"
     },
     {
       "key": "forearms",
@@ -135,6 +183,11 @@
       "group": "lower"
     },
     {
+      "key": "calves",
+      "label": "Polpacci",
+      "group": "lower"
+    },
+    {
       "key": "adductors",
       "label": "Adduttori",
       "group": "lower"
@@ -145,29 +198,19 @@
       "group": "lower"
     },
     {
-      "key": "calves",
-      "label": "Polpacci",
-      "group": "lower"
-    },
-    {
       "key": "abs",
-      "label": "Addome",
-      "group": "core"
+      "label": "Addominali",
+      "group": "core_other"
     },
     {
-      "key": "obliques",
-      "label": "Obliqui",
-      "group": "core"
-    },
-    {
-      "key": "cardio_full",
-      "label": "Cardio",
-      "group": "cardio"
+      "key": "neck",
+      "label": "Collo",
+      "group": "core_other"
     },
     {
       "key": "full_body",
-      "label": "Full Body",
-      "group": "cardio"
+      "label": "Corpo intero",
+      "group": "core_other"
     }
   ],
   "trackingModes": [

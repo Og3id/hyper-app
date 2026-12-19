@@ -197,8 +197,7 @@ export function PickerDrawer<T extends string | number = string>(
       style={[
         styles.innerContainer,
         {
-          paddingBottom:
-            Math.max(insets.bottom, spacing.lg) + extraBottomPadding,
+          paddingBottom: insets.bottom + 12 + extraBottomPadding,
         },
       ]}
     >
@@ -323,6 +322,9 @@ export function PickerDrawer<T extends string | number = string>(
         <FlatList
           data={props.options}
           keyExtractor={(item) => item.value}
+          bounces={false}
+          alwaysBounceVertical={false}
+          overScrollMode="never"
           style={styles.multiList}
           contentContainerStyle={styles.multiListContent}
           showsVerticalScrollIndicator={false}

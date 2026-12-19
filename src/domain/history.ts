@@ -1,3 +1,5 @@
+import { normalizeMuscleKey } from '@/types/domain';
+
 import { estimateE1RM } from './prs';
 import { roundClean, type WeightUnit } from './units';
 import {
@@ -239,13 +241,27 @@ export function buildCalendarMonthGrid(
 /**
  * Aggregates working sets per primary muscle exclusively via calculateSessionMetrics (src/domain/volume.ts),
  * ensuring 'W', 'D', drop-children, 'timed', 'cardio', reps <= 0 are excluded and unilateral sides count as 0.5.
+ * Normalizes any legacy muscle slugs (e.g. shoulders_front/side/rear -> shoulders, obliques -> abs)
+ * so all 17 canonical muscle groups aggregate cleanly without raw slugs or undefined keys.
  */
 export function aggregateWeeklyMuscleVolume(
   exercisesWithSets: readonly ExerciseWithSetsInput[],
   resolveMuscleLabel: (muscleKey: string) => string,
   userBodyWeightKg?: number | null,
 ): WeeklyMuscleVolumeItem[] {
-  const metrics = calculateSessionMetrics(exercisesWithSets, userBodyWeightKg);
+  const normalizedInputs: ExerciseWithSetsInput[] = exercisesWithSets.map(
+    (entry) => ({
+      ...entry,
+      exercise: {
+        ...entry.exercise,
+        primaryMuscle: entry.exercise.primaryMuscle
+          ? normalizeMuscleKey(entry.exercise.primaryMuscle)
+          : undefined,
+      },
+    }),
+  );
+
+  const metrics = calculateSessionMetrics(normalizedInputs, userBodyWeightKg);
 
   return Object.entries(metrics.weeklySetsByMuscle)
     .filter(([, count]) => Number.isFinite(count) && count > 0)

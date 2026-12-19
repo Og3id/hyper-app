@@ -5,29 +5,42 @@ import {
   getActiveFilterCounts,
   hasAnyCategoryFilter,
   hasAnyExerciseFilter,
+  hasAnyShortcutFilter,
   toggleFilterValue,
   type ActiveFilterCounts,
   type EquipmentId,
   type ExerciseFilterState,
+  type FilterExercisesOptions,
   type MuscleGroupId,
+  type TrainingTypeId,
 } from '@/domain/exerciseFilters';
-import type { Exercise, TrackingMode } from '@/types/domain';
+import type { Exercise } from '@/types/domain';
 
 export interface ExerciseFiltersController {
   readonly searchQuery: string;
-  readonly selectedTypes: readonly TrackingMode[];
+  readonly selectedTypes: readonly TrainingTypeId[];
   readonly selectedMuscles: readonly MuscleGroupId[];
   readonly selectedEquipment: readonly EquipmentId[];
+  readonly includeSecondaryMuscles: boolean;
+  readonly onlyCustom: boolean;
+  readonly onlyRecentOrFavorite: boolean;
   readonly filters: ExerciseFilterState;
   readonly counts: ActiveFilterCounts;
   readonly hasCategoryFilters: boolean;
+  readonly hasShortcutFilters: boolean;
   readonly hasActiveFilters: boolean;
   readonly filteredExercises: readonly Exercise[];
   readonly setSearchQuery: (query: string) => void;
-  readonly setSelectedTypes: (types: readonly TrackingMode[]) => void;
+  readonly setSelectedTypes: (types: readonly TrainingTypeId[]) => void;
   readonly setSelectedMuscles: (muscles: readonly MuscleGroupId[]) => void;
   readonly setSelectedEquipment: (equipment: readonly EquipmentId[]) => void;
-  readonly toggleType: (type: TrackingMode) => void;
+  readonly setIncludeSecondaryMuscles: (include: boolean) => void;
+  readonly toggleIncludeSecondaryMuscles: () => void;
+  readonly setOnlyCustom: (onlyCustom: boolean) => void;
+  readonly toggleOnlyCustom: () => void;
+  readonly setOnlyRecentOrFavorite: (onlyRecentOrFavorite: boolean) => void;
+  readonly toggleOnlyRecentOrFavorite: () => void;
+  readonly toggleType: (type: TrainingTypeId) => void;
   readonly toggleMuscle: (muscle: MuscleGroupId) => void;
   readonly toggleEquipment: (equipment: EquipmentId) => void;
   readonly clearTypes: () => void;
@@ -43,29 +56,37 @@ export interface ExerciseFiltersController {
  */
 export function useExerciseFilters(
   exercises: readonly Exercise[],
+  options?: FilterExercisesOptions,
 ): ExerciseFiltersController {
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedTypes, setSelectedTypesState] = useState<TrackingMode[]>([]);
+  const [selectedTypes, setSelectedTypesState] = useState<TrainingTypeId[]>([]);
   const [selectedMuscles, setSelectedMusclesState] = useState<MuscleGroupId[]>(
     [],
   );
   const [selectedEquipment, setSelectedEquipmentState] = useState<
     EquipmentId[]
   >([]);
+  const [includeSecondaryMuscles, setIncludeSecondaryMuscles] = useState(false);
+  const [onlyCustom, setOnlyCustom] = useState(false);
+  const [onlyRecentOrFavorite, setOnlyRecentOrFavorite] = useState(false);
 
   const filters: ExerciseFilterState = {
     searchQuery,
     selectedTypes,
     selectedMuscles,
     selectedEquipment,
+    includeSecondaryMuscles,
+    onlyCustom,
+    onlyRecentOrFavorite,
   };
 
   const counts = getActiveFilterCounts(filters);
   const hasCategoryFilters = hasAnyCategoryFilter(filters);
+  const hasShortcutFilters = hasAnyShortcutFilter(filters);
   const hasActiveFilters = hasAnyExerciseFilter(filters);
-  const filteredExercises = filterExercises(exercises, filters);
+  const filteredExercises = filterExercises(exercises, filters, options);
 
-  const setSelectedTypes = (types: readonly TrackingMode[]) => {
+  const setSelectedTypes = (types: readonly TrainingTypeId[]) => {
     setSelectedTypesState([...types]);
   };
 
@@ -77,7 +98,19 @@ export function useExerciseFilters(
     setSelectedEquipmentState([...equipment]);
   };
 
-  const toggleType = (type: TrackingMode) => {
+  const toggleIncludeSecondaryMuscles = () => {
+    setIncludeSecondaryMuscles((prev) => !prev);
+  };
+
+  const toggleOnlyCustom = () => {
+    setOnlyCustom((prev) => !prev);
+  };
+
+  const toggleOnlyRecentOrFavorite = () => {
+    setOnlyRecentOrFavorite((prev) => !prev);
+  };
+
+  const toggleType = (type: TrainingTypeId) => {
     setSelectedTypesState((prev) => toggleFilterValue(prev, type));
   };
 
@@ -112,6 +145,9 @@ export function useExerciseFilters(
     setSelectedTypesState([]);
     setSelectedMusclesState([]);
     setSelectedEquipmentState([]);
+    setIncludeSecondaryMuscles(false);
+    setOnlyCustom(false);
+    setOnlyRecentOrFavorite(false);
   };
 
   return {
@@ -119,15 +155,25 @@ export function useExerciseFilters(
     selectedTypes,
     selectedMuscles,
     selectedEquipment,
+    includeSecondaryMuscles,
+    onlyCustom,
+    onlyRecentOrFavorite,
     filters,
     counts,
     hasCategoryFilters,
+    hasShortcutFilters,
     hasActiveFilters,
     filteredExercises,
     setSearchQuery,
     setSelectedTypes,
     setSelectedMuscles,
     setSelectedEquipment,
+    setIncludeSecondaryMuscles,
+    toggleIncludeSecondaryMuscles,
+    setOnlyCustom,
+    toggleOnlyCustom,
+    setOnlyRecentOrFavorite,
+    toggleOnlyRecentOrFavorite,
     toggleType,
     toggleMuscle,
     toggleEquipment,

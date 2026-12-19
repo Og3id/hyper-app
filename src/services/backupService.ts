@@ -8,6 +8,7 @@ import {
   BACKUP_FORMAT,
   BACKUP_SCHEMA_VERSION,
   generateHistoryCsv,
+  normalizeBackupExerciseRow,
   validateBackupPayload,
   type BackupAppSettingRow,
   type BackupBodyMeasurementRow,
@@ -413,23 +414,27 @@ export function restoreBackupPayload(payload: HyperBackupPayload): void {
     }
 
     // Insert custom exercises before templates/sessions (FK parent)
-    for (const ex of payload.data.custom_exercises) {
+    for (const rawEx of payload.data.custom_exercises) {
+      const ex = normalizeBackupExerciseRow(rawEx);
       db.runSync(
         `INSERT OR REPLACE INTO exercises (
-          id, name, discipline, tracking_mode, dumbbell_weight_mode,
-          is_unilateral, primary_muscle, secondary_muscles_json, equipment,
-          instructions_json, tips_json, default_rest_sec, default_warmup_rest_sec,
-          media_poster_key, media_video_url, is_custom, created_at_ms, updated_at_ms
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?);`,
+          id, name, discipline, training_type, tracking_mode, dumbbell_weight_mode,
+          is_unilateral, primary_muscle, secondary_muscles_json, sub_muscles_json,
+          equipment, instructions_json, tips_json, default_rest_sec,
+          default_warmup_rest_sec, media_poster_key, media_video_url,
+          is_custom, is_favorite, created_at_ms, updated_at_ms
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?);`,
         [
           ex.id,
           ex.name,
           ex.discipline,
+          ex.training_type ?? 'strength_hypertrophy',
           ex.tracking_mode,
           ex.dumbbell_weight_mode,
           ex.is_unilateral,
           ex.primary_muscle,
           ex.secondary_muscles_json,
+          ex.sub_muscles_json ?? '[]',
           ex.equipment,
           ex.instructions_json,
           ex.tips_json,
@@ -437,6 +442,7 @@ export function restoreBackupPayload(payload: HyperBackupPayload): void {
           ex.default_warmup_rest_sec,
           ex.media_poster_key,
           ex.media_video_url,
+          ex.is_favorite ?? 0,
           ex.created_at_ms,
           ex.updated_at_ms,
         ],

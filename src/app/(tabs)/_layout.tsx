@@ -1,22 +1,11 @@
-import { isLiquidGlassAvailable } from 'expo-glass-effect';
 import { NativeTabs } from 'expo-router/native-tabs';
-import { Platform, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
-import {
-  FloatingSessionPillFallback,
-  SessionBottomAccessoryContent,
-} from '@/components/FloatingSessionPill';
-import { useActiveSessionStore } from '@/store/activeSessionStore';
+import { FloatingSessionPill } from '@/components/FloatingSessionPill';
 import { useAppTheme } from '@/store/themeStore';
 
 export default function TabsLayout() {
   const { theme } = useAppTheme();
-  const pillVisible = useActiveSessionStore(
-    (state) => state.session !== null && !state.isSessionScreenOpen,
-  );
-
-  const supportsNativeBottomAccessory =
-    Platform.OS === 'ios' && isLiquidGlassAvailable();
 
   return (
     <View style={[styles.root, { backgroundColor: theme.bg.canvas }]}>
@@ -38,12 +27,6 @@ export default function TabsLayout() {
           selected: { color: theme.text.primary },
         }}
       >
-        {pillVisible && supportsNativeBottomAccessory ? (
-          <NativeTabs.BottomAccessory>
-            <SessionBottomAccessoryContent />
-          </NativeTabs.BottomAccessory>
-        ) : null}
-
         <NativeTabs.Trigger name="index">
           <NativeTabs.Trigger.Icon
             sf={{
@@ -75,9 +58,7 @@ export default function TabsLayout() {
         </NativeTabs.Trigger>
       </NativeTabs>
 
-      {pillVisible && !supportsNativeBottomAccessory ? (
-        <FloatingSessionPillFallback />
-      ) : null}
+      <FloatingSessionPill />
     </View>
   );
 }

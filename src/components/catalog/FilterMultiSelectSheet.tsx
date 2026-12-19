@@ -34,8 +34,19 @@ import {
   type ExerciseFilterCategory,
 } from '@/domain/exerciseFilters';
 import { useAppTheme } from '@/store/themeStore';
-import { radii, spacing, touchTargets, typography } from '@/theme/tokens';
-import { TAXONOMY, type EquipmentKey, type TrackingMode } from '@/types/domain';
+import {
+  continuousCurve,
+  radii,
+  spacing,
+  touchTargets,
+  typography,
+} from '@/theme/tokens';
+import {
+  TAXONOMY,
+  type EquipmentKey,
+  type MuscleGroupSectionKey,
+  type TrainingTypeKey,
+} from '@/types/domain';
 
 interface FilterOptionRow {
   readonly value: string;
@@ -43,50 +54,26 @@ interface FilterOptionRow {
   readonly subtitle: string;
 }
 
-const TYPE_OPTION_LABELS: Record<
-  TrackingMode,
-  { readonly label: string; readonly subtitle: string }
-> = {
-  strength: {
-    label: 'Forza / Pesi',
-    subtitle: 'Carico e ripetizioni',
-  },
-  dumbbell: {
-    label: 'Manubri',
-    subtitle: 'Per mano (×2) o coppia',
-  },
-  bodyweight: {
-    label: 'Corpo Libero',
-    subtitle: 'Sovraccarico o assistenza',
-  },
-  timed: {
-    label: 'A Tempo',
-    subtitle: 'Isometria e durata',
-  },
-  cardio: {
-    label: 'Cardio',
-    subtitle: 'Durata, distanza e intensità',
-  },
-};
-
-const MUSCLE_GROUP_SUBTITLES: Record<string, string> = {
-  upper_push: 'Spinta superiore',
-  upper_pull: 'Tirata superiore',
-  posterior_chain: 'Catena posteriore',
+const MUSCLE_GROUP_SUBTITLES: Record<MuscleGroupSectionKey, string> = {
+  upper_push: 'Spinta (Upper)',
+  upper_pull: 'Tirata (Upper)',
   lower: 'Parte inferiore',
-  core: 'Core e stabilità',
-  cardio: 'Cardio e completo',
+  core_other: 'Core e Altro',
 };
 
 const EQUIPMENT_SUBTITLES: Record<EquipmentKey, string> = {
-  barbell: 'Bilanciere olimpico o EZ',
+  bodyweight: 'Senza attrezzi, sbarra e parallele',
+  barbell: 'Bilanciere olimpico standard',
+  ez_special_bar: 'Bilanciere EZ, Trap bar e barre speciali',
   dumbbell: 'Manubri liberi',
-  machine: 'Macchine isotoniche guidate',
   cable: 'Cavi e poliercolina',
-  bodyweight: 'Senza attrezzi o sbarra',
+  machine: 'Isotoniche a pacco pesi e plate-loaded',
+  smith_machine: 'Guida verticale Multipower',
   kettlebell: 'Kettlebell balistico o forza',
-  cardio_machine: 'Tapis roulant, bike, vogatore',
-  other: 'Bande, dischi e accessori',
+  resistance_band: 'Elastici e loop band',
+  suspension: 'TRX, cinghie e anelli',
+  cardio_machine: 'Tapis roulant, vogatore, bike, SkiErg',
+  other: 'Slitta, palla medica, funi e dischi',
 };
 
 function getCategoryTitle(category: ExerciseFilterCategory): string {
@@ -104,14 +91,11 @@ function getOptionsForCategory(
   category: ExerciseFilterCategory,
 ): FilterOptionRow[] {
   if (category === 'type') {
-    return TAXONOMY.trackingModes.map((mode) => {
-      const meta = TYPE_OPTION_LABELS[mode.key];
-      return {
-        value: mode.key,
-        label: meta.label,
-        subtitle: meta.subtitle,
-      };
-    });
+    return TAXONOMY.trainingTypes.map((typeItem) => ({
+      value: typeItem.key satisfies TrainingTypeKey,
+      label: typeItem.label,
+      subtitle: typeItem.description,
+    }));
   }
 
   if (category === 'muscle') {
@@ -370,6 +354,9 @@ function FilterMultiSelectSheetContent({
               data={options}
               extraData={draftValues}
               keyExtractor={(item) => item.value}
+              bounces={false}
+              alwaysBounceVertical={false}
+              overScrollMode="never"
               style={styles.optionsList}
               contentContainerStyle={styles.optionsListContent}
               showsVerticalScrollIndicator={false}
@@ -573,6 +560,7 @@ const styles = StyleSheet.create({
     maxHeight: '100%',
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
+    ...continuousCurve,
     overflow: 'hidden',
     shadowColor: '#000000',
     shadowOffset: { width: 0, height: -8 },

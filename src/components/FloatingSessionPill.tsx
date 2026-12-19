@@ -1,6 +1,7 @@
+import { BlurView } from 'expo-blur';
+import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
-import { NativeTabs } from 'expo-router/native-tabs';
 import { useEffect, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
@@ -15,20 +16,19 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { SFSymbol } from 'sf-symbols-typescript';
 
 import { AppSymbol } from '@/components/ui/AppSymbol';
-import { LiquidGlassSurface } from '@/components/ui/LiquidGlassSurface';
 import { MonoText } from '@/components/ui/MonoText';
 import { getTimerSnapshot } from '@/domain/clock';
 import { useActiveSessionStore } from '@/store/activeSessionStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useAppTheme } from '@/store/themeStore';
-import { continuousCurve, spacing, typography } from '@/theme/tokens';
+import { spacing } from '@/theme/tokens';
 import type { ActiveWorkoutSession, SessionExerciseItem } from '@/types/domain';
 
-const P = 6;
-const D = 44;
-const MINI_BAR_CIRCLE_RADIUS = D / 2; // 22 pt
-const MINI_BAR_OUTER_RADIUS = MINI_BAR_CIRCLE_RADIUS + P; // 28 pt
-const MINI_BAR_OUTER_HEIGHT = D + P * 2; // 56 pt
+const P = 7; // identico su top, bottom, left, right
+const D = 46; // diametro esatto dei 2 bottoni circolari
+const H = D + P * 2; // 60 pt esatti
+const OUTER_R = H / 2; // 30 pt
+const BTN_R = D / 2; // 23 pt -> OUTER_R - BTN_R === P (7 pt esatti ovunque)
 
 function formatCountdown(remainingMs: number): string {
   const totalSeconds = Math.ceil(Math.max(0, remainingMs) / 1000);
@@ -129,35 +129,76 @@ function useLiveSessionPillState() {
 
   return {
     title: getActiveExerciseLabel(session),
-    subtitle: `${session.title} • ${metrics.completedSetsCount} serie`,
+    subtitle: `${session.title} · ${metrics.completedSetsCount} serie`,
     displayTime: showRestCountdown
       ? formatCountdown(timerSnapshot.remainingMs)
       : formatSessionDuration(elapsedMs),
     showRestCountdown,
     isTimerRunning,
-    timerStatus: clock.timerStatus,
     isWarningWindow: showRestCountdown && timerSnapshot.isWarning,
     handleToggleOrStartTimer,
   };
 }
 
-function SessionPillBody({ compact }: { compact: boolean }) {
+function SessionPillCapsule() {
   const router = useRouter();
-  const { theme } = useAppTheme();
+  const { theme, isHighContrast } = useAppTheme();
   const state = useLiveSessionPillState();
   const lastNavigateAtRef = useRef(0);
+  const [reduceTransparency, setReduceTransparency] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    AccessibilityInfo.isReduceTransparencyEnabled()
+      .then((enabled) => {
+        if (active) {
+          setReduceTransparency(enabled);
+        }
+      })
+      .catch(() => {});
+
+    const subscription = AccessibilityInfo.addEventListener(
+      'reduceTransparencyChanged',
+      (enabled) => {
+        setReduceTransparency(enabled);
+      },
+    );
+
+    return () => {
+      active = false;
+      subscription.remove();
+    };
+  }, []);
 
   if (!state) {
     return null;
   }
 
-  const timerAccentColor = state.showRestCountdown
-    ? state.isWarningWindow
-      ? theme.accent.warning
-      : state.isTimerRunning
-        ? theme.accent.rest
-        : theme.text.secondary
-    : theme.accent.positive;
+  const canUseNativeLiquidGlass =
+    Platform.OS === 'ios' &&
+    isLiquidGlassAvailable() &&
+    !isHighContrast &&
+    !reduceTransparency;
+
+  const useBlurFallback =
+    Platform.OS === 'ios' && !isHighContrast && !reduceTransparency;
+
+  const circleBg = isHighContrast
+    ? 'rgba(9, 9, 11, 0.08)'
+    : 'rgba(255, 255, 255, 0.08)';
+  const circleBorder = isHighContrast
+    ? 'rgba(9, 9, 11, 0.28)'
+    : 'rgba(255, 255, 255, 0.22)';
+  const titleColor = isHighContrast ? '#09090B' : '#FFFFFF';
+  const subtitleColor = isHighContrast
+    ? 'rgba(9, 9, 11, 0.68)'
+    : 'rgba(255, 255, 255, 0.58)';
+  const iconColor = isHighContrast ? '#09090B' : '#FFFFFF';
+  const timerColor = state.isWarningWindow
+    ? theme.accent.warning
+    : isHighContrast
+      ? 'rgba(9, 9, 11, 0.82)'
+      : 'rgba(255, 255, 255, 0.72)';
 
   const rightActionSymbol: SFSymbol = state.isTimerRunning
     ? 'pause.fill'
@@ -189,18 +230,17 @@ function SessionPillBody({ compact }: { compact: boolean }) {
     state.handleToggleOrStartTimer();
   };
 
-  return (
-    <View style={styles.row}>
+  const innerContent = (
+    <View style={styles.innerRow}>
       <Pressable
         onPress={handleOpenSession}
         accessibilityRole="button"
         accessibilityLabel="Riespandi sessione attiva"
         style={({ pressed }) => [
-          styles.sideCircleButton,
+          styles.circleButton,
           {
-            backgroundColor: theme.button.secondaryBg,
-            borderColor: theme.button.secondaryBorder,
-            borderWidth: theme.surface.borderWidth,
+            backgroundColor: circleBg,
+            borderColor: circleBorder,
             opacity: pressed ? 0.72 : 1,
           },
         ]}
@@ -208,7 +248,7 @@ function SessionPillBody({ compact }: { compact: boolean }) {
         <AppSymbol
           name="chevron.up"
           size={17}
-          color={theme.text.primary}
+          color={iconColor}
           weight="semibold"
         />
       </Pressable>
@@ -218,39 +258,36 @@ function SessionPillBody({ compact }: { compact: boolean }) {
         accessibilityRole="button"
         accessibilityLabel="Apri sessione attiva"
         style={({ pressed }) => [
-          styles.centerContent,
+          styles.textPressable,
           pressed && styles.pressed,
         ]}
       >
-        <View style={styles.textBlock}>
-          <Text
-            numberOfLines={1}
-            style={[
-              typography.body,
-              styles.exerciseTitle,
-              { color: theme.text.primary },
-            ]}
-          >
-            {state.title}
-          </Text>
-          {!compact ? (
-            <Text
-              numberOfLines={1}
-              style={[
-                typography.microSubtle,
-                { color: theme.text.secondary },
-              ]}
-            >
-              {state.subtitle}
-            </Text>
-          ) : null}
-        </View>
-
-        <MonoText
-          variant={compact ? 'body' : 'h2'}
-          color={timerAccentColor}
-          style={styles.countdownText}
+        <Text
+          numberOfLines={1}
+          ellipsizeMode="tail"
+          style={[styles.exerciseTitle, { color: titleColor }]}
         >
+          {state.title}
+        </Text>
+        <Text
+          numberOfLines={1}
+          ellipsizeMode="tail"
+          style={[styles.exerciseSubtitle, { color: subtitleColor }]}
+        >
+          {state.subtitle}
+        </Text>
+      </Pressable>
+
+      <Pressable
+        onPress={handleOpenSession}
+        accessibilityRole="button"
+        accessibilityLabel="Apri sessione attiva"
+        style={({ pressed }) => [
+          styles.timerPressable,
+          pressed && styles.pressed,
+        ]}
+      >
+        <MonoText color={timerColor} style={styles.timerText}>
           {state.displayTime}
         </MonoText>
       </Pressable>
@@ -266,46 +303,84 @@ function SessionPillBody({ compact }: { compact: boolean }) {
               : 'Avvia timer di recupero'
         }
         style={({ pressed }) => [
-          styles.sideCircleButton,
+          styles.circleButton,
           {
-            backgroundColor: state.isTimerRunning
-              ? state.isWarningWindow
-                ? theme.accent.warningSoft
-                : theme.accent.restSoft
-              : theme.button.secondaryBg,
-            borderColor: state.isTimerRunning
-              ? state.isWarningWindow
-                ? theme.accent.warning
-                : theme.accent.rest
-              : theme.button.secondaryBorder,
-            borderWidth: theme.surface.borderWidth,
+            backgroundColor: circleBg,
+            borderColor: circleBorder,
             opacity: pressed ? 0.72 : 1,
           },
         ]}
       >
         <AppSymbol
           name={rightActionSymbol}
-          size={15}
-          color={state.isTimerRunning ? timerAccentColor : theme.text.primary}
-          weight="bold"
+          size={16}
+          color={iconColor}
+          weight="semibold"
         />
       </Pressable>
     </View>
   );
-}
 
-export function SessionBottomAccessoryContent() {
-  const placement = NativeTabs.BottomAccessory.usePlacement();
-  const isInline = placement === 'inline';
+  if (canUseNativeLiquidGlass) {
+    return (
+      <GlassView
+        glassEffectStyle="regular"
+        isInteractive
+        colorScheme="dark"
+        tintColor="rgba(28, 28, 30, 0.22)"
+        style={styles.capsuleGlass}
+      >
+        {innerContent}
+      </GlassView>
+    );
+  }
+
+  const fallbackBg = isHighContrast
+    ? '#FFFFFF'
+    : useBlurFallback
+      ? 'transparent'
+      : 'rgba(24, 24, 28, 0.92)';
+  const fallbackBorderColor = isHighContrast
+    ? 'rgba(9, 9, 11, 0.32)'
+    : 'rgba(255, 255, 255, 0.16)';
 
   return (
-    <View style={styles.accessoryRoot}>
-      <SessionPillBody compact={isInline} />
+    <View style={[styles.capsuleFallback, { backgroundColor: fallbackBg }]}>
+      {useBlurFallback ? (
+        <>
+          <BlurView
+            intensity={45}
+            tint="dark"
+            style={StyleSheet.absoluteFill}
+          />
+          <View
+            pointerEvents="none"
+            style={[
+              StyleSheet.absoluteFill,
+              { backgroundColor: 'rgba(28, 28, 30, 0.35)' },
+            ]}
+          />
+        </>
+      ) : null}
+
+      {innerContent}
+
+      <View
+        pointerEvents="none"
+        style={[
+          StyleSheet.absoluteFill,
+          styles.fallbackBorderOverlay,
+          {
+            borderColor: fallbackBorderColor,
+            borderWidth: isHighContrast ? 1.5 : 1,
+          },
+        ]}
+      />
     </View>
   );
 }
 
-export function FloatingSessionPillFallback() {
+export function FloatingSessionPill() {
   const insets = useSafeAreaInsets();
   const showPill = useActiveSessionStore(
     (state) => state.session !== null && !state.isSessionScreenOpen,
@@ -345,83 +420,92 @@ export function FloatingSessionPillFallback() {
     <Animated.View
       entering={reduceMotion ? undefined : FadeInDown.duration(200)}
       exiting={reduceMotion ? undefined : FadeOutDown.duration(160)}
-      style={[styles.fallbackWrapper, { bottom: bottomOffset }]}
+      style={[styles.floatingWrapper, { bottom: bottomOffset }]}
     >
-      <LiquidGlassSurface
-        isInteractive
-        radius={MINI_BAR_OUTER_RADIUS}
-        style={styles.fallbackSurface}
-      >
-        <SessionPillBody compact={false} />
-      </LiquidGlassSurface>
+      <SessionPillCapsule />
     </Animated.View>
   );
 }
 
+export const FloatingSessionPillFallback = FloatingSessionPill;
+
 const styles = StyleSheet.create({
-  accessoryRoot: {
-    width: '100%',
-    height: MINI_BAR_OUTER_HEIGHT,
-    justifyContent: 'center',
-  },
-  fallbackWrapper: {
+  floatingWrapper: {
     position: 'absolute',
     left: spacing.lg,
     right: spacing.lg,
     zIndex: 40,
-  },
-  fallbackSurface: {
-    borderRadius: MINI_BAR_OUTER_RADIUS,
-    ...continuousCurve,
-    overflow: 'hidden',
     shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.3,
-    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.28,
+    shadowRadius: 16,
     elevation: 10,
   },
-  row: {
+  capsuleGlass: {
     width: '100%',
-    height: MINI_BAR_OUTER_HEIGHT,
-    borderRadius: MINI_BAR_OUTER_RADIUS,
-    ...continuousCurve,
+    height: H,
+    borderRadius: OUTER_R,
+    borderCurve: 'circular',
+    overflow: 'hidden',
+  },
+  capsuleFallback: {
+    width: '100%',
+    height: H,
+    borderRadius: OUTER_R,
+    borderCurve: 'circular',
+    overflow: 'hidden',
+  },
+  fallbackBorderOverlay: {
+    borderRadius: OUTER_R,
+    borderCurve: 'circular',
+  },
+  innerRow: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     padding: P,
   },
-  sideCircleButton: {
+  circleButton: {
     width: D,
     height: D,
-    borderRadius: MINI_BAR_CIRCLE_RADIUS,
-    ...continuousCurve,
-    flexShrink: 0,
-    margin: 0,
+    borderRadius: BTN_R,
+    borderCurve: 'circular',
     alignItems: 'center',
     justifyContent: 'center',
+    margin: 0,
+    padding: 0,
+    borderWidth: 1,
+    flexShrink: 0,
   },
-  centerContent: {
+  textPressable: {
     flex: 1,
     minWidth: 0,
-    height: D,
-    marginHorizontal: 10,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.sm,
+    justifyContent: 'center',
+    marginLeft: 12,
+    marginRight: 10,
+  },
+  timerPressable: {
+    flexShrink: 0,
+    marginRight: 10,
+    justifyContent: 'center',
   },
   pressed: {
     opacity: 0.72,
   },
-  textBlock: {
-    flex: 1,
-    minWidth: 0,
-    gap: 1,
-  },
   exerciseTitle: {
+    fontSize: 16,
     fontWeight: '600',
+    lineHeight: 20,
   },
-  countdownText: {
-    flexShrink: 0,
-    textAlign: 'right',
+  exerciseSubtitle: {
+    fontSize: 13,
+    fontWeight: '400',
+    lineHeight: 17,
+    marginTop: 1,
+  },
+  timerText: {
+    fontSize: 20,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
   },
 });

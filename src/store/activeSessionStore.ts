@@ -86,6 +86,7 @@ import {
   type VolumeExerciseInput,
 } from '@/domain/volume';
 import {
+  normalizeExerciseNotesForStorage,
   selectWeightCascadeTargetSetIds,
   validateDistanceM,
   validateDurationSec,
@@ -175,6 +176,7 @@ interface ActiveSessionState {
   lastFinishedSummary: CompletedSessionSummary | null;
   lastFinishedRoutineDiff: RoutineDiffResult | null;
   lastFinishedRoutineName: string | null;
+  manuallyCustomizedWeightSetIds: Record<string, true>;
 
   hydrateActiveSession: () => void;
   refreshHistorySummary: () => void;
@@ -198,7 +200,10 @@ interface ActiveSessionState {
     newExerciseId: string,
   ) => boolean;
   toggleExerciseSkipped: (sessionExerciseId: string) => void;
-  updateExerciseNotes: (sessionExerciseId: string, notes: string | null) => void;
+  updateExerciseNotes: (
+    sessionExerciseId: string,
+    notes: string | readonly string[] | null,
+  ) => void;
   setExerciseWeightUnitOverride: (
     sessionExerciseId: string,
     unit: WeightUnit | null,
@@ -686,6 +691,7 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
     lastFinishedSummary: null,
     lastFinishedRoutineDiff: null,
     lastFinishedRoutineName: null,
+    manuallyCustomizedWeightSetIds: {},
 
     hydrateActiveSession: () => {
       const settings = useSettingsStore.getState().settings;
@@ -722,6 +728,7 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
           hapticsEnabled,
           restWarningSec,
           myoRepRestSeconds,
+          manuallyCustomizedWeightSetIds: {},
         });
         return;
       }
@@ -749,6 +756,7 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
         userBodyWeightKg,
       );
 
+      const prevSessionId = get().session?.id ?? null;
       set({
         session: hydrated.session,
         clock: resolvedClock,
@@ -764,6 +772,9 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
         hapticsEnabled,
         restWarningSec,
         myoRepRestSeconds,
+        ...(prevSessionId !== hydrated.session.id
+          ? { manuallyCustomizedWeightSetIds: {} }
+          : {}),
       });
     },
 
@@ -798,6 +809,7 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
         lastFinishedSummary: null,
         lastFinishedRoutineDiff: null,
         lastFinishedRoutineName: null,
+        manuallyCustomizedWeightSetIds: {},
       });
 
       return hydrated.session;
@@ -819,6 +831,7 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
         lastFinishedSummary: null,
         lastFinishedRoutineDiff: null,
         lastFinishedRoutineName: null,
+        manuallyCustomizedWeightSetIds: {},
       });
 
       return hydrated.session;
@@ -840,6 +853,7 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
         lastFinishedSummary: null,
         lastFinishedRoutineDiff: null,
         lastFinishedRoutineName: null,
+        manuallyCustomizedWeightSetIds: {},
       });
 
       return hydrated.session;
@@ -933,7 +947,15 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
         metrics.totalVolumeKg,
         metrics.workingSetsCount,
       );
-      set({ session: updated, metrics });
+      const nextManualMap = { ...state.manuallyCustomizedWeightSetIds };
+      for (const s of existingItem.sets) {
+        delete nextManualMap[s.id];
+      }
+      set({
+        session: updated,
+        metrics,
+        manuallyCustomizedWeightSetIds: nextManualMap,
+      });
 
       const replacedItem = updated.exercises.find(
         (ex) => ex.id === sessionExerciseId,
@@ -989,8 +1011,7 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
       if (!current) {
         return;
       }
-      const normalized =
-        notes && notes.trim().length > 0 ? notes.trim() : null;
+      const normalized = normalizeExerciseNotesForStorage(notes);
       updateSessionExerciseNotes(current.id, sessionExerciseId, normalized);
 
       set({
@@ -1259,7 +1280,18 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
         },
       });
 
-      set({ session: nextSession, metrics });
+      const nextManualMap = { ...get().manuallyCustomizedWeightSetIds };
+      for (const s of targetEx.sets) {
+        if (s.id === setId || s.parentSetId === setId) {
+          delete nextManualMap[s.id];
+        }
+      }
+
+      set({
+        session: nextSession,
+        metrics,
+        manuallyCustomizedWeightSetIds: nextManualMap,
+      });
 
       return {
         sessionExerciseId,
@@ -1442,6 +1474,19 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
         }
       }
 
+      const prevManualMap = get().manuallyCustomizedWeightSetIds;
+      let nextManualMap = prevManualMap;
+      if (patch.weightKg !== undefined) {
+        if (patch.weightKg !== null) {
+          if (!prevManualMap[setId]) {
+            nextManualMap = { ...prevManualMap, [setId]: true };
+          }
+        } else if (prevManualMap[setId]) {
+          nextManualMap = { ...prevManualMap };
+          delete nextManualMap[setId];
+        }
+      }
+
       const shouldPropagateWeight =
         options?.propagateWeightDown === true &&
         patch.weightKg !== undefined &&
@@ -1451,6 +1496,7 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
         ? selectWeightCascadeTargetSetIds(
             exItem.sets.map((s) => (s.id === setId ? finalSet : s)),
             setId,
+            { manuallyEditedSetIds: Object.keys(nextManualMap) },
           )
         : [];
       const cascadeTargetIdSet = new Set(cascadeTargetIds);
@@ -1543,7 +1589,13 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
           : undefined,
       });
 
-      set({ session: nextSession, metrics });
+      set({
+        session: nextSession,
+        metrics,
+        ...(nextManualMap !== prevManualMap
+          ? { manuallyCustomizedWeightSetIds: nextManualMap }
+          : {}),
+      });
     },
 
     copyPreviousSetValues: (sessionExerciseId, setId, prev) => {
@@ -2131,6 +2183,7 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
         lastFinishedSummary: summary,
         lastFinishedRoutineDiff,
         lastFinishedRoutineName,
+        manuallyCustomizedWeightSetIds: {},
       });
 
       triggerNotificationHaptic(
@@ -2202,6 +2255,7 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
         lastFinishedSummary: null,
         lastFinishedRoutineDiff: null,
         lastFinishedRoutineName: null,
+        manuallyCustomizedWeightSetIds: {},
       });
     },
   };

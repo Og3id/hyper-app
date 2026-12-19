@@ -1,6 +1,15 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
-export const CURRENT_SCHEMA_VERSION = 2;
+import exercisesSeedRaw from '@/data/exercises.seed.json';
+import {
+  extractSubMusclesFromLegacy,
+  normalizeEquipmentKey,
+  normalizeMuscleKey,
+  normalizeSecondaryMuscles,
+  normalizeTrainingTypeKey,
+} from '@/types/domain';
+
+export const CURRENT_SCHEMA_VERSION = 3;
 
 const SCHEMA_V1_SQL = `
 CREATE TABLE IF NOT EXISTS exercises (
@@ -157,6 +166,181 @@ interface TableColumnInfoRow {
   name: string;
 }
 
+interface LegacyExerciseMigrationRow {
+  id: string;
+  name: string;
+  discipline: string;
+  tracking_mode: string;
+  primary_muscle: string;
+  secondary_muscles_json: string;
+  equipment: string;
+  is_custom: number;
+  training_type: string | null;
+  sub_muscles_json: string | null;
+}
+
+interface SeedTaxonomyEntry {
+  readonly id: string;
+  readonly primary_muscle: string;
+  readonly secondary_muscles: readonly string[];
+  readonly sub_muscles?: readonly string[];
+  readonly equipment: string;
+  readonly training_type: string;
+}
+
+const SEED_TAXONOMY_BY_ID: ReadonlyMap<string, SeedTaxonomyEntry> = new Map(
+  (exercisesSeedRaw as readonly SeedTaxonomyEntry[]).map((item) => [
+    item.id,
+    item,
+  ]),
+);
+
+function parseJsonStringArray(raw: string | null | undefined): string[] {
+  if (!raw) {
+    return [];
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      return parsed.filter((item): item is string => typeof item === 'string');
+    }
+    return [];
+  } catch {
+    return [];
+  }
+}
+
+export function migrateExercisesTaxonomyV3(db: SQLiteDatabase): void {
+  const columns = db.getAllSync<TableColumnInfoRow>(
+    'PRAGMA table_info(exercises);',
+  );
+  const existing = new Set(columns.map((col) => col.name));
+
+  if (!existing.has('training_type')) {
+    db.execSync(
+      "ALTER TABLE exercises ADD COLUMN training_type TEXT NOT NULL DEFAULT 'strength_hypertrophy';",
+    );
+  }
+  if (!existing.has('is_favorite')) {
+    db.execSync(
+      'ALTER TABLE exercises ADD COLUMN is_favorite INTEGER NOT NULL DEFAULT 0;',
+    );
+  }
+  if (!existing.has('sub_muscles_json')) {
+    db.execSync(
+      "ALTER TABLE exercises ADD COLUMN sub_muscles_json TEXT NOT NULL DEFAULT '[]';",
+    );
+  }
+
+  const rows = db.getAllSync<LegacyExerciseMigrationRow>(
+    `SELECT
+       id,
+       name,
+       discipline,
+       tracking_mode,
+       primary_muscle,
+       secondary_muscles_json,
+       equipment,
+       is_custom,
+       training_type,
+       sub_muscles_json
+     FROM exercises;`,
+  );
+
+  if (rows.length > 0) {
+    const updateStmt = db.prepareSync(
+      `UPDATE exercises
+       SET primary_muscle = ?,
+           secondary_muscles_json = ?,
+           equipment = ?,
+           training_type = ?,
+           sub_muscles_json = ?
+       WHERE id = ?;`,
+    );
+
+    try {
+      for (const row of rows) {
+        const seedMatch =
+          row.is_custom === 0 ? SEED_TAXONOMY_BY_ID.get(row.id) : undefined;
+
+        if (seedMatch) {
+          const nextPrimary = seedMatch.primary_muscle;
+          const nextSecondaryJson = JSON.stringify(seedMatch.secondary_muscles);
+          const nextEquipment = seedMatch.equipment;
+          const nextTrainingType = seedMatch.training_type;
+          const nextSubMusclesJson = JSON.stringify(seedMatch.sub_muscles ?? []);
+
+          if (
+            row.primary_muscle !== nextPrimary ||
+            row.secondary_muscles_json !== nextSecondaryJson ||
+            row.equipment !== nextEquipment ||
+            row.training_type !== nextTrainingType ||
+            (row.sub_muscles_json ?? '[]') !== nextSubMusclesJson
+          ) {
+            updateStmt.executeSync([
+              nextPrimary,
+              nextSecondaryJson,
+              nextEquipment,
+              nextTrainingType,
+              nextSubMusclesJson,
+              row.id,
+            ]);
+          }
+          continue;
+        }
+
+        const rawSecondary = parseJsonStringArray(row.secondary_muscles_json);
+        const existingSubMuscles = parseJsonStringArray(row.sub_muscles_json);
+
+        const nextPrimary = normalizeMuscleKey(row.primary_muscle);
+        const nextSecondary = normalizeSecondaryMuscles(rawSecondary, nextPrimary);
+        const nextEquipment = normalizeEquipmentKey(row.equipment, {
+          name: row.name,
+        });
+        const nextTrainingType = normalizeTrainingTypeKey(row.training_type, {
+          discipline: row.discipline,
+          trackingMode: row.tracking_mode,
+          name: row.name,
+        });
+        const nextSubMuscles = extractSubMusclesFromLegacy(
+          row.primary_muscle,
+          rawSecondary,
+          existingSubMuscles,
+        );
+
+        const nextSecondaryJson = JSON.stringify(nextSecondary);
+        const nextSubMusclesJson = JSON.stringify(nextSubMuscles);
+
+        if (
+          row.primary_muscle !== nextPrimary ||
+          row.secondary_muscles_json !== nextSecondaryJson ||
+          row.equipment !== nextEquipment ||
+          row.training_type !== nextTrainingType ||
+          (row.sub_muscles_json ?? '[]') !== nextSubMusclesJson
+        ) {
+          updateStmt.executeSync([
+            nextPrimary,
+            nextSecondaryJson,
+            nextEquipment,
+            nextTrainingType,
+            nextSubMusclesJson,
+            row.id,
+          ]);
+        }
+      }
+    } finally {
+      updateStmt.finalizeSync();
+    }
+  }
+
+  db.execSync(`
+    CREATE INDEX IF NOT EXISTS idx_exercises_training_type
+      ON exercises(training_type, primary_muscle, equipment);
+    CREATE INDEX IF NOT EXISTS idx_exercises_favorite
+      ON exercises(is_favorite);
+  `);
+}
+
 function migrateBodyMeasurementsV2(db: SQLiteDatabase): void {
   db.execSync(`
     CREATE TABLE IF NOT EXISTS body_measurements (
@@ -230,6 +414,10 @@ export function runMigrations(db: SQLiteDatabase): void {
     if (currentVersion < 2) {
       migrateBodyMeasurementsV2(db);
       db.execSync('PRAGMA user_version = 2;');
+    }
+    if (currentVersion < 3) {
+      migrateExercisesTaxonomyV3(db);
+      db.execSync('PRAGMA user_version = 3;');
     }
   });
 }

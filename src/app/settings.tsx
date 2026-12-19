@@ -268,7 +268,7 @@ export default function SettingsScreen() {
     };
   }, []);
 
-  const bottomPadding = insets.bottom + spacing.xl;
+  const bottomPadding = insets.bottom + 12;
   const drawerBottomOffset = 0;
 
   const weightUnit: WeightUnit = settings.weight_unit;
@@ -598,6 +598,9 @@ export default function SettingsScreen() {
         </View>
 
         <ScrollView
+          bounces={false}
+          alwaysBounceVertical={false}
+          overScrollMode="never"
           style={styles.flex}
           contentContainerStyle={[
             styles.scrollContent,

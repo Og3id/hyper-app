@@ -50,7 +50,7 @@ import {
   getMuscleLabel,
   type RoutineFolder,
   type RoutineSummary,
-  type TrackingMode,
+  type TrainingTypeKey,
 } from '@/types/domain';
 
 type RoutinesSegment = 'routines' | 'catalog';
@@ -70,8 +70,13 @@ export default function RoutinesScreen() {
   const { theme } = useAppTheme();
 
   const allExercises = useExerciseStore((state) => state.exercises);
+  const recentExerciseIds = useExerciseStore(
+    (state) => state.recentExerciseIds,
+  );
   const totalCount = useExerciseStore((state) => state.totalCount);
-  const catalogFilters = useExerciseFilters(allExercises);
+  const catalogFilters = useExerciseFilters(allExercises, {
+    recentExerciseIds,
+  });
   const [openCatalogFilter, setOpenCatalogFilter] =
     useState<ExerciseFilterCategory | null>(null);
   const folders = useRoutineStore((state) => state.folders);
@@ -136,7 +141,7 @@ export default function RoutinesScreen() {
     values: string[],
   ) => {
     if (category === 'type') {
-      catalogFilters.setSelectedTypes(values as TrackingMode[]);
+      catalogFilters.setSelectedTypes(values as TrainingTypeKey[]);
     } else if (category === 'muscle') {
       catalogFilters.setSelectedMuscles(values as MuscleGroupId[]);
     } else if (category === 'equipment') {
@@ -654,7 +659,7 @@ export default function RoutinesScreen() {
               {segment === 'catalog' ? 'DATABASE LOCALE' : 'SCHEDE E SEDUTE'}
             </Text>
             <Text style={[typography.h1, { color: theme.text.primary }]}>
-              {segment === 'catalog' ? 'Catalogo' : 'Schede'}
+              {segment === 'catalog' ? 'Esercizi' : 'Schede'}
             </Text>
           </View>
 
@@ -667,31 +672,7 @@ export default function RoutinesScreen() {
               accessibilityLabel="Crea nuovo esercizio personalizzato"
               onPress={handleOpenCreateExercise}
             />
-          ) : (
-            <View style={styles.headerActionsRow}>
-              <LiquidGlassButton
-                variant="circle"
-                size="md"
-                tone="neutral"
-                icon="folder.badge.plus"
-                iconSize={17}
-                iconWeight="semibold"
-                accessibilityLabel="Crea nuova scheda"
-                onPress={() =>
-                  setFolderOverlay({ visible: true, mode: 'create' })
-                }
-              />
-              <LiquidGlassButton
-                variant="compact"
-                tone="success"
-                icon="plus"
-                iconWeight="bold"
-                label="Nuova Seduta"
-                accessibilityLabel="Crea nuova seduta"
-                onPress={() => handleOpenCreateRoutine(null)}
-              />
-            </View>
-          )}
+          ) : null}
         </View>
 
         <View
@@ -780,7 +761,7 @@ export default function RoutinesScreen() {
                 },
               ]}
             >
-              Catalogo
+              Esercizi
             </Text>
             <View
               style={[
@@ -933,6 +914,75 @@ export default function RoutinesScreen() {
             </SurfaceCard>
           ) : (
             <View style={styles.sectionsStack}>
+              {/* Inline Creation Actions (kept accessible in body with clean header) */}
+              <View style={styles.inlineCreationRow}>
+                <Pressable
+                  onPress={() => handleOpenCreateRoutine(null)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Crea nuova seduta"
+                  style={({ pressed }) => [
+                    styles.inlinePrimaryCta,
+                    {
+                      backgroundColor: theme.button.primaryBg,
+                      opacity: pressed ? 0.86 : 1,
+                      transform: [{ scale: pressed ? 0.985 : 1 }],
+                    },
+                  ]}
+                >
+                  <AppSymbol
+                    name="plus"
+                    size={15}
+                    color={theme.button.primaryText}
+                    weight="bold"
+                  />
+                  <Text
+                    numberOfLines={1}
+                    style={[
+                      typography.caption,
+                      styles.inlinePrimaryCtaLabel,
+                      { color: theme.button.primaryText },
+                    ]}
+                  >
+                    Nuova Seduta
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  onPress={() =>
+                    setFolderOverlay({ visible: true, mode: 'create' })
+                  }
+                  accessibilityRole="button"
+                  accessibilityLabel="Crea nuova scheda"
+                  style={({ pressed }) => [
+                    styles.inlineSecondaryCta,
+                    {
+                      backgroundColor: theme.button.secondaryBg,
+                      borderColor: theme.button.secondaryBorder,
+                      borderWidth: theme.surface.borderWidth,
+                      opacity: pressed ? 0.78 : 1,
+                      transform: [{ scale: pressed ? 0.985 : 1 }],
+                    },
+                  ]}
+                >
+                  <AppSymbol
+                    name="folder.badge.plus"
+                    size={15}
+                    color={theme.button.secondaryText}
+                    weight="semibold"
+                  />
+                  <Text
+                    numberOfLines={1}
+                    style={[
+                      typography.caption,
+                      styles.inlineSecondaryCtaLabel,
+                      { color: theme.button.secondaryText },
+                    ]}
+                  >
+                    Nuova Scheda
+                  </Text>
+                </Pressable>
+              </View>
+
               {/* Program / Folder Sections */}
               {folders.map((folder, index) => {
                 const folderRoutines = routinesByFolderId.get(folder.id) ?? [];
@@ -1157,10 +1207,38 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: 2,
   },
-  headerActionsRow: {
+  inlineCreationRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
+  },
+  inlinePrimaryCta: {
+    flex: 1,
+    minHeight: touchTargets.sessionControl,
+    borderRadius: radii.pill,
+    ...continuousCurve,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xs + 2,
+    paddingHorizontal: spacing.md,
+  },
+  inlinePrimaryCtaLabel: {
+    fontWeight: '700',
+  },
+  inlineSecondaryCta: {
+    flex: 1,
+    minHeight: touchTargets.sessionControl,
+    borderRadius: radii.pill,
+    ...continuousCurve,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xs + 2,
+    paddingHorizontal: spacing.md,
+  },
+  inlineSecondaryCtaLabel: {
+    fontWeight: '600',
   },
   segmentedControl: {
     flexDirection: 'row',

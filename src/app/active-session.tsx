@@ -19,15 +19,17 @@ import {
 } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
+  Easing,
+  LinearTransition,
   runOnJS,
   useAnimatedStyle,
+  useReducedMotion,
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ExerciseSessionCard } from '@/components/session/ExerciseSessionCard';
-import { ReorderExercisesList } from '@/components/session/ReorderExercisesList';
 import {
   SessionKeyboardAccessory,
   type FocusedSessionInput,
@@ -49,10 +51,13 @@ import {
 import { ScreenBackground } from '@/components/ui/ScreenBackground';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
 import {
+  moveArrayItem,
+  normalizeReorderedExercises,
+} from '@/domain/sessionReorder';
+import {
   RIR_QUICK_OPTIONS,
   computeSupersetBadgeMap,
   formatRestDurationCompact,
-  groupAdjacentSupersetExercises,
 } from '@/domain/sessionTools';
 import { formatWeight } from '@/domain/units';
 import {
@@ -111,6 +116,7 @@ export default function ActiveSessionScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { theme } = useAppTheme();
+  const reduceMotion = useReducedMotion();
 
   const session = useActiveSessionStore((state) => state.session);
   const clock = useActiveSessionStore((state) => state.clock);
@@ -165,9 +171,6 @@ export default function ActiveSessionScreen() {
   const updateSetFields = useActiveSessionStore(
     (state) => state.updateSetFields,
   );
-  const copyPreviousSetValues = useActiveSessionStore(
-    (state) => state.copyPreviousSetValues,
-  );
   const toggleSetCompleted = useActiveSessionStore(
     (state) => state.toggleSetCompleted,
   );
@@ -202,9 +205,15 @@ export default function ActiveSessionScreen() {
   const [undoDeleteSnapshot, setUndoDeleteSnapshot] =
     useState<DeletedSetUndoSnapshot | null>(null);
   const [isReorderMode, setIsReorderMode] = useState(false);
+  const [reorderDraftIds, setReorderDraftIds] = useState<
+    readonly string[] | null
+  >(null);
+  const [finishConfirmState, setFinishConfirmState] = useState<{
+    readonly completedCount: number;
+    readonly incompleteCount: number;
+  } | null>(null);
 
   const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const reorderDraftIdsRef = useRef<readonly string[]>([]);
   const replaceNavLockRef = useRef(0);
 
   useEffect(() => {
@@ -325,17 +334,40 @@ export default function ActiveSessionScreen() {
     setRestPickerExerciseId(null);
     setSupersetSourceExerciseId(null);
     setSetTypeSheetTarget(null);
-    reorderDraftIdsRef.current = session.exercises.map((ex) => ex.id);
+    setFinishConfirmState(null);
+    setReorderDraftIds(session.exercises.map((ex) => ex.id));
     triggerLightHaptic();
     setIsReorderMode(true);
   };
 
+  const handleMoveExerciseInline = (
+    exerciseId: string,
+    direction: 'up' | 'down',
+  ) => {
+    setReorderDraftIds((prev) => {
+      const base =
+        prev ?? (session ? session.exercises.map((ex) => ex.id) : []);
+      const fromIndex = base.indexOf(exerciseId);
+      if (fromIndex < 0) {
+        return base;
+      }
+      const toIndex = direction === 'up' ? fromIndex - 1 : fromIndex + 1;
+      if (toIndex < 0 || toIndex >= base.length) {
+        return base;
+      }
+      if (Platform.OS !== 'web') {
+        Haptics.selectionAsync().catch(() => {});
+      }
+      return moveArrayItem(base, fromIndex, toIndex);
+    });
+  };
+
   const handleFinishReorderMode = () => {
     triggerLightHaptic();
-    const draftIds = reorderDraftIdsRef.current;
-    if (draftIds.length > 0) {
-      reorderExercises(draftIds);
+    if (reorderDraftIds && reorderDraftIds.length > 0) {
+      reorderExercises(reorderDraftIds);
     }
+    setReorderDraftIds(null);
     setIsReorderMode(false);
   };
 
@@ -575,45 +607,22 @@ export default function ActiveSessionScreen() {
       }
     }
 
-    if (completedCount === 0) {
-      Alert.alert(
-        'Nessuna serie completata',
-        'Spunta almeno una serie prima di salvare, oppure scarta questa sessione.',
-        [
-          { text: 'Continua', style: 'cancel' },
-          {
-            text: 'Scarta',
-            style: 'destructive',
-            onPress: () => {
-              discardActiveSession();
-              exitSessionScreen();
-            },
-          },
-        ],
-      );
+    setFinishConfirmState({ completedCount, incompleteCount });
+  };
+
+  const handleConfirmFinishAndSave = () => {
+    if (!finishConfirmState || finishConfirmState.completedCount === 0) {
       return;
     }
+    const removeIncompleteSets = finishConfirmState.incompleteCount > 0;
+    setFinishConfirmState(null);
+    finishActiveSession({ removeIncompleteSets });
+  };
 
-    if (incompleteCount > 0) {
-      Alert.alert(
-        'Serie non completate',
-        incompleteCount === 1
-          ? 'C’è 1 serie non spuntata. Vuoi terminare salvando solo le serie completate?'
-          : `Ci sono ${incompleteCount} serie non spuntate. Vuoi terminare salvando solo le serie completate?`,
-        [
-          { text: 'Annulla', style: 'cancel' },
-          {
-            text: 'Salva completate',
-            onPress: () => {
-              finishActiveSession({ removeIncompleteSets: true });
-            },
-          },
-        ],
-      );
-      return;
-    }
-
-    finishActiveSession({ removeIncompleteSets: false });
+  const handleConfirmDiscardFromFinish = () => {
+    setFinishConfirmState(null);
+    discardActiveSession();
+    exitSessionScreen();
   };
 
   const handleCloseSummary = (finalNotes?: string | null) => {
@@ -698,12 +707,47 @@ export default function ActiveSessionScreen() {
   const dockBottomInset = Math.max(insets.bottom, spacing.md);
   const scrollBottomPadding = dockBottomInset + 168;
 
-  const supersetBadges = session
-    ? computeSupersetBadgeMap(session.exercises)
-    : {};
-  const visualGroups = session
-    ? groupAdjacentSupersetExercises(session.exercises)
-    : [];
+  const displayedExercises = (() => {
+    if (!session) {
+      return [];
+    }
+    if (!isReorderMode || !reorderDraftIds) {
+      return session.exercises;
+    }
+    const byId = new Map(session.exercises.map((ex) => [ex.id, ex]));
+    const ordered: (typeof session.exercises)[number][] = [];
+    const seen = new Set<string>();
+    for (const id of reorderDraftIds) {
+      const found = byId.get(id);
+      if (found && !seen.has(id)) {
+        seen.add(id);
+        ordered.push(found);
+      }
+    }
+    for (const ex of session.exercises) {
+      if (!seen.has(ex.id)) {
+        ordered.push(ex);
+      }
+    }
+    return ordered;
+  })();
+
+  const supersetBadges = (() => {
+    if (!session) {
+      return {};
+    }
+    if (isReorderMode && reorderDraftIds) {
+      const normalized = normalizeReorderedExercises(
+        session.exercises.map((ex) => ({
+          id: ex.id,
+          supersetGroupId: ex.supersetGroupId,
+        })),
+        reorderDraftIds,
+      );
+      return computeSupersetBadgeMap(normalized.entries);
+    }
+    return computeSupersetBadgeMap(session.exercises);
+  })();
   const totalExercises = session?.exercises.length ?? 0;
 
   const restPickerExercise =
@@ -781,7 +825,7 @@ export default function ActiveSessionScreen() {
                   numberOfLines={1}
                   style={[typography.micro, { color: theme.text.secondary }]}
                 >
-                  {totalExercises} ESERCIZI · TRASCINA PER SPOSTARE
+                  {totalExercises} ESERCIZI · USA LE FRECCE PER SPOSTARE
                 </Text>
               </View>
 
@@ -804,7 +848,7 @@ export default function ActiveSessionScreen() {
                     { color: theme.button.primaryText },
                   ]}
                 >
-                  Fine
+                  Fine riordino
                 </Text>
               </Pressable>
             </View>
@@ -883,26 +927,22 @@ export default function ActiveSessionScreen() {
             </View>
           )}
 
-          {/* Main Exercise List or iOS Reorder Mode */}
-          {isReorderMode ? (
-            <ReorderExercisesList
-              items={session.exercises}
-              bottomPadding={Math.max(insets.bottom, spacing.xl) + spacing.lg}
-              onOrderChange={(nextIds) => {
-                reorderDraftIdsRef.current = nextIds;
-              }}
-            />
-          ) : (
-            <ScrollView
-              contentInsetAdjustmentBehavior="never"
-              automaticallyAdjustContentInsets={false}
-              contentContainerStyle={[
-                styles.scrollContent,
-                { paddingBottom: scrollBottomPadding },
-              ]}
-              keyboardShouldPersistTaps="handled"
-              showsVerticalScrollIndicator={false}
-            >
+          {/* Inline Exercise List (stays mounted across normal & inline reorder modes) */}
+          <ScrollView
+            contentInsetAdjustmentBehavior="never"
+            automaticallyAdjustContentInsets={false}
+            contentContainerStyle={[
+              styles.scrollContent,
+              isReorderMode && styles.scrollContentReorder,
+              {
+                paddingBottom: isReorderMode
+                  ? Math.max(insets.bottom, spacing.xl) + spacing.lg
+                  : scrollBottomPadding,
+              },
+            ]}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
             {session.exercises.length === 0 ? (
               <SurfaceCard style={styles.emptyCard}>
                 <View style={styles.emptyInner}>
@@ -970,147 +1010,154 @@ export default function ActiveSessionScreen() {
                 </View>
               </SurfaceCard>
             ) : (
-              visualGroups.map((group) => {
-                const isLinkedGroup =
-                  group.supersetGroupId !== null && group.items.length >= 2;
+              displayedExercises.map((item, idx) => {
+                const badge = supersetBadges[item.id];
+                const isLinkedMember = badge !== undefined;
 
-                const renderCard = (item: (typeof session.exercises)[number]) => {
-                  return (
-                    <ExerciseSessionCard
-                      key={item.id}
-                      item={item}
-                      canReorder={totalExercises >= 2}
-                      canLinkSuperset={totalExercises >= 2}
-                      supersetBadge={supersetBadges[item.id]}
-                      globalWeightUnit={globalWeightUnit}
-                      globalDistanceUnit={globalDistanceUnit}
-                      userBodyWeightKg={userBodyWeightKg}
-                      toolbarSync={toolbarSync}
-                      onFocusInput={handleFocusInput}
-                      onBlurInput={handleBlurInput}
-                      onDraftChange={handleDraftChange}
-                      onOpenExerciseDetail={handleOpenExerciseDetail}
-                      onOpenPlateCalculator={handleOpenPlateCalculator}
-                      onOpenWarmupGenerator={handleOpenWarmupGenerator}
-                      onOpenRestPicker={handleOpenRestPicker}
-                      onOpenSetTypeSheet={(setItem) =>
-                        handleOpenSetTypeSheet(item.id, setItem.id)
-                      }
-                      onRequestLinkSuperset={handleRequestLinkSuperset}
-                      onUnlinkSuperset={unlinkSuperset}
-                      onUpdateNotes={(notes) =>
-                        updateExerciseNotes(item.id, notes)
-                      }
-                      onToggleSkipped={() => toggleExerciseSkipped(item.id)}
-                      onEnterReorderMode={handleEnterReorderMode}
-                      onReplaceExercise={() => handleReplaceExercise(item.id)}
-                      onRemoveExercise={() => removeExercise(item.id)}
-                      onAddSet={() => addSet(item.id)}
-                      onDeleteSet={(setId, options) =>
-                        handleDeleteSet(item.id, setId, options)
-                      }
-                      onUpdateSetFields={(setId, patch) =>
-                        updateSetFields(item.id, setId, patch)
-                      }
-                      onCopyPrevious={(setId, prev) =>
-                        copyPreviousSetValues(item.id, setId, prev)
-                      }
-                      onToggleSetCompleted={(setId) =>
-                        toggleSetCompleted(item.id, setId)
-                      }
-                    />
-                  );
-                };
-
-                if (isLinkedGroup) {
-                  return (
-                    <View
-                      key={`ss-${group.supersetGroupId}-${group.items[0].id}`}
-                      style={styles.supersetGroupRow}
-                    >
+                return (
+                  <Animated.View
+                    key={item.id}
+                    layout={
+                      reduceMotion
+                        ? undefined
+                        : LinearTransition.duration(220).easing(
+                            Easing.out(Easing.cubic),
+                          )
+                    }
+                    style={
+                      !isReorderMode && isLinkedMember
+                        ? styles.supersetGroupRow
+                        : undefined
+                    }
+                  >
+                    {!isReorderMode && isLinkedMember ? (
                       <View
                         style={[
                           styles.supersetRail,
                           { backgroundColor: theme.accent.rest },
                         ]}
                       />
-                      <View style={styles.supersetCardsStack}>
-                        {group.items.map(renderCard)}
-                      </View>
+                    ) : null}
+                    <View style={styles.supersetCardsStack}>
+                      <ExerciseSessionCard
+                        item={item}
+                        canReorder={totalExercises >= 2}
+                        canLinkSuperset={totalExercises >= 2}
+                        supersetBadge={badge}
+                        isReorderMode={isReorderMode}
+                        reorderIndex={idx}
+                        reorderTotal={displayedExercises.length}
+                        onMoveUp={() => handleMoveExerciseInline(item.id, 'up')}
+                        onMoveDown={() =>
+                          handleMoveExerciseInline(item.id, 'down')
+                        }
+                        globalWeightUnit={globalWeightUnit}
+                        globalDistanceUnit={globalDistanceUnit}
+                        userBodyWeightKg={userBodyWeightKg}
+                        toolbarSync={toolbarSync}
+                        onFocusInput={handleFocusInput}
+                        onBlurInput={handleBlurInput}
+                        onDraftChange={handleDraftChange}
+                        onOpenExerciseDetail={handleOpenExerciseDetail}
+                        onOpenPlateCalculator={handleOpenPlateCalculator}
+                        onOpenWarmupGenerator={handleOpenWarmupGenerator}
+                        onOpenRestPicker={handleOpenRestPicker}
+                        onOpenSetTypeSheet={(setItem) =>
+                          handleOpenSetTypeSheet(item.id, setItem.id)
+                        }
+                        onRequestLinkSuperset={handleRequestLinkSuperset}
+                        onUnlinkSuperset={unlinkSuperset}
+                        onUpdateNotes={(notes) =>
+                          updateExerciseNotes(item.id, notes)
+                        }
+                        onToggleSkipped={() => toggleExerciseSkipped(item.id)}
+                        onEnterReorderMode={handleEnterReorderMode}
+                        onReplaceExercise={() => handleReplaceExercise(item.id)}
+                        onRemoveExercise={() => removeExercise(item.id)}
+                        onAddSet={() => addSet(item.id)}
+                        onDeleteSet={(setId, options) =>
+                          handleDeleteSet(item.id, setId, options)
+                        }
+                        onUpdateSetFields={(setId, patch) =>
+                          updateSetFields(item.id, setId, patch)
+                        }
+                        onToggleSetCompleted={(setId) =>
+                          toggleSetCompleted(item.id, setId)
+                        }
+                      />
                     </View>
-                  );
-                }
-
-                return group.items.map(renderCard);
+                  </Animated.View>
+                );
               })
             )}
 
-            {/* Footer Session Actions */}
-            <View style={styles.footerActions}>
-              {session.exercises.length > 0 ? (
+            {/* Footer Session Actions (hidden during inline reorder mode) */}
+            {!isReorderMode ? (
+              <View style={styles.footerActions}>
+                {session.exercises.length > 0 ? (
+                  <Pressable
+                    onPress={handleOpenPicker}
+                    accessibilityRole="button"
+                    accessibilityLabel="Aggiungi esercizio alla sessione"
+                    style={({ pressed }) => [
+                      styles.primaryAddButton,
+                      {
+                        backgroundColor: theme.button.primaryBg,
+                        opacity: pressed ? 0.86 : 1,
+                      },
+                    ]}
+                  >
+                    <AppSymbol
+                      name="plus"
+                      size={16}
+                      color={theme.button.primaryText}
+                      weight="bold"
+                    />
+                    <Text
+                      style={[
+                        typography.body,
+                        styles.primaryAddLabel,
+                        { color: theme.button.primaryText },
+                      ]}
+                    >
+                      Aggiungi Esercizio
+                    </Text>
+                  </Pressable>
+                ) : null}
+
                 <Pressable
-                  onPress={handleOpenPicker}
+                  onPress={handleDiscard}
                   accessibilityRole="button"
-                  accessibilityLabel="Aggiungi esercizio alla sessione"
+                  accessibilityLabel="Scarta allenamento"
                   style={({ pressed }) => [
-                    styles.primaryAddButton,
+                    styles.discardButton,
                     {
-                      backgroundColor: theme.button.primaryBg,
-                      opacity: pressed ? 0.86 : 1,
+                      backgroundColor: theme.accent.dangerSoft,
+                      borderColor: theme.accent.danger,
+                      borderWidth: theme.surface.borderWidth,
+                      opacity: pressed ? 0.78 : 1,
                     },
                   ]}
                 >
                   <AppSymbol
-                    name="plus"
-                    size={16}
-                    color={theme.button.primaryText}
-                    weight="bold"
+                    name="trash"
+                    size={15}
+                    color={theme.accent.danger}
+                    weight="semibold"
                   />
                   <Text
                     style={[
                       typography.body,
-                      styles.primaryAddLabel,
-                      { color: theme.button.primaryText },
+                      styles.discardLabel,
+                      { color: theme.accent.danger },
                     ]}
                   >
-                    Aggiungi Esercizio
+                    Scarta Allenamento
                   </Text>
                 </Pressable>
-              ) : null}
-
-              <Pressable
-                onPress={handleDiscard}
-                accessibilityRole="button"
-                accessibilityLabel="Scarta allenamento"
-                style={({ pressed }) => [
-                  styles.discardButton,
-                  {
-                    backgroundColor: theme.accent.dangerSoft,
-                    borderColor: theme.accent.danger,
-                    borderWidth: theme.surface.borderWidth,
-                    opacity: pressed ? 0.78 : 1,
-                  },
-                ]}
-              >
-                <AppSymbol
-                  name="trash"
-                  size={15}
-                  color={theme.accent.danger}
-                  weight="semibold"
-                />
-                <Text
-                  style={[
-                    typography.body,
-                    styles.discardLabel,
-                    { color: theme.accent.danger },
-                  ]}
-                >
-                  Scarta Allenamento
-                </Text>
-              </Pressable>
-            </View>
+              </View>
+            ) : null}
           </ScrollView>
-          )}
 
           {/* Discrete 3s Bottom Undo Toast for Swipe-to-Delete */}
           {!isReorderMode && undoDeleteSnapshot ? (
@@ -1390,6 +1437,235 @@ export default function ActiveSessionScreen() {
         onClose={() => setSetTypeSheetTarget(null)}
       />
 
+      {/* In-Tree Opaque Finish Confirmation Overlay (Zero Alert->Modal conflict) */}
+      {finishConfirmState ? (
+        <View style={styles.confirmOverlayRoot} accessibilityViewIsModal>
+          <Pressable
+            style={[
+              styles.partnerBackdrop,
+              { backgroundColor: theme.overlay.scrim },
+            ]}
+            onPress={() => setFinishConfirmState(null)}
+            accessibilityRole="button"
+            accessibilityLabel="Chiudi conferma chiusura sessione"
+          />
+          <View style={styles.confirmDialogWrap}>
+            <SurfaceCard
+              highlighted
+              style={{
+                backgroundColor: theme.overlay.sheetSurface,
+                borderColor: theme.overlay.sheetBorder,
+                borderWidth: 1,
+              }}
+              contentStyle={styles.confirmDialogInner}
+            >
+              <View style={styles.confirmHeaderRow}>
+                <View
+                  style={[
+                    styles.confirmIconCircle,
+                    {
+                      backgroundColor:
+                        finishConfirmState.completedCount === 0 ||
+                        finishConfirmState.incompleteCount > 0
+                          ? theme.accent.warningSoft
+                          : theme.accent.positiveSoft,
+                    },
+                  ]}
+                >
+                  <AppSymbol
+                    name={
+                      finishConfirmState.completedCount === 0 ||
+                      finishConfirmState.incompleteCount > 0
+                        ? 'exclamationmark.circle.fill'
+                        : 'checkmark.circle.fill'
+                    }
+                    size={22}
+                    color={
+                      finishConfirmState.completedCount === 0 ||
+                      finishConfirmState.incompleteCount > 0
+                        ? theme.accent.warning
+                        : theme.accent.positive
+                    }
+                    weight="semibold"
+                  />
+                </View>
+
+                <Text
+                  style={[
+                    typography.h2,
+                    styles.confirmTitle,
+                    { color: theme.text.primary },
+                  ]}
+                >
+                  {finishConfirmState.completedCount === 0
+                    ? 'Nessuna serie completata'
+                    : "Terminare l'allenamento?"}
+                </Text>
+              </View>
+
+              {finishConfirmState.completedCount === 0 ? (
+                <Text
+                  style={[
+                    typography.body,
+                    styles.confirmDescription,
+                    { color: theme.text.secondary },
+                  ]}
+                >
+                  Spunta almeno una serie prima di salvare, oppure scarta questa
+                  sessione.
+                </Text>
+              ) : (
+                <>
+                  <View
+                    style={[
+                      styles.confirmSummaryBox,
+                      {
+                        backgroundColor: theme.surface.cardSubtle,
+                        borderColor: theme.surface.border,
+                      },
+                    ]}
+                  >
+                    <View style={styles.confirmSummaryRow}>
+                      <Text
+                        style={[
+                          typography.caption,
+                          { color: theme.text.secondary },
+                        ]}
+                      >
+                        Serie completate
+                      </Text>
+                      <MonoText
+                        variant="body"
+                        color={theme.accent.positive}
+                        style={styles.confirmSummaryValue}
+                      >
+                        {String(finishConfirmState.completedCount)}
+                      </MonoText>
+                    </View>
+
+                    {finishConfirmState.incompleteCount > 0 ? (
+                      <View
+                        style={[
+                          styles.confirmSummaryRow,
+                          styles.confirmSummaryRowBorder,
+                          { borderTopColor: theme.surface.border },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            typography.caption,
+                            { color: theme.text.secondary },
+                          ]}
+                        >
+                          Serie non completate
+                        </Text>
+                        <MonoText
+                          variant="body"
+                          color={theme.accent.warning}
+                          style={styles.confirmSummaryValue}
+                        >
+                          {String(finishConfirmState.incompleteCount)}
+                        </MonoText>
+                      </View>
+                    ) : null}
+                  </View>
+
+                  <Text
+                    style={[
+                      typography.caption,
+                      styles.confirmDescription,
+                      { color: theme.text.secondary },
+                    ]}
+                  >
+                    {finishConfirmState.incompleteCount > 0
+                      ? 'Le serie non spuntate verranno escluse dal salvataggio.'
+                      : 'Tutte le serie pianificate sono completate e pronte per il salvataggio.'}
+                  </Text>
+                </>
+              )}
+
+              <View style={styles.confirmButtonsRow}>
+                <Pressable
+                  onPress={() => {
+                    triggerLightHaptic();
+                    setFinishConfirmState(null);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Continua allenamento"
+                  style={({ pressed }) => [
+                    styles.confirmActionButton,
+                    {
+                      backgroundColor: theme.button.secondaryBg,
+                      borderColor: theme.surface.border,
+                      borderWidth: theme.surface.borderWidth,
+                      opacity: pressed ? 0.78 : 1,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      typography.caption,
+                      styles.confirmActionText,
+                      { color: theme.button.secondaryText },
+                    ]}
+                  >
+                    Continua
+                  </Text>
+                </Pressable>
+
+                {finishConfirmState.completedCount === 0 ? (
+                  <Pressable
+                    onPress={handleConfirmDiscardFromFinish}
+                    accessibilityRole="button"
+                    accessibilityLabel="Scarta allenamento"
+                    style={({ pressed }) => [
+                      styles.confirmActionButton,
+                      {
+                        backgroundColor: theme.accent.danger,
+                        opacity: pressed ? 0.82 : 1,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        typography.caption,
+                        styles.confirmActionText,
+                        { color: '#FFFFFF' },
+                      ]}
+                    >
+                      Scarta
+                    </Text>
+                  </Pressable>
+                ) : (
+                  <Pressable
+                    onPress={handleConfirmFinishAndSave}
+                    accessibilityRole="button"
+                    accessibilityLabel="Termina e salva allenamento"
+                    style={({ pressed }) => [
+                      styles.confirmActionButton,
+                      {
+                        backgroundColor: theme.button.primaryBg,
+                        opacity: pressed ? 0.85 : 1,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        typography.caption,
+                        styles.confirmActionText,
+                        { color: theme.button.primaryText },
+                      ]}
+                    >
+                      Termina e salva
+                    </Text>
+                  </Pressable>
+                )}
+              </View>
+            </SurfaceCard>
+          </View>
+        </View>
+      ) : null}
+
       <SessionSummaryModal
         summary={lastFinishedSummary}
         weightUnit={globalWeightUnit}
@@ -1452,6 +1728,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: layoutMetrics.screenPaddingHorizontal,
     paddingTop: spacing.md,
     gap: spacing.md,
+  },
+  scrollContentReorder: {
+    gap: spacing.sm,
   },
   supersetGroupRow: {
     flexDirection: 'row',
@@ -1643,5 +1922,77 @@ const styles = StyleSheet.create({
   },
   partnerName: {
     fontWeight: '600',
+  },
+  confirmOverlayRoot: {
+    ...StyleSheet.absoluteFill,
+    zIndex: 75,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  confirmDialogWrap: {
+    width: '100%',
+    maxWidth: 380,
+    paddingHorizontal: layoutMetrics.screenPaddingHorizontal,
+  },
+  confirmDialogInner: {
+    padding: spacing.lg,
+    gap: spacing.md,
+  },
+  confirmHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm + 2,
+  },
+  confirmIconCircle: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    ...continuousCurve,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  confirmTitle: {
+    flex: 1,
+  },
+  confirmSummaryBox: {
+    borderRadius: radii.input,
+    ...continuousCurve,
+    borderWidth: 0.5,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+  },
+  confirmSummaryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: spacing.xs + 2,
+  },
+  confirmSummaryRowBorder: {
+    borderTopWidth: 0.5,
+  },
+  confirmSummaryValue: {
+    fontWeight: '700',
+  },
+  confirmDescription: {
+    lineHeight: 19,
+  },
+  confirmButtonsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    marginTop: spacing.xs,
+  },
+  confirmActionButton: {
+    flex: 1,
+    minHeight: touchTargets.sessionControl,
+    paddingHorizontal: spacing.md,
+    borderRadius: radii.pill,
+    ...continuousCurve,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  confirmActionText: {
+    fontWeight: '700',
   },
 });

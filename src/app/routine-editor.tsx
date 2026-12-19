@@ -766,9 +766,12 @@ export default function RoutineEditorScreen() {
         </View>
 
         <ScrollView
+          bounces={false}
+          alwaysBounceVertical={false}
+          overScrollMode="never"
           contentContainerStyle={[
             styles.scrollContent,
-            { paddingBottom: Math.max(insets.bottom, spacing.xl) + 32 },
+            { paddingBottom: insets.bottom + 12 },
           ]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
@@ -1149,6 +1152,9 @@ export default function RoutineEditorScreen() {
               </Text>
 
               <ScrollView
+                bounces={false}
+                alwaysBounceVertical={false}
+                overScrollMode="never"
                 style={styles.partnerList}
                 contentContainerStyle={styles.partnerListContent}
                 showsVerticalScrollIndicator={false}

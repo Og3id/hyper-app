@@ -18,6 +18,7 @@ import {
 } from '@/domain/sessionReorder';
 import { calculateDropSetWeightKg } from '@/domain/sessionTools';
 import { roundClean, type WeightUnit } from '@/domain/units';
+import { normalizeExerciseNotesForStorage } from '@/domain/validation';
 import {
   calculateSessionMetrics,
   calculateSetVolumeKg,
@@ -1512,11 +1513,11 @@ export function setSessionExerciseSkipped(
 export function updateSessionExerciseNotes(
   sessionId: string,
   sessionExerciseId: string,
-  notes: string | null,
+  notes: string | readonly string[] | null,
 ): void {
   const db = getDatabase();
   const nowMs = Date.now();
-  const normalized = notes && notes.trim().length > 0 ? notes.trim() : null;
+  const normalized = normalizeExerciseNotesForStorage(notes);
 
   db.withTransactionSync(() => {
     db.runSync(

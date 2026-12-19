@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
   ActionSheetIOS,
   Alert,
+  Keyboard,
   Platform,
   Pressable,
   StyleSheet,
@@ -50,8 +51,13 @@ import {
   type WeightUnit,
 } from '@/domain/units';
 import {
+  MAX_EXERCISE_NOTES,
+  MAX_EXERCISE_NOTE_LENGTH,
+  isIncompleteWeightDraft,
+  parseExerciseNotes,
   sanitizeDecimalInput,
   sanitizeIntegerInput,
+  serializeExerciseNotes,
   validateDistanceM,
   validateDurationSec,
   validateIntensity,
@@ -69,7 +75,6 @@ import {
   continuousCurve,
   radii,
   spacing,
-  touchTargets,
   typography,
 } from '@/theme/tokens';
 import type {
@@ -80,8 +85,12 @@ import type {
   Side,
 } from '@/types/domain';
 
-const SWIPE_ACTION_WIDTH = 56;
-const SWIPE_OPEN_THRESHOLD = 28;
+const SWIPE_ACTION_WIDTH = 52;
+const SWIPE_OPEN_THRESHOLD = 26;
+const COMPACT_CELL_HEIGHT = 32;
+const COMPACT_SET_COL_WIDTH = 34;
+const COMPACT_CHECK_COL_WIDTH = 38;
+const COMPACT_UNILATERAL_CLUSTER_WIDTH = COMPACT_SET_COL_WIDTH * 2 + 4;
 
 type SwipeRowCloser = () => void;
 const openSwipeRegistry = new Map<string, SwipeRowCloser>();
@@ -114,6 +123,11 @@ export interface ExerciseSessionCardProps {
   canReorder: boolean;
   canLinkSuperset: boolean;
   supersetBadge?: SupersetBadgeInfo;
+  isReorderMode?: boolean;
+  reorderIndex?: number;
+  reorderTotal?: number;
+  onMoveUp?: () => void;
+  onMoveDown?: () => void;
   globalWeightUnit: WeightUnit;
   globalDistanceUnit: DistanceUnit;
   userBodyWeightKg: number | null;
@@ -139,7 +153,6 @@ export interface ExerciseSessionCardProps {
     options?: { readonly skipUndoToast?: boolean },
   ) => void;
   onUpdateSetFields: (setId: string, patch: SetFieldPatch) => void;
-  onCopyPrevious: (setId: string, prev: PreviousSetReference) => void;
   onToggleSetCompleted: (setId: string) => ToggleSetCompletedResult;
 }
 
@@ -405,7 +418,6 @@ interface SetRowItemProps {
   onOpenSetTypeSheet: () => void;
   onOpenRirMenu: () => void;
   onToggleSide: () => void;
-  onCopyPrevious: (prev: PreviousSetReference) => void;
   onUpdateFields: (patch: SetFieldPatch) => void;
   onCommitWeight: (weightKg: number | null, propagateDown: boolean) => void;
   onToggleCompleted: () => void;
@@ -430,7 +442,6 @@ function SetRowItem({
   onOpenSetTypeSheet,
   onOpenRirMenu,
   onToggleSide,
-  onCopyPrevious,
   onUpdateFields,
   onCommitWeight,
   onToggleCompleted,
@@ -659,11 +670,6 @@ function SetRowItem({
   const previousMicroText = !isChildRow
     ? formatPreviousMicroText(previousSet, exercise, weightUnit, distanceUnit)
     : null;
-  const canTapFillPrevious =
-    previousSet !== undefined &&
-    previousMicroText !== null &&
-    !setItem.isCompleted &&
-    !disabled;
 
   const setFieldInvalidDraft = (
     field: SessionInputField,
@@ -686,43 +692,33 @@ function SetRowItem({
     });
   };
 
-  const focusFieldInput = (field: SessionInputField) => {
-    switch (field) {
-      case 'weight':
-        weightInputRef.current?.focus();
-        break;
-      case 'reps':
-        repsInputRef.current?.focus();
-        break;
-      case 'duration':
-        durationInputRef.current?.focus();
-        break;
-      case 'distance':
-        distanceInputRef.current?.focus();
-        break;
-      case 'intensity':
-        intensityInputRef.current?.focus();
-        break;
-    }
-  };
-
   const evaluateWeightDraft = (
     raw: string,
-    treatBareSignAsEmpty: boolean,
+    normalizeTrailing: boolean,
   ):
     | { readonly ok: true; readonly value: number | null }
     | { readonly ok: false; readonly error: string } => {
     const trimmed = raw.trim();
-    if (
-      trimmed.length === 0 ||
-      (treatBareSignAsEmpty && (trimmed === '+' || trimmed === '-'))
-    ) {
+    const isBareSymbol =
+      trimmed === '+' ||
+      trimmed === '-' ||
+      trimmed === '.' ||
+      trimmed === ',' ||
+      trimmed === '+.' ||
+      trimmed === '+,' ||
+      trimmed === '-.' ||
+      trimmed === '-,';
+    if (trimmed.length === 0 || (normalizeTrailing && isBareSymbol)) {
       return { ok: true, value: null };
     }
-    if (trimmed === '+' || trimmed === '-') {
+    if (isBareSymbol) {
       return { ok: false, error: 'Carico: inserisci un valore valido.' };
     }
-    const parsed = parseWeightInputToKg(raw, weightUnit, allowSignedLoad);
+    const effectiveRaw =
+      normalizeTrailing && (trimmed.endsWith(',') || trimmed.endsWith('.'))
+        ? trimmed.slice(0, -1)
+        : trimmed;
+    const parsed = parseWeightInputToKg(effectiveRaw, weightUnit, allowSignedLoad);
     if (!parsed.valid || parsed.value === null) {
       return { ok: false, error: 'Carico: valore non valido.' };
     }
@@ -845,14 +841,26 @@ function SetRowItem({
     weightDirtyRef.current = true;
     setWeightDraftState({ text: cleaned, baseSyncSeq: currentSyncSeq });
     onDraftChange(setItem.id, 'weight', cleaned);
-    const trimmed = cleaned.trim();
-    if (trimmed === '+' || trimmed === '-') {
+
+    if (cleaned.trim().length === 0) {
+      setFieldInvalidDraft('weight', null);
+      if (setItem.weightKg !== null) {
+        onCommitWeight(null, false);
+      }
+      weightDirtyRef.current = false;
+      return;
+    }
+
+    if (isIncompleteWeightDraft(cleaned)) {
       setFieldInvalidDraft('weight', null);
       return;
     }
+
     const validation = evaluateWeightDraft(cleaned, false);
     if (validation.ok) {
       setFieldInvalidDraft('weight', null);
+      onCommitWeight(validation.value, validation.value !== null);
+      weightDirtyRef.current = false;
     } else {
       setFieldInvalidDraft('weight', { text: cleaned, error: validation.error });
     }
@@ -1079,13 +1087,13 @@ function SetRowItem({
           );
           const check = commitWeightDraft(
             activeWeightDraft,
-            false,
+            true,
             weightDirtyRef.current || toolbarEdited,
           );
           if (!check.ok) {
+            Keyboard.dismiss();
             triggerErrorHaptic();
             onValidationError(check.error);
-            focusFieldInput('weight');
             return;
           }
           setWeightDraftState({
@@ -1099,9 +1107,9 @@ function SetRowItem({
               text: activeRepsDraft,
               error: check.error,
             });
+            Keyboard.dismiss();
             triggerErrorHaptic();
             onValidationError(check.error);
-            focusFieldInput('reps');
             return;
           }
           setFieldInvalidDraft('reps', null);
@@ -1113,9 +1121,9 @@ function SetRowItem({
               text: activeDurationDraft,
               error: check.error,
             });
+            Keyboard.dismiss();
             triggerErrorHaptic();
             onValidationError(check.error);
-            focusFieldInput('duration');
             return;
           }
           setFieldInvalidDraft('duration', null);
@@ -1127,9 +1135,9 @@ function SetRowItem({
               text: activeDistanceDraft,
               error: check.error,
             });
+            Keyboard.dismiss();
             triggerErrorHaptic();
             onValidationError(check.error);
-            focusFieldInput('distance');
             return;
           }
           setFieldInvalidDraft('distance', null);
@@ -1141,9 +1149,9 @@ function SetRowItem({
               text: activeIntensityDraft,
               error: check.error,
             });
+            Keyboard.dismiss();
             triggerErrorHaptic();
             onValidationError(check.error);
-            focusFieldInput('intensity');
             return;
           }
           setFieldInvalidDraft('intensity', null);
@@ -1157,14 +1165,15 @@ function SetRowItem({
         }
         const pendingError = invalidDrafts[field];
         if (pendingError) {
+          Keyboard.dismiss();
           triggerErrorHaptic();
           onValidationError(pendingError.error);
-          focusFieldInput(field);
           return;
         }
       }
     }
 
+    Keyboard.dismiss();
     onToggleCompleted();
   };
 
@@ -1228,8 +1237,8 @@ function SetRowItem({
       : theme.surface.borderHighlight;
 
   const subRowPaddingLeft = exercise.isUnilateral
-    ? touchTargets.min * 2 + 9
-    : touchTargets.min + 6;
+    ? COMPACT_UNILATERAL_CLUSTER_WIDTH + 5
+    : COMPACT_SET_COL_WIDTH + 5;
   const showSubRow = Boolean(previousMicroText) || hasRir || hasPr;
 
   return (
@@ -1273,7 +1282,7 @@ function SetRowItem({
           >
             <AppSymbol
               name="trash.fill"
-              size={18}
+              size={16}
               color="#FFFFFF"
               weight="semibold"
             />
@@ -1318,6 +1327,7 @@ function SetRowItem({
                       onOpenSetTypeSheet();
                     }}
                     disabled={disabled}
+                    hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
                     accessibilityRole="button"
                     accessibilityLabel={`Tipo serie ${setItem.setType}, tocca per cambiare`}
                     style={({ pressed }) => [
@@ -1328,7 +1338,11 @@ function SetRowItem({
                       },
                     ]}
                   >
-                    <MonoText variant="micro" color={badgeColors.text}>
+                    <MonoText
+                      variant="micro"
+                      color={badgeColors.text}
+                      style={styles.compactBadgeText}
+                    >
                       {badgeLabel}
                     </MonoText>
                   </Pressable>
@@ -1340,6 +1354,7 @@ function SetRowItem({
                         onToggleSide();
                       }}
                       disabled={disabled}
+                      hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
                       accessibilityRole="button"
                       accessibilityLabel={`Lato ${getSideBadgeLabel(setItem.side)}, tocca per cambiare`}
                       style={({ pressed }) => [
@@ -1364,6 +1379,7 @@ function SetRowItem({
                             ? theme.accent.rest
                             : theme.text.secondary
                         }
+                        style={styles.compactSideText}
                       >
                         {getSideBadgeLabel(setItem.side)}
                       </MonoText>
@@ -1495,10 +1511,11 @@ function SetRowItem({
                   </View>
                 )}
 
-                {/* Complete checkmark button >= 44x44 */}
+                {/* Complete checkmark button */}
                 <Pressable
                   onPress={handlePressCheck}
                   disabled={disabled}
+                  hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
                   accessibilityRole="checkbox"
                   accessibilityState={{ checked: setItem.isCompleted }}
                   accessibilityLabel={
@@ -1521,7 +1538,7 @@ function SetRowItem({
                 >
                   <AppSymbol
                     name="checkmark"
-                    size={15}
+                    size={14}
                     color={
                       setItem.isCompleted
                         ? theme.isDark
@@ -1534,7 +1551,7 @@ function SetRowItem({
                 </Pressable>
               </View>
 
-              {/* Unified sub-row: aligned "Prec:" tap-to-fill + RIR & PR badges */}
+              {/* Unified sub-row: static "Precedente:" label + RIR & PR badges */}
               {showSubRow ? (
                 <View
                   style={[
@@ -1543,48 +1560,14 @@ function SetRowItem({
                   ]}
                 >
                   {previousMicroText ? (
-                    canTapFillPrevious && previousSet ? (
-                      <Pressable
-                        onPress={() => {
-                          closeAllOpenSwipeRows();
-                          triggerLightHaptic();
-                          setInvalidDrafts({});
-                          onCopyPrevious(previousSet);
-                        }}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Precedente ${previousMicroText}, tocca per precompilare`}
-                        style={({ pressed }) => [
-                          styles.previousMicroPressable,
-                          {
-                            backgroundColor: theme.surface.cardSubtle,
-                            opacity: pressed ? 0.65 : 1,
-                          },
-                        ]}
-                      >
-                        <MonoText
-                          variant="microSubtle"
-                          color={theme.text.secondary}
-                          numberOfLines={1}
-                        >
-                          {`Prec: ${previousMicroText}`}
-                        </MonoText>
-                      </Pressable>
-                    ) : (
-                      <View
-                        accessible
-                        accessibilityRole="text"
-                        accessibilityLabel={`Precedente ${previousMicroText}`}
-                        style={styles.previousMicroStatic}
-                      >
-                        <MonoText
-                          variant="microSubtle"
-                          color={theme.text.muted}
-                          numberOfLines={1}
-                        >
-                          {`Prec: ${previousMicroText}`}
-                        </MonoText>
-                      </View>
-                    )
+                    <MonoText
+                      variant="microSubtle"
+                      color={theme.text.secondary}
+                      numberOfLines={1}
+                      style={styles.previousMicroStaticText}
+                    >
+                      {`Precedente: ${previousMicroText}`}
+                    </MonoText>
                   ) : null}
 
                   {hasRir || hasPr ? (
@@ -1597,6 +1580,7 @@ function SetRowItem({
                             onOpenRirMenu();
                           }}
                           disabled={disabled}
+                          hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
                           accessibilityRole="button"
                           accessibilityLabel={`${formatRirBadgeLabel(setItem.rir)}, tocca per modificare`}
                           style={({ pressed }) => [
@@ -1654,11 +1638,21 @@ function SetRowItem({
   );
 }
 
+interface ExerciseNoteSlot {
+  readonly id: string;
+  readonly text: string;
+}
+
 export function ExerciseSessionCard({
   item,
   canReorder,
   canLinkSuperset,
   supersetBadge,
+  isReorderMode = false,
+  reorderIndex = 0,
+  reorderTotal = 1,
+  onMoveUp,
+  onMoveDown,
   globalWeightUnit,
   globalDistanceUnit,
   userBodyWeightKg,
@@ -1681,7 +1675,6 @@ export function ExerciseSessionCard({
   onAddSet,
   onDeleteSet,
   onUpdateSetFields,
-  onCopyPrevious,
   onToggleSetCompleted,
 }: ExerciseSessionCardProps) {
   const { theme } = useAppTheme();
@@ -1691,10 +1684,44 @@ export function ExerciseSessionCard({
     (state) => state.updateSetFields,
   );
 
-  const [isEditingNote, setIsEditingNote] = useState(false);
-  const [noteDraft, setNoteDraft] = useState('');
+  type NoteInputHandle = ComponentRef<typeof TextInput>;
+  const nextNoteKeyRef = useRef(0);
+  const lastPersistedNotesRef = useRef<string | null>(item.notes);
+  const noteInputRefs = useRef<Record<string, NoteInputHandle | null>>({});
+  const pendingFocusNoteIdRef = useRef<string | null>(null);
+  const [noteSlots, setNoteSlots] = useState<ExerciseNoteSlot[]>(() =>
+    parseExerciseNotes(item.notes).map((text, idx) => ({
+      id: `init-${idx}`,
+      text,
+    })),
+  );
   const lastReplaceTapMsRef = useRef(0);
   const cardTouchStartRef = useRef<{ x: number; y: number } | null>(null);
+
+  useEffect(() => {
+    if (item.notes === lastPersistedNotesRef.current) {
+      return;
+    }
+    lastPersistedNotesRef.current = item.notes;
+    setNoteSlots(
+      parseExerciseNotes(item.notes).map((text, idx) => ({
+        id: `ext-${nextNoteKeyRef.current++}-${idx}`,
+        text,
+      })),
+    );
+  }, [item.notes]);
+
+  useEffect(() => {
+    const focusId = pendingFocusNoteIdRef.current;
+    if (!focusId) {
+      return;
+    }
+    const handle = noteInputRefs.current[focusId];
+    if (handle) {
+      pendingFocusNoteIdRef.current = null;
+      handle.focus();
+    }
+  }, [noteSlots]);
 
   const isExerciseCompleted =
     !item.isSkipped &&
@@ -1702,6 +1729,15 @@ export function ExerciseSessionCard({
     item.sets.every((s) => s.isCompleted);
 
   const completionFill = useSharedValue(isExerciseCompleted ? 1 : 0);
+  const [measuredBodyHeight, setMeasuredBodyHeight] = useState(0);
+  const bodyMeasuredHeight = useSharedValue(0);
+  const collapseProgress = useSharedValue(isReorderMode ? 1 : 0);
+
+  useEffect(() => {
+    if (measuredBodyHeight > 0) {
+      bodyMeasuredHeight.value = measuredBodyHeight;
+    }
+  }, [measuredBodyHeight, bodyMeasuredHeight]);
 
   useEffect(() => {
     const target = isExerciseCompleted ? 1 : 0;
@@ -1713,6 +1749,16 @@ export function ExerciseSessionCard({
         });
   }, [isExerciseCompleted, reduceMotion, completionFill]);
 
+  useEffect(() => {
+    const target = isReorderMode ? 1 : 0;
+    collapseProgress.value = reduceMotion
+      ? target
+      : withTiming(target, {
+          duration: 240,
+          easing: Easing.out(Easing.cubic),
+        });
+  }, [isReorderMode, reduceMotion, collapseProgress]);
+
   const animatedCompletionWashStyle = useAnimatedStyle(() => ({
     height: `${completionFill.value * 100}%`,
     opacity: interpolate(
@@ -1723,6 +1769,32 @@ export function ExerciseSessionCard({
     ),
   }));
 
+  const animatedBodyCollapseStyle = useAnimatedStyle(() => {
+    const progress = collapseProgress.value;
+    if (progress <= 0.001) {
+      return {
+        opacity: 1,
+        maxHeight: 4000,
+      };
+    }
+    const measured =
+      bodyMeasuredHeight.value > 0 ? bodyMeasuredHeight.value : 320;
+    return {
+      opacity: interpolate(
+        progress,
+        [0, 0.5, 1],
+        [1, 0.15, 0],
+        Extrapolation.CLAMP,
+      ),
+      maxHeight: interpolate(
+        progress,
+        [0, 1],
+        [measured, 0],
+        Extrapolation.CLAMP,
+      ),
+    };
+  });
+
   const completionWashColor = theme.isDark
     ? 'rgba(52, 211, 153, 0.18)'
     : 'rgba(16, 185, 129, 0.16)';
@@ -1731,10 +1803,42 @@ export function ExerciseSessionCard({
     ? 'rgba(255, 255, 255, 0.10)'
     : 'rgba(0, 0, 0, 0.14)';
 
-  const startEditingNote = () => {
+  const isNotesLimitReached = noteSlots.length >= MAX_EXERCISE_NOTES;
+
+  const handleAddNoteSlot = () => {
+    if (noteSlots.length >= MAX_EXERCISE_NOTES) {
+      return;
+    }
     triggerLightHaptic();
-    setNoteDraft(item.notes ?? '');
-    setIsEditingNote(true);
+    const newId = `note-${nextNoteKeyRef.current++}`;
+    pendingFocusNoteIdRef.current = newId;
+    setNoteSlots((prev) => {
+      if (prev.length >= MAX_EXERCISE_NOTES) {
+        return prev;
+      }
+      return [...prev, { id: newId, text: '' }];
+    });
+  };
+
+  const handleChangeNoteSlot = (slotId: string, rawText: string) => {
+    const clamped = rawText.slice(0, MAX_EXERCISE_NOTE_LENGTH);
+    const nextSlots = noteSlots.map((slot) =>
+      slot.id === slotId ? { ...slot, text: clamped } : slot,
+    );
+    setNoteSlots(nextSlots);
+    const serialized = serializeExerciseNotes(nextSlots.map((s) => s.text));
+    lastPersistedNotesRef.current = serialized;
+    onUpdateNotes(serialized);
+  };
+
+  const handleRemoveNoteSlot = (slotId: string) => {
+    triggerLightHaptic();
+    const nextSlots = noteSlots.filter((slot) => slot.id !== slotId);
+    setNoteSlots(nextSlots);
+    delete noteInputRefs.current[slotId];
+    const serialized = serializeExerciseNotes(nextSlots.map((s) => s.text));
+    lastPersistedNotesRef.current = serialized;
+    onUpdateNotes(serialized);
   };
 
   const effectiveWeightUnit = resolveExerciseWeightUnit(
@@ -1892,11 +1996,6 @@ export function ExerciseSessionCard({
     ]);
   };
 
-  const handleSaveNote = () => {
-    onUpdateNotes(noteDraft);
-    setIsEditingNote(false);
-  };
-
   const handleToggleCompleted = (setId: string) => {
     const result = onToggleSetCompleted(setId);
     if (result.validationError) {
@@ -1949,7 +2048,8 @@ export function ExerciseSessionCard({
 
   const displayIndices = computeDisplayIndices(item.sets);
   const matchedPreviousSets = matchPreviousSets(item.sets, item.previousSets);
-  const trimmedNote = item.notes?.trim() ?? '';
+  const canMoveUp = reorderIndex > 0;
+  const canMoveDown = reorderIndex < reorderTotal - 1;
 
   return (
     <View
@@ -1979,10 +2079,15 @@ export function ExerciseSessionCard({
       <SurfaceCard
         style={[
           styles.cardOverflow,
-          isExerciseCompleted && {
-            borderColor: theme.accent.positive,
-            borderWidth: 1.25,
+          isReorderMode && {
+            borderColor: theme.surface.borderHighlight,
+            borderWidth: 1,
           },
+          !isReorderMode &&
+            isExerciseCompleted && {
+              borderColor: theme.accent.positive,
+              borderWidth: 1.25,
+            },
           item.isSkipped && styles.skippedCard,
         ]}
         contentStyle={styles.cardInner}
@@ -1995,33 +2100,33 @@ export function ExerciseSessionCard({
               {
                 backgroundColor: completionWashColor,
                 borderTopColor: theme.accent.positive,
-                borderTopWidth: isExerciseCompleted ? 1.5 : 0,
+                borderTopWidth: !isReorderMode && isExerciseCompleted ? 1.5 : 0,
               },
               animatedCompletionWashStyle,
             ]}
           />
         </View>
-      {/* Streamlined Gym Header */}
-      <View style={styles.headerBlock}>
+
+        {/* Compact Gym Header (remains visible in inline reorder mode) */}
         <View style={styles.headerRow}>
           <Pressable
             onPress={() => {
               triggerLightHaptic();
               onOpenExerciseDetail(item.exerciseId);
             }}
+            disabled={isReorderMode}
             accessibilityRole="button"
             accessibilityLabel={`Apri dettagli ${item.exercise.name}`}
             style={({ pressed }) => [
               styles.titlePressable,
-              { opacity: pressed ? 0.72 : 1 },
+              { opacity: !isReorderMode && pressed ? 0.72 : 1 },
             ]}
           >
-            <ExerciseThumbnail exercise={item.exercise} size={36} />
+            <ExerciseThumbnail exercise={item.exercise} size={32} />
             <View style={styles.titleTextCluster}>
               <Text
-                numberOfLines={2}
+                numberOfLines={isReorderMode ? 1 : 2}
                 style={[
-                  typography.cardTitle,
                   styles.exerciseTitleText,
                   item.isSkipped && styles.skippedTitle,
                   { color: theme.text.primary },
@@ -2043,7 +2148,7 @@ export function ExerciseSessionCard({
                     >
                       <AppSymbol
                         name="link"
-                        size={10}
+                        size={9}
                         color={theme.accent.rest}
                         weight="bold"
                       />
@@ -2072,375 +2177,479 @@ export function ExerciseSessionCard({
             </View>
           </Pressable>
 
-          <View style={styles.headerActionsCluster}>
-            <Pressable
-              onPress={() => {
-                triggerLightHaptic();
-                onOpenWarmupGenerator(item.id);
-              }}
-              accessibilityRole="button"
-              accessibilityLabel={`Genera riscaldamento per ${item.exercise.name}`}
-              style={({ pressed }) => [
-                styles.headerActionButton,
-                {
-                  backgroundColor: theme.accent.warningSoft,
-                  opacity: pressed ? 0.72 : 1,
-                },
-              ]}
-            >
-              <AppSymbol
-                name={hasWarmupSets ? 'flame.fill' : 'flame'}
-                size={16}
-                color={theme.accent.warning}
-                weight="semibold"
-              />
-            </Pressable>
-
-            <Pressable
-              onPress={openExerciseMenu}
-              accessibilityRole="button"
-              accessibilityLabel={`Azioni per ${item.exercise.name}`}
-              style={({ pressed }) => [
-                styles.headerActionButton,
-                {
-                  backgroundColor: theme.surface.cardSubtle,
-                  opacity: pressed ? 0.72 : 1,
-                },
-              ]}
-            >
-              <AppSymbol
-                name="ellipsis"
-                size={16}
-                color={theme.text.primary}
-                weight="bold"
-              />
-            </Pressable>
-          </View>
-        </View>
-
-        {/* Two clean quick controls below title: Rest Time + Note (>= 44pt) */}
-        <View style={styles.quickControlsRow}>
-          <Pressable
-            onPress={() => {
-              triggerLightHaptic();
-              onOpenRestPicker(item.id);
-            }}
-            accessibilityRole="button"
-            accessibilityLabel={`Recupero esercizio ${formatRestClockLabel(item.restSec)}, tocca per modificare`}
-            style={({ pressed }) => [
-              styles.restControlPill,
-              {
-                backgroundColor: theme.surface.cardSubtle,
-                borderColor: theme.surface.border,
-                opacity: pressed ? 0.72 : 1,
-              },
-            ]}
-          >
-            <AppSymbol
-              name="timer"
-              size={14}
-              color={theme.accent.rest}
-              weight="semibold"
-            />
-            <MonoText variant="caption" color={theme.text.primary}>
-              {formatRestClockLabel(item.restSec)}
-            </MonoText>
-          </Pressable>
-
-          <Pressable
-            onPress={startEditingNote}
-            accessibilityRole="button"
-            accessibilityLabel={
-              trimmedNote.length > 0
-                ? `Nota esercizio: ${trimmedNote}, tocca per modificare`
-                : 'Aggiungi nota esercizio'
-            }
-            style={({ pressed }) => [
-              styles.noteControlPill,
-              {
-                backgroundColor: theme.surface.cardSubtle,
-                borderColor:
-                  trimmedNote.length > 0
-                    ? theme.surface.borderHighlight
-                    : theme.surface.border,
-                opacity: pressed ? 0.72 : 1,
-              },
-            ]}
-          >
-            <AppSymbol
-              name="note.text"
-              size={14}
-              color={
-                trimmedNote.length > 0
-                  ? theme.text.primary
-                  : theme.text.secondary
-              }
-              weight="semibold"
-            />
-            <Text
-              numberOfLines={1}
-              style={[
-                typography.caption,
-                styles.noteControlText,
-                {
-                  color:
-                    trimmedNote.length > 0
-                      ? theme.text.primary
-                      : theme.text.secondary,
-                },
-              ]}
-            >
-              {trimmedNote.length > 0 ? trimmedNote : 'Nota'}
-            </Text>
-          </Pressable>
-        </View>
-      </View>
-
-      {/* Inline Note Editor */}
-      {isEditingNote ? (
-        <View
-          style={[
-            styles.noteEditorRow,
-            {
-              backgroundColor: theme.surface.cardSubtle,
-              borderColor: theme.surface.borderHighlight,
-            },
-          ]}
-        >
-          <TextInput
-            value={noteDraft}
-            onChangeText={setNoteDraft}
-            onBlur={handleSaveNote}
-            onSubmitEditing={handleSaveNote}
-            placeholder="Nota tecnica (es. panca foro 3)"
-            placeholderTextColor={theme.text.muted}
-            returnKeyType="done"
-            autoFocus
-            style={[
-              typography.caption,
-              styles.noteInput,
-              { color: theme.text.primary },
-            ]}
-          />
-          <Pressable
-            onPress={handleSaveNote}
-            accessibilityRole="button"
-            accessibilityLabel="Salva nota"
-            style={styles.noteSaveBtn}
-          >
-            <Text
-              style={[
-                typography.caption,
-                { color: theme.accent.positive, fontWeight: '700' },
-              ]}
-            >
-              Salva
-            </Text>
-          </Pressable>
-        </View>
-      ) : null}
-
-      {/* Adaptive Table Header + Compact Set Rows */}
-      {!item.isSkipped ? (
-        <>
-          <View style={styles.tableSection}>
-            <View
-              style={[
-                styles.tableHeaderRow,
-                item.exercise.isUnilateral && styles.setRowMainUnilateral,
-              ]}
-            >
-              {item.exercise.isUnilateral ? (
-                <View style={styles.setHeaderClusterUnilateral}>
-                  <Text
-                    style={[
-                      typography.micro,
-                      styles.setHeaderCol,
-                      { color: theme.text.muted },
-                    ]}
-                  >
-                    SET
-                  </Text>
-                  <Text
-                    style={[
-                      typography.micro,
-                      styles.setHeaderCol,
-                      { color: theme.text.muted },
-                    ]}
-                  >
-                    LATO
-                  </Text>
-                </View>
-              ) : (
-                <Text
-                  style={[
-                    typography.micro,
-                    styles.setHeaderCol,
-                    { color: theme.text.muted },
-                  ]}
-                >
-                  SET
-                </Text>
-              )}
-
-              {mode === 'cardio' ? (
-                <View style={styles.cardioInputsCluster}>
-                  <Text
-                    style={[
-                      typography.micro,
-                      styles.cardioDurHeader,
-                      { color: theme.text.muted },
-                    ]}
-                  >
-                    MIN:SEC
-                  </Text>
-                  <Text
-                    style={[
-                      typography.micro,
-                      styles.cardioSubHeader,
-                      { color: theme.text.muted },
-                    ]}
-                  >
-                    {globalDistanceUnit.toUpperCase()}
-                  </Text>
-                  <Text
-                    style={[
-                      typography.micro,
-                      styles.cardioSubHeader,
-                      { color: theme.text.muted },
-                    ]}
-                  >
-                    INT.
-                  </Text>
-                </View>
-              ) : (
-                <View style={styles.standardInputsCluster}>
-                  <Text
-                    style={[
-                      typography.micro,
-                      styles.flexHeader,
-                      { color: theme.text.muted },
-                    ]}
-                  >
-                    {mode === 'bodyweight'
-                      ? `+/- ${effectiveWeightUnit.toUpperCase()}`
-                      : mode === 'timed'
-                        ? `${effectiveWeightUnit.toUpperCase()} OPZ.`
-                        : effectiveWeightUnit.toUpperCase()}
-                  </Text>
-                  <Text
-                    style={[
-                      typography.micro,
-                      styles.flexHeader,
-                      { color: theme.text.muted },
-                    ]}
-                  >
-                    {mode === 'timed' ? 'SEC' : 'RIP'}
-                  </Text>
-                </View>
-              )}
-
-              <View style={styles.checkHeaderCol}>
+          {isReorderMode ? (
+            <View style={styles.reorderControlsCluster}>
+              <Pressable
+                onPress={() => {
+                  if (canMoveUp) {
+                    onMoveUp?.();
+                  }
+                }}
+                disabled={!canMoveUp}
+                hitSlop={{ top: 6, bottom: 6, left: 3, right: 3 }}
+                accessibilityRole="button"
+                accessibilityLabel={`Sposta su ${item.exercise.name}`}
+                style={({ pressed }) => [
+                  styles.reorderArrowButton,
+                  {
+                    backgroundColor: theme.surface.cardSubtle,
+                    borderColor: theme.surface.border,
+                    opacity: !canMoveUp ? 0.3 : pressed ? 0.7 : 1,
+                  },
+                ]}
+              >
                 <AppSymbol
-                  name="checkmark"
-                  size={11}
-                  color={theme.text.muted}
+                  name="chevron.up"
+                  size={14}
+                  color={theme.text.primary}
                   weight="bold"
                 />
-              </View>
+              </Pressable>
+
+              <Pressable
+                onPress={() => {
+                  if (canMoveDown) {
+                    onMoveDown?.();
+                  }
+                }}
+                disabled={!canMoveDown}
+                hitSlop={{ top: 6, bottom: 6, left: 3, right: 3 }}
+                accessibilityRole="button"
+                accessibilityLabel={`Sposta giù ${item.exercise.name}`}
+                style={({ pressed }) => [
+                  styles.reorderArrowButton,
+                  {
+                    backgroundColor: theme.surface.cardSubtle,
+                    borderColor: theme.surface.border,
+                    opacity: !canMoveDown ? 0.3 : pressed ? 0.7 : 1,
+                  },
+                ]}
+              >
+                <AppSymbol
+                  name="chevron.down"
+                  size={14}
+                  color={theme.text.primary}
+                  weight="bold"
+                />
+              </Pressable>
+            </View>
+          ) : (
+            <View style={styles.headerActionsCluster}>
+              <Pressable
+                onPress={() => {
+                  triggerLightHaptic();
+                  onOpenWarmupGenerator(item.id);
+                }}
+                hitSlop={{ top: 6, bottom: 6, left: 3, right: 3 }}
+                accessibilityRole="button"
+                accessibilityLabel={`Genera riscaldamento per ${item.exercise.name}`}
+                style={({ pressed }) => [
+                  styles.headerActionButton,
+                  {
+                    backgroundColor: theme.accent.warningSoft,
+                    opacity: pressed ? 0.72 : 1,
+                  },
+                ]}
+              >
+                <AppSymbol
+                  name={hasWarmupSets ? 'flame.fill' : 'flame'}
+                  size={14}
+                  color={theme.accent.warning}
+                  weight="semibold"
+                />
+              </Pressable>
+
+              <Pressable
+                onPress={openExerciseMenu}
+                hitSlop={{ top: 6, bottom: 6, left: 3, right: 3 }}
+                accessibilityRole="button"
+                accessibilityLabel={`Azioni per ${item.exercise.name}`}
+                style={({ pressed }) => [
+                  styles.headerActionButton,
+                  {
+                    backgroundColor: theme.surface.cardSubtle,
+                    opacity: pressed ? 0.72 : 1,
+                  },
+                ]}
+              >
+                <AppSymbol
+                  name="ellipsis"
+                  size={14}
+                  color={theme.text.primary}
+                  weight="bold"
+                />
+              </Pressable>
+            </View>
+          )}
+        </View>
+
+        {/* Collapsible Body (compresses smoothly to 0 in inline reorder mode) */}
+        <Animated.View
+          pointerEvents={isReorderMode ? 'none' : 'auto'}
+          style={[styles.collapsibleBodyClip, animatedBodyCollapseStyle]}
+        >
+          <View
+            onLayout={(event) => {
+              const nextHeight = Math.round(event.nativeEvent.layout.height);
+              if (
+                !isReorderMode &&
+                nextHeight > 0 &&
+                nextHeight !== measuredBodyHeight
+              ) {
+                setMeasuredBodyHeight(nextHeight);
+              }
+            }}
+            style={styles.collapsibleBodyInner}
+          >
+            {/* Compact Quick Controls below title: Rest Time + Add Note */}
+            <View style={styles.quickControlsRow}>
+              <Pressable
+                onPress={() => {
+                  triggerLightHaptic();
+                  onOpenRestPicker(item.id);
+                }}
+                hitSlop={{ top: 5, bottom: 5, left: 2, right: 2 }}
+                accessibilityRole="button"
+                accessibilityLabel={`Recupero esercizio ${formatRestClockLabel(item.restSec)}, tocca per modificare`}
+                style={({ pressed }) => [
+                  styles.quickControlPill,
+                  {
+                    backgroundColor: theme.surface.cardSubtle,
+                    borderColor: theme.surface.border,
+                    opacity: pressed ? 0.72 : 1,
+                  },
+                ]}
+              >
+                <AppSymbol
+                  name="timer"
+                  size={12}
+                  color={theme.accent.rest}
+                  weight="semibold"
+                />
+                <MonoText
+                  variant="micro"
+                  color={theme.text.primary}
+                  style={styles.quickControlText}
+                >
+                  {formatRestClockLabel(item.restSec)}
+                </MonoText>
+              </Pressable>
+
+              <Pressable
+                onPress={handleAddNoteSlot}
+                disabled={isNotesLimitReached}
+                hitSlop={{ top: 5, bottom: 5, left: 2, right: 2 }}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: isNotesLimitReached }}
+                accessibilityLabel={
+                  isNotesLimitReached
+                    ? 'Limite massimo di 3 note raggiunto'
+                    : 'Aggiungi nota esercizio'
+                }
+                style={({ pressed }) => [
+                  styles.quickControlPill,
+                  {
+                    backgroundColor: theme.surface.cardSubtle,
+                    borderColor: theme.surface.border,
+                    opacity: isNotesLimitReached ? 0.42 : pressed ? 0.72 : 1,
+                  },
+                ]}
+              >
+                <AppSymbol
+                  name="note.text"
+                  size={12}
+                  color={
+                    isNotesLimitReached
+                      ? theme.text.muted
+                      : theme.text.secondary
+                  }
+                  weight="semibold"
+                />
+                <Text
+                  numberOfLines={1}
+                  style={[
+                    styles.quickControlText,
+                    {
+                      color: isNotesLimitReached
+                        ? theme.text.muted
+                        : theme.text.secondary,
+                    },
+                  ]}
+                >
+                  {isNotesLimitReached
+                    ? `Nota (${MAX_EXERCISE_NOTES}/${MAX_EXERCISE_NOTES})`
+                    : 'Nota'}
+                </Text>
+              </Pressable>
             </View>
 
-            {/* Set Rows with internal inset hairline separator */}
-            <View style={styles.setsList}>
-              {item.sets.map((setRow, index) => (
-                <View key={setRow.id}>
-                  <SetRowItem
-                    sessionExerciseId={item.id}
-                    setItem={setRow}
-                    displayIndex={displayIndices[index]}
-                    previousSet={matchedPreviousSets[index]}
-                    exercise={item.exercise}
-                    weightUnit={effectiveWeightUnit}
-                    distanceUnit={globalDistanceUnit}
-                    userBodyWeightKg={userBodyWeightKg}
-                    disabled={item.isSkipped}
-                    toolbarSync={toolbarSync}
-                    onFocusInput={onFocusInput}
-                    onBlurInput={onBlurInput}
-                    onDraftChange={onDraftChange}
-                    onOpenSetTypeSheet={() => onOpenSetTypeSheet(setRow)}
-                    onOpenRirMenu={() => openRirMenu(setRow)}
-                    onToggleSide={() =>
-                      onUpdateSetFields(setRow.id, {
-                        side: getNextUnilateralSide(setRow.side),
-                      })
-                    }
-                    onCopyPrevious={(prev) => onCopyPrevious(setRow.id, prev)}
-                    onUpdateFields={(patch) =>
-                      onUpdateSetFields(setRow.id, patch)
-                    }
-                    onCommitWeight={(weightKg, propagateDown) =>
-                      updateSetFieldsStore(
-                        item.id,
-                        setRow.id,
-                        { weightKg },
-                        { propagateWeightDown: propagateDown },
-                      )
-                    }
-                    onToggleCompleted={() => handleToggleCompleted(setRow.id)}
-                    onRequestDelete={() => handleRequestDeleteSet(setRow)}
-                    onValidationError={handleValidationError}
-                  />
-                  {index < item.sets.length - 1 ? (
-                    <View
-                      pointerEvents="none"
+            {/* Adaptive Table Header + Compact Set Rows */}
+            {!item.isSkipped ? (
+              <>
+                <View style={styles.tableSection}>
+                  <View
+                    style={[
+                      styles.tableHeaderRow,
+                      item.exercise.isUnilateral && styles.setRowMainUnilateral,
+                    ]}
+                  >
+                    {item.exercise.isUnilateral ? (
+                      <View style={styles.setHeaderClusterUnilateral}>
+                        <Text
+                          style={[
+                            styles.tableHeaderText,
+                            styles.setHeaderCol,
+                            { color: theme.text.muted },
+                          ]}
+                        >
+                          SET
+                        </Text>
+                        <Text
+                          style={[
+                            styles.tableHeaderText,
+                            styles.setHeaderCol,
+                            { color: theme.text.muted },
+                          ]}
+                        >
+                          LATO
+                        </Text>
+                      </View>
+                    ) : (
+                      <Text
+                        style={[
+                          styles.tableHeaderText,
+                          styles.setHeaderCol,
+                          { color: theme.text.muted },
+                        ]}
+                      >
+                        SET
+                      </Text>
+                    )}
+
+                    {mode === 'cardio' ? (
+                      <View style={styles.cardioInputsCluster}>
+                        <Text
+                          style={[
+                            styles.tableHeaderText,
+                            styles.cardioDurHeader,
+                            { color: theme.text.muted },
+                          ]}
+                        >
+                          MIN:SEC
+                        </Text>
+                        <Text
+                          style={[
+                            styles.tableHeaderText,
+                            styles.cardioSubHeader,
+                            { color: theme.text.muted },
+                          ]}
+                        >
+                          {globalDistanceUnit.toUpperCase()}
+                        </Text>
+                        <Text
+                          style={[
+                            styles.tableHeaderText,
+                            styles.cardioSubHeader,
+                            { color: theme.text.muted },
+                          ]}
+                        >
+                          INT.
+                        </Text>
+                      </View>
+                    ) : (
+                      <View style={styles.standardInputsCluster}>
+                        <Text
+                          style={[
+                            styles.tableHeaderText,
+                            styles.flexHeader,
+                            { color: theme.text.muted },
+                          ]}
+                        >
+                          {mode === 'bodyweight'
+                            ? `+/- ${effectiveWeightUnit.toUpperCase()}`
+                            : mode === 'timed'
+                              ? `${effectiveWeightUnit.toUpperCase()} OPZ.`
+                              : effectiveWeightUnit.toUpperCase()}
+                        </Text>
+                        <Text
+                          style={[
+                            styles.tableHeaderText,
+                            styles.flexHeader,
+                            { color: theme.text.muted },
+                          ]}
+                        >
+                          {mode === 'timed' ? 'SEC' : 'RIP'}
+                        </Text>
+                      </View>
+                    )}
+
+                    <Text
+                      numberOfLines={1}
                       style={[
-                        styles.setRowDivider,
-                        { backgroundColor: setDividerColor },
+                        styles.tableHeaderText,
+                        styles.checkHeaderCol,
+                        { color: theme.text.muted },
+                      ]}
+                    >
+                      FATTO
+                    </Text>
+                  </View>
+
+                  {/* Set Rows with internal inset hairline separator */}
+                  <View style={styles.setsList}>
+                    {item.sets.map((setRow, index) => (
+                      <View key={setRow.id}>
+                        <SetRowItem
+                          sessionExerciseId={item.id}
+                          setItem={setRow}
+                          displayIndex={displayIndices[index]}
+                          previousSet={matchedPreviousSets[index]}
+                          exercise={item.exercise}
+                          weightUnit={effectiveWeightUnit}
+                          distanceUnit={globalDistanceUnit}
+                          userBodyWeightKg={userBodyWeightKg}
+                          disabled={item.isSkipped}
+                          toolbarSync={toolbarSync}
+                          onFocusInput={onFocusInput}
+                          onBlurInput={onBlurInput}
+                          onDraftChange={onDraftChange}
+                          onOpenSetTypeSheet={() => onOpenSetTypeSheet(setRow)}
+                          onOpenRirMenu={() => openRirMenu(setRow)}
+                          onToggleSide={() =>
+                            onUpdateSetFields(setRow.id, {
+                              side: getNextUnilateralSide(setRow.side),
+                            })
+                          }
+                          onUpdateFields={(patch) =>
+                            onUpdateSetFields(setRow.id, patch)
+                          }
+                          onCommitWeight={(weightKg, propagateDown) =>
+                            updateSetFieldsStore(
+                              item.id,
+                              setRow.id,
+                              { weightKg },
+                              { propagateWeightDown: propagateDown },
+                            )
+                          }
+                          onToggleCompleted={() =>
+                            handleToggleCompleted(setRow.id)
+                          }
+                          onRequestDelete={() => handleRequestDeleteSet(setRow)}
+                          onValidationError={handleValidationError}
+                        />
+                        {index < item.sets.length - 1 ? (
+                          <View
+                            pointerEvents="none"
+                            style={[
+                              styles.setRowDivider,
+                              { backgroundColor: setDividerColor },
+                            ]}
+                          />
+                        ) : null}
+                      </View>
+                    ))}
+                  </View>
+                </View>
+
+                {/* Compact Add Set Button */}
+                <Pressable
+                  onPress={() => {
+                    triggerLightHaptic();
+                    onAddSet();
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Aggiungi serie a ${item.exercise.name}`}
+                  style={({ pressed }) => [
+                    styles.addSetButton,
+                    {
+                      backgroundColor: theme.surface.cardSubtle,
+                      borderColor: theme.surface.border,
+                      borderWidth: theme.surface.borderWidth,
+                      opacity: pressed ? 0.72 : 1,
+                    },
+                  ]}
+                >
+                  <AppSymbol
+                    name="plus"
+                    size={13}
+                    color={theme.accent.positive}
+                    weight="bold"
+                  />
+                  <Text
+                    style={[
+                      styles.addSetLabel,
+                      { color: theme.text.primary },
+                    ]}
+                  >
+                    Aggiungi Serie
+                  </Text>
+                </Pressable>
+              </>
+            ) : null}
+
+            {/* Multiple Notes Section at bottom of card (max 3 notes, max 120 chars) */}
+            {noteSlots.length > 0 ? (
+              <View style={styles.notesListSection}>
+                {noteSlots.map((slot, noteIdx) => (
+                  <View
+                    key={slot.id}
+                    style={[
+                      styles.noteSlotRow,
+                      {
+                        backgroundColor: theme.surface.cardSubtle,
+                        borderColor: theme.surface.border,
+                      },
+                    ]}
+                  >
+                    <TextInput
+                      ref={(ref) => {
+                        noteInputRefs.current[slot.id] = ref;
+                      }}
+                      value={slot.text}
+                      onChangeText={(text) =>
+                        handleChangeNoteSlot(slot.id, text)
+                      }
+                      placeholder={`Nota ${noteIdx + 1} (max ${MAX_EXERCISE_NOTE_LENGTH} car.)`}
+                      placeholderTextColor={theme.text.muted}
+                      maxLength={MAX_EXERCISE_NOTE_LENGTH}
+                      multiline
+                      numberOfLines={2}
+                      returnKeyType="done"
+                      submitBehavior="blurAndSubmit"
+                      accessibilityLabel={`Nota esercizio ${noteIdx + 1}`}
+                      style={[
+                        styles.noteSlotInput,
+                        { color: theme.text.primary },
                       ]}
                     />
-                  ) : null}
-                </View>
-              ))}
-            </View>
+                    <Pressable
+                      onPress={() => handleRemoveNoteSlot(slot.id)}
+                      hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Elimina nota ${noteIdx + 1}`}
+                      style={({ pressed }) => [
+                        styles.noteRemoveButton,
+                        {
+                          backgroundColor: theme.isDark
+                            ? 'rgba(255, 255, 255, 0.08)'
+                            : 'rgba(0, 0, 0, 0.06)',
+                          opacity: pressed ? 0.65 : 1,
+                        },
+                      ]}
+                    >
+                      <AppSymbol
+                        name="xmark"
+                        size={11}
+                        color={theme.text.secondary}
+                        weight="bold"
+                      />
+                    </Pressable>
+                  </View>
+                ))}
+              </View>
+            ) : null}
           </View>
-
-          {/* Add Set Button */}
-          <Pressable
-            onPress={() => {
-              triggerLightHaptic();
-              onAddSet();
-            }}
-            accessibilityRole="button"
-            accessibilityLabel={`Aggiungi serie a ${item.exercise.name}`}
-            style={({ pressed }) => [
-              styles.addSetButton,
-              {
-                backgroundColor: theme.surface.cardSubtle,
-                borderColor: theme.surface.border,
-                borderWidth: theme.surface.borderWidth,
-                opacity: pressed ? 0.72 : 1,
-              },
-            ]}
-          >
-            <AppSymbol
-              name="plus"
-              size={14}
-              color={theme.accent.positive}
-              weight="bold"
-            />
-            <Text
-              style={[
-                typography.caption,
-                styles.addSetLabel,
-                { color: theme.text.primary },
-              ]}
-            >
-              Aggiungi Serie
-            </Text>
-          </Pressable>
-        </>
-      ) : null}
+        </Animated.View>
       </SurfaceCard>
     </View>
   );
@@ -2467,12 +2676,9 @@ const styles = StyleSheet.create({
   },
   cardInner: {
     position: 'relative',
-    padding: 14,
-    gap: spacing.sm,
+    padding: 12,
+    gap: 0,
     overflow: 'hidden',
-  },
-  headerBlock: {
-    gap: 6,
   },
   headerRow: {
     flexDirection: 'row',
@@ -2484,15 +2690,19 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
-    minHeight: touchTargets.min,
+    gap: 8,
+    minHeight: 32,
   },
   titleTextCluster: {
     flex: 1,
-    gap: 3,
+    gap: 2,
   },
   exerciseTitleText: {
     flexShrink: 1,
+    fontSize: 15,
+    lineHeight: 19,
+    fontWeight: '700',
+    letterSpacing: -0.2,
   },
   skippedTitle: {
     textDecorationLine: 'line-through',
@@ -2500,110 +2710,102 @@ const styles = StyleSheet.create({
   inlineStatusRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 5,
   },
   supersetBadgePill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
+    gap: 3,
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
     borderRadius: radii.badge,
     ...continuousCurve,
     borderWidth: 0.75,
   },
   skippedBadgePill: {
-    paddingHorizontal: 7,
-    paddingVertical: 2,
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
     borderRadius: radii.badge,
     ...continuousCurve,
   },
   headerActionsCluster: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 8,
   },
   headerActionButton: {
-    width: touchTargets.min,
-    height: touchTargets.min,
-    borderRadius: touchTargets.min / 2,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
     ...continuousCurve,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  reorderControlsCluster: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  reorderArrowButton: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    ...continuousCurve,
+    borderWidth: 0.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  collapsibleBodyClip: {
+    overflow: 'hidden',
+  },
+  collapsibleBodyInner: {
+    paddingTop: 6,
+    gap: 7,
   },
   quickControlsRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
   },
-  restControlPill: {
+  quickControlPill: {
     alignSelf: 'flex-start',
-    minHeight: touchTargets.min,
-    minWidth: touchTargets.min,
-    paddingHorizontal: 12,
+    height: 27,
+    paddingHorizontal: 9,
     borderRadius: radii.pill,
     ...continuousCurve,
     borderWidth: 0.5,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 5,
+    gap: 4,
   },
-  noteControlPill: {
-    alignSelf: 'flex-start',
-    flexShrink: 1,
-    minHeight: touchTargets.min,
-    minWidth: touchTargets.min,
-    paddingHorizontal: 12,
-    borderRadius: radii.pill,
-    ...continuousCurve,
-    borderWidth: 0.5,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  noteControlText: {
-    flexShrink: 1,
-  },
-  noteEditorRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: radii.input,
-    ...continuousCurve,
-    borderWidth: 1,
-    paddingLeft: spacing.md,
-    paddingRight: spacing.xs,
-    minHeight: touchTargets.min,
-    gap: spacing.xs,
-  },
-  noteInput: {
-    flex: 1,
-    minWidth: 0,
-    paddingVertical: spacing.sm,
-    paddingRight: spacing.sm,
-  },
-  noteSaveBtn: {
-    minHeight: touchTargets.min,
-    minWidth: touchTargets.min,
-    paddingHorizontal: spacing.sm,
-    alignItems: 'center',
-    justifyContent: 'center',
+  quickControlText: {
+    fontSize: 11.5,
+    lineHeight: 14,
+    fontWeight: '600',
   },
   tableSection: {
-    gap: 3,
+    gap: 2,
   },
   tableHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 5,
     paddingHorizontal: 2,
+    paddingBottom: 1,
+  },
+  tableHeaderText: {
+    fontSize: 10,
+    lineHeight: 13,
+    fontWeight: '600',
+    letterSpacing: 0.35,
   },
   setHeaderCol: {
-    width: touchTargets.min,
+    width: COMPACT_SET_COL_WIDTH,
     textAlign: 'center',
   },
   setHeaderClusterUnilateral: {
-    width: touchTargets.min * 2 + 4,
+    width: COMPACT_UNILATERAL_CLUSTER_WIDTH,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
@@ -2612,13 +2814,13 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 5,
   },
   cardioInputsCluster: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 5,
   },
   flexHeader: {
     flex: 1,
@@ -2633,31 +2835,31 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   checkHeaderCol: {
-    width: touchTargets.min,
-    alignItems: 'center',
+    width: COMPACT_CHECK_COL_WIDTH,
+    textAlign: 'center',
   },
   setsList: {
     gap: 0,
   },
   setRowDivider: {
-    height: 1,
-    marginHorizontal: 12,
-    marginVertical: 2,
+    height: 0.75,
+    marginHorizontal: 10,
+    marginVertical: 1.5,
   },
   childRowOuter: {
     flexDirection: 'row',
     alignItems: 'stretch',
-    paddingLeft: 6,
+    paddingLeft: 5,
   },
   childConnectorCol: {
-    width: 14,
+    width: 13,
     alignItems: 'flex-end',
     justifyContent: 'flex-start',
     paddingTop: 2,
   },
   childConnectorBranch: {
-    width: 10,
-    height: 24,
+    width: 9,
+    height: 18,
     borderLeftWidth: 1.5,
     borderBottomWidth: 1.5,
     borderBottomLeftRadius: 6,
@@ -2668,7 +2870,7 @@ const styles = StyleSheet.create({
   },
   swipeContainer: {
     position: 'relative',
-    borderRadius: radii.input,
+    borderRadius: 10,
     ...continuousCurve,
     overflow: 'hidden',
   },
@@ -2677,84 +2879,91 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'flex-end',
     alignItems: 'stretch',
-    paddingVertical: 2,
+    paddingVertical: 1.5,
   },
   swipeDeleteBtn: {
     width: SWIPE_ACTION_WIDTH - 4,
-    minWidth: touchTargets.min,
-    minHeight: touchTargets.min,
-    borderRadius: radii.input,
+    minWidth: COMPACT_CELL_HEIGHT,
+    minHeight: COMPACT_CELL_HEIGHT,
+    borderRadius: 9,
     ...continuousCurve,
     alignItems: 'center',
     justifyContent: 'center',
   },
   swipeForeground: {
-    borderRadius: radii.input,
+    borderRadius: 10,
     ...continuousCurve,
   },
   setRowWrapper: {
-    borderRadius: radii.input,
+    borderRadius: 10,
     ...continuousCurve,
     paddingHorizontal: 2,
-    paddingVertical: 3,
+    paddingVertical: 2,
     gap: 0,
   },
   setRowMain: {
-    minHeight: touchTargets.min,
+    minHeight: COMPACT_CELL_HEIGHT,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-  },
-  setRowMainUnilateral: {
     gap: 5,
   },
+  setRowMainUnilateral: {
+    gap: 4,
+  },
   setBadgeCluster: {
-    width: touchTargets.min,
+    width: COMPACT_SET_COL_WIDTH,
     flexShrink: 0,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
   },
   setBadgeClusterUnilateral: {
-    width: touchTargets.min * 2 + 4,
+    width: COMPACT_UNILATERAL_CLUSTER_WIDTH,
     flexShrink: 0,
   },
   setTypePill: {
-    width: touchTargets.min,
-    height: touchTargets.min,
-    minWidth: touchTargets.min,
-    minHeight: touchTargets.min,
+    width: COMPACT_SET_COL_WIDTH,
+    height: COMPACT_CELL_HEIGHT,
     flexShrink: 0,
-    paddingHorizontal: 6,
-    borderRadius: radii.input,
+    paddingHorizontal: 4,
+    borderRadius: 9,
     ...continuousCurve,
     alignItems: 'center',
     justifyContent: 'center',
   },
   sideTogglePill: {
-    width: touchTargets.min,
-    height: touchTargets.min,
-    minWidth: touchTargets.min,
-    minHeight: touchTargets.min,
+    width: COMPACT_SET_COL_WIDTH,
+    height: COMPACT_CELL_HEIGHT,
     flexShrink: 0,
-    paddingHorizontal: 5,
-    borderRadius: radii.input,
+    paddingHorizontal: 4,
+    borderRadius: 9,
     ...continuousCurve,
     borderWidth: 0.5,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  compactBadgeText: {
+    fontSize: 11,
+    lineHeight: 13,
+    fontWeight: '700',
+  },
+  compactSideText: {
+    fontSize: 10.5,
+    lineHeight: 13,
+    fontWeight: '700',
+  },
   cellInput: {
-    minHeight: touchTargets.min,
-    minWidth: touchTargets.min,
-    borderRadius: radii.input,
+    height: COMPACT_CELL_HEIGHT,
+    minHeight: COMPACT_CELL_HEIGHT,
+    minWidth: COMPACT_SET_COL_WIDTH,
+    borderRadius: 9,
     ...continuousCurve,
     borderWidth: 0.5,
     textAlign: 'center',
-    fontSize: 15,
+    fontSize: 13.5,
     fontWeight: '600',
     fontVariant: ['tabular-nums'],
-    paddingHorizontal: 6,
+    paddingHorizontal: 5,
     paddingVertical: 0,
   },
   flexInput: {
@@ -2767,55 +2976,40 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   checkButton: {
-    width: touchTargets.min,
-    height: touchTargets.min,
+    width: COMPACT_CHECK_COL_WIDTH,
+    height: COMPACT_CELL_HEIGHT,
     flexShrink: 0,
-    borderRadius: radii.input,
+    borderRadius: 9,
     ...continuousCurve,
     borderWidth: 0.75,
     alignItems: 'center',
     justifyContent: 'center',
   },
   setSubRow: {
-    marginTop: 4,
+    marginTop: 2,
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
     columnGap: spacing.sm,
-    rowGap: 4,
+    rowGap: 3,
     paddingRight: 2,
   },
-  previousMicroPressable: {
-    minHeight: 30,
-    minWidth: touchTargets.min,
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-    borderRadius: radii.badge,
-    ...continuousCurve,
-    justifyContent: 'center',
-    alignItems: 'flex-start',
-    flexShrink: 1,
-    maxWidth: '100%',
-  },
-  previousMicroStatic: {
-    minHeight: 24,
-    paddingHorizontal: 2,
-    paddingVertical: 2,
-    justifyContent: 'center',
+  previousMicroStaticText: {
+    fontSize: 10.5,
+    lineHeight: 14,
     flexShrink: 1,
   },
   metaBadgesCluster: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
-    gap: spacing.xs + 2,
+    gap: 5,
   },
   rirBadgeTouchTarget: {
-    minHeight: 30,
-    minWidth: touchTargets.min,
-    paddingHorizontal: 8,
-    paddingVertical: 5,
+    minHeight: 22,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
     borderRadius: radii.badge,
     ...continuousCurve,
     justifyContent: 'center',
@@ -2824,22 +3018,58 @@ const styles = StyleSheet.create({
   prPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
+    gap: 3,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
     borderRadius: radii.badge,
     ...continuousCurve,
   },
   addSetButton: {
-    minHeight: touchTargets.min,
+    minHeight: 34,
+    paddingVertical: 6,
     borderRadius: radii.pill,
     ...continuousCurve,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
+    gap: 5,
   },
   addSetLabel: {
+    fontSize: 12.5,
+    lineHeight: 16,
     fontWeight: '600',
+  },
+  notesListSection: {
+    gap: 6,
+    paddingTop: 2,
+  },
+  noteSlotRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderRadius: 10,
+    ...continuousCurve,
+    borderWidth: 0.5,
+    paddingLeft: 10,
+    paddingRight: 6,
+    paddingVertical: 5,
+    minHeight: 34,
+  },
+  noteSlotInput: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 12.5,
+    lineHeight: 16,
+    paddingVertical: 2,
+    maxHeight: 42,
+  },
+  noteRemoveButton: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    ...continuousCurve,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
   },
 });

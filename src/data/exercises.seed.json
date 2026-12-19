@@ -4,13 +4,17 @@
     "slug": "barbell_bench_press",
     "name": "Panca Piana Bilanciere",
     "discipline": "free_weights",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
     "primary_muscle": "chest",
     "secondary_muscles": [
       "triceps",
-      "shoulders_front"
+      "shoulders"
+    ],
+    "sub_muscles": [
+      "deltoide_anteriore"
     ],
     "equipment": "barbell",
     "instructions": [
@@ -34,13 +38,18 @@
     "slug": "incline_barbell_bench_press",
     "name": "Panca Inclinata Bilanciere",
     "discipline": "free_weights",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
     "primary_muscle": "chest",
     "secondary_muscles": [
-      "shoulders_front",
+      "shoulders",
       "triceps"
+    ],
+    "sub_muscles": [
+      "deltoide_anteriore",
+      "petto_alto"
     ],
     "equipment": "barbell",
     "instructions": [
@@ -64,13 +73,18 @@
     "slug": "decline_barbell_bench_press",
     "name": "Panca Declinata Bilanciere",
     "discipline": "free_weights",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
     "primary_muscle": "chest",
     "secondary_muscles": [
       "triceps",
-      "shoulders_front"
+      "shoulders"
+    ],
+    "sub_muscles": [
+      "deltoide_anteriore",
+      "petto_basso"
     ],
     "equipment": "barbell",
     "instructions": [
@@ -94,13 +108,17 @@
     "slug": "dumbbell_bench_press",
     "name": "Spinte Manubri Panca Piana",
     "discipline": "free_weights",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "dumbbell",
     "dumbbell_weight_mode": "per_hand",
     "is_unilateral": false,
     "primary_muscle": "chest",
     "secondary_muscles": [
       "triceps",
-      "shoulders_front"
+      "shoulders"
+    ],
+    "sub_muscles": [
+      "deltoide_anteriore"
     ],
     "equipment": "dumbbell",
     "instructions": [
@@ -124,13 +142,18 @@
     "slug": "incline_dumbbell_bench_press",
     "name": "Spinte Manubri Panca Inclinata",
     "discipline": "free_weights",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "dumbbell",
     "dumbbell_weight_mode": "per_hand",
     "is_unilateral": false,
     "primary_muscle": "chest",
     "secondary_muscles": [
-      "shoulders_front",
+      "shoulders",
       "triceps"
+    ],
+    "sub_muscles": [
+      "deltoide_anteriore",
+      "petto_alto"
     ],
     "equipment": "dumbbell",
     "instructions": [
@@ -154,13 +177,17 @@
     "slug": "chest_press_machine",
     "name": "Chest Press Macchina",
     "discipline": "machines_cables",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
     "primary_muscle": "chest",
     "secondary_muscles": [
       "triceps",
-      "shoulders_front"
+      "shoulders"
+    ],
+    "sub_muscles": [
+      "deltoide_anteriore"
     ],
     "equipment": "machine",
     "instructions": [
@@ -184,13 +211,18 @@
     "slug": "incline_chest_press_machine",
     "name": "Chest Press Inclinata Macchina",
     "discipline": "machines_cables",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
     "primary_muscle": "chest",
     "secondary_muscles": [
-      "shoulders_front",
+      "shoulders",
       "triceps"
+    ],
+    "sub_muscles": [
+      "deltoide_anteriore",
+      "petto_alto"
     ],
     "equipment": "machine",
     "instructions": [
@@ -214,15 +246,20 @@
     "slug": "smith_incline_bench_press",
     "name": "Panca Inclinata Multipower",
     "discipline": "machines_cables",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
     "primary_muscle": "chest",
     "secondary_muscles": [
-      "shoulders_front",
+      "shoulders",
       "triceps"
     ],
-    "equipment": "machine",
+    "sub_muscles": [
+      "deltoide_anteriore",
+      "petto_alto"
+    ],
+    "equipment": "smith_machine",
     "instructions": [
       "Posiziona la panca a 30° centrata sotto la barra del Multipower.",
       "Sgancia la barra e scendi lentamente verso la parte alta del petto.",
@@ -243,12 +280,16 @@
     "slug": "pec_deck_fly",
     "name": "Pectoral Machine (Pec Deck)",
     "discipline": "machines_cables",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
     "primary_muscle": "chest",
     "secondary_muscles": [
-      "shoulders_front"
+      "shoulders"
+    ],
+    "sub_muscles": [
+      "deltoide_anteriore"
     ],
     "equipment": "machine",
     "instructions": [
@@ -272,12 +313,16 @@
     "slug": "cable_fly_mid",
     "name": "Croci ai Cavi Altezze Medie",
     "discipline": "machines_cables",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
     "primary_muscle": "chest",
     "secondary_muscles": [
-      "shoulders_front"
+      "shoulders"
+    ],
+    "sub_muscles": [
+      "deltoide_anteriore"
     ],
     "equipment": "cable",
     "instructions": [
@@ -301,12 +346,17 @@
     "slug": "cable_fly_high_to_low",
     "name": "Croci ai Cavi dall'Alto al Basso",
     "discipline": "machines_cables",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
     "primary_muscle": "chest",
     "secondary_muscles": [
-      "shoulders_front"
+      "shoulders"
+    ],
+    "sub_muscles": [
+      "deltoide_anteriore",
+      "petto_basso"
     ],
     "equipment": "cable",
     "instructions": [
@@ -330,12 +380,17 @@
     "slug": "cable_fly_low_to_high",
     "name": "Croci ai Cavi dal Basso all'Alto",
     "discipline": "machines_cables",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
     "primary_muscle": "chest",
     "secondary_muscles": [
-      "shoulders_front"
+      "shoulders"
+    ],
+    "sub_muscles": [
+      "deltoide_anteriore",
+      "petto_alto"
     ],
     "equipment": "cable",
     "instructions": [
@@ -359,12 +414,16 @@
     "slug": "dumbbell_fly_flat",
     "name": "Croci con Manubri Panca Piana",
     "discipline": "free_weights",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "dumbbell",
     "dumbbell_weight_mode": "per_hand",
     "is_unilateral": false,
     "primary_muscle": "chest",
     "secondary_muscles": [
-      "shoulders_front"
+      "shoulders"
+    ],
+    "sub_muscles": [
+      "deltoide_anteriore"
     ],
     "equipment": "dumbbell",
     "instructions": [
@@ -388,6 +447,7 @@
     "slug": "dumbbell_pullover",
     "name": "Pullover con Manubrio",
     "discipline": "free_weights",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
@@ -396,6 +456,7 @@
       "back_lats",
       "triceps"
     ],
+    "sub_muscles": [],
     "equipment": "dumbbell",
     "instructions": [
       "Sdraiati sulla panca impugnando un singolo manubrio a due mani sopra il petto.",
@@ -418,13 +479,18 @@
     "slug": "chest_dips",
     "name": "Dip alle Parallele (Focus Petto)",
     "discipline": "bodyweight",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "bodyweight",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
     "primary_muscle": "chest",
     "secondary_muscles": [
       "triceps",
-      "shoulders_front"
+      "shoulders"
+    ],
+    "sub_muscles": [
+      "deltoide_anteriore",
+      "petto_basso"
     ],
     "equipment": "bodyweight",
     "instructions": [
@@ -448,13 +514,17 @@
     "slug": "assisted_dips",
     "name": "Dip Assistiti alla Macchina",
     "discipline": "machines_cables",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "bodyweight",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
     "primary_muscle": "chest",
     "secondary_muscles": [
       "triceps",
-      "shoulders_front"
+      "shoulders"
+    ],
+    "sub_muscles": [
+      "deltoide_anteriore"
     ],
     "equipment": "machine",
     "instructions": [
@@ -478,14 +548,18 @@
     "slug": "push_ups",
     "name": "Piegamenti sulle Braccia (Push-Up)",
     "discipline": "bodyweight",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "bodyweight",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
     "primary_muscle": "chest",
     "secondary_muscles": [
       "triceps",
-      "shoulders_front",
+      "shoulders",
       "abs"
+    ],
+    "sub_muscles": [
+      "deltoide_anteriore"
     ],
     "equipment": "bodyweight",
     "instructions": [
@@ -509,14 +583,19 @@
     "slug": "incline_push_ups",
     "name": "Piegamenti Inclinati su Rialzo",
     "discipline": "bodyweight",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "bodyweight",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
     "primary_muscle": "chest",
     "secondary_muscles": [
       "triceps",
-      "shoulders_front",
+      "shoulders",
       "abs"
+    ],
+    "sub_muscles": [
+      "deltoide_anteriore",
+      "petto_alto"
     ],
     "equipment": "bodyweight",
     "instructions": [
@@ -540,6 +619,7 @@
     "slug": "pull_ups",
     "name": "Trazioni alla Sbarra (Presa Prona)",
     "discipline": "bodyweight",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "bodyweight",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
@@ -549,6 +629,7 @@
       "back_upper",
       "forearms"
     ],
+    "sub_muscles": [],
     "equipment": "bodyweight",
     "instructions": [
       "Afferra la sbarra con presa prona leggermente più larga delle spalle.",
@@ -571,6 +652,7 @@
     "slug": "chin_ups",
     "name": "Trazioni alla Sbarra (Presa Supina)",
     "discipline": "bodyweight",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "bodyweight",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
@@ -580,6 +662,7 @@
       "back_upper",
       "forearms"
     ],
+    "sub_muscles": [],
     "equipment": "bodyweight",
     "instructions": [
       "Impugna la sbarra con palmi rivolti verso di te a larghezza spalle.",
@@ -601,6 +684,7 @@
     "slug": "assisted_pull_ups",
     "name": "Trazioni Assistite alla Macchina",
     "discipline": "machines_cables",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "bodyweight",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
@@ -609,6 +693,7 @@
       "biceps",
       "back_upper"
     ],
+    "sub_muscles": [],
     "equipment": "machine",
     "instructions": [
       "Imposta il carico di assistenza e sali con le ginocchia sulla pedana.",
@@ -631,6 +716,7 @@
     "slug": "lat_pulldown_wide",
     "name": "Lat Machine Presa Larga",
     "discipline": "machines_cables",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
@@ -639,6 +725,7 @@
       "biceps",
       "back_upper"
     ],
+    "sub_muscles": [],
     "equipment": "cable",
     "instructions": [
       "Blocca bene le cosce sotto i cuscinetti e afferra la barra con presa prona ampia.",
@@ -661,6 +748,7 @@
     "slug": "lat_pulldown_neutral",
     "name": "Lat Machine Presa Neutra / Triangolo",
     "discipline": "machines_cables",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
@@ -669,6 +757,7 @@
       "biceps",
       "back_upper"
     ],
+    "sub_muscles": [],
     "equipment": "cable",
     "instructions": [
       "Aggancia il triangolo o la barra a presa neutra stretta.",
@@ -691,6 +780,7 @@
     "slug": "single_arm_cable_pulldown",
     "name": "Lat Pulldown Unilaterale al Cavo",
     "discipline": "machines_cables",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": true,
@@ -699,6 +789,7 @@
       "biceps",
       "back_upper"
     ],
+    "sub_muscles": [],
     "equipment": "cable",
     "instructions": [
       "Siediti o inginocchiati di fronte a un cavo alto con maniglia singola.",
@@ -721,6 +812,7 @@
     "slug": "straight_arm_cable_pulldown",
     "name": "Pulldown Braccia Tese al Cavo (Pullover Cavo)",
     "discipline": "machines_cables",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
@@ -729,6 +821,7 @@
       "triceps",
       "abs"
     ],
+    "sub_muscles": [],
     "equipment": "cable",
     "instructions": [
       "Aggancia una corda o barra dritta al cavo alto e arretra di due passi.",
@@ -751,6 +844,7 @@
     "slug": "barbell_bent_over_row",
     "name": "Rematore con Bilanciere",
     "discipline": "free_weights",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
@@ -760,6 +854,7 @@
       "biceps",
       "lower_back"
     ],
+    "sub_muscles": [],
     "equipment": "barbell",
     "instructions": [
       "Afferra il bilanciere a larghezza spalle e inclina il busto a circa 45° con schiena neutra.",
@@ -782,6 +877,7 @@
     "slug": "pendlay_row",
     "name": "Rematore Pendlay",
     "discipline": "free_weights",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
@@ -791,6 +887,7 @@
       "lower_back",
       "biceps"
     ],
+    "sub_muscles": [],
     "equipment": "barbell",
     "instructions": [
       "Posiziona il bilanciere a terra e piega il busto quasi parallelo al pavimento.",
@@ -813,6 +910,7 @@
     "slug": "dumbbell_single_arm_row",
     "name": "Rematore Manubrio Unilaterale",
     "discipline": "free_weights",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "dumbbell",
     "dumbbell_weight_mode": "per_hand",
     "is_unilateral": true,
@@ -821,6 +919,7 @@
       "back_upper",
       "biceps"
     ],
+    "sub_muscles": [],
     "equipment": "dumbbell",
     "instructions": [
       "Appoggia una mano e un ginocchio su una panca piana mantenendo la schiena neutra.",
@@ -843,14 +942,18 @@
     "slug": "chest_supported_dumbbell_row",
     "name": "Rematore Manubri su Panca Inclinata",
     "discipline": "free_weights",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "dumbbell",
     "dumbbell_weight_mode": "per_hand",
     "is_unilateral": false,
     "primary_muscle": "back_upper",
     "secondary_muscles": [
       "back_lats",
-      "shoulders_rear",
+      "shoulders",
       "biceps"
+    ],
+    "sub_muscles": [
+      "deltoide_posteriore"
     ],
     "equipment": "dumbbell",
     "instructions": [
@@ -874,6 +977,7 @@
     "slug": "seated_cable_row_narrow",
     "name": "Pulley Basso Presa Stretta",
     "discipline": "machines_cables",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
@@ -882,6 +986,7 @@
       "back_upper",
       "biceps"
     ],
+    "sub_muscles": [],
     "equipment": "cable",
     "instructions": [
       "Siediti con piedi sulle pedane, ginocchia leggermente flesse e schiena dritta.",
@@ -904,14 +1009,18 @@
     "slug": "seated_cable_row_wide",
     "name": "Pulley Basso Presa Larga (Upper Back)",
     "discipline": "machines_cables",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
     "primary_muscle": "back_upper",
     "secondary_muscles": [
-      "shoulders_rear",
+      "shoulders",
       "back_lats",
       "biceps"
+    ],
+    "sub_muscles": [
+      "deltoide_posteriore"
     ],
     "equipment": "cable",
     "instructions": [
@@ -935,6 +1044,7 @@
     "slug": "t_bar_row",
     "name": "T-Bar Row (Rematore con T-Bar)",
     "discipline": "free_weights",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
@@ -944,6 +1054,7 @@
       "lower_back",
       "biceps"
     ],
+    "sub_muscles": [],
     "equipment": "barbell",
     "instructions": [
       "Posizionati a cavalcioni sulla barra o sul supporto T-Bar con schiena neutra.",
@@ -966,6 +1077,7 @@
     "slug": "machine_row_chest_supported",
     "name": "Low Row / Rematore Macchina",
     "discipline": "machines_cables",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
@@ -974,6 +1086,7 @@
       "back_lats",
       "biceps"
     ],
+    "sub_muscles": [],
     "equipment": "machine",
     "instructions": [
       "Regola il sedile e il supporto pettorale per raggiungere le maniglie in allungamento.",
@@ -996,6 +1109,7 @@
     "slug": "inverted_row",
     "name": "Australian Pull-Up (Rematore Inverso)",
     "discipline": "bodyweight",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "bodyweight",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
@@ -1005,6 +1119,7 @@
       "biceps",
       "abs"
     ],
+    "sub_muscles": [],
     "equipment": "bodyweight",
     "instructions": [
       "Posizionati sotto una sbarra bassa o anelli con corpo rigido in linea retta.",
@@ -1027,6 +1142,7 @@
     "slug": "conventional_deadlift",
     "name": "Stacco da Terra Convenzionale",
     "discipline": "free_weights",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
@@ -1038,6 +1154,7 @@
       "quads",
       "forearms"
     ],
+    "sub_muscles": [],
     "equipment": "barbell",
     "instructions": [
       "Posiziona i piedi a larghezza bacino con il bilanciere sopra la metà del piede.",
@@ -1060,6 +1177,7 @@
     "slug": "sumo_deadlift",
     "name": "Stacco da Terra Sumo",
     "discipline": "free_weights",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
@@ -1070,6 +1188,7 @@
       "adductors",
       "lower_back"
     ],
+    "sub_muscles": [],
     "equipment": "barbell",
     "instructions": [
       "Apri i piedi molto oltre le spalle con punte ruotate verso l'esterno (30–45°).",
@@ -1092,6 +1211,7 @@
     "slug": "trap_bar_deadlift",
     "name": "Stacco con Trap Bar (Quad Bar)",
     "discipline": "free_weights",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
@@ -1102,7 +1222,8 @@
       "lower_back",
       "back_upper"
     ],
-    "equipment": "barbell",
+    "sub_muscles": [],
+    "equipment": "ez_special_bar",
     "instructions": [
       "Entra al centro della Trap Bar con piedi a larghezza spalle.",
       "Afferra le maniglie al centro, abbassa il bacino e mantieni il petto aperto.",
@@ -1124,6 +1245,7 @@
     "slug": "back_extension_45",
     "name": "Hyperextension a 45° (Estensioni Schiena)",
     "discipline": "bodyweight",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "bodyweight",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
@@ -1132,6 +1254,7 @@
       "glutes",
       "hamstrings"
     ],
+    "sub_muscles": [],
     "equipment": "machine",
     "instructions": [
       "Regola il cuscinetto appena sotto le creste iliache per permettere la flessione dell'anca.",
@@ -1154,12 +1277,16 @@
     "slug": "barbell_shrug",
     "name": "Scrollate con Bilanciere (Shrug)",
     "discipline": "free_weights",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
     "primary_muscle": "back_upper",
     "secondary_muscles": [
       "forearms"
+    ],
+    "sub_muscles": [
+      "trapezio_superiore"
     ],
     "equipment": "barbell",
     "instructions": [
@@ -1183,12 +1310,16 @@
     "slug": "dumbbell_shrug",
     "name": "Scrollate con Manubri",
     "discipline": "free_weights",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "dumbbell",
     "dumbbell_weight_mode": "per_hand",
     "is_unilateral": false,
     "primary_muscle": "back_upper",
     "secondary_muscles": [
       "forearms"
+    ],
+    "sub_muscles": [
+      "trapezio_superiore"
     ],
     "equipment": "dumbbell",
     "instructions": [
@@ -1211,12 +1342,18 @@
     "slug": "cable_face_pull",
     "name": "Face Pull al Cavo",
     "discipline": "machines_cables",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
-    "primary_muscle": "shoulders_rear",
+    "primary_muscle": "back_upper",
     "secondary_muscles": [
-      "back_upper"
+      "shoulders"
+    ],
+    "sub_muscles": [
+      "deltoide_posteriore",
+      "trapezio_medio",
+      "romboidi"
     ],
     "equipment": "cable",
     "instructions": [
@@ -1240,12 +1377,16 @@
     "slug": "reverse_pec_deck",
     "name": "Aperture Posteriori alla Macchina (Reverse Pec Deck)",
     "discipline": "machines_cables",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
-    "primary_muscle": "shoulders_rear",
+    "primary_muscle": "shoulders",
     "secondary_muscles": [
       "back_upper"
+    ],
+    "sub_muscles": [
+      "deltoide_posteriore"
     ],
     "equipment": "machine",
     "instructions": [
@@ -1269,14 +1410,18 @@
     "slug": "barbell_overhead_press",
     "name": "Military Press (Lento Avanti Bilanciere)",
     "discipline": "free_weights",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
-    "primary_muscle": "shoulders_front",
+    "primary_muscle": "shoulders",
     "secondary_muscles": [
       "triceps",
-      "shoulders_side",
       "abs"
+    ],
+    "sub_muscles": [
+      "deltoide_anteriore",
+      "deltoide_laterale"
     ],
     "equipment": "barbell",
     "instructions": [
@@ -1300,13 +1445,17 @@
     "slug": "seated_dumbbell_shoulder_press",
     "name": "Spinte Spalle Manubri da Seduto",
     "discipline": "free_weights",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "dumbbell",
     "dumbbell_weight_mode": "per_hand",
     "is_unilateral": false,
-    "primary_muscle": "shoulders_front",
+    "primary_muscle": "shoulders",
     "secondary_muscles": [
-      "shoulders_side",
       "triceps"
+    ],
+    "sub_muscles": [
+      "deltoide_anteriore",
+      "deltoide_laterale"
     ],
     "equipment": "dumbbell",
     "instructions": [
@@ -1330,13 +1479,17 @@
     "slug": "arnold_press",
     "name": "Arnold Press con Manubri",
     "discipline": "free_weights",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "dumbbell",
     "dumbbell_weight_mode": "per_hand",
     "is_unilateral": false,
-    "primary_muscle": "shoulders_front",
+    "primary_muscle": "shoulders",
     "secondary_muscles": [
-      "shoulders_side",
       "triceps"
+    ],
+    "sub_muscles": [
+      "deltoide_anteriore",
+      "deltoide_laterale"
     ],
     "equipment": "dumbbell",
     "instructions": [
@@ -1360,13 +1513,17 @@
     "slug": "shoulder_press_machine",
     "name": "Shoulder Press Macchina",
     "discipline": "machines_cables",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
-    "primary_muscle": "shoulders_front",
+    "primary_muscle": "shoulders",
     "secondary_muscles": [
-      "shoulders_side",
       "triceps"
+    ],
+    "sub_muscles": [
+      "deltoide_anteriore",
+      "deltoide_laterale"
     ],
     "equipment": "machine",
     "instructions": [
@@ -1390,15 +1547,19 @@
     "slug": "smith_shoulder_press",
     "name": "Lento Avanti al Multipower",
     "discipline": "machines_cables",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
-    "primary_muscle": "shoulders_front",
+    "primary_muscle": "shoulders",
     "secondary_muscles": [
-      "triceps",
-      "shoulders_side"
+      "triceps"
     ],
-    "equipment": "machine",
+    "sub_muscles": [
+      "deltoide_anteriore",
+      "deltoide_laterale"
+    ],
+    "equipment": "smith_machine",
     "instructions": [
       "Posiziona la panca inclinata a 80° in modo che la barra scenda davanti al viso verso le clavicole.",
       "Sgancia la barra e controlla la discesa fino al livello del mento/clavicole.",
@@ -1419,12 +1580,16 @@
     "slug": "dumbbell_lateral_raise",
     "name": "Alzate Laterali con Manubri",
     "discipline": "free_weights",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "dumbbell",
     "dumbbell_weight_mode": "per_hand",
     "is_unilateral": false,
-    "primary_muscle": "shoulders_side",
+    "primary_muscle": "shoulders",
     "secondary_muscles": [
       "back_upper"
+    ],
+    "sub_muscles": [
+      "deltoide_laterale"
     ],
     "equipment": "dumbbell",
     "instructions": [
@@ -1448,12 +1613,16 @@
     "slug": "seated_dumbbell_lateral_raise",
     "name": "Alzate Laterali Manubri da Seduto",
     "discipline": "free_weights",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "dumbbell",
     "dumbbell_weight_mode": "per_hand",
     "is_unilateral": false,
-    "primary_muscle": "shoulders_side",
+    "primary_muscle": "shoulders",
     "secondary_muscles": [
       "back_upper"
+    ],
+    "sub_muscles": [
+      "deltoide_laterale"
     ],
     "equipment": "dumbbell",
     "instructions": [
@@ -1477,12 +1646,16 @@
     "slug": "cable_lateral_raise",
     "name": "Alzate Laterali al Cavo Singolo",
     "discipline": "machines_cables",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": true,
-    "primary_muscle": "shoulders_side",
+    "primary_muscle": "shoulders",
     "secondary_muscles": [
       "back_upper"
+    ],
+    "sub_muscles": [
+      "deltoide_laterale"
     ],
     "equipment": "cable",
     "instructions": [
@@ -1506,12 +1679,16 @@
     "slug": "machine_lateral_raise",
     "name": "Alzate Laterali alla Macchina",
     "discipline": "machines_cables",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
-    "primary_muscle": "shoulders_side",
+    "primary_muscle": "shoulders",
     "secondary_muscles": [
       "back_upper"
+    ],
+    "sub_muscles": [
+      "deltoide_laterale"
     ],
     "equipment": "machine",
     "instructions": [
@@ -1535,12 +1712,16 @@
     "slug": "leaning_dumbbell_lateral_raise",
     "name": "Alzate Laterali Inclinate con Manubrio",
     "discipline": "free_weights",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "dumbbell",
     "dumbbell_weight_mode": "per_hand",
     "is_unilateral": true,
-    "primary_muscle": "shoulders_side",
+    "primary_muscle": "shoulders",
     "secondary_muscles": [
       "back_upper"
+    ],
+    "sub_muscles": [
+      "deltoide_laterale"
     ],
     "equipment": "dumbbell",
     "instructions": [
@@ -1563,12 +1744,16 @@
     "slug": "dumbbell_rear_delt_fly",
     "name": "Alzate a 90° con Manubri (Deltoidi Posteriori)",
     "discipline": "free_weights",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "dumbbell",
     "dumbbell_weight_mode": "per_hand",
     "is_unilateral": false,
-    "primary_muscle": "shoulders_rear",
+    "primary_muscle": "shoulders",
     "secondary_muscles": [
       "back_upper"
+    ],
+    "sub_muscles": [
+      "deltoide_posteriore"
     ],
     "equipment": "dumbbell",
     "instructions": [
@@ -1592,12 +1777,16 @@
     "slug": "cable_rear_delt_fly",
     "name": "Croci Inverse ai Cavi Incrociati",
     "discipline": "machines_cables",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
-    "primary_muscle": "shoulders_rear",
+    "primary_muscle": "shoulders",
     "secondary_muscles": [
       "back_upper"
+    ],
+    "sub_muscles": [
+      "deltoide_posteriore"
     ],
     "equipment": "cable",
     "instructions": [
@@ -1621,13 +1810,17 @@
     "slug": "barbell_upright_row",
     "name": "Tirate al Mento con Bilanciere (Presa Media)",
     "discipline": "free_weights",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
-    "primary_muscle": "shoulders_side",
+    "primary_muscle": "shoulders",
     "secondary_muscles": [
       "back_upper",
       "biceps"
+    ],
+    "sub_muscles": [
+      "deltoide_laterale"
     ],
     "equipment": "barbell",
     "instructions": [
@@ -1651,13 +1844,17 @@
     "slug": "cable_upright_row",
     "name": "Tirate al Mento al Cavo Basso",
     "discipline": "machines_cables",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
-    "primary_muscle": "shoulders_side",
+    "primary_muscle": "shoulders",
     "secondary_muscles": [
       "back_upper",
       "biceps"
+    ],
+    "sub_muscles": [
+      "deltoide_laterale"
     ],
     "equipment": "cable",
     "instructions": [
@@ -1680,12 +1877,16 @@
     "slug": "dumbbell_front_raise",
     "name": "Alzate Frontali con Manubri",
     "discipline": "free_weights",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "dumbbell",
     "dumbbell_weight_mode": "per_hand",
     "is_unilateral": false,
-    "primary_muscle": "shoulders_front",
+    "primary_muscle": "shoulders",
     "secondary_muscles": [
       "chest"
+    ],
+    "sub_muscles": [
+      "deltoide_anteriore"
     ],
     "equipment": "dumbbell",
     "instructions": [
@@ -1708,12 +1909,16 @@
     "slug": "plate_front_raise",
     "name": "Alzate Frontali con Disco",
     "discipline": "free_weights",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
-    "primary_muscle": "shoulders_front",
+    "primary_muscle": "shoulders",
     "secondary_muscles": [
       "abs"
+    ],
+    "sub_muscles": [
+      "deltoide_anteriore"
     ],
     "equipment": "other",
     "instructions": [
@@ -1736,13 +1941,17 @@
     "slug": "pike_push_ups",
     "name": "Pike Push-Up (Piegamenti a V)",
     "discipline": "bodyweight",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "bodyweight",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
-    "primary_muscle": "shoulders_front",
+    "primary_muscle": "shoulders",
     "secondary_muscles": [
-      "triceps",
-      "shoulders_side"
+      "triceps"
+    ],
+    "sub_muscles": [
+      "deltoide_anteriore",
+      "deltoide_laterale"
     ],
     "equipment": "bodyweight",
     "instructions": [
@@ -1765,14 +1974,18 @@
     "slug": "kettlebell_overhead_press",
     "name": "Military Press con Kettlebell (Singolo)",
     "discipline": "free_weights",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": true,
-    "primary_muscle": "shoulders_front",
+    "primary_muscle": "shoulders",
     "secondary_muscles": [
       "triceps",
-      "abs",
-      "shoulders_side"
+      "abs"
+    ],
+    "sub_muscles": [
+      "deltoide_anteriore",
+      "deltoide_laterale"
     ],
     "equipment": "kettlebell",
     "instructions": [
@@ -1795,6 +2008,7 @@
     "slug": "barbell_curl",
     "name": "Curl con Bilanciere Dritto",
     "discipline": "free_weights",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
@@ -1802,6 +2016,7 @@
     "secondary_muscles": [
       "forearms"
     ],
+    "sub_muscles": [],
     "equipment": "barbell",
     "instructions": [
       "In piedi, impugna il bilanciere con presa supina a larghezza spalle.",
@@ -1824,6 +2039,7 @@
     "slug": "ez_bar_curl",
     "name": "Curl con Bilanciere EZ",
     "discipline": "free_weights",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
@@ -1831,7 +2047,8 @@
     "secondary_muscles": [
       "forearms"
     ],
-    "equipment": "barbell",
+    "sub_muscles": [],
+    "equipment": "ez_special_bar",
     "instructions": [
       "Afferra il bilanciere EZ sull'impugnatura angolata più comoda per i tuoi polsi.",
       "Stabilizza le spalle indietro e tieni i gomiti vicino al busto.",
@@ -1853,6 +2070,7 @@
     "slug": "dumbbell_alternating_curl",
     "name": "Curl Alternato con Manubri",
     "discipline": "free_weights",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "dumbbell",
     "dumbbell_weight_mode": "per_hand",
     "is_unilateral": false,
@@ -1860,6 +2078,7 @@
     "secondary_muscles": [
       "forearms"
     ],
+    "sub_muscles": [],
     "equipment": "dumbbell",
     "instructions": [
       "In piedi o seduto, tieni i manubri lungo i fianchi con presa neutra.",
@@ -1881,6 +2100,7 @@
     "slug": "incline_dumbbell_curl",
     "name": "Curl Manubri su Panca Inclinata",
     "discipline": "free_weights",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "dumbbell",
     "dumbbell_weight_mode": "per_hand",
     "is_unilateral": false,
@@ -1888,6 +2108,7 @@
     "secondary_muscles": [
       "forearms"
     ],
+    "sub_muscles": [],
     "equipment": "dumbbell",
     "instructions": [
       "Imposta la panca a 45–60° e appoggia bene schiena e testa.",
@@ -1910,6 +2131,7 @@
     "slug": "hammer_curl_dumbbell",
     "name": "Hammer Curl (Curl a Martello)",
     "discipline": "free_weights",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "dumbbell",
     "dumbbell_weight_mode": "per_hand",
     "is_unilateral": false,
@@ -1917,6 +2139,7 @@
     "secondary_muscles": [
       "forearms"
     ],
+    "sub_muscles": [],
     "equipment": "dumbbell",
     "instructions": [
       "Impugna i manubri con presa neutra (pollici rivolti in avanti) lungo i fianchi.",
@@ -1938,6 +2161,7 @@
     "slug": "preacher_curl_ez",
     "name": "Curl su Panca Scott (Bilanciere EZ)",
     "discipline": "free_weights",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
@@ -1945,7 +2169,8 @@
     "secondary_muscles": [
       "forearms"
     ],
-    "equipment": "barbell",
+    "sub_muscles": [],
+    "equipment": "ez_special_bar",
     "instructions": [
       "Regola il sedile così che le ascelle poggino comodamente sul bordo superiore del cuscinetto.",
       "Distendi le braccia quasi completamente controllando bene gli ultimi gradi.",
@@ -1966,6 +2191,7 @@
     "slug": "preacher_curl_machine",
     "name": "Curl alla Macchina (Preacher Machine)",
     "discipline": "machines_cables",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
@@ -1973,6 +2199,7 @@
     "secondary_muscles": [
       "forearms"
     ],
+    "sub_muscles": [],
     "equipment": "machine",
     "instructions": [
       "Allinea i gomiti al perno di rotazione della macchina appoggiando i tricipiti sul cuscinetto.",
@@ -1994,6 +2221,7 @@
     "slug": "concentration_curl",
     "name": "Curl Concentrato con Manubrio",
     "discipline": "free_weights",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "dumbbell",
     "dumbbell_weight_mode": "per_hand",
     "is_unilateral": true,
@@ -2001,6 +2229,7 @@
     "secondary_muscles": [
       "forearms"
     ],
+    "sub_muscles": [],
     "equipment": "dumbbell",
     "instructions": [
       "Siediti sulla panca con gambe divaricate e appoggia il retro del gomito contro l'interno coscia.",
@@ -2023,6 +2252,7 @@
     "slug": "cable_bar_curl",
     "name": "Curl al Cavo Basso con Barra",
     "discipline": "machines_cables",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
@@ -2030,6 +2260,7 @@
     "secondary_muscles": [
       "forearms"
     ],
+    "sub_muscles": [],
     "equipment": "cable",
     "instructions": [
       "Aggancia una barra dritta o EZ al cavo basso.",
@@ -2052,6 +2283,7 @@
     "slug": "cable_rope_hammer_curl",
     "name": "Hammer Curl al Cavo Basso con Corda",
     "discipline": "machines_cables",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
@@ -2059,6 +2291,7 @@
     "secondary_muscles": [
       "forearms"
     ],
+    "sub_muscles": [],
     "equipment": "cable",
     "instructions": [
       "Aggancia la corda al cavo basso e impugna i capi con presa neutra.",
@@ -2080,6 +2313,7 @@
     "slug": "bayesian_cable_curl",
     "name": "Bayesian Curl al Cavo Singolo",
     "discipline": "machines_cables",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": true,
@@ -2087,6 +2321,7 @@
     "secondary_muscles": [
       "forearms"
     ],
+    "sub_muscles": [],
     "equipment": "cable",
     "instructions": [
       "Posiziona il cavo in basso, dai le spalle alla torre e fai un passo avanti.",
@@ -2109,6 +2344,7 @@
     "slug": "spider_curl",
     "name": "Spider Curl su Panca Inclinata",
     "discipline": "free_weights",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "dumbbell",
     "dumbbell_weight_mode": "per_hand",
     "is_unilateral": false,
@@ -2116,6 +2352,7 @@
     "secondary_muscles": [
       "forearms"
     ],
+    "sub_muscles": [],
     "equipment": "dumbbell",
     "instructions": [
       "Appoggia il petto su una panca inclinata a 45° lasciando penzolare le braccia verticali davanti.",
@@ -2137,6 +2374,7 @@
     "slug": "reverse_ez_curl",
     "name": "Curl Inverso con Bilanciere EZ",
     "discipline": "free_weights",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
@@ -2144,7 +2382,8 @@
     "secondary_muscles": [
       "biceps"
     ],
-    "equipment": "barbell",
+    "sub_muscles": [],
+    "equipment": "ez_special_bar",
     "instructions": [
       "Impugna il bilanciere EZ con presa prona (palmi verso il basso).",
       "Mantieni i polsi neutri e fletti i gomiti portando la barra verso le spalle.",
@@ -2165,11 +2404,13 @@
     "slug": "wrist_curl_barbell",
     "name": "Flessioni Polsi con Bilanciere (Wrist Curl)",
     "discipline": "free_weights",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
     "primary_muscle": "forearms",
     "secondary_muscles": [],
+    "sub_muscles": [],
     "equipment": "barbell",
     "instructions": [
       "Siediti appoggiando gli avambracci sulle cosce o su una panca con i polsi sporgenti e palmi in alto.",
@@ -2191,6 +2432,7 @@
     "slug": "dead_hang",
     "name": "Dead Hang (Sospensione Passiva alla Sbarra)",
     "discipline": "bodyweight",
+    "training_type": "isometric",
     "tracking_mode": "timed",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
@@ -2198,6 +2440,7 @@
     "secondary_muscles": [
       "back_lats"
     ],
+    "sub_muscles": [],
     "equipment": "bodyweight",
     "instructions": [
       "Afferra la sbarra con presa prona a larghezza spalle e stacca i piedi da terra.",
@@ -2219,13 +2462,17 @@
     "slug": "close_grip_bench_press",
     "name": "Panca Piana Presa Stretta",
     "discipline": "free_weights",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
     "primary_muscle": "triceps",
     "secondary_muscles": [
       "chest",
-      "shoulders_front"
+      "shoulders"
+    ],
+    "sub_muscles": [
+      "deltoide_anteriore"
     ],
     "equipment": "barbell",
     "instructions": [
@@ -2248,12 +2495,14 @@
     "slug": "ez_bar_skullcrusher",
     "name": "French Press Panca Piana (Bilanciere EZ)",
     "discipline": "free_weights",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
     "primary_muscle": "triceps",
     "secondary_muscles": [],
-    "equipment": "barbell",
+    "sub_muscles": [],
+    "equipment": "ez_special_bar",
     "instructions": [
       "Sdraiati su panca piana con il bilanciere EZ sopra il petto e braccia leggermente inclinate indietro.",
       "Tenendo fissi i gomiti, piega gli avambracci portando la barra dietro la fronte/sommità della testa.",
@@ -2274,12 +2523,14 @@
     "slug": "incline_ez_skullcrusher",
     "name": "French Press su Panca Inclinata",
     "discipline": "free_weights",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
     "primary_muscle": "triceps",
     "secondary_muscles": [],
-    "equipment": "barbell",
+    "sub_muscles": [],
+    "equipment": "ez_special_bar",
     "instructions": [
       "Sdraiati su panca inclinata a 30–45° con barra EZ sopra la testa.",
       "Abbassa la barra dietro la nuca in pieno allungamento del capo lungo.",
@@ -2300,11 +2551,13 @@
     "slug": "cable_rope_pushdown",
     "name": "Pushdown Tricipiti al Cavo con Corda",
     "discipline": "machines_cables",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
     "primary_muscle": "triceps",
     "secondary_muscles": [],
+    "sub_muscles": [],
     "equipment": "cable",
     "instructions": [
       "Aggancia la corda al cavo alto e posizionati vicino alla torre con busto leggermente inclinato.",
@@ -2326,11 +2579,13 @@
     "slug": "cable_bar_pushdown",
     "name": "Pushdown Tricipiti al Cavo con Barra",
     "discipline": "machines_cables",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
     "primary_muscle": "triceps",
     "secondary_muscles": [],
+    "sub_muscles": [],
     "equipment": "cable",
     "instructions": [
       "Aggancia una barra dritta o a V al cavo alto con presa prona.",
@@ -2352,11 +2607,13 @@
     "slug": "cable_overhead_rope_extension",
     "name": "Estensioni Tricipiti sopra la Testa al Cavo",
     "discipline": "machines_cables",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
     "primary_muscle": "triceps",
     "secondary_muscles": [],
+    "sub_muscles": [],
     "equipment": "cable",
     "instructions": [
       "Aggancia la corda al cavo medio-basso, voltati di spalle alla torre e fai un passo avanti.",
@@ -2379,11 +2636,13 @@
     "slug": "single_arm_cable_pushdown",
     "name": "Pushdown Unilaterale al Cavo",
     "discipline": "machines_cables",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": true,
     "primary_muscle": "triceps",
     "secondary_muscles": [],
+    "sub_muscles": [],
     "equipment": "cable",
     "instructions": [
       "Impugna direttamente il fermo del cavo alto o una maniglia singola.",
@@ -2405,11 +2664,13 @@
     "slug": "overhead_dumbbell_extension",
     "name": "French Press Seduto a 1 Manubrio",
     "discipline": "free_weights",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
     "primary_muscle": "triceps",
     "secondary_muscles": [],
+    "sub_muscles": [],
     "equipment": "dumbbell",
     "instructions": [
       "Siediti con schienale basso e impugna un singolo manubrio a due mani dietro la testa.",
@@ -2432,11 +2693,13 @@
     "slug": "single_arm_overhead_dumbbell_ext",
     "name": "Estensione sopra la Testa Manubrio Singolo",
     "discipline": "free_weights",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "dumbbell",
     "dumbbell_weight_mode": "per_hand",
     "is_unilateral": true,
     "primary_muscle": "triceps",
     "secondary_muscles": [],
+    "sub_muscles": [],
     "equipment": "dumbbell",
     "instructions": [
       "Siediti e porta un manubrio sopra la testa con una mano, sostenendo leggermente il braccio libero.",
@@ -2458,13 +2721,17 @@
     "slug": "tricep_dips_upright",
     "name": "Dip alle Parallele (Focus Tricipiti)",
     "discipline": "bodyweight",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "bodyweight",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
     "primary_muscle": "triceps",
     "secondary_muscles": [
       "chest",
-      "shoulders_front"
+      "shoulders"
+    ],
+    "sub_muscles": [
+      "deltoide_anteriore"
     ],
     "equipment": "bodyweight",
     "instructions": [
@@ -2487,13 +2754,17 @@
     "slug": "tricep_dip_machine",
     "name": "Dip Machine (Seduto)",
     "discipline": "machines_cables",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
     "primary_muscle": "triceps",
     "secondary_muscles": [
       "chest",
-      "shoulders_front"
+      "shoulders"
+    ],
+    "sub_muscles": [
+      "deltoide_anteriore"
     ],
     "equipment": "machine",
     "instructions": [
@@ -2516,11 +2787,13 @@
     "slug": "cable_tricep_kickback",
     "name": "Kickback Tricipiti al Cavo",
     "discipline": "machines_cables",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": true,
     "primary_muscle": "triceps",
     "secondary_muscles": [],
+    "sub_muscles": [],
     "equipment": "cable",
     "instructions": [
       "Imposta il cavo all'altezza dell'anca, inclina il busto avanti e porta il gomito in linea con la schiena.",
@@ -2542,14 +2815,18 @@
     "slug": "diamond_push_ups",
     "name": "Piegamenti a Diamante (Diamond Push-Up)",
     "discipline": "bodyweight",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "bodyweight",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
     "primary_muscle": "triceps",
     "secondary_muscles": [
       "chest",
-      "shoulders_front",
+      "shoulders",
       "abs"
+    ],
+    "sub_muscles": [
+      "deltoide_anteriore"
     ],
     "equipment": "bodyweight",
     "instructions": [
@@ -2572,6 +2849,7 @@
     "slug": "barbell_back_squat",
     "name": "Squat con Bilanciere (Back Squat)",
     "discipline": "free_weights",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
@@ -2582,6 +2860,7 @@
       "lower_back",
       "abs"
     ],
+    "sub_muscles": [],
     "equipment": "barbell",
     "instructions": [
       "Posiziona il bilanciere sui trapezi, stacca dal rack e fai due passi indietro.",
@@ -2604,6 +2883,7 @@
     "slug": "barbell_front_squat",
     "name": "Front Squat con Bilanciere",
     "discipline": "free_weights",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
@@ -2613,6 +2893,7 @@
       "abs",
       "back_upper"
     ],
+    "sub_muscles": [],
     "equipment": "barbell",
     "instructions": [
       "Appoggia il bilanciere sui deltoidi anteriori con presa clean o a braccia incrociate.",
@@ -2635,6 +2916,7 @@
     "slug": "goblet_squat",
     "name": "Goblet Squat con Manubrio/Kettlebell",
     "discipline": "free_weights",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
@@ -2643,6 +2925,7 @@
       "glutes",
       "abs"
     ],
+    "sub_muscles": [],
     "equipment": "dumbbell",
     "instructions": [
       "Impugna verticalmente un manubrio o kettlebell davanti al petto con gomiti vicini al corpo.",
@@ -2664,6 +2947,7 @@
     "slug": "hack_squat_machine",
     "name": "Hack Squat Macchina",
     "discipline": "machines_cables",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
@@ -2671,6 +2955,7 @@
     "secondary_muscles": [
       "glutes"
     ],
+    "sub_muscles": [],
     "equipment": "machine",
     "instructions": [
       "Appoggia bene schiena e spalle ai cuscinetti, posizionando i piedi medio-bassi sulla pedana.",
@@ -2692,6 +2977,7 @@
     "slug": "pendulum_squat",
     "name": "Pendulum Squat",
     "discipline": "machines_cables",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
@@ -2699,6 +2985,7 @@
     "secondary_muscles": [
       "glutes"
     ],
+    "sub_muscles": [],
     "equipment": "machine",
     "instructions": [
       "Posiziona spalle e schiena sul supporto e piedi stabili sulla pedana.",
@@ -2720,6 +3007,7 @@
     "slug": "leg_press_45",
     "name": "Leg Press 45°",
     "discipline": "machines_cables",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
@@ -2728,6 +3016,7 @@
       "glutes",
       "hamstrings"
     ],
+    "sub_muscles": [],
     "equipment": "machine",
     "instructions": [
       "Siediti con glutei e bassa schiena ben aderenti allo schienale e afferra le maniglie laterali.",
@@ -2750,6 +3039,7 @@
     "slug": "horizontal_leg_press",
     "name": "Leg Press Orizzontale",
     "discipline": "machines_cables",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
@@ -2757,6 +3047,7 @@
     "secondary_muscles": [
       "glutes"
     ],
+    "sub_muscles": [],
     "equipment": "machine",
     "instructions": [
       "Regola la distanza del sedile per partire con le ginocchia flesse a circa 90–100°.",
@@ -2778,6 +3069,7 @@
     "slug": "smith_machine_squat",
     "name": "Squat al Multipower",
     "discipline": "machines_cables",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
@@ -2785,7 +3077,8 @@
     "secondary_muscles": [
       "glutes"
     ],
-    "equipment": "machine",
+    "sub_muscles": [],
+    "equipment": "smith_machine",
     "instructions": [
       "Posiziona la barra sui trapezi e porta i piedi leggermente avanti rispetto alla verticale della barra.",
       "Scendi lentamente in profondità sfruttando la stabilità della guida.",
@@ -2806,11 +3099,13 @@
     "slug": "leg_extension",
     "name": "Leg Extension",
     "discipline": "machines_cables",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
     "primary_muscle": "quads",
     "secondary_muscles": [],
+    "sub_muscles": [],
     "equipment": "machine",
     "instructions": [
       "Regola lo schienale allineando le ginocchia al perno della macchina e il rullo sopra le caviglie.",
@@ -2833,6 +3128,7 @@
     "slug": "bulgarian_split_squat",
     "name": "Bulgarian Split Squat con Manubri",
     "discipline": "free_weights",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "dumbbell",
     "dumbbell_weight_mode": "per_hand",
     "is_unilateral": true,
@@ -2841,6 +3137,7 @@
       "glutes",
       "hamstrings"
     ],
+    "sub_muscles": [],
     "equipment": "dumbbell",
     "instructions": [
       "Appoggia il dorso del piede posteriore su una panca dietro di te.",
@@ -2862,6 +3159,7 @@
     "slug": "dumbbell_walking_lunges",
     "name": "Affondi Camminati con Manubri",
     "discipline": "free_weights",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "dumbbell",
     "dumbbell_weight_mode": "per_hand",
     "is_unilateral": true,
@@ -2870,6 +3168,7 @@
       "glutes",
       "hamstrings"
     ],
+    "sub_muscles": [],
     "equipment": "dumbbell",
     "instructions": [
       "Tieni un manubrio per mano e fai un passo ampio in avanti.",
@@ -2891,6 +3190,7 @@
     "slug": "dumbbell_reverse_lunges",
     "name": "Affondi Indietro con Manubri",
     "discipline": "free_weights",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "dumbbell",
     "dumbbell_weight_mode": "per_hand",
     "is_unilateral": true,
@@ -2899,6 +3199,7 @@
       "glutes",
       "hamstrings"
     ],
+    "sub_muscles": [],
     "equipment": "dumbbell",
     "instructions": [
       "In piedi con i manubri lungo i fianchi, fai un passo indietro controllato.",
@@ -2920,6 +3221,7 @@
     "slug": "dumbbell_step_up",
     "name": "Step-Up su Box con Manubri",
     "discipline": "free_weights",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "dumbbell",
     "dumbbell_weight_mode": "per_hand",
     "is_unilateral": true,
@@ -2927,6 +3229,7 @@
     "secondary_muscles": [
       "glutes"
     ],
+    "sub_muscles": [],
     "equipment": "dumbbell",
     "instructions": [
       "Appoggia un piede su un box o panca stabile (altezza ginocchio o poco sotto).",
@@ -2948,6 +3251,7 @@
     "slug": "sissy_squat",
     "name": "Sissy Squat",
     "discipline": "bodyweight",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "bodyweight",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
@@ -2955,6 +3259,7 @@
     "secondary_muscles": [
       "abs"
     ],
+    "sub_muscles": [],
     "equipment": "bodyweight",
     "instructions": [
       "Tieniti a un supporto stabile con una mano (o usa l'apposita panca Sissy Squat).",
@@ -2977,6 +3282,7 @@
     "slug": "pistol_squat",
     "name": "Pistol Squat (Squat su Una Gamba)",
     "discipline": "bodyweight",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "bodyweight",
     "dumbbell_weight_mode": null,
     "is_unilateral": true,
@@ -2985,6 +3291,7 @@
       "glutes",
       "abs"
     ],
+    "sub_muscles": [],
     "equipment": "bodyweight",
     "instructions": [
       "In equilibrio su una gamba, distendi l'altra gamba dritta davanti a te.",
@@ -3006,6 +3313,7 @@
     "slug": "wall_sit",
     "name": "Wall Sit (Isometria al Muro)",
     "discipline": "bodyweight",
+    "training_type": "isometric",
     "tracking_mode": "timed",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
@@ -3013,6 +3321,7 @@
     "secondary_muscles": [
       "glutes"
     ],
+    "sub_muscles": [],
     "equipment": "bodyweight",
     "instructions": [
       "Appoggia tutta la schiena al muro e scivola giù fino a formare angoli di 90° a ginocchia e anche.",
@@ -3034,6 +3343,7 @@
     "slug": "barbell_romanian_deadlift",
     "name": "Stacco Rumeno con Bilanciere (RDL)",
     "discipline": "free_weights",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
@@ -3043,6 +3353,7 @@
       "lower_back",
       "forearms"
     ],
+    "sub_muscles": [],
     "equipment": "barbell",
     "instructions": [
       "Parti in piedi con il bilanciere in mano, piedi a larghezza bacino e ginocchia leggermente sbloccate.",
@@ -3065,6 +3376,7 @@
     "slug": "dumbbell_romanian_deadlift",
     "name": "Stacco Rumeno con Manubri (RDL)",
     "discipline": "free_weights",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "dumbbell",
     "dumbbell_weight_mode": "per_hand",
     "is_unilateral": false,
@@ -3073,6 +3385,7 @@
       "glutes",
       "lower_back"
     ],
+    "sub_muscles": [],
     "equipment": "dumbbell",
     "instructions": [
       "Tieni i manubri davanti o leggermente ai lati delle cosce con spalle depresse.",
@@ -3094,6 +3407,7 @@
     "slug": "single_leg_dumbbell_rdl",
     "name": "Stacco Rumeno Unilaterale con Manubrio",
     "discipline": "free_weights",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "dumbbell",
     "dumbbell_weight_mode": "per_hand",
     "is_unilateral": true,
@@ -3102,6 +3416,7 @@
       "glutes",
       "abs"
     ],
+    "sub_muscles": [],
     "equipment": "dumbbell",
     "instructions": [
       "In piedi su una gamba con ginocchio leggermente flesso, tieni il manubrio nella mano opposta (o entrambe).",
@@ -3124,6 +3439,7 @@
     "slug": "stiff_leg_deadlift",
     "name": "Stacco a Gambe Semitese",
     "discipline": "free_weights",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
@@ -3132,6 +3448,7 @@
       "glutes",
       "lower_back"
     ],
+    "sub_muscles": [],
     "equipment": "barbell",
     "instructions": [
       "Parti con il bilanciere da terra (o da rialzi bassi) con bacino più alto rispetto allo stacco classico.",
@@ -3153,6 +3470,7 @@
     "slug": "barbell_good_morning",
     "name": "Good Morning con Bilanciere",
     "discipline": "free_weights",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
@@ -3161,6 +3479,7 @@
       "lower_back",
       "glutes"
     ],
+    "sub_muscles": [],
     "equipment": "barbell",
     "instructions": [
       "Posiziona il bilanciere sui trapezi come nello squat, dentro al rack con barre di sicurezza.",
@@ -3182,6 +3501,7 @@
     "slug": "lying_leg_curl",
     "name": "Leg Curl Sdraiato (Prone)",
     "discipline": "machines_cables",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
@@ -3189,6 +3509,7 @@
     "secondary_muscles": [
       "calves"
     ],
+    "sub_muscles": [],
     "equipment": "machine",
     "instructions": [
       "Sdraiati prono allineando le ginocchia al perno della macchina e il rullo dietro le caviglie.",
@@ -3211,6 +3532,7 @@
     "slug": "seated_leg_curl",
     "name": "Leg Curl Seduto",
     "discipline": "machines_cables",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
@@ -3218,6 +3540,7 @@
     "secondary_muscles": [
       "calves"
     ],
+    "sub_muscles": [],
     "equipment": "machine",
     "instructions": [
       "Regola lo schienale e blocca bene il cuscinetto sopra le cosce per immobilizzare le gambe.",
@@ -3240,11 +3563,13 @@
     "slug": "standing_single_leg_curl",
     "name": "Leg Curl in Piedi Unilaterale",
     "discipline": "machines_cables",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": true,
     "primary_muscle": "hamstrings",
     "secondary_muscles": [],
+    "sub_muscles": [],
     "equipment": "machine",
     "instructions": [
       "Appoggia la coscia sul supporto della macchina con il ginocchio allineato al perno.",
@@ -3266,6 +3591,7 @@
     "slug": "nordic_hamstring_curl",
     "name": "Nordic Hamstring Curl",
     "discipline": "bodyweight",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "bodyweight",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
@@ -3274,6 +3600,7 @@
       "glutes",
       "abs"
     ],
+    "sub_muscles": [],
     "equipment": "bodyweight",
     "instructions": [
       "Inginocchiati su un tappetino bloccando saldamente le caviglie sotto un supporto o con un partner.",
@@ -3296,6 +3623,7 @@
     "slug": "barbell_hip_thrust",
     "name": "Hip Thrust con Bilanciere",
     "discipline": "free_weights",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
@@ -3304,6 +3632,7 @@
       "hamstrings",
       "quads"
     ],
+    "sub_muscles": [],
     "equipment": "barbell",
     "instructions": [
       "Appoggia la parte bassa delle scapole su una panca stabile e posiziona il bilanciere (con pad) sulla piega dell'anca.",
@@ -3326,6 +3655,7 @@
     "slug": "hip_thrust_machine",
     "name": "Hip Thrust Macchina (Glute Drive)",
     "discipline": "machines_cables",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
@@ -3334,6 +3664,7 @@
       "hamstrings",
       "quads"
     ],
+    "sub_muscles": [],
     "equipment": "machine",
     "instructions": [
       "Siediti, allaccia la cintura o posiziona il supporto sull'anca e pianta i piedi sulla pedana.",
@@ -3355,6 +3686,7 @@
     "slug": "glute_bridge_barbell",
     "name": "Glute Bridge a Terra con Bilanciere",
     "discipline": "free_weights",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
@@ -3362,6 +3694,7 @@
     "secondary_muscles": [
       "hamstrings"
     ],
+    "sub_muscles": [],
     "equipment": "barbell",
     "instructions": [
       "Sdraiati supino a terra con ginocchia piegate e bilanciere (con pad) sopra le anche.",
@@ -3383,6 +3716,7 @@
     "slug": "cable_glute_kickback",
     "name": "Slanci Glutei al Cavo (Cable Kickback)",
     "discipline": "machines_cables",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": true,
@@ -3390,6 +3724,7 @@
     "secondary_muscles": [
       "hamstrings"
     ],
+    "sub_muscles": [],
     "equipment": "cable",
     "instructions": [
       "Indossa la cavigliera collegata al cavo basso e appoggia le mani alla struttura inclinando leggermente il busto.",
@@ -3412,6 +3747,7 @@
     "slug": "cable_pull_through",
     "name": "Cable Pull-Through",
     "discipline": "machines_cables",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
@@ -3420,6 +3756,7 @@
       "hamstrings",
       "lower_back"
     ],
+    "sub_muscles": [],
     "equipment": "cable",
     "instructions": [
       "Aggancia la corda al cavo basso, mettiti di spalle alla torre con la corda tra le gambe.",
@@ -3441,6 +3778,7 @@
     "slug": "kettlebell_swing",
     "name": "Kettlebell Swing (Russo)",
     "discipline": "free_weights",
+    "training_type": "plyometrics_power",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
@@ -3448,9 +3786,9 @@
     "secondary_muscles": [
       "hamstrings",
       "lower_back",
-      "abs",
-      "cardio_full"
+      "abs"
     ],
+    "sub_muscles": [],
     "equipment": "kettlebell",
     "instructions": [
       "Piedi leggermente oltre le spalle, impugna il kettlebell a due mani e portalo tra le cosce piegando le anche.",
@@ -3472,6 +3810,7 @@
     "slug": "glute_focused_hyperextension",
     "name": "Hyperextension a 45° (Focus Glutei)",
     "discipline": "bodyweight",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "bodyweight",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
@@ -3480,6 +3819,7 @@
       "hamstrings",
       "lower_back"
     ],
+    "sub_muscles": [],
     "equipment": "machine",
     "instructions": [
       "Posiziona il cuscinetto basso sotto le anche e ruota leggermente le punte dei piedi in fuori.",
@@ -3501,11 +3841,13 @@
     "slug": "frog_pump",
     "name": "Frog Pump",
     "discipline": "bodyweight",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "bodyweight",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
     "primary_muscle": "glutes",
     "secondary_muscles": [],
+    "sub_muscles": [],
     "equipment": "bodyweight",
     "instructions": [
       "Sdraiati supino, unisci le piante dei piedi tra loro lasciando aprire le ginocchia verso l'esterno.",
@@ -3527,6 +3869,7 @@
     "slug": "reverse_hyperextension",
     "name": "Reverse Hyperextension",
     "discipline": "machines_cables",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
@@ -3535,6 +3878,7 @@
       "hamstrings",
       "lower_back"
     ],
+    "sub_muscles": [],
     "equipment": "machine",
     "instructions": [
       "Sdraiati prono sulla panca della macchina con le gambe penzoloni e le caviglie nei cinturini.",
@@ -3556,11 +3900,13 @@
     "slug": "standing_calf_raise_machine",
     "name": "Calf in Piedi alla Macchina",
     "discipline": "machines_cables",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
     "primary_muscle": "calves",
     "secondary_muscles": [],
+    "sub_muscles": [],
     "equipment": "machine",
     "instructions": [
       "Appoggia gli avampiedi sul gradino e le spalle sotto i cuscinetti con ginocchia quasi distese.",
@@ -3582,11 +3928,13 @@
     "slug": "seated_calf_raise",
     "name": "Calf Seduto alla Macchina",
     "discipline": "machines_cables",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
     "primary_muscle": "calves",
     "secondary_muscles": [],
+    "sub_muscles": [],
     "equipment": "machine",
     "instructions": [
       "Siediti, blocca il cuscinetto appena sopra le ginocchia e appoggia gli avampiedi sulla pedana.",
@@ -3608,11 +3956,13 @@
     "slug": "leg_press_calf_raise",
     "name": "Calf alla Leg Press",
     "discipline": "machines_cables",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
     "primary_muscle": "calves",
     "secondary_muscles": [],
+    "sub_muscles": [],
     "equipment": "machine",
     "instructions": [
       "Posiziona solo gli avampiedi sul bordo inferiore della pedana con gambe quasi tese (non bloccate).",
@@ -3634,12 +3984,14 @@
     "slug": "smith_calf_raise",
     "name": "Calf in Piedi al Multipower",
     "discipline": "machines_cables",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
     "primary_muscle": "calves",
     "secondary_muscles": [],
-    "equipment": "machine",
+    "sub_muscles": [],
+    "equipment": "smith_machine",
     "instructions": [
       "Posiziona uno step stabile sotto la barra del Multipower e appoggia il bilanciere sui trapezi.",
       "Appoggia gli avampiedi sul bordo dello step lasciando scendere lentamente i talloni in pieno allungamento.",
@@ -3660,11 +4012,13 @@
     "slug": "single_leg_dumbbell_calf_raise",
     "name": "Calf Unilaterale su Gradino con Manubrio",
     "discipline": "free_weights",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "dumbbell",
     "dumbbell_weight_mode": "per_hand",
     "is_unilateral": true,
     "primary_muscle": "calves",
     "secondary_muscles": [],
+    "sub_muscles": [],
     "equipment": "dumbbell",
     "instructions": [
       "Sali su un gradino con un solo avampiede, tenendo un manubrio dallo stesso lato e l'altra mano su un appoggio.",
@@ -3686,11 +4040,13 @@
     "slug": "hip_adduction_machine",
     "name": "Adductor Machine (Adduttori)",
     "discipline": "machines_cables",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
     "primary_muscle": "adductors",
     "secondary_muscles": [],
+    "sub_muscles": [],
     "equipment": "machine",
     "instructions": [
       "Regola l'apertura iniziale in base alla tua mobilità senza forzare.",
@@ -3712,6 +4068,7 @@
     "slug": "hip_abduction_machine",
     "name": "Abductor Machine (Abduttori / Medio Gluteo)",
     "discipline": "machines_cables",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
@@ -3719,6 +4076,7 @@
     "secondary_muscles": [
       "glutes"
     ],
+    "sub_muscles": [],
     "equipment": "machine",
     "instructions": [
       "Siediti con schiena appoggiata (o leggermente inclinata in avanti) e cuscinetti all'esterno delle ginocchia.",
@@ -3740,13 +4098,16 @@
     "slug": "copenhagen_plank",
     "name": "Copenhagen Plank (Adduttori Isometrico)",
     "discipline": "bodyweight",
+    "training_type": "isometric",
     "tracking_mode": "timed",
     "dumbbell_weight_mode": null,
     "is_unilateral": true,
     "primary_muscle": "adductors",
     "secondary_muscles": [
-      "obliques",
       "abs"
+    ],
+    "sub_muscles": [
+      "obliqui"
     ],
     "equipment": "bodyweight",
     "instructions": [
@@ -3769,11 +4130,15 @@
     "slug": "tibialis_raise",
     "name": "Tibialis Raise al Muro",
     "discipline": "bodyweight",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "bodyweight",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
     "primary_muscle": "calves",
     "secondary_muscles": [],
+    "sub_muscles": [
+      "tibiale_anteriore"
+    ],
     "equipment": "bodyweight",
     "instructions": [
       "Appoggia la schiena al muro con i piedi avanzati di circa 40–60 cm e gambe tese.",
@@ -3795,12 +4160,14 @@
     "slug": "cable_crunch",
     "name": "Crunch al Cavo Alto (In Ginocchio)",
     "discipline": "core_mobility",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
     "primary_muscle": "abs",
-    "secondary_muscles": [
-      "obliques"
+    "secondary_muscles": [],
+    "sub_muscles": [
+      "obliqui"
     ],
     "equipment": "cable",
     "instructions": [
@@ -3823,13 +4190,16 @@
     "slug": "hanging_leg_raise",
     "name": "Hanging Leg Raise (Alzate Gambe alla Sbarra)",
     "discipline": "core_mobility",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "bodyweight",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
     "primary_muscle": "abs",
     "secondary_muscles": [
-      "forearms",
-      "obliques"
+      "forearms"
+    ],
+    "sub_muscles": [
+      "obliqui"
     ],
     "equipment": "bodyweight",
     "instructions": [
@@ -3852,12 +4222,14 @@
     "slug": "hanging_knee_raise",
     "name": "Alzate Ginocchia alla Sbarra / Parallele",
     "discipline": "core_mobility",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "bodyweight",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
     "primary_muscle": "abs",
-    "secondary_muscles": [
-      "obliques"
+    "secondary_muscles": [],
+    "sub_muscles": [
+      "obliqui"
     ],
     "equipment": "bodyweight",
     "instructions": [
@@ -3880,13 +4252,17 @@
     "slug": "ab_wheel_rollout",
     "name": "Ab Wheel Rollout (Ruota Addominali)",
     "discipline": "core_mobility",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "bodyweight",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
     "primary_muscle": "abs",
     "secondary_muscles": [
       "back_lats",
-      "shoulders_front"
+      "shoulders"
+    ],
+    "sub_muscles": [
+      "deltoide_anteriore"
     ],
     "equipment": "other",
     "instructions": [
@@ -3909,11 +4285,13 @@
     "slug": "machine_ab_crunch",
     "name": "Crunch alla Macchina",
     "discipline": "core_mobility",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
     "primary_muscle": "abs",
     "secondary_muscles": [],
+    "sub_muscles": [],
     "equipment": "machine",
     "instructions": [
       "Siediti, blocca piedi e maniglie e arrotonda il busto verso le ginocchia.",
@@ -3935,11 +4313,13 @@
     "slug": "decline_sit_up",
     "name": "Crunch / Sit-Up su Panca Declinata",
     "discipline": "core_mobility",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "bodyweight",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
     "primary_muscle": "abs",
     "secondary_muscles": [],
+    "sub_muscles": [],
     "equipment": "bodyweight",
     "instructions": [
       "Blocca le caviglie sui rulli della panca declinata con mani al petto o dietro la nuca senza tirare il collo.",
@@ -3961,14 +4341,18 @@
     "slug": "plank",
     "name": "Plank Isometrico sugli Avambracci",
     "discipline": "core_mobility",
+    "training_type": "isometric",
     "tracking_mode": "timed",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
     "primary_muscle": "abs",
     "secondary_muscles": [
-      "obliques",
       "glutes",
-      "shoulders_front"
+      "shoulders"
+    ],
+    "sub_muscles": [
+      "obliqui",
+      "deltoide_anteriore"
     ],
     "equipment": "bodyweight",
     "instructions": [
@@ -3991,13 +4375,16 @@
     "slug": "side_plank",
     "name": "Side Plank (Plank Laterale)",
     "discipline": "core_mobility",
+    "training_type": "isometric",
     "tracking_mode": "timed",
     "dumbbell_weight_mode": null,
     "is_unilateral": true,
-    "primary_muscle": "obliques",
+    "primary_muscle": "abs",
     "secondary_muscles": [
-      "abs",
       "abductors"
+    ],
+    "sub_muscles": [
+      "obliqui"
     ],
     "equipment": "bodyweight",
     "instructions": [
@@ -4020,12 +4407,14 @@
     "slug": "pallof_press",
     "name": "Pallof Press al Cavo (Anti-Rotazione)",
     "discipline": "core_mobility",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": true,
-    "primary_muscle": "obliques",
-    "secondary_muscles": [
-      "abs"
+    "primary_muscle": "abs",
+    "secondary_muscles": [],
+    "sub_muscles": [
+      "obliqui"
     ],
     "equipment": "cable",
     "instructions": [
@@ -4048,13 +4437,17 @@
     "slug": "cable_woodchopper",
     "name": "Woodchopper al Cavo (Rotazioni Core)",
     "discipline": "core_mobility",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "strength",
     "dumbbell_weight_mode": null,
     "is_unilateral": true,
-    "primary_muscle": "obliques",
+    "primary_muscle": "abs",
     "secondary_muscles": [
-      "abs",
-      "shoulders_front"
+      "shoulders"
+    ],
+    "sub_muscles": [
+      "obliqui",
+      "deltoide_anteriore"
     ],
     "equipment": "cable",
     "instructions": [
@@ -4077,12 +4470,14 @@
     "slug": "dead_bug",
     "name": "Dead Bug",
     "discipline": "core_mobility",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "bodyweight",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
     "primary_muscle": "abs",
-    "secondary_muscles": [
-      "obliques"
+    "secondary_muscles": [],
+    "sub_muscles": [
+      "obliqui"
     ],
     "equipment": "bodyweight",
     "instructions": [
@@ -4106,6 +4501,7 @@
     "slug": "hollow_body_hold",
     "name": "Hollow Body Hold",
     "discipline": "core_mobility",
+    "training_type": "isometric",
     "tracking_mode": "timed",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
@@ -4113,6 +4509,7 @@
     "secondary_muscles": [
       "quads"
     ],
+    "sub_muscles": [],
     "equipment": "bodyweight",
     "instructions": [
       "Sdraiati supino, schiaccia bene i lombari a terra e solleva spalle e gambe tese di qualche centimetro.",
@@ -4134,12 +4531,14 @@
     "slug": "russian_twist",
     "name": "Russian Twist",
     "discipline": "core_mobility",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "bodyweight",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
-    "primary_muscle": "obliques",
-    "secondary_muscles": [
-      "abs"
+    "primary_muscle": "abs",
+    "secondary_muscles": [],
+    "sub_muscles": [
+      "obliqui"
     ],
     "equipment": "bodyweight",
     "instructions": [
@@ -4162,15 +4561,18 @@
     "slug": "farmer_walk",
     "name": "Farmer's Walk (Camminata del Contadino)",
     "discipline": "core_mobility",
+    "training_type": "strength_hypertrophy",
     "tracking_mode": "timed",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
     "primary_muscle": "forearms",
     "secondary_muscles": [
       "abs",
-      "obliques",
       "back_upper",
       "glutes"
+    ],
+    "sub_muscles": [
+      "obliqui"
     ],
     "equipment": "dumbbell",
     "instructions": [
@@ -4193,13 +4595,17 @@
     "slug": "thoracic_mobility_open_book",
     "name": "Mobilità Toracica (Open Book)",
     "discipline": "core_mobility",
+    "training_type": "mobility_stretching",
     "tracking_mode": "bodyweight",
     "dumbbell_weight_mode": null,
     "is_unilateral": true,
     "primary_muscle": "back_upper",
     "secondary_muscles": [
       "chest",
-      "obliques"
+      "abs"
+    ],
+    "sub_muscles": [
+      "obliqui"
     ],
     "equipment": "bodyweight",
     "instructions": [
@@ -4222,15 +4628,17 @@
     "slug": "treadmill_run",
     "name": "Corsa su Tapis Roulant",
     "discipline": "cardio",
+    "training_type": "cardio",
     "tracking_mode": "cardio",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
-    "primary_muscle": "cardio_full",
+    "primary_muscle": "full_body",
     "secondary_muscles": [
       "quads",
       "hamstrings",
       "calves"
     ],
+    "sub_muscles": [],
     "equipment": "cardio_machine",
     "instructions": [
       "Imposta una pendenza minima dell'1% per simulare la resistenza dell'aria all'aperto.",
@@ -4252,15 +4660,17 @@
     "slug": "treadmill_incline_walk",
     "name": "Camminata in Salita (Tapis Roulant)",
     "discipline": "cardio",
+    "training_type": "cardio",
     "tracking_mode": "cardio",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
-    "primary_muscle": "cardio_full",
+    "primary_muscle": "glutes",
     "secondary_muscles": [
-      "glutes",
-      "calves",
-      "hamstrings"
+      "quads",
+      "hamstrings",
+      "calves"
     ],
+    "sub_muscles": [],
     "equipment": "cardio_machine",
     "instructions": [
       "Imposta una pendenza medio-alta (es. 8–12%) e una velocità sostenibile (4–5.5 km/h).",
@@ -4282,14 +4692,16 @@
     "slug": "stationary_bike",
     "name": "Cyclette / Bike Erg",
     "discipline": "cardio",
+    "training_type": "cardio",
     "tracking_mode": "cardio",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
-    "primary_muscle": "cardio_full",
+    "primary_muscle": "quads",
     "secondary_muscles": [
-      "quads",
-      "calves"
+      "calves",
+      "glutes"
     ],
+    "sub_muscles": [],
     "equipment": "cardio_machine",
     "instructions": [
       "Regola l'altezza della sella in modo che nel punto inferiore del pedale il ginocchio resti leggermente flesso.",
@@ -4311,6 +4723,7 @@
     "slug": "air_bike",
     "name": "Assault / Air Bike",
     "discipline": "cardio",
+    "training_type": "cardio",
     "tracking_mode": "cardio",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
@@ -4318,9 +4731,9 @@
     "secondary_muscles": [
       "quads",
       "chest",
-      "back_upper",
-      "cardio_full"
+      "back_upper"
     ],
+    "sub_muscles": [],
     "equipment": "cardio_machine",
     "instructions": [
       "Regola la sella correttamente e coordina spinta/tirata delle braccia con la pedalata.",
@@ -4342,6 +4755,7 @@
     "slug": "rowing_machine",
     "name": "Vogatore (Concept2 / Rowing)",
     "discipline": "cardio",
+    "training_type": "cardio",
     "tracking_mode": "cardio",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
@@ -4349,9 +4763,9 @@
     "secondary_muscles": [
       "back_lats",
       "quads",
-      "hamstrings",
-      "cardio_full"
+      "hamstrings"
     ],
+    "sub_muscles": [],
     "equipment": "cardio_machine",
     "instructions": [
       "Imposta il damper (resistenza aria) tra 3 e 5 per una sensazione realistica.",
@@ -4373,15 +4787,16 @@
     "slug": "stairmaster",
     "name": "StairMaster / Scala Mobile",
     "discipline": "cardio",
+    "training_type": "cardio",
     "tracking_mode": "cardio",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
-    "primary_muscle": "cardio_full",
+    "primary_muscle": "glutes",
     "secondary_muscles": [
-      "glutes",
       "quads",
       "calves"
     ],
+    "sub_muscles": [],
     "equipment": "cardio_machine",
     "instructions": [
       "Sali i gradini con postura eretta appoggiando tutta la pianta del piede.",
@@ -4403,14 +4818,18 @@
     "slug": "elliptical",
     "name": "Ellittica",
     "discipline": "cardio",
+    "training_type": "cardio",
     "tracking_mode": "cardio",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
-    "primary_muscle": "cardio_full",
+    "primary_muscle": "full_body",
     "secondary_muscles": [
       "quads",
       "glutes",
-      "shoulders_front"
+      "shoulders"
+    ],
+    "sub_muscles": [
+      "deltoide_anteriore"
     ],
     "equipment": "cardio_machine",
     "instructions": [
@@ -4433,6 +4852,7 @@
     "slug": "skierg",
     "name": "SkiErg",
     "discipline": "cardio",
+    "training_type": "cardio",
     "tracking_mode": "cardio",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
@@ -4440,9 +4860,9 @@
     "secondary_muscles": [
       "back_lats",
       "abs",
-      "triceps",
-      "cardio_full"
+      "triceps"
     ],
+    "sub_muscles": [],
     "equipment": "cardio_machine",
     "instructions": [
       "Posizionati davanti allo SkiErg, afferra le maniglie in alto e fletti leggermente le ginocchia.",
@@ -4464,13 +4884,17 @@
     "slug": "jump_rope",
     "name": "Salto con la Corda",
     "discipline": "cardio",
+    "training_type": "cardio",
     "tracking_mode": "timed",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
-    "primary_muscle": "cardio_full",
+    "primary_muscle": "calves",
     "secondary_muscles": [
-      "calves",
-      "shoulders_side"
+      "quads",
+      "shoulders"
+    ],
+    "sub_muscles": [
+      "deltoide_laterale"
     ],
     "equipment": "other",
     "instructions": [
@@ -4493,6 +4917,7 @@
     "slug": "sled_push",
     "name": "Sled Push (Spinta Slitta)",
     "discipline": "cardio",
+    "training_type": "cardio",
     "tracking_mode": "timed",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
@@ -4500,9 +4925,9 @@
     "secondary_muscles": [
       "quads",
       "glutes",
-      "calves",
-      "cardio_full"
+      "calves"
     ],
+    "sub_muscles": [],
     "equipment": "other",
     "instructions": [
       "Impugna i montanti della slitta (alti per velocità, bassi per forza) inclinando il corpo a 45°.",
@@ -4524,15 +4949,16 @@
     "slug": "sled_pull",
     "name": "Sled Pull (Traino Slitta Indietro)",
     "discipline": "cardio",
+    "training_type": "cardio",
     "tracking_mode": "timed",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
     "primary_muscle": "quads",
     "secondary_muscles": [
       "glutes",
-      "back_upper",
-      "cardio_full"
+      "back_upper"
     ],
+    "sub_muscles": [],
     "equipment": "other",
     "instructions": [
       "Collega una cinghia o corda alla slitta e cammina all'indietro a passi controllati.",
@@ -4554,15 +4980,18 @@
     "slug": "battle_ropes",
     "name": "Battle Ropes (Onde con Funi)",
     "discipline": "cardio",
+    "training_type": "cardio",
     "tracking_mode": "timed",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
     "primary_muscle": "full_body",
     "secondary_muscles": [
-      "shoulders_front",
+      "shoulders",
       "abs",
-      "forearms",
-      "cardio_full"
+      "forearms"
+    ],
+    "sub_muscles": [
+      "deltoide_anteriore"
     ],
     "equipment": "other",
     "instructions": [
@@ -4585,6 +5014,7 @@
     "slug": "burpees",
     "name": "Burpees",
     "discipline": "cardio",
+    "training_type": "cardio",
     "tracking_mode": "bodyweight",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
@@ -4592,9 +5022,9 @@
     "secondary_muscles": [
       "chest",
       "quads",
-      "abs",
-      "cardio_full"
+      "abs"
     ],
+    "sub_muscles": [],
     "equipment": "bodyweight",
     "instructions": [
       "Da in piedi scendi in accosciata appoggiando le mani a terra e salta indietro in posizione plank.",
@@ -4616,15 +5046,16 @@
     "slug": "box_jumps",
     "name": "Box Jump (Salti su Box)",
     "discipline": "cardio",
+    "training_type": "plyometrics_power",
     "tracking_mode": "bodyweight",
     "dumbbell_weight_mode": null,
     "is_unilateral": false,
     "primary_muscle": "quads",
     "secondary_muscles": [
       "glutes",
-      "calves",
-      "cardio_full"
+      "calves"
     ],
+    "sub_muscles": [],
     "equipment": "other",
     "instructions": [
       "Posiziona davanti a te un box stabile, carica leggermente le anche e porta le braccia indietro.",

@@ -378,9 +378,12 @@ export default function ExerciseDetailModal() {
         </View>
 
         <ScrollView
+          bounces={false}
+          alwaysBounceVertical={false}
+          overScrollMode="never"
           contentContainerStyle={[
             styles.scrollBody,
-            { paddingBottom: Math.max(insets.bottom, spacing.xl) + spacing.lg },
+            { paddingBottom: insets.bottom + 12 },
           ]}
           showsVerticalScrollIndicator={false}
         >

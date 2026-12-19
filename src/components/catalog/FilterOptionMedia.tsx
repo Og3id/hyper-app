@@ -6,7 +6,7 @@ import type { SFSymbol } from 'sf-symbols-typescript';
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import type { ExerciseFilterCategory } from '@/domain/exerciseFilters';
 import { useAppTheme } from '@/store/themeStore';
-import type { EquipmentKey, MuscleKey, TrackingMode } from '@/types/domain';
+import type { EquipmentKey, MuscleKey, TrainingTypeKey } from '@/types/domain';
 
 type VisualTone = 'neutral' | 'positive' | 'rest' | 'warning' | 'pr' | 'danger';
 
@@ -25,55 +25,75 @@ export const FILTER_OPTION_IMAGE_MAP: Readonly<
   Partial<Record<string, ImageSource>>
 > = {};
 
-const TYPE_VISUALS: Record<TrackingMode, OptionVisualSpec> = {
-  strength: {
+const TYPE_VISUALS: Record<TrainingTypeKey, OptionVisualSpec> = {
+  strength_hypertrophy: {
     primarySymbol: 'dumbbell.fill',
     tone: 'neutral',
-  },
-  dumbbell: {
-    primarySymbol: 'dumbbell',
-    badgeSymbol: '2.circle.fill',
-    tone: 'rest',
-  },
-  bodyweight: {
-    primarySymbol: 'figure.strengthtraining.functional',
-    tone: 'positive',
-  },
-  timed: {
-    primarySymbol: 'stopwatch.fill',
-    tone: 'warning',
   },
   cardio: {
     primarySymbol: 'figure.run',
     tone: 'danger',
   },
+  mobility_stretching: {
+    primarySymbol: 'figure.flexibility',
+    tone: 'positive',
+  },
+  plyometrics_power: {
+    primarySymbol: 'bolt.fill',
+    tone: 'pr',
+  },
+  isometric: {
+    primarySymbol: 'stopwatch.fill',
+    tone: 'warning',
+  },
+  olympic_weightlifting: {
+    primarySymbol: 'figure.strengthtraining.traditional',
+    tone: 'rest',
+  },
 };
 
 const EQUIPMENT_VISUALS: Record<EquipmentKey, OptionVisualSpec> = {
+  bodyweight: {
+    primarySymbol: 'figure.stand',
+    tone: 'positive',
+  },
   barbell: {
     primarySymbol: 'dumbbell.fill',
     badgeSymbol: 'minus',
     tone: 'neutral',
   },
+  ez_special_bar: {
+    primarySymbol: 'dumbbell.fill',
+    badgeSymbol: 'waveform.path',
+    tone: 'rest',
+  },
   dumbbell: {
     primarySymbol: 'dumbbell',
+    tone: 'rest',
+  },
+  cable: {
+    primarySymbol: 'arrow.up.and.down.circle.fill',
     tone: 'rest',
   },
   machine: {
     primarySymbol: 'slider.horizontal.3',
     tone: 'warning',
   },
-  cable: {
-    primarySymbol: 'arrow.up.and.down.circle.fill',
-    tone: 'rest',
-  },
-  bodyweight: {
-    primarySymbol: 'figure.stand',
-    tone: 'positive',
+  smith_machine: {
+    primarySymbol: 'square.grid.3x1.below.line.grid.1x2',
+    tone: 'warning',
   },
   kettlebell: {
     primarySymbol: 'scalemass.fill',
     tone: 'pr',
+  },
+  resistance_band: {
+    primarySymbol: 'waveform.path',
+    tone: 'positive',
+  },
+  suspension: {
+    primarySymbol: 'figure.climbing',
+    tone: 'positive',
   },
   cardio_machine: {
     primarySymbol: 'heart.circle.fill',
@@ -91,6 +111,14 @@ const MUSCLE_VISUALS: Record<MuscleKey, OptionVisualSpec> = {
     badgeSymbol: 'arrow.forward',
     tone: 'rest',
   },
+  shoulders: {
+    primarySymbol: 'arrow.up.forward.circle.fill',
+    tone: 'rest',
+  },
+  triceps: {
+    primarySymbol: 'bolt.circle.fill',
+    tone: 'rest',
+  },
   back_lats: {
     primarySymbol: 'figure.rower',
     tone: 'positive',
@@ -103,25 +131,9 @@ const MUSCLE_VISUALS: Record<MuscleKey, OptionVisualSpec> = {
     primarySymbol: 'figure.flexibility',
     tone: 'warning',
   },
-  shoulders_front: {
-    primarySymbol: 'arrow.up.forward.circle.fill',
-    tone: 'rest',
-  },
-  shoulders_side: {
-    primarySymbol: 'arrow.left.and.right.circle.fill',
-    tone: 'rest',
-  },
-  shoulders_rear: {
-    primarySymbol: 'arrow.uturn.backward.circle.fill',
-    tone: 'positive',
-  },
   biceps: {
     primarySymbol: 'figure.strengthtraining.traditional',
     tone: 'positive',
-  },
-  triceps: {
-    primarySymbol: 'bolt.circle.fill',
-    tone: 'rest',
   },
   forearms: {
     primarySymbol: 'hand.raised.fill',
@@ -139,6 +151,10 @@ const MUSCLE_VISUALS: Record<MuscleKey, OptionVisualSpec> = {
     primarySymbol: 'figure.highintensity.intervaltraining',
     tone: 'pr',
   },
+  calves: {
+    primarySymbol: 'shoeprints.fill',
+    tone: 'pr',
+  },
   adductors: {
     primarySymbol: 'arrow.right.and.line.vertical.and.arrow.left',
     tone: 'pr',
@@ -147,21 +163,13 @@ const MUSCLE_VISUALS: Record<MuscleKey, OptionVisualSpec> = {
     primarySymbol: 'arrow.left.and.line.vertical.and.arrow.right',
     tone: 'pr',
   },
-  calves: {
-    primarySymbol: 'shoeprints.fill',
-    tone: 'pr',
-  },
   abs: {
     primarySymbol: 'figure.core.training',
     tone: 'warning',
   },
-  obliques: {
-    primarySymbol: 'arrow.triangle.2.circlepath',
-    tone: 'warning',
-  },
-  cardio_full: {
-    primarySymbol: 'heart.fill',
-    tone: 'danger',
+  neck: {
+    primarySymbol: 'figure.mind.and.body',
+    tone: 'neutral',
   },
   full_body: {
     primarySymbol: 'figure.mixed.cardio',
@@ -174,7 +182,7 @@ function getVisualSpec(
   optionKey: string,
 ): OptionVisualSpec {
   if (category === 'type' && optionKey in TYPE_VISUALS) {
-    return TYPE_VISUALS[optionKey as TrackingMode];
+    return TYPE_VISUALS[optionKey as TrainingTypeKey];
   }
   if (category === 'equipment' && optionKey in EQUIPMENT_VISUALS) {
     return EQUIPMENT_VISUALS[optionKey as EquipmentKey];
