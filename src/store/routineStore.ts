@@ -15,6 +15,7 @@ import {
   renameFolder as renameFolderDb,
   reorderFolders as reorderFoldersDb,
   saveRoutine as saveRoutineDb,
+  updateRoutineFromSession as updateRoutineFromSessionDb,
 } from '@/db/repositories/routineRepository';
 import { createDefaultTargetSets } from '@/domain/routines';
 import type { WeightUnit } from '@/domain/units';
@@ -85,6 +86,11 @@ interface RoutineStoreState {
     sessionId: string,
     name: string,
     folderId?: string | null,
+  ) => RoutineDetail;
+  updateRoutineFromSession: (
+    routineId: string,
+    sessionId: string,
+    mode: 'targets_only' | 'full',
   ) => RoutineDetail;
 
   initEditorDraft: (editingId?: string, defaultFolderId?: string | null) => void;
@@ -240,6 +246,17 @@ export const useRoutineStore = create<RoutineStoreState>((set, get) => ({
       isHydrated: true,
     });
     return created;
+  },
+
+  updateRoutineFromSession: (routineId, sessionId, mode) => {
+    const updated = updateRoutineFromSessionDb(routineId, sessionId, mode);
+    const snapshot = fetchSnapshot();
+    set({
+      folders: snapshot.folders,
+      routines: snapshot.routines,
+      isHydrated: true,
+    });
+    return updated;
   },
 
   initEditorDraft: (editingId, defaultFolderId = null) => {

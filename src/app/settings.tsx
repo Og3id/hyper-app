@@ -46,10 +46,16 @@ import {
   formatRestDurationCompact,
   formatWeightInputDisplay,
 } from '@/domain/sessionTools';
-import { formatWeight, lbToKg, type WeightUnit } from '@/domain/units';
+import {
+  formatWeight,
+  lbToKg,
+  type DistanceUnit,
+  type WeightUnit,
+} from '@/domain/units';
 import {
   sanitizeDecimalInput,
   validateBodyWeightKg,
+  validateMyoRepRestSec,
   validateRestSec,
 } from '@/domain/validation';
 import {
@@ -91,6 +97,9 @@ const WORKING_REST_PRESETS_SEC: readonly number[] = [
 const WARMUP_REST_PRESETS_SEC: readonly number[] = [
   0, 15, 30, 45, 60, 75, 90, 120, 150, 180,
 ];
+const MYO_REP_REST_PRESETS_SEC: readonly number[] = [
+  5, 10, 15, 20, 25, 30, 45, 60,
+];
 const WARNING_OPTIONS: readonly {
   readonly value: RestWarningThresholdSec;
   readonly label: string;
@@ -100,7 +109,7 @@ const WARNING_OPTIONS: readonly {
   { value: 5, label: '5s' },
 ];
 
-type ActivePickerKind = 'defaultRest' | 'warmupRest' | null;
+type ActivePickerKind = 'defaultRest' | 'warmupRest' | 'myoRest' | null;
 type BusyDataAction = 'exportJson' | 'exportCsv' | 'importJson' | null;
 
 function buildRestOptions(
@@ -134,6 +143,7 @@ export default function SettingsScreen() {
 
   const settings = useSettingsStore((state) => state.settings);
   const setWeightUnit = useSettingsStore((state) => state.setWeightUnit);
+  const setDistanceUnit = useSettingsStore((state) => state.setDistanceUnit);
   const setUserBodyWeightKg = useSettingsStore(
     (state) => state.setUserBodyWeightKg,
   );
@@ -146,6 +156,9 @@ export default function SettingsScreen() {
   );
   const setDefaultWarmupRestSec = useSettingsStore(
     (state) => state.setDefaultWarmupRestSec,
+  );
+  const setMyoRepRestSeconds = useSettingsStore(
+    (state) => state.setMyoRepRestSeconds,
   );
   const setRestWarningSec = useSettingsStore(
     (state) => state.setRestWarningSec,
@@ -210,6 +223,13 @@ export default function SettingsScreen() {
     }
   };
 
+  const handleSetMyoRepRestSeconds = (value: number) => {
+    const check = validateMyoRepRestSec(value);
+    if (check.ok) {
+      setMyoRepRestSeconds(check.value);
+    }
+  };
+
   useEffect(() => {
     let mounted = true;
     AccessibilityInfo.isReduceMotionEnabled()
@@ -252,6 +272,7 @@ export default function SettingsScreen() {
   const drawerBottomOffset = 0;
 
   const weightUnit: WeightUnit = settings.weight_unit;
+  const distanceUnit: DistanceUnit = settings.distance_unit;
   const formattedBodyWeight =
     settings.user_bodyweight_kg !== null
       ? formatWeight(settings.user_bodyweight_kg, weightUnit, 1)
@@ -718,6 +739,72 @@ export default function SettingsScreen() {
                 style={[styles.divider, { backgroundColor: dividerColor }]}
               />
 
+              {/* Unità distanza cardio (km / mi) */}
+              <View style={styles.stackedBlock}>
+                <View style={styles.stackedHeader}>
+                  <Text style={[typography.body, { color: theme.text.primary }]}>
+                    Unità distanza
+                  </Text>
+                  <MonoText variant="caption" color={secondaryTextColor}>
+                    {distanceUnit.toUpperCase()}
+                  </MonoText>
+                </View>
+                <View
+                  style={[
+                    styles.segmentedTrack,
+                    {
+                      backgroundColor: subtleSurfaceBg,
+                      borderColor: subtleSurfaceBorder,
+                      borderWidth: theme.surface.borderWidth,
+                    },
+                  ]}
+                >
+                  {(['km', 'mi'] as const).map((unitOption) => {
+                    const selected = distanceUnit === unitOption;
+                    return (
+                      <Pressable
+                        key={unitOption}
+                        onPress={() => {
+                          triggerHapticIfEnabled(settings.haptics_enabled);
+                          setDistanceUnit(unitOption);
+                        }}
+                        accessibilityRole="radio"
+                        accessibilityState={{ selected }}
+                        accessibilityLabel={
+                          unitOption === 'km'
+                            ? 'Chilometri (km)'
+                            : 'Miglia (mi)'
+                        }
+                        style={[
+                          styles.segmentedButton,
+                          selected && {
+                            backgroundColor: theme.button.primaryBg,
+                          },
+                        ]}
+                      >
+                        <MonoText
+                          variant="caption"
+                          color={
+                            selected
+                              ? theme.button.primaryText
+                              : secondaryTextColor
+                          }
+                          style={styles.segmentLabelWeight}
+                        >
+                          {unitOption === 'km'
+                            ? 'Chilometri (km)'
+                            : 'Miglia (mi)'}
+                        </MonoText>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+
+              <View
+                style={[styles.divider, { backgroundColor: dividerColor }]}
+              />
+
               {/* Tara bilanciere predefinita */}
               <View style={styles.stackedBlock}>
                 <View style={styles.stackedHeader}>
@@ -907,6 +994,46 @@ export default function SettingsScreen() {
                       : formatRestDurationCompact(
                           settings.default_warmup_rest_sec,
                         )}
+                  </MonoText>
+                  <AppSymbol
+                    name="chevron.up.chevron.down"
+                    size={12}
+                    color={mutedTextColor}
+                    weight="semibold"
+                  />
+                </View>
+              </Pressable>
+
+              <View
+                style={[styles.divider, { backgroundColor: dividerColor }]}
+              />
+
+              {/* Micro-recupero Myo-reps */}
+              <Pressable
+                onPress={() => {
+                  triggerHapticIfEnabled(settings.haptics_enabled);
+                  setActivePicker('myoRest');
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Modifica micro-recupero Myo-reps"
+                style={({ pressed }) => [
+                  styles.settingRow,
+                  { opacity: pressed ? 0.72 : 1 },
+                ]}
+              >
+                <View style={styles.rowTextBlock}>
+                  <Text style={[typography.body, { color: theme.text.primary }]}>
+                    Micro-recupero Myo-reps
+                  </Text>
+                  <Text
+                    style={[typography.caption, { color: secondaryTextColor }]}
+                  >
+                    Timer automatico tra i mini-set Myo-reps (M)
+                  </Text>
+                </View>
+                <View style={styles.rowRightValue}>
+                  <MonoText variant="body" color={theme.text.primary}>
+                    {formatRestDurationCompact(settings.myo_rep_rest_sec)}
                   </MonoText>
                   <AppSymbol
                     name="chevron.up.chevron.down"
@@ -1310,6 +1437,23 @@ export default function SettingsScreen() {
         )}
         selectedValue={settings.default_warmup_rest_sec}
         onValueChange={handleSetWarmupRestSec}
+        onClose={() => setActivePicker(null)}
+        mono
+        extraBottomPadding={drawerBottomOffset}
+      />
+
+      {/* Wheel Picker: Myo-reps Micro-rest */}
+      <PickerDrawer
+        visible={activePicker === 'myoRest'}
+        title="Micro-recupero Myo-reps"
+        mode="wheel"
+        options={buildRestOptions(
+          MYO_REP_REST_PRESETS_SEC,
+          settings.myo_rep_rest_sec,
+          false,
+        )}
+        selectedValue={settings.myo_rep_rest_sec}
+        onValueChange={handleSetMyoRepRestSeconds}
         onClose={() => setActivePicker(null)}
         mono
         extraBottomPadding={drawerBottomOffset}

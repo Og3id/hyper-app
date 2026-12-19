@@ -130,6 +130,12 @@ export default function ActiveSessionScreen() {
   const lastFinishedSummary = useActiveSessionStore(
     (state) => state.lastFinishedSummary,
   );
+  const lastFinishedRoutineDiff = useActiveSessionStore(
+    (state) => state.lastFinishedRoutineDiff,
+  );
+  const lastFinishedRoutineName = useActiveSessionStore(
+    (state) => state.lastFinishedRoutineName,
+  );
 
   const setSessionScreenOpen = useActiveSessionStore(
     (state) => state.setSessionScreenOpen,
@@ -649,6 +655,41 @@ export default function ActiveSessionScreen() {
           ? error.message
           : 'Impossibile salvare questa sessione come seduta.';
       Alert.alert('Errore salvataggio seduta', msg);
+      return false;
+    }
+  };
+
+  const handleUpdateRoutineFromSession = (
+    summary: {
+      readonly id: string;
+      readonly templateDayId?: string | null;
+    },
+    mode: 'targets_only' | 'full',
+  ): boolean => {
+    if (!summary.templateDayId) {
+      return false;
+    }
+    try {
+      const updated = useRoutineStore
+        .getState()
+        .updateRoutineFromSession(summary.templateDayId, summary.id, mode);
+
+      useUiPreviewStore.getState().showToast({
+        title: 'Seduta aggiornata',
+        subtitle:
+          mode === 'targets_only'
+            ? `${updated.name} · Carichi e ripetizioni`
+            : `${updated.name} · Struttura e target`,
+        symbol: 'checkmark.circle.fill',
+        tone: 'positive',
+      });
+      return true;
+    } catch (error) {
+      const msg =
+        error instanceof Error
+          ? error.message
+          : 'Impossibile aggiornare la seduta originale.';
+      Alert.alert('Errore aggiornamento seduta', msg);
       return false;
     }
   };
@@ -1352,6 +1393,9 @@ export default function ActiveSessionScreen() {
       <SessionSummaryModal
         summary={lastFinishedSummary}
         weightUnit={globalWeightUnit}
+        routineDiff={lastFinishedRoutineDiff}
+        routineName={lastFinishedRoutineName}
+        onUpdateRoutine={handleUpdateRoutineFromSession}
         onSaveAsRoutine={handleSaveSessionAsRoutine}
         onClose={handleCloseSummary}
       />

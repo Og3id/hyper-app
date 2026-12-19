@@ -4,9 +4,11 @@ import { create } from 'zustand';
 
 import {
   deleteCompletedSession as deleteCompletedSessionDb,
+  getCompletedSessionDetail,
   getWeeklyMuscleVolume,
   updateCompletedSessionNotes as updateCompletedSessionNotesDb,
 } from '@/db/repositories/historyRepository';
+import { getRoutineById } from '@/db/repositories/routineRepository';
 import {
   addDropSetChild as addDropSetChildDb,
   addExercisesToSession,
@@ -65,6 +67,10 @@ import {
   evaluateSetPRs,
   type HistoricalBest,
 } from '@/domain/prs';
+import {
+  computeRoutineDiff,
+  type RoutineDiffResult,
+} from '@/domain/routineDiff';
 import { resolveDropClusterPendingState } from '@/domain/sessionTools';
 import {
   resolveExerciseWeightUnit,
@@ -165,7 +171,10 @@ interface ActiveSessionState {
   autoStartRest: boolean;
   hapticsEnabled: boolean;
   restWarningSec: number;
+  myoRepRestSeconds: number;
   lastFinishedSummary: CompletedSessionSummary | null;
+  lastFinishedRoutineDiff: RoutineDiffResult | null;
+  lastFinishedRoutineName: string | null;
 
   hydrateActiveSession: () => void;
   refreshHistorySummary: () => void;
@@ -673,7 +682,10 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
     autoStartRest: true,
     hapticsEnabled: true,
     restWarningSec: 3,
+    myoRepRestSeconds: 15,
     lastFinishedSummary: null,
+    lastFinishedRoutineDiff: null,
+    lastFinishedRoutineName: null,
 
     hydrateActiveSession: () => {
       const settings = useSettingsStore.getState().settings;
@@ -682,6 +694,7 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
       const autoStartRest = settings.auto_start_rest;
       const hapticsEnabled = settings.haptics_enabled;
       const restWarningSec = settings.rest_countdown_warning_sec;
+      const myoRepRestSeconds = settings.myo_rep_rest_sec;
       const defaultRestSec =
         settings.default_rest_sec > 0 ? settings.default_rest_sec : 120;
       const userBodyWeightKg =
@@ -708,6 +721,7 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
           autoStartRest,
           hapticsEnabled,
           restWarningSec,
+          myoRepRestSeconds,
         });
         return;
       }
@@ -749,6 +763,7 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
         autoStartRest,
         hapticsEnabled,
         restWarningSec,
+        myoRepRestSeconds,
       });
     },
 
@@ -781,6 +796,8 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
         metrics,
         userBodyWeightKg,
         lastFinishedSummary: null,
+        lastFinishedRoutineDiff: null,
+        lastFinishedRoutineName: null,
       });
 
       return hydrated.session;
@@ -800,6 +817,8 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
         metrics,
         userBodyWeightKg,
         lastFinishedSummary: null,
+        lastFinishedRoutineDiff: null,
+        lastFinishedRoutineName: null,
       });
 
       return hydrated.session;
@@ -819,6 +838,8 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
         metrics,
         userBodyWeightKg,
         lastFinishedSummary: null,
+        lastFinishedRoutineDiff: null,
+        lastFinishedRoutineName: null,
       });
 
       return hydrated.session;
@@ -1820,7 +1841,7 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
         setType: updatedSet.setType,
         restSec: updatedExerciseItem.restSec,
         warmupRestSec: effectiveWarmupRestSec,
-        myoRestSec: updatedExerciseItem.myoRestSec,
+        myoRestSec: state.myoRepRestSeconds,
         hasPendingDropChildren,
         supersetGroupId: updatedExerciseItem.supersetGroupId,
         currentExerciseId: updatedExerciseItem.id,
@@ -2082,6 +2103,20 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
       const weeklySummary = getWeeklyCompletedSummary();
       const weeklyMuscleVolume = getWeeklyMuscleVolume();
 
+      let lastFinishedRoutineDiff: RoutineDiffResult | null = null;
+      let lastFinishedRoutineName: string | null = null;
+      if (summary.templateDayId) {
+        const originRoutine = getRoutineById(summary.templateDayId);
+        const completedDetail = getCompletedSessionDetail(summary.id);
+        if (originRoutine && completedDetail) {
+          lastFinishedRoutineDiff = computeRoutineDiff(
+            originRoutine,
+            completedDetail,
+          );
+          lastFinishedRoutineName = originRoutine.name;
+        }
+      }
+
       const defaultRestSec =
         useSettingsStore.getState().settings.default_rest_sec || 120;
       cancelRestTimerNotification().catch(() => {});
@@ -2094,6 +2129,8 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
         weeklySummary,
         weeklyMuscleVolume,
         lastFinishedSummary: summary,
+        lastFinishedRoutineDiff,
+        lastFinishedRoutineName,
       });
 
       triggerNotificationHaptic(
@@ -2141,7 +2178,11 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
     },
 
     clearLastFinishedSummary: () => {
-      set({ lastFinishedSummary: null });
+      set({
+        lastFinishedSummary: null,
+        lastFinishedRoutineDiff: null,
+        lastFinishedRoutineName: null,
+      });
     },
 
     discardActiveSession: () => {
@@ -2159,6 +2200,8 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
         clock: createInitialClockState({ defaultTimerSec: defaultRestSec }),
         metrics: EMPTY_METRICS,
         lastFinishedSummary: null,
+        lastFinishedRoutineDiff: null,
+        lastFinishedRoutineName: null,
       });
     },
   };
@@ -2198,6 +2241,10 @@ useSettingsStore.subscribe((nextSettingsState, prevSettingsState) => {
   }
   if (sessionState.restWarningSec !== next.rest_countdown_warning_sec) {
     patch.restWarningSec = next.rest_countdown_warning_sec;
+    hasChanges = true;
+  }
+  if (sessionState.myoRepRestSeconds !== next.myo_rep_rest_sec) {
+    patch.myoRepRestSeconds = next.myo_rep_rest_sec;
     hasChanges = true;
   }
   if (sessionState.userBodyWeightKg !== effectiveBodyWeightKg) {

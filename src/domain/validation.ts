@@ -29,6 +29,7 @@ export const LIMITS = {
   distanceM: { min: 1, max: 500_000 },
   intensity: { min: 0, max: 1000 },
   restSec: { min: 0, max: 1800 },
+  myoRepRestSec: { min: 5, max: 60 },
   rir: { min: 0, max: 10 },
   exerciseName: { min: 2, max: 80 },
 } as const;
@@ -248,6 +249,17 @@ export function validateRestSec(raw: NumericInput): ValidationResult<number> {
   return validateRange(raw, {
     label: 'Recupero',
     ...LIMITS.restSec,
+    unit: 's',
+    integer: true,
+  });
+}
+
+export function validateMyoRepRestSec(
+  raw: NumericInput,
+): ValidationResult<number> {
+  return validateRange(raw, {
+    label: 'Micro-recupero Myo-reps',
+    ...LIMITS.myoRepRestSec,
     unit: 's',
     integer: true,
   });

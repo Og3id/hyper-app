@@ -1131,3 +1131,302 @@ export function createRoutineFromSession(
     exercises: exercisesPayload,
   });
 }
+
+function mapSessionSetsToTargetSets(
+  sourceSets: readonly SessionSetCopyRow[],
+): RoutineTargetSet[] {
+  const setIdMap = new Map<string, string>();
+  return sourceSets.map((s) => {
+    const freshId = generateUuidV4();
+    setIdMap.set(s.id, freshId);
+    return {
+      id: freshId,
+      setType: s.set_type as SetType,
+      side: s.side as Side,
+      parentSetId: s.parent_set_id
+        ? (setIdMap.get(s.parent_set_id) ?? null)
+        : null,
+      weightKg: s.weight_kg,
+      reps: s.reps,
+      repsMax: null,
+      rir: s.rir,
+      durationSec: s.duration_sec,
+      distanceM: s.distance_m,
+    };
+  });
+}
+
+/**
+ * Atomically updates an existing routine template from a completed session:
+ * - `targets_only`: updates target sets (weights, reps, duration, distance, working set count)
+ *   only on exercises already present in the routine, preserving exercise list, order, and warm-ups.
+ * - `full`: replaces exercises, order, supersets, and target sets to match the completed session.
+ */
+export function updateRoutineFromSession(
+  routineId: string,
+  sessionId: string,
+  mode: 'targets_only' | 'full',
+): RoutineDetail {
+  const db = getDatabase();
+  const nowMs = Date.now();
+
+  db.withTransactionSync(() => {
+    const existingDay = db.getFirstSync<{ id: string }>(
+      'SELECT id FROM template_days WHERE id = ?;',
+      [routineId],
+    );
+    if (!existingDay) {
+      throw new Error('Seduta originale non trovata.');
+    }
+
+    const sessionRow = db.getFirstSync<{ id: string }>(
+      `SELECT id
+       FROM workout_sessions
+       WHERE id = ?
+         AND status = 'completed';`,
+      [sessionId],
+    );
+    if (!sessionRow) {
+      throw new Error('Sessione completata non trovata.');
+    }
+
+    const existingTemplateExercises = db.getAllSync<TemplateExerciseRow>(
+      `SELECT *
+       FROM template_exercises
+       WHERE template_day_id = ?
+       ORDER BY sort_order ASC;`,
+      [routineId],
+    );
+
+    const sessionExerciseRows = db.getAllSync<SessionExerciseCopyRow>(
+      `SELECT
+         id,
+         exercise_id,
+         sort_order,
+         superset_group_id,
+         rest_sec,
+         warmup_rest_sec,
+         myo_rest_sec,
+         weight_unit_override,
+         notes,
+         is_skipped
+       FROM session_exercises
+       WHERE session_id = ?
+         AND is_skipped = 0
+       ORDER BY sort_order ASC;`,
+      [sessionId],
+    );
+
+    const setsBySessionExId = new Map<string, SessionSetCopyRow[]>();
+    for (const sEx of sessionExerciseRows) {
+      const sets = db.getAllSync<SessionSetCopyRow>(
+        `SELECT
+           id,
+           parent_set_id,
+           set_order,
+           set_type,
+           side,
+           weight_kg,
+           reps,
+           rir,
+           duration_sec,
+           distance_m,
+           is_completed
+         FROM session_sets
+         WHERE session_exercise_id = ?
+         ORDER BY set_order ASC;`,
+        [sEx.id],
+      );
+      setsBySessionExId.set(sEx.id, sets);
+    }
+
+    if (mode === 'targets_only') {
+      const sessionBuckets = new Map<string, SessionExerciseCopyRow[]>();
+      for (const sEx of sessionExerciseRows) {
+        const bucket = sessionBuckets.get(sEx.exercise_id);
+        if (bucket) {
+          bucket.push(sEx);
+        } else {
+          sessionBuckets.set(sEx.exercise_id, [sEx]);
+        }
+      }
+
+      const consumedIndex = new Map<string, number>();
+
+      for (const tEx of existingTemplateExercises) {
+        const bucket = sessionBuckets.get(tEx.exercise_id);
+        const idx = consumedIndex.get(tEx.exercise_id) ?? 0;
+        if (!bucket || idx >= bucket.length) {
+          continue;
+        }
+        consumedIndex.set(tEx.exercise_id, idx + 1);
+        const matchedSessionEx = bucket[idx];
+
+        const allSessionSets = setsBySessionExId.get(matchedSessionEx.id) ?? [];
+        const completedWorkingSets = allSessionSets.filter(
+          (s) => s.is_completed === 1 && s.set_type !== 'W',
+        );
+        const fallbackWorkingSets =
+          completedWorkingSets.length > 0
+            ? completedWorkingSets
+            : allSessionSets.filter((s) => s.set_type !== 'W');
+
+        if (fallbackWorkingSets.length === 0) {
+          continue;
+        }
+
+        const existingTargetSets = parseTargetSetsJson(
+          tEx.target_sets_json,
+          tEx.id,
+        );
+        const preservedWarmups = existingTargetSets.filter(
+          (s) => s.setType === 'W',
+        );
+        const updatedWorkingTargets =
+          mapSessionSetsToTargetSets(fallbackWorkingSets);
+        const mergedTargetSets = [
+          ...preservedWarmups,
+          ...updatedWorkingTargets,
+        ];
+
+        db.runSync(
+          `UPDATE template_exercises
+           SET target_sets_json = ?
+           WHERE id = ?;`,
+          [serializeTargetSetsJson(mergedTargetSets), tEx.id],
+        );
+      }
+
+      db.runSync(
+        `UPDATE template_days
+         SET updated_at_ms = ?
+         WHERE id = ?;`,
+        [nowMs, routineId],
+      );
+      return;
+    }
+
+    // mode === 'full'
+    const existingNotesByExerciseId = new Map<string, string | null>();
+    for (const tEx of existingTemplateExercises) {
+      if (
+        !existingNotesByExerciseId.has(tEx.exercise_id) &&
+        tEx.recurring_notes
+      ) {
+        existingNotesByExerciseId.set(tEx.exercise_id, tEx.recurring_notes);
+      }
+    }
+
+    db.runSync('DELETE FROM template_exercises WHERE template_day_id = ?;', [
+      routineId,
+    ]);
+
+    const supersetCounts = new Map<string, number>();
+    for (const sEx of sessionExerciseRows) {
+      if (sEx.superset_group_id) {
+        supersetCounts.set(
+          sEx.superset_group_id,
+          (supersetCounts.get(sEx.superset_group_id) ?? 0) + 1,
+        );
+      }
+    }
+
+    const supersetMap = new Map<string, string>();
+    let insertOrder = 0;
+
+    for (const sEx of sessionExerciseRows) {
+      const exerciseMeta = getExerciseById(sEx.exercise_id);
+      if (!exerciseMeta) {
+        continue;
+      }
+
+      const allSets = setsBySessionExId.get(sEx.id) ?? [];
+      const completedSets = allSets.filter((s) => s.is_completed === 1);
+      const sourceSets = completedSets.length > 0 ? completedSets : allSets;
+      const targetSets = mapSessionSetsToTargetSets(sourceSets);
+
+      if (targetSets.length === 0) {
+        targetSets.push({
+          id: generateUuidV4(),
+          setType: 'N',
+          side: exerciseMeta.isUnilateral ? 'left' : 'both',
+          parentSetId: null,
+          weightKg: null,
+          reps:
+            exerciseMeta.trackingMode === 'timed' ||
+            exerciseMeta.trackingMode === 'cardio'
+              ? null
+              : 10,
+          repsMax: null,
+          rir: null,
+          durationSec: exerciseMeta.trackingMode === 'timed' ? 45 : null,
+          distanceM: null,
+        });
+      }
+
+      let mappedSuperset: string | null = null;
+      if (
+        sEx.superset_group_id &&
+        (supersetCounts.get(sEx.superset_group_id) ?? 0) >= 2
+      ) {
+        const existingMapped = supersetMap.get(sEx.superset_group_id);
+        if (existingMapped) {
+          mappedSuperset = existingMapped;
+        } else {
+          const fresh = generateUuidV4();
+          supersetMap.set(sEx.superset_group_id, fresh);
+          mappedSuperset = fresh;
+        }
+      }
+
+      const notes =
+        sEx.notes && sEx.notes.trim().length > 0
+          ? sEx.notes.trim()
+          : (existingNotesByExerciseId.get(sEx.exercise_id) ?? null);
+
+      db.runSync(
+        `INSERT INTO template_exercises (
+          id,
+          template_day_id,
+          exercise_id,
+          sort_order,
+          superset_group_id,
+          rest_sec,
+          warmup_rest_sec,
+          myo_rest_sec,
+          weight_unit_override,
+          recurring_notes,
+          target_sets_json
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
+        [
+          generateUuidV4(),
+          routineId,
+          exerciseMeta.id,
+          insertOrder,
+          mappedSuperset,
+          Math.max(0, Math.round(sEx.rest_sec)),
+          Math.max(0, Math.round(sEx.warmup_rest_sec)),
+          Math.max(0, Math.round(sEx.myo_rest_sec)),
+          normalizeUnitOverride(sEx.weight_unit_override),
+          notes,
+          serializeTargetSetsJson(targetSets),
+        ],
+      );
+
+      insertOrder += 1;
+    }
+
+    db.runSync(
+      `UPDATE template_days
+       SET updated_at_ms = ?
+       WHERE id = ?;`,
+      [nowMs, routineId],
+    );
+  });
+
+  const updated = getRoutineById(routineId);
+  if (!updated) {
+    throw new Error('Impossibile aggiornare la seduta.');
+  }
+  return updated;
+}

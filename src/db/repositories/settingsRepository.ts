@@ -44,6 +44,15 @@ function sanitizeSettingValue<K extends AppSettingKey>(
           ? Math.round(raw)
           : DEFAULT_APP_SETTINGS.default_warmup_rest_sec
       ) as AppSettingsMap[K];
+    case 'myo_rep_rest_sec':
+      return (
+        typeof raw === 'number' &&
+        Number.isFinite(raw) &&
+        raw >= 5 &&
+        raw <= 60
+          ? Math.round(raw)
+          : DEFAULT_APP_SETTINGS.myo_rep_rest_sec
+      ) as AppSettingsMap[K];
     case 'rest_countdown_warning_sec':
       return (
         raw === 0 || raw === 3 || raw === 5

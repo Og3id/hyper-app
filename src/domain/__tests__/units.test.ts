@@ -2,10 +2,13 @@ import { describe, expect, it } from 'vitest';
 
 import {
   LB_PER_KG,
+  distanceToMeters,
+  formatDistance,
   formatWeight,
   kgToLb,
   kmToMeters,
   lbToKg,
+  metersToDistance,
   metersToKm,
   metersToMi,
   miToMeters,
@@ -32,6 +35,23 @@ describe('units', () => {
     expect(kmToMeters(1.25)).toBe(1250);
     expect(miToMeters(1)).toBe(1609.34);
     expect(miToMeters(1, 3)).toBe(1609.344);
+  });
+
+  it('converts and formats distances cleanly for km and mi', () => {
+    expect(metersToDistance(5000, 'km')).toBe(5);
+    expect(metersToDistance(5000, 'mi')).toBe(3.11);
+    expect(metersToDistance(-100, 'km')).toBe(0);
+    expect(metersToDistance(Number.NaN, 'mi')).toBe(0);
+
+    expect(distanceToMeters(5, 'km')).toBe(5000);
+    expect(distanceToMeters(1, 'mi', 3)).toBe(1609.344);
+    expect(distanceToMeters(-2, 'mi')).toBe(0);
+
+    expect(formatDistance(5000, 'km')).toBe('5 km');
+    expect(formatDistance(1250, 'km')).toBe('1.25 km');
+    expect(formatDistance(5000, 'mi')).toBe('3.11 mi');
+    expect(formatDistance(1609.344, 'mi', 1)).toBe('1 mi');
+    expect(formatDistance(Number.NaN, 'km')).toBe('0 km');
   });
 
   it('eliminates floating-point drift, -0, and non-finite inputs in roundClean', () => {

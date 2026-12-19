@@ -5,6 +5,7 @@ import {
   setSetting,
 } from '@/db/repositories/settingsRepository';
 import { lbToKg, type DistanceUnit, type WeightUnit } from '@/domain/units';
+import { validateMyoRepRestSec } from '@/domain/validation';
 import { cancelRestTimerNotification } from '@/services/timerFeedback';
 import type { ThemeMode } from '@/theme/tokens';
 import {
@@ -41,6 +42,8 @@ function mapBarbellTareForUnit(currentTareKg: number, nextUnit: WeightUnit): num
 
 interface SettingsStoreState {
   settings: AppSettingsMap;
+  distanceUnit: DistanceUnit;
+  myoRepRestSeconds: number;
   isHydrated: boolean;
 
   hydrateSettings: () => AppSettingsMap;
@@ -59,6 +62,7 @@ interface SettingsStoreState {
   toggleAvailablePlateKg: (plateKg: number) => void;
   setDefaultRestSec: (sec: number) => void;
   setDefaultWarmupRestSec: (sec: number) => void;
+  setMyoRepRestSeconds: (sec: number) => void;
   setRestWarningSec: (sec: RestWarningThresholdSec) => void;
   setAutoStartRest: (enabled: boolean) => void;
   setHapticsEnabled: (enabled: boolean) => void;
@@ -86,7 +90,11 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => {
       ...get().settings,
       [key]: value,
     };
-    set({ settings: nextSettings });
+    set({
+      settings: nextSettings,
+      distanceUnit: nextSettings.distance_unit,
+      myoRepRestSeconds: nextSettings.myo_rep_rest_sec,
+    });
     try {
       setSetting(key, value);
     } catch {
@@ -96,16 +104,28 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => {
 
   return {
     settings: createDefaultSnapshot(),
+    distanceUnit: DEFAULT_APP_SETTINGS.distance_unit,
+    myoRepRestSeconds: DEFAULT_APP_SETTINGS.myo_rep_rest_sec,
     isHydrated: false,
 
     hydrateSettings: () => {
       try {
         const loaded = getAllSettings();
-        set({ settings: loaded, isHydrated: true });
+        set({
+          settings: loaded,
+          distanceUnit: loaded.distance_unit,
+          myoRepRestSeconds: loaded.myo_rep_rest_sec,
+          isHydrated: true,
+        });
         return loaded;
       } catch {
         const fallback = createDefaultSnapshot();
-        set({ settings: fallback, isHydrated: true });
+        set({
+          settings: fallback,
+          distanceUnit: fallback.distance_unit,
+          myoRepRestSeconds: fallback.myo_rep_rest_sec,
+          isHydrated: true,
+        });
         return fallback;
       }
     },
@@ -227,6 +247,17 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => {
         return;
       }
       persistAndSet('default_warmup_rest_sec', normalized);
+    },
+
+    setMyoRepRestSeconds: (sec) => {
+      const check = validateMyoRepRestSec(sec);
+      const normalized = check.ok
+        ? check.value
+        : DEFAULT_APP_SETTINGS.myo_rep_rest_sec;
+      if (get().settings.myo_rep_rest_sec === normalized) {
+        return;
+      }
+      persistAndSet('myo_rep_rest_sec', normalized);
     },
 
     setRestWarningSec: (sec) => {

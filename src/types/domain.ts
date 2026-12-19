@@ -198,6 +198,7 @@ export interface AppSettingsMap {
   user_bodyweight_kg: number | null;
   default_rest_sec: number;
   default_warmup_rest_sec: number;
+  myo_rep_rest_sec: number;
   beginner_guide_enabled: boolean;
   show_rir_column: boolean;
   auto_start_rest: boolean;
@@ -225,6 +226,7 @@ export const DEFAULT_APP_SETTINGS: AppSettingsMap = {
   user_bodyweight_kg: null,
   default_rest_sec: 120,
   default_warmup_rest_sec: 60,
+  myo_rep_rest_sec: 15,
   beginner_guide_enabled: true,
   show_rir_column: true,
   auto_start_rest: true,

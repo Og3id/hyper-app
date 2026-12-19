@@ -45,6 +45,37 @@ export function miToMeters(miles: number, decimals = 2): number {
   return roundClean(miles * METERS_PER_MILE, decimals);
 }
 
+export function metersToDistance(
+  meters: number,
+  unit: DistanceUnit,
+  decimals = 2,
+): number {
+  const safeMeters = Number.isFinite(meters) ? Math.max(0, meters) : 0;
+  return unit === 'mi'
+    ? metersToMi(safeMeters, decimals)
+    : metersToKm(safeMeters, decimals);
+}
+
+export function distanceToMeters(
+  distance: number,
+  unit: DistanceUnit,
+  decimals = 2,
+): number {
+  const safeDistance = Number.isFinite(distance) ? Math.max(0, distance) : 0;
+  return unit === 'mi'
+    ? miToMeters(safeDistance, decimals)
+    : kmToMeters(safeDistance, decimals);
+}
+
+export function formatDistance(
+  meters: number,
+  unit: DistanceUnit,
+  decimals = 2,
+): string {
+  const converted = metersToDistance(meters, unit, decimals);
+  return `${String(converted)} ${unit}`;
+}
+
 export function formatWeight(
   weightKg: number,
   unit: WeightUnit,
