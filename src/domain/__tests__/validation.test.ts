@@ -329,8 +329,8 @@ describe('compatibilità trackingMode + equipment', () => {
 describe('sanitizeSecondaryMuscles', () => {
   it('rimuove il primario e i duplicati', () => {
     expect(
-      sanitizeSecondaryMuscles('chest', ['chest', 'triceps', 'triceps', 'shoulders_front']),
-    ).toEqual(['triceps', 'shoulders_front']);
+      sanitizeSecondaryMuscles('chest', ['chest', 'triceps', 'triceps', 'shoulders']),
+    ).toEqual(['triceps', 'shoulders']);
   });
 });
 

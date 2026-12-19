@@ -14,12 +14,16 @@ import {
 import type { DomainTrackingMode } from './volume';
 
 export type DomainEquipment =
-  | 'barbell'
-  | 'dumbbell'
-  | 'machine'
-  | 'cable'
   | 'bodyweight'
+  | 'barbell'
+  | 'ez_special_bar'
+  | 'dumbbell'
+  | 'cable'
+  | 'machine'
+  | 'smith_machine'
   | 'kettlebell'
+  | 'resistance_band'
+  | 'suspension'
   | 'cardio_machine'
   | 'other';
 

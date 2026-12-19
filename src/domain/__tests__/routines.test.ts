@@ -171,7 +171,7 @@ describe('domain/routines', () => {
 
     it('orders top muscles by frequency and caps at limit', () => {
       const top = extractTopRoutineMuscles(
-        ['chest', 'triceps', 'chest', 'shoulders_front', 'triceps', 'chest'],
+        ['chest', 'triceps', 'chest', 'shoulders', 'triceps', 'chest'],
         2,
       );
       expect(top).toEqual(['chest', 'triceps']);
