@@ -330,6 +330,33 @@ export function LiquidGlassTimerDock({
         </View>
 
         {clock.mode === 'timer' ? (
+          <View
+            pointerEvents="none"
+            style={[
+              styles.progressTrack,
+              {
+                backgroundColor: theme.isDark
+                  ? 'rgba(255, 255, 255, 0.16)'
+                  : 'rgba(0, 0, 0, 0.12)',
+              },
+            ]}
+          >
+            <View
+              style={[
+                styles.progressFill,
+                {
+                  width: `${clampedProgressPct}%`,
+                  backgroundColor:
+                    dockTone === 'neutral'
+                      ? theme.text.primary
+                      : dockAccentColor,
+                },
+              ]}
+            />
+          </View>
+        ) : null}
+
+        {clock.mode === 'timer' ? (
           <View style={styles.controlsRow}>
             <LiquidGlassButton
               variant="compact"
@@ -422,31 +449,6 @@ export function LiquidGlassTimerDock({
           </View>
         )}
       </View>
-
-      {clock.mode === 'timer' ? (
-        <View
-          pointerEvents="none"
-          style={[
-            styles.progressTrack,
-            {
-              backgroundColor: theme.isDark
-                ? 'rgba(255, 255, 255, 0.12)'
-                : '#E2E8F0',
-            },
-          ]}
-        >
-          <View
-            style={[
-              styles.progressFill,
-              {
-                width: `${clampedProgressPct}%`,
-                backgroundColor:
-                  dockTone === 'neutral' ? theme.text.primary : dockAccentColor,
-              },
-            ]}
-          />
-        </View>
-      ) : null}
     </View>
   );
 
@@ -530,12 +532,12 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   dockInner: {
-    paddingHorizontal: spacing.md,
     paddingTop: spacing.xs + 2,
-    paddingBottom: spacing.sm + 6,
+    paddingBottom: spacing.sm + 2,
     gap: spacing.xs + 2,
   },
   topBarRow: {
+    paddingHorizontal: spacing.md,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -574,6 +576,7 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   controlsRow: {
+    paddingHorizontal: spacing.md,
     minHeight: touchTargets.sessionControl,
     flexDirection: 'row',
     alignItems: 'center',
@@ -594,10 +597,8 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   progressTrack: {
-    position: 'absolute',
     left: 0,
     right: 0,
-    bottom: 0,
     width: '100%',
     height: 5,
     overflow: 'hidden',

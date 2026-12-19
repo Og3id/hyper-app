@@ -28,6 +28,7 @@ import { normalizeReorderedExercises } from '@/domain/sessionReorder';
 import { computeSupersetBadgeMap } from '@/domain/sessionTools';
 import { useAppTheme } from '@/store/themeStore';
 import {
+  continuousCurve,
   layoutMetrics,
   radii,
   spacing,
@@ -415,47 +416,75 @@ export function ReorderExercisesList({
       : 0;
 
   return (
-    <ScrollView
-      scrollEnabled={!isDragging}
-      contentContainerStyle={[
-        styles.scrollContent,
-        { paddingBottom: bottomPadding },
-      ]}
-      showsVerticalScrollIndicator={false}
-    >
-      <Text style={[typography.caption, { color: theme.text.secondary }]}>
-        Trascina dalla maniglia a sinistra o tieni premuta una riga per
-        riordinare. Separando due esercizi in superserie il collegamento verrà
-        scollegato.
-      </Text>
-
-      <View style={[styles.listContainer, { height: totalHeight }]}>
-        {items.map((item, idx) => (
-          <ReorderExerciseRow
-            key={item.id}
-            item={item}
-            initialIndex={idx}
-            itemCount={items.length}
-            supersetLabel={supersetBadges[item.id]?.label ?? null}
-            positions={positions}
-            activeId={activeId}
-            jigglePhase={jigglePhase}
-            reducedMotion={reducedMotion}
-            onDragStart={handleDragStart}
-            onPositionsChanged={handlePositionsChanged}
-            onDragEnd={handleDragEnd}
-          />
-        ))}
+    <View style={styles.root}>
+      {/* Synchronous fixed instruction header mounted on frame 1 (zero layout shift) */}
+      <View
+        collapsable={false}
+        style={[
+          styles.instructionsHeader,
+          {
+            borderBottomColor: theme.surface.border,
+            borderBottomWidth: theme.surface.borderWidth,
+          },
+        ]}
+      >
+        <Text style={[typography.caption, { color: theme.text.secondary }]}>
+          Trascina dalla maniglia a sinistra o tieni premuta una riga per
+          riordinare. Separando due esercizi in superserie il collegamento verrà
+          scollegato.
+        </Text>
       </View>
-    </ScrollView>
+
+      <ScrollView
+        style={styles.scrollView}
+        scrollEnabled={!isDragging}
+        contentInsetAdjustmentBehavior="never"
+        automaticallyAdjustContentInsets={false}
+        automaticallyAdjustKeyboardInsets={false}
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingBottom: bottomPadding },
+        ]}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={[styles.listContainer, { height: totalHeight }]}>
+          {items.map((item, idx) => (
+            <ReorderExerciseRow
+              key={item.id}
+              item={item}
+              initialIndex={idx}
+              itemCount={items.length}
+              supersetLabel={supersetBadges[item.id]?.label ?? null}
+              positions={positions}
+              activeId={activeId}
+              jigglePhase={jigglePhase}
+              reducedMotion={reducedMotion}
+              onDragStart={handleDragStart}
+              onPositionsChanged={handlePositionsChanged}
+              onDragEnd={handleDragEnd}
+            />
+          ))}
+        </View>
+      </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+  },
+  instructionsHeader: {
+    flexShrink: 0,
+    paddingHorizontal: layoutMetrics.screenPaddingHorizontal,
+    paddingVertical: spacing.sm + 2,
+  },
+  scrollView: {
+    flex: 1,
+  },
   scrollContent: {
     paddingHorizontal: layoutMetrics.screenPaddingHorizontal,
-    paddingTop: spacing.lg,
-    gap: spacing.md,
+    paddingTop: spacing.md,
   },
   listContainer: {
     position: 'relative',
@@ -468,6 +497,7 @@ const styles = StyleSheet.create({
     top: 0,
     height: REORDER_ROW_HEIGHT,
     borderRadius: radii.card - 4,
+    ...continuousCurve,
     flexDirection: 'row',
     alignItems: 'center',
     shadowOffset: { width: 0, height: 10 },
@@ -495,6 +525,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: radii.badge,
+    ...continuousCurve,
     borderWidth: 0.75,
     alignItems: 'center',
     justifyContent: 'center',

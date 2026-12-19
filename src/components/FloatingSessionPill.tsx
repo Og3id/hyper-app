@@ -24,11 +24,11 @@ import { useAppTheme } from '@/store/themeStore';
 import { continuousCurve, spacing, typography } from '@/theme/tokens';
 import type { ActiveWorkoutSession, SessionExerciseItem } from '@/types/domain';
 
-const MINI_BAR_CIRCLE_DIAMETER = 44;
-const MINI_BAR_CIRCLE_RADIUS = MINI_BAR_CIRCLE_DIAMETER / 2; // 22 pt
-const MINI_BAR_PADDING = 6;
-const MINI_BAR_OUTER_RADIUS = MINI_BAR_CIRCLE_RADIUS + MINI_BAR_PADDING; // 28 pt
-const MINI_BAR_OUTER_HEIGHT = MINI_BAR_CIRCLE_DIAMETER + MINI_BAR_PADDING * 2; // 56 pt
+const P = 6;
+const D = 44;
+const MINI_BAR_CIRCLE_RADIUS = D / 2; // 22 pt
+const MINI_BAR_OUTER_RADIUS = MINI_BAR_CIRCLE_RADIUS + P; // 28 pt
+const MINI_BAR_OUTER_HEIGHT = D + P * 2; // 56 pt
 
 function formatCountdown(remainingMs: number): string {
   const totalSeconds = Math.ceil(Math.max(0, remainingMs) / 1000);
@@ -195,26 +195,33 @@ function SessionPillBody({ compact }: { compact: boolean }) {
         onPress={handleOpenSession}
         accessibilityRole="button"
         accessibilityLabel="Riespandi sessione attiva"
-        style={({ pressed }) => [styles.infoArea, pressed && styles.pressed]}
+        style={({ pressed }) => [
+          styles.sideCircleButton,
+          {
+            backgroundColor: theme.button.secondaryBg,
+            borderColor: theme.button.secondaryBorder,
+            borderWidth: theme.surface.borderWidth,
+            opacity: pressed ? 0.72 : 1,
+          },
+        ]}
       >
-        <View
-          style={[
-            styles.leftExpandCircle,
-            {
-              backgroundColor: theme.button.secondaryBg,
-              borderColor: theme.button.secondaryBorder,
-              borderWidth: theme.surface.borderWidth,
-            },
-          ]}
-        >
-          <AppSymbol
-            name="chevron.up"
-            size={17}
-            color={theme.text.primary}
-            weight="semibold"
-          />
-        </View>
+        <AppSymbol
+          name="chevron.up"
+          size={17}
+          color={theme.text.primary}
+          weight="semibold"
+        />
+      </Pressable>
 
+      <Pressable
+        onPress={handleOpenSession}
+        accessibilityRole="button"
+        accessibilityLabel="Apri sessione attiva"
+        style={({ pressed }) => [
+          styles.centerContent,
+          pressed && styles.pressed,
+        ]}
+      >
         <View style={styles.textBlock}>
           <Text
             numberOfLines={1}
@@ -238,9 +245,7 @@ function SessionPillBody({ compact }: { compact: boolean }) {
             </Text>
           ) : null}
         </View>
-      </Pressable>
 
-      <View style={styles.rightCluster}>
         <MonoText
           variant={compact ? 'body' : 'h2'}
           color={timerAccentColor}
@@ -248,45 +253,43 @@ function SessionPillBody({ compact }: { compact: boolean }) {
         >
           {state.displayTime}
         </MonoText>
+      </Pressable>
 
-        <Pressable
-          onPress={handleTimerQuickAction}
-          accessibilityRole="button"
-          accessibilityLabel={
-            state.isTimerRunning
-              ? 'Metti in pausa timer di recupero'
-              : state.showRestCountdown
-                ? 'Riprendi timer di recupero'
-                : 'Avvia timer di recupero'
-          }
-          style={({ pressed }) => [
-            styles.rightActionCircle,
-            {
-              backgroundColor: state.isTimerRunning
-                ? state.isWarningWindow
-                  ? theme.accent.warningSoft
-                  : theme.accent.restSoft
-                : theme.button.secondaryBg,
-              borderColor: state.isTimerRunning
-                ? state.isWarningWindow
-                  ? theme.accent.warning
-                  : theme.accent.rest
-                : theme.button.secondaryBorder,
-              borderWidth: theme.surface.borderWidth,
-              opacity: pressed ? 0.72 : 1,
-            },
-          ]}
-        >
-          <AppSymbol
-            name={rightActionSymbol}
-            size={15}
-            color={
-              state.isTimerRunning ? timerAccentColor : theme.text.primary
-            }
-            weight="bold"
-          />
-        </Pressable>
-      </View>
+      <Pressable
+        onPress={handleTimerQuickAction}
+        accessibilityRole="button"
+        accessibilityLabel={
+          state.isTimerRunning
+            ? 'Metti in pausa timer di recupero'
+            : state.showRestCountdown
+              ? 'Riprendi timer di recupero'
+              : 'Avvia timer di recupero'
+        }
+        style={({ pressed }) => [
+          styles.sideCircleButton,
+          {
+            backgroundColor: state.isTimerRunning
+              ? state.isWarningWindow
+                ? theme.accent.warningSoft
+                : theme.accent.restSoft
+              : theme.button.secondaryBg,
+            borderColor: state.isTimerRunning
+              ? state.isWarningWindow
+                ? theme.accent.warning
+                : theme.accent.rest
+              : theme.button.secondaryBorder,
+            borderWidth: theme.surface.borderWidth,
+            opacity: pressed ? 0.72 : 1,
+          },
+        ]}
+      >
+        <AppSymbol
+          name={rightActionSymbol}
+          size={15}
+          color={state.isTimerRunning ? timerAccentColor : theme.text.primary}
+          weight="bold"
+        />
+      </Pressable>
     </View>
   );
 }
@@ -357,7 +360,8 @@ export function FloatingSessionPillFallback() {
 
 const styles = StyleSheet.create({
   accessoryRoot: {
-    flex: 1,
+    width: '100%',
+    height: MINI_BAR_OUTER_HEIGHT,
     justifyContent: 'center',
   },
   fallbackWrapper: {
@@ -367,11 +371,9 @@ const styles = StyleSheet.create({
     zIndex: 40,
   },
   fallbackSurface: {
-    height: MINI_BAR_OUTER_HEIGHT,
     borderRadius: MINI_BAR_OUTER_RADIUS,
     ...continuousCurve,
     overflow: 'hidden',
-    justifyContent: 'center',
     shadowColor: '#000000',
     shadowOffset: { width: 0, height: 10 },
     shadowOpacity: 0.3,
@@ -383,54 +385,43 @@ const styles = StyleSheet.create({
     height: MINI_BAR_OUTER_HEIGHT,
     borderRadius: MINI_BAR_OUTER_RADIUS,
     ...continuousCurve,
-    padding: MINI_BAR_PADDING,
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: P,
+  },
+  sideCircleButton: {
+    width: D,
+    height: D,
+    borderRadius: MINI_BAR_CIRCLE_RADIUS,
+    ...continuousCurve,
+    flexShrink: 0,
+    margin: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  centerContent: {
+    flex: 1,
+    minWidth: 0,
+    height: D,
+    marginHorizontal: 10,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: spacing.sm,
   },
-  infoArea: {
-    flex: 1,
-    minWidth: MINI_BAR_CIRCLE_DIAMETER,
-    height: MINI_BAR_CIRCLE_DIAMETER,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm + 2,
-  },
   pressed: {
     opacity: 0.72,
   },
-  leftExpandCircle: {
-    width: MINI_BAR_CIRCLE_DIAMETER,
-    height: MINI_BAR_CIRCLE_DIAMETER,
-    borderRadius: MINI_BAR_CIRCLE_RADIUS,
-    ...continuousCurve,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   textBlock: {
     flex: 1,
+    minWidth: 0,
     gap: 1,
   },
   exerciseTitle: {
     fontWeight: '600',
   },
-  rightCluster: {
-    height: MINI_BAR_CIRCLE_DIAMETER,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-  },
   countdownText: {
-    minWidth: 48,
+    flexShrink: 0,
     textAlign: 'right',
-  },
-  rightActionCircle: {
-    width: MINI_BAR_CIRCLE_DIAMETER,
-    height: MINI_BAR_CIRCLE_DIAMETER,
-    borderRadius: MINI_BAR_CIRCLE_RADIUS,
-    ...continuousCurve,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
 });

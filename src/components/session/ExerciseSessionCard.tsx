@@ -28,7 +28,7 @@ import {
   type FocusedSessionInput,
   type SessionInputField,
   type ToolbarDraftSync,
-} from '@/components/session/SessionKeyboardToolbar';
+} from '@/components/session/SessionKeyboardAccessory';
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { MonoText } from '@/components/ui/MonoText';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
@@ -463,9 +463,18 @@ function SetRowItem({
     text: string;
     baseSyncSeq: number;
   }>({ text: '', baseSyncSeq: 0 });
-  const [durationDraft, setDurationDraft] = useState('');
-  const [distanceDraft, setDistanceDraft] = useState('');
-  const [intensityDraft, setIntensityDraft] = useState('');
+  const [durationDraftState, setDurationDraftState] = useState<{
+    text: string;
+    baseSyncSeq: number;
+  }>({ text: '', baseSyncSeq: 0 });
+  const [distanceDraftState, setDistanceDraftState] = useState<{
+    text: string;
+    baseSyncSeq: number;
+  }>({ text: '', baseSyncSeq: 0 });
+  const [intensityDraftState, setIntensityDraftState] = useState<{
+    text: string;
+    baseSyncSeq: number;
+  }>({ text: '', baseSyncSeq: 0 });
   const [focusedField, setFocusedField] = useState<SessionInputField | null>(
     null,
   );
@@ -575,6 +584,30 @@ function SetRowItem({
       ? toolbarSync.text
       : repsDraftState.text;
 
+  const activeDurationDraft =
+    toolbarSync &&
+    toolbarSync.setId === setItem.id &&
+    toolbarSync.field === 'duration' &&
+    toolbarSync.seq > durationDraftState.baseSyncSeq
+      ? toolbarSync.text
+      : durationDraftState.text;
+
+  const activeDistanceDraft =
+    toolbarSync &&
+    toolbarSync.setId === setItem.id &&
+    toolbarSync.field === 'distance' &&
+    toolbarSync.seq > distanceDraftState.baseSyncSeq
+      ? toolbarSync.text
+      : distanceDraftState.text;
+
+  const activeIntensityDraft =
+    toolbarSync &&
+    toolbarSync.setId === setItem.id &&
+    toolbarSync.field === 'intensity' &&
+    toolbarSync.seq > intensityDraftState.baseSyncSeq
+      ? toolbarSync.text
+      : intensityDraftState.text;
+
   const externalWeightText = formatWeightInputDisplay(
     setItem.weightKg,
     weightUnit,
@@ -604,15 +637,15 @@ function SetRowItem({
       : (invalidDrafts.reps?.text ?? externalRepsText);
   const durationText =
     focusedField === 'duration'
-      ? durationDraft
+      ? activeDurationDraft
       : (invalidDrafts.duration?.text ?? externalDurationText);
   const distanceText =
     focusedField === 'distance'
-      ? distanceDraft
+      ? activeDistanceDraft
       : (invalidDrafts.distance?.text ?? externalDistanceText);
   const intensityText =
     focusedField === 'intensity'
-      ? intensityDraft
+      ? activeIntensityDraft
       : (invalidDrafts.intensity?.text ?? externalIntensityText);
 
   const badgeColors = theme.setBadges[setItem.setType];
@@ -893,7 +926,7 @@ function SetRowItem({
   const handleDurationFocus = () => {
     closeAllOpenSwipeRows();
     const initialDraft = invalidDrafts.duration?.text ?? externalDurationText;
-    setDurationDraft(initialDraft);
+    setDurationDraftState({ text: initialDraft, baseSyncSeq: currentSyncSeq });
     setFocusedField('duration');
     onFocusInput({
       sessionExerciseId,
@@ -907,7 +940,7 @@ function SetRowItem({
     const cleaned = isCardio
       ? sanitizeCardioDurationDraft(text)
       : sanitizeIntegerInput(text);
-    setDurationDraft(cleaned);
+    setDurationDraftState({ text: cleaned, baseSyncSeq: currentSyncSeq });
     onDraftChange(setItem.id, 'duration', cleaned);
     const validation = evaluateDurationDraft(cleaned);
     if (validation.ok) {
@@ -922,13 +955,13 @@ function SetRowItem({
   };
 
   const handleDurationBlur = () => {
-    const validation = evaluateDurationDraft(durationDraft);
+    const validation = evaluateDurationDraft(activeDurationDraft);
     if (validation.ok) {
       setFieldInvalidDraft('duration', null);
       onUpdateFields({ durationSec: validation.value });
     } else {
       setFieldInvalidDraft('duration', {
-        text: durationDraft,
+        text: activeDurationDraft,
         error: validation.error,
       });
       onValidationError(validation.error);
@@ -940,7 +973,7 @@ function SetRowItem({
   const handleDistanceFocus = () => {
     closeAllOpenSwipeRows();
     const initialDraft = invalidDrafts.distance?.text ?? externalDistanceText;
-    setDistanceDraft(initialDraft);
+    setDistanceDraftState({ text: initialDraft, baseSyncSeq: currentSyncSeq });
     setFocusedField('distance');
     onFocusInput({
       sessionExerciseId,
@@ -952,7 +985,7 @@ function SetRowItem({
 
   const handleDistanceChange = (text: string) => {
     const cleaned = sanitizeDecimalInput(text, { maxDecimals: 2 });
-    setDistanceDraft(cleaned);
+    setDistanceDraftState({ text: cleaned, baseSyncSeq: currentSyncSeq });
     onDraftChange(setItem.id, 'distance', cleaned);
     const validation = evaluateDistanceDraft(cleaned);
     if (validation.ok) {
@@ -967,13 +1000,13 @@ function SetRowItem({
   };
 
   const handleDistanceBlur = () => {
-    const validation = evaluateDistanceDraft(distanceDraft);
+    const validation = evaluateDistanceDraft(activeDistanceDraft);
     if (validation.ok) {
       setFieldInvalidDraft('distance', null);
       onUpdateFields({ distanceM: validation.value });
     } else {
       setFieldInvalidDraft('distance', {
-        text: distanceDraft,
+        text: activeDistanceDraft,
         error: validation.error,
       });
       onValidationError(validation.error);
@@ -985,7 +1018,7 @@ function SetRowItem({
   const handleIntensityFocus = () => {
     closeAllOpenSwipeRows();
     const initialDraft = invalidDrafts.intensity?.text ?? externalIntensityText;
-    setIntensityDraft(initialDraft);
+    setIntensityDraftState({ text: initialDraft, baseSyncSeq: currentSyncSeq });
     setFocusedField('intensity');
     onFocusInput({
       sessionExerciseId,
@@ -997,7 +1030,7 @@ function SetRowItem({
 
   const handleIntensityChange = (text: string) => {
     const cleaned = sanitizeDecimalInput(text, { maxDecimals: 2 });
-    setIntensityDraft(cleaned);
+    setIntensityDraftState({ text: cleaned, baseSyncSeq: currentSyncSeq });
     onDraftChange(setItem.id, 'intensity', cleaned);
     const validation = evaluateIntensityDraft(cleaned);
     if (validation.ok) {
@@ -1012,13 +1045,13 @@ function SetRowItem({
   };
 
   const handleIntensityBlur = () => {
-    const validation = evaluateIntensityDraft(intensityDraft);
+    const validation = evaluateIntensityDraft(activeIntensityDraft);
     if (validation.ok) {
       setFieldInvalidDraft('intensity', null);
       onUpdateFields({ intensityValue: validation.value });
     } else {
       setFieldInvalidDraft('intensity', {
-        text: intensityDraft,
+        text: activeIntensityDraft,
         error: validation.error,
       });
       onValidationError(validation.error);
@@ -1074,10 +1107,10 @@ function SetRowItem({
           setFieldInvalidDraft('reps', null);
           onUpdateFields({ reps: check.value });
         } else if (focusedField === 'duration') {
-          const check = evaluateDurationDraft(durationDraft);
+          const check = evaluateDurationDraft(activeDurationDraft);
           if (!check.ok) {
             setFieldInvalidDraft('duration', {
-              text: durationDraft,
+              text: activeDurationDraft,
               error: check.error,
             });
             triggerErrorHaptic();
@@ -1088,10 +1121,10 @@ function SetRowItem({
           setFieldInvalidDraft('duration', null);
           onUpdateFields({ durationSec: check.value });
         } else if (focusedField === 'distance') {
-          const check = evaluateDistanceDraft(distanceDraft);
+          const check = evaluateDistanceDraft(activeDistanceDraft);
           if (!check.ok) {
             setFieldInvalidDraft('distance', {
-              text: distanceDraft,
+              text: activeDistanceDraft,
               error: check.error,
             });
             triggerErrorHaptic();
@@ -1102,10 +1135,10 @@ function SetRowItem({
           setFieldInvalidDraft('distance', null);
           onUpdateFields({ distanceM: check.value });
         } else if (focusedField === 'intensity') {
-          const check = evaluateIntensityDraft(intensityDraft);
+          const check = evaluateIntensityDraft(activeIntensityDraft);
           if (!check.ok) {
             setFieldInvalidDraft('intensity', {
-              text: intensityDraft,
+              text: activeIntensityDraft,
               error: check.error,
             });
             triggerErrorHaptic();
@@ -1522,23 +1555,19 @@ function SetRowItem({
                         accessibilityLabel={`Precedente ${previousMicroText}, tocca per precompilare`}
                         style={({ pressed }) => [
                           styles.previousMicroPressable,
-                          pressed && { opacity: 0.65 },
+                          {
+                            backgroundColor: theme.surface.cardSubtle,
+                            opacity: pressed ? 0.65 : 1,
+                          },
                         ]}
                       >
-                        <View
-                          style={[
-                            styles.previousMicroChip,
-                            { backgroundColor: theme.surface.cardSubtle },
-                          ]}
+                        <MonoText
+                          variant="microSubtle"
+                          color={theme.text.secondary}
+                          numberOfLines={1}
                         >
-                          <MonoText
-                            variant="microSubtle"
-                            color={theme.text.secondary}
-                            numberOfLines={1}
-                          >
-                            {`Prec: ${previousMicroText}`}
-                          </MonoText>
-                        </View>
+                          {`Prec: ${previousMicroText}`}
+                        </MonoText>
                       </Pressable>
                     ) : (
                       <View
@@ -1572,19 +1601,15 @@ function SetRowItem({
                           accessibilityLabel={`${formatRirBadgeLabel(setItem.rir)}, tocca per modificare`}
                           style={({ pressed }) => [
                             styles.rirBadgeTouchTarget,
-                            { opacity: pressed ? 0.72 : 1 },
+                            {
+                              backgroundColor: theme.accent.restSoft,
+                              opacity: pressed ? 0.72 : 1,
+                            },
                           ]}
                         >
-                          <View
-                            style={[
-                              styles.rirBadgePill,
-                              { backgroundColor: theme.accent.restSoft },
-                            ]}
-                          >
-                            <MonoText variant="micro" color={theme.accent.rest}>
-                              {formatRirBadgeLabel(setItem.rir)}
-                            </MonoText>
-                          </View>
+                          <MonoText variant="micro" color={theme.accent.rest}>
+                            {formatRirBadgeLabel(setItem.rir)}
+                          </MonoText>
                         </Pressable>
                       ) : null}
 
@@ -1683,7 +1708,7 @@ export function ExerciseSessionCard({
     completionFill.value = reduceMotion
       ? target
       : withTiming(target, {
-          duration: isExerciseCompleted ? 420 : 240,
+          duration: isExerciseCompleted ? 460 : 240,
           easing: Easing.out(Easing.cubic),
         });
   }, [isExerciseCompleted, reduceMotion, completionFill]);
@@ -1692,15 +1717,19 @@ export function ExerciseSessionCard({
     height: `${completionFill.value * 100}%`,
     opacity: interpolate(
       completionFill.value,
-      [0, 0.12, 1],
-      [0, 0.65, 1],
+      [0, 0.08, 1],
+      [0, 0.75, 1],
       Extrapolation.CLAMP,
     ),
   }));
 
   const completionWashColor = theme.isDark
-    ? 'rgba(52, 211, 153, 0.10)'
-    : 'rgba(16, 185, 129, 0.09)';
+    ? 'rgba(52, 211, 153, 0.18)'
+    : 'rgba(16, 185, 129, 0.16)';
+
+  const setDividerColor = theme.isDark
+    ? 'rgba(255, 255, 255, 0.10)'
+    : 'rgba(0, 0, 0, 0.14)';
 
   const startEditingNote = () => {
     triggerLightHaptic();
@@ -1714,7 +1743,6 @@ export function ExerciseSessionCard({
   );
   const mode = item.exercise.trackingMode;
   const isBarbell = item.exercise.equipment === 'barbell';
-  const supportsPlateCalc = isBarbell || mode === 'strength';
   const hasWarmupSets = item.sets.some((s) => s.setType === 'W');
 
   const triggerReplaceGuarded = () => {
@@ -1749,7 +1777,7 @@ export function ExerciseSessionCard({
       });
     }
 
-    if (supportsPlateCalc) {
+    if (isBarbell) {
       actions.push({
         label: 'Calcolatore dischi',
         onPress: () => onOpenPlateCalculator(item.id),
@@ -1951,7 +1979,10 @@ export function ExerciseSessionCard({
       <SurfaceCard
         style={[
           styles.cardOverflow,
-          isExerciseCompleted && { borderColor: theme.accent.positive },
+          isExerciseCompleted && {
+            borderColor: theme.accent.positive,
+            borderWidth: 1.25,
+          },
           item.isSkipped && styles.skippedCard,
         ]}
         contentStyle={styles.cardInner}
@@ -1961,7 +1992,11 @@ export function ExerciseSessionCard({
           <Animated.View
             style={[
               styles.completionWashFill,
-              { backgroundColor: completionWashColor },
+              {
+                backgroundColor: completionWashColor,
+                borderTopColor: theme.accent.positive,
+                borderTopWidth: isExerciseCompleted ? 1.5 : 0,
+              },
               animatedCompletionWashStyle,
             ]}
           />
@@ -2177,7 +2212,7 @@ export function ExerciseSessionCard({
             onChangeText={setNoteDraft}
             onBlur={handleSaveNote}
             onSubmitEditing={handleSaveNote}
-            placeholder="Nota tecnica (es. panca foro 3, presa stretta)..."
+            placeholder="Nota tecnica (es. panca foro 3)"
             placeholderTextColor={theme.text.muted}
             returnKeyType="done"
             autoFocus
@@ -2209,17 +2244,44 @@ export function ExerciseSessionCard({
       {!item.isSkipped ? (
         <>
           <View style={styles.tableSection}>
-            <View style={styles.tableHeaderRow}>
-              <Text
-                style={[
-                  typography.micro,
-                  styles.setHeaderCol,
-                  item.exercise.isUnilateral && styles.setHeaderColUnilateral,
-                  { color: theme.text.muted },
-                ]}
-              >
-                SET
-              </Text>
+            <View
+              style={[
+                styles.tableHeaderRow,
+                item.exercise.isUnilateral && styles.setRowMainUnilateral,
+              ]}
+            >
+              {item.exercise.isUnilateral ? (
+                <View style={styles.setHeaderClusterUnilateral}>
+                  <Text
+                    style={[
+                      typography.micro,
+                      styles.setHeaderCol,
+                      { color: theme.text.muted },
+                    ]}
+                  >
+                    SET
+                  </Text>
+                  <Text
+                    style={[
+                      typography.micro,
+                      styles.setHeaderCol,
+                      { color: theme.text.muted },
+                    ]}
+                  >
+                    LATO
+                  </Text>
+                </View>
+              ) : (
+                <Text
+                  style={[
+                    typography.micro,
+                    styles.setHeaderCol,
+                    { color: theme.text.muted },
+                  ]}
+                >
+                  SET
+                </Text>
+              )}
 
               {mode === 'cardio' ? (
                 <View style={styles.cardioInputsCluster}>
@@ -2334,7 +2396,7 @@ export function ExerciseSessionCard({
                       pointerEvents="none"
                       style={[
                         styles.setRowDivider,
-                        { backgroundColor: theme.surface.divider },
+                        { backgroundColor: setDividerColor },
                       ]}
                     />
                   ) : null}
@@ -2509,13 +2571,16 @@ const styles = StyleSheet.create({
     borderRadius: radii.input,
     ...continuousCurve,
     borderWidth: 1,
-    paddingHorizontal: spacing.md,
+    paddingLeft: spacing.md,
+    paddingRight: spacing.xs,
     minHeight: touchTargets.min,
-    gap: spacing.sm,
+    gap: spacing.xs,
   },
   noteInput: {
     flex: 1,
+    minWidth: 0,
     paddingVertical: spacing.sm,
+    paddingRight: spacing.sm,
   },
   noteSaveBtn: {
     minHeight: touchTargets.min,
@@ -2537,9 +2602,11 @@ const styles = StyleSheet.create({
     width: touchTargets.min,
     textAlign: 'center',
   },
-  setHeaderColUnilateral: {
+  setHeaderClusterUnilateral: {
     width: touchTargets.min * 2 + 4,
-    textAlign: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
   },
   standardInputsCluster: {
     flex: 1,
@@ -2573,7 +2640,7 @@ const styles = StyleSheet.create({
     gap: 0,
   },
   setRowDivider: {
-    height: StyleSheet.hairlineWidth,
+    height: 1,
     marginHorizontal: 12,
     marginVertical: 2,
   },
@@ -2629,7 +2696,7 @@ const styles = StyleSheet.create({
     borderRadius: radii.input,
     ...continuousCurve,
     paddingHorizontal: 2,
-    paddingVertical: 4,
+    paddingVertical: 3,
     gap: 0,
   },
   setRowMain: {
@@ -2643,16 +2710,21 @@ const styles = StyleSheet.create({
   },
   setBadgeCluster: {
     width: touchTargets.min,
+    flexShrink: 0,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
   },
   setBadgeClusterUnilateral: {
     width: touchTargets.min * 2 + 4,
+    flexShrink: 0,
   },
   setTypePill: {
+    width: touchTargets.min,
+    height: touchTargets.min,
     minWidth: touchTargets.min,
     minHeight: touchTargets.min,
+    flexShrink: 0,
     paddingHorizontal: 6,
     borderRadius: radii.input,
     ...continuousCurve,
@@ -2660,8 +2732,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   sideTogglePill: {
+    width: touchTargets.min,
+    height: touchTargets.min,
     minWidth: touchTargets.min,
     minHeight: touchTargets.min,
+    flexShrink: 0,
     paddingHorizontal: 5,
     borderRadius: radii.input,
     ...continuousCurve,
@@ -2671,6 +2746,7 @@ const styles = StyleSheet.create({
   },
   cellInput: {
     minHeight: touchTargets.min,
+    minWidth: touchTargets.min,
     borderRadius: radii.input,
     ...continuousCurve,
     borderWidth: 0.5,
@@ -2693,6 +2769,7 @@ const styles = StyleSheet.create({
   checkButton: {
     width: touchTargets.min,
     height: touchTargets.min,
+    flexShrink: 0,
     borderRadius: radii.input,
     ...continuousCurve,
     borderWidth: 0.75,
@@ -2700,32 +2777,31 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   setSubRow: {
+    marginTop: 4,
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
     columnGap: spacing.sm,
-    rowGap: 0,
+    rowGap: 4,
     paddingRight: 2,
   },
   previousMicroPressable: {
-    minHeight: touchTargets.min,
+    minHeight: 30,
     minWidth: touchTargets.min,
-    justifyContent: 'center',
-    alignItems: 'flex-start',
-    flexShrink: 1,
-  },
-  previousMicroChip: {
     paddingHorizontal: 8,
     paddingVertical: 5,
     borderRadius: radii.badge,
     ...continuousCurve,
+    justifyContent: 'center',
+    alignItems: 'flex-start',
+    flexShrink: 1,
     maxWidth: '100%',
   },
   previousMicroStatic: {
-    minHeight: 26,
+    minHeight: 24,
     paddingHorizontal: 2,
-    paddingVertical: 3,
+    paddingVertical: 2,
     justifyContent: 'center',
     flexShrink: 1,
   },
@@ -2736,16 +2812,14 @@ const styles = StyleSheet.create({
     gap: spacing.xs + 2,
   },
   rirBadgeTouchTarget: {
-    minHeight: touchTargets.min,
+    minHeight: 30,
     minWidth: touchTargets.min,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  rirBadgePill: {
     paddingHorizontal: 8,
-    paddingVertical: 3,
+    paddingVertical: 5,
     borderRadius: radii.badge,
     ...continuousCurve,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   prPill: {
     flexDirection: 'row',

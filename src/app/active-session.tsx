@@ -6,6 +6,7 @@ import {
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  ActionSheetIOS,
   Alert,
   Keyboard,
   KeyboardAvoidingView,
@@ -28,11 +29,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ExerciseSessionCard } from '@/components/session/ExerciseSessionCard';
 import { ReorderExercisesList } from '@/components/session/ReorderExercisesList';
 import {
-  SessionKeyboardToolbar,
+  SessionKeyboardAccessory,
   type FocusedSessionInput,
   type SessionInputField,
   type ToolbarDraftSync,
-} from '@/components/session/SessionKeyboardToolbar';
+} from '@/components/session/SessionKeyboardAccessory';
 import { SessionSummaryModal } from '@/components/session/SessionSummaryModal';
 import { SetTypeSheet } from '@/components/session/SetTypeSheet';
 import { AppSymbol } from '@/components/ui/AppSymbol';
@@ -48,6 +49,7 @@ import {
 import { ScreenBackground } from '@/components/ui/ScreenBackground';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
 import {
+  RIR_QUICK_OPTIONS,
   computeSupersetBadgeMap,
   formatRestDurationCompact,
   groupAdjacentSupersetExercises,
@@ -357,12 +359,54 @@ export default function ActiveSessionScreen() {
     });
   };
 
-  const handleOpenPlateCalculator = (sessionExerciseId: string) => {
+  const handleOpenPlateCalculator = (
+    sessionExerciseId: string,
+    setId?: string,
+  ) => {
     Keyboard.dismiss();
     router.push({
       pathname: '/plate-calculator-modal',
-      params: { sessionExerciseId },
+      params: setId ? { sessionExerciseId, setId } : { sessionExerciseId },
     });
+  };
+
+  const handleOpenRirPicker = (sessionExerciseId: string, setId: string) => {
+    Keyboard.dismiss();
+    const options = [
+      ...RIR_QUICK_OPTIONS.map((o) =>
+        o.value === null ? 'Rimuovi RIR' : `RIR ${o.label}`,
+      ),
+      'Annulla',
+    ];
+    const cancelButtonIndex = options.length - 1;
+
+    if (Platform.OS === 'ios') {
+      ActionSheetIOS.showActionSheetWithOptions(
+        {
+          title: 'Ripetizioni in Riserva (RIR)',
+          options,
+          cancelButtonIndex,
+          userInterfaceStyle: theme.isDark ? 'dark' : 'light',
+        },
+        (buttonIndex) => {
+          if (buttonIndex >= 0 && buttonIndex < RIR_QUICK_OPTIONS.length) {
+            updateSetFields(sessionExerciseId, setId, {
+              rir: RIR_QUICK_OPTIONS[buttonIndex].value,
+            });
+          }
+        },
+      );
+      return;
+    }
+
+    Alert.alert('Ripetizioni in Riserva (RIR)', undefined, [
+      ...RIR_QUICK_OPTIONS.map((o) => ({
+        text: o.value === null ? 'Rimuovi RIR' : `RIR ${o.label}`,
+        onPress: () =>
+          updateSetFields(sessionExerciseId, setId, { rir: o.value }),
+      })),
+      { text: 'Annulla', style: 'cancel' as const },
+    ]);
   };
 
   const handleOpenWarmupGenerator = (sessionExerciseId: string) => {
@@ -679,6 +723,7 @@ export default function ActiveSessionScreen() {
                 styles.headerBar,
                 {
                   paddingTop: insets.top + spacing.sm,
+                  minHeight: insets.top + spacing.sm + touchTargets.min + spacing.sm + 2,
                   borderBottomColor: theme.surface.border,
                   borderBottomWidth: theme.surface.borderWidth,
                 },
@@ -728,6 +773,7 @@ export default function ActiveSessionScreen() {
                 styles.headerBar,
                 {
                   paddingTop: insets.top + spacing.sm,
+                  minHeight: insets.top + spacing.sm + touchTargets.min + spacing.sm + 2,
                   borderBottomColor: theme.surface.border,
                   borderBottomWidth: theme.surface.borderWidth,
                 },
@@ -807,6 +853,8 @@ export default function ActiveSessionScreen() {
             />
           ) : (
             <ScrollView
+              contentInsetAdjustmentBehavior="never"
+              automaticallyAdjustContentInsets={false}
               contentContainerStyle={[
                 styles.scrollContent,
                 { paddingBottom: scrollBottomPadding },
@@ -1108,21 +1156,20 @@ export default function ActiveSessionScreen() {
         </KeyboardAvoidingView>
       ) : null}
 
-      {/* iOS Native Keyboard Accessory Toolbar */}
-      <SessionKeyboardToolbar
+      {/* Native iOS InputAccessoryView (and Android fallback) Keyboard Bar */}
+      <SessionKeyboardAccessory
         focusedInput={isReorderMode ? null : focusedInput}
         onSyncDraft={handleSyncDraft}
+        onOpenPlateCalculator={handleOpenPlateCalculator}
+        onOpenRirPicker={handleOpenRirPicker}
       />
 
       {/* Per-Exercise Rest Picker Drawer (IOSWheelPicker) */}
       <PickerDrawer
         visible={restPickerExercise !== undefined}
         mode="wheel"
-        title={
-          restPickerExercise
-            ? `Recupero · ${restPickerExercise.exercise.name}`
-            : 'Recupero esercizio'
-        }
+        title="Recupero"
+        subtitle={restPickerExercise?.exercise.name}
         options={buildRestPickerOptions(restPickerExercise?.restSec ?? 90)}
         selectedValue={restPickerExercise?.restSec ?? 90}
         mono
