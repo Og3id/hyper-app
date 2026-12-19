@@ -6,6 +6,7 @@ import type { SFSymbol } from 'sf-symbols-typescript';
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import type { ExerciseFilterCategory } from '@/domain/exerciseFilters';
 import { useAppTheme } from '@/store/themeStore';
+import { continuousCurve } from '@/theme/tokens';
 import type { EquipmentKey, MuscleKey, TrainingTypeKey } from '@/types/domain';
 
 type VisualTone = 'neutral' | 'positive' | 'rest' | 'warning' | 'pr' | 'danger';
@@ -323,6 +324,7 @@ export function FilterOptionMedia({
 
 const styles = StyleSheet.create({
   mediaFrame: {
+    ...continuousCurve,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',

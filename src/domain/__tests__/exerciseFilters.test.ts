@@ -8,6 +8,8 @@ import {
 } from '@/domain/backup';
 import {
   EMPTY_LOCAL_EXERCISE_FILTERS,
+  applyCategoryDraftToFilters,
+  countMatchingExercisesWithCategoryDraft,
   filterExercises,
   getActiveFilterCounts,
   hasAnyCategoryFilter,
@@ -483,6 +485,93 @@ describe('exerciseFilters', () => {
     expect(hasAnyCategoryFilter(shortcutOnlyState)).toBe(false);
     expect(hasAnyShortcutFilter(shortcutOnlyState)).toBe(true);
     expect(hasAnyExerciseFilter(shortcutOnlyState)).toBe(true);
+  });
+
+  it('computes live preview result count for a category draft combined with all other active filters', () => {
+    const activeBase: ExerciseFilterState = {
+      ...EMPTY_LOCAL_EXERCISE_FILTERS,
+      searchQuery: '',
+      selectedTypes: ['strength_hypertrophy'],
+      selectedMuscles: ['chest'],
+      selectedEquipment: ['barbell'],
+      includeSecondaryMuscles: false,
+      onlyCustom: false,
+      onlyRecentOrFavorite: false,
+    };
+
+    // Muscle draft overrides only muscle + includeSecondaryMuscles while keeping barbell + strength_hypertrophy
+    const musclePreviewState = applyCategoryDraftToFilters(activeBase, {
+      category: 'muscle',
+      values: ['triceps'],
+      includeSecondaryMuscles: true,
+    });
+    expect(musclePreviewState.selectedEquipment).toEqual(['barbell']);
+    expect(musclePreviewState.selectedTypes).toEqual(['strength_hypertrophy']);
+    expect(musclePreviewState.selectedMuscles).toEqual(['triceps']);
+    expect(musclePreviewState.includeSecondaryMuscles).toBe(true);
+
+    // Triceps primary-only with barbell -> 0 matches
+    expect(
+      countMatchingExercisesWithCategoryDraft(FIXTURE_EXERCISES, activeBase, {
+        category: 'muscle',
+        values: ['triceps'],
+        includeSecondaryMuscles: false,
+      }),
+    ).toBe(0);
+
+    // Triceps including secondary muscles with barbell -> Panca Piana + Military Press = 2
+    expect(
+      countMatchingExercisesWithCategoryDraft(FIXTURE_EXERCISES, activeBase, {
+        category: 'muscle',
+        values: ['triceps'],
+        includeSecondaryMuscles: true,
+      }),
+    ).toBe(2);
+
+    // Equipment draft with active search query + shortcuts (onlyCustom + onlyRecentOrFavorite)
+    const shortcutBase: ExerciseFilterState = {
+      ...EMPTY_LOCAL_EXERCISE_FILTERS,
+      searchQuery: 'custom',
+      onlyCustom: true,
+      onlyRecentOrFavorite: true,
+    };
+    expect(
+      countMatchingExercisesWithCategoryDraft(
+        FIXTURE_EXERCISES,
+        shortcutBase,
+        {
+          category: 'equipment',
+          values: ['resistance_band'],
+        },
+        { recentExerciseIds: ['ex-custom-db-triceps'] },
+      ),
+    ).toBe(1);
+
+    // Clearing equipment draft in sheet reveals both matching custom recent/favorite exercises
+    expect(
+      countMatchingExercisesWithCategoryDraft(
+        FIXTURE_EXERCISES,
+        shortcutBase,
+        {
+          category: 'equipment',
+          values: [],
+        },
+        { recentExerciseIds: ['ex-custom-db-triceps'] },
+      ),
+    ).toBe(2);
+
+    // Type draft with non-matching selection returns 0
+    expect(
+      countMatchingExercisesWithCategoryDraft(
+        FIXTURE_EXERCISES,
+        shortcutBase,
+        {
+          category: 'type',
+          values: ['cardio'],
+        },
+        { recentExerciseIds: ['ex-custom-db-triceps'] },
+      ),
+    ).toBe(0);
   });
 });
 

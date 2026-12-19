@@ -47,6 +47,7 @@ export interface ExerciseFiltersController {
   readonly clearMuscles: () => void;
   readonly clearEquipment: () => void;
   readonly resetCategoryFilters: () => void;
+  readonly resetFiltersAndShortcuts: () => void;
   readonly resetAllFilters: () => void;
 }
 
@@ -140,14 +141,18 @@ export function useExerciseFilters(
     setSelectedEquipmentState([]);
   };
 
-  const resetAllFilters = () => {
-    setSearchQuery('');
+  const resetFiltersAndShortcuts = () => {
     setSelectedTypesState([]);
     setSelectedMusclesState([]);
     setSelectedEquipmentState([]);
     setIncludeSecondaryMuscles(false);
     setOnlyCustom(false);
     setOnlyRecentOrFavorite(false);
+  };
+
+  const resetAllFilters = () => {
+    setSearchQuery('');
+    resetFiltersAndShortcuts();
   };
 
   return {
@@ -181,6 +186,7 @@ export function useExerciseFilters(
     clearMuscles,
     clearEquipment,
     resetCategoryFilters,
+    resetFiltersAndShortcuts,
     resetAllFilters,
   };
 }

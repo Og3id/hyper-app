@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AppSymbol } from '@/components/ui/AppSymbol';
+import { LineChart, type LineChartPoint } from '@/components/ui/LineChart';
 import { MonoText } from '@/components/ui/MonoText';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
 import type {
@@ -36,9 +37,6 @@ export interface ExercisePrTrendCardProps {
   readonly onOpenExercisePicker: () => void;
 }
 
-const CHART_BAR_AREA_HEIGHT = 112;
-const MIN_BAR_HEIGHT = 18;
-
 function triggerSelectionHaptic(enabled: boolean): void {
   if (!enabled || Platform.OS === 'web') {
     return;
@@ -64,12 +62,6 @@ function formatSignedWeightDelta(deltaKg: number, unit: WeightUnit): string {
   return `${sign}${String(converted)} ${unit}`;
 }
 
-function formatCompactValue(weightKg: number, unit: WeightUnit): string {
-  const converted =
-    unit === 'lb' ? kgToLb(weightKg, 1) : roundClean(weightKg, 1);
-  return String(converted);
-}
-
 interface ChartPointItem {
   readonly point: ExercisePrTrendPoint;
   readonly valueKg: number;
@@ -83,7 +75,7 @@ export function ExercisePrTrendCard({
   hapticsEnabled,
   onOpenExercisePicker,
 }: ExercisePrTrendCardProps) {
-  const { theme, isHighContrast } = useAppTheme();
+  const { theme } = useAppTheme();
   const [metric, setMetric] = useState<PrTrendMetric>('e1rm');
   const [inspectedSessionId, setInspectedSessionId] = useState<string | null>(
     null,
@@ -118,16 +110,6 @@ export function ExercisePrTrendCard({
   const deltaKg =
     metric === 'e1rm' ? series.estimated1rmDeltaKg : series.maxWeightDeltaKg;
 
-  const minVal =
-    chartItems.length > 0
-      ? Math.min(...chartItems.map((item) => item.valueKg))
-      : 0;
-  const maxVal =
-    chartItems.length > 0
-      ? Math.max(...chartItems.map((item) => item.valueKg))
-      : 0;
-  const valueSpan = maxVal - minVal;
-
   const activePoint =
     (inspectedSessionId
       ? chartItems.find((item) => item.point.sessionId === inspectedSessionId)
@@ -141,9 +123,24 @@ export function ExercisePrTrendCard({
         ? theme.accent.positive
         : theme.accent.danger;
 
-  const neutralBarColor = isHighContrast
-    ? 'rgba(9, 9, 11, 0.22)'
-    : 'rgba(255, 255, 255, 0.16)';
+  const linePoints: LineChartPoint[] = chartItems.map((item) => {
+    const isPeak =
+      bestKg !== null && Math.abs(item.valueKg - bestKg) < 1e-4;
+    const displayNumeric =
+      effectiveUnit === 'lb'
+        ? kgToLb(item.valueKg, 1)
+        : roundClean(item.valueKg, 1);
+    const formattedWeight = formatWeight(item.valueKg, effectiveUnit, 1);
+    const shortDate = formatShortDayMonth(item.point.dateMs);
+    return {
+      id: item.point.sessionId,
+      value: displayNumeric,
+      xLabel: shortDate,
+      valueLabel: formattedWeight,
+      accessibilityLabel: `${shortDate}: ${formattedWeight}`,
+      isPeak,
+    };
+  });
 
   const subtleCardStyle = {
     backgroundColor: theme.surface.cardSubtle,
@@ -368,21 +365,16 @@ export function ExercisePrTrendCard({
             </View>
           </View>
 
-          {/* Grafico nativo RN a barre/punti con valori e date */}
+          {/* Grafico a linee puro RN con nodi interattivi, griglia e assi */}
           {chartItems.length === 0 ? (
-            <View style={[styles.emptyMetricBox, subtleCardStyle]}>
-              <Text
-                style={[
-                  typography.caption,
-                  styles.emptySubtitle,
-                  { color: theme.text.secondary },
-                ]}
-              >
-                {metric === 'e1rm'
+            <LineChart
+              points={[]}
+              emptyMessage={
+                metric === 'e1rm'
                   ? 'Nessun 1RM stimato disponibile (calcolato solo su serie allenanti tra 1 e 15 ripetizioni). Prova Carico Max.'
-                  : 'Nessun dato di carico disponibile per questo esercizio.'}
-              </Text>
-            </View>
+                  : 'Nessun dato di carico disponibile per questo esercizio.'
+              }
+            />
           ) : (
             <View style={[styles.chartContainer, subtleCardStyle]}>
               {activePoint ? (
@@ -404,113 +396,21 @@ export function ExercisePrTrendCard({
                 </View>
               ) : null}
 
-              <View style={styles.chartPlotArea}>
-                {/* Guide lines */}
-                <View
-                  pointerEvents="none"
-                  style={[
-                    styles.guideLine,
-                    styles.guideLineTop,
-                    { borderBottomColor: theme.surface.border },
-                  ]}
-                />
-                <View
-                  pointerEvents="none"
-                  style={[
-                    styles.guideLine,
-                    styles.guideLineMid,
-                    { borderBottomColor: theme.surface.border },
-                  ]}
-                />
-
-                <View style={styles.barsRow}>
-                  {chartItems.map((item, idx) => {
-                    const normalized =
-                      valueSpan > 0
-                        ? (item.valueKg - minVal) / valueSpan
-                        : 0.72;
-                    const barHeight = Math.round(
-                      MIN_BAR_HEIGHT +
-                        normalized * (CHART_BAR_AREA_HEIGHT - MIN_BAR_HEIGHT),
-                    );
-                    const isPeak =
-                      bestKg !== null && Math.abs(item.valueKg - bestKg) < 1e-4;
-                    const isLatest = idx === chartItems.length - 1;
-                    const isSelected =
-                      activePoint?.point.sessionId === item.point.sessionId;
-
-                    const barColor = isSelected
-                      ? theme.accent.positive
-                      : isPeak
-                        ? theme.accent.pr
-                        : isLatest
-                          ? theme.text.primary
-                          : neutralBarColor;
-
-                    const dotColor = isPeak
-                      ? theme.accent.pr
-                      : isSelected || isLatest
-                        ? theme.accent.positive
-                        : theme.text.secondary;
-
-                    return (
-                      <Pressable
-                        key={item.point.sessionId}
-                        onPress={() => {
-                          triggerSelectionHaptic(hapticsEnabled);
-                          setInspectedSessionId(item.point.sessionId);
-                        }}
-                        hitSlop={4}
-                        accessibilityRole="button"
-                        accessibilityLabel={`${formatShortDayMonth(item.point.dateMs)}: ${formatWeight(item.valueKg, effectiveUnit, 1)}`}
-                        style={styles.barColumn}
-                      >
-                        <MonoText
-                          variant="micro"
-                          color={
-                            isSelected || isPeak
-                              ? theme.text.primary
-                              : theme.text.secondary
-                          }
-                          numberOfLines={1}
-                        >
-                          {formatCompactValue(item.valueKg, effectiveUnit)}
-                        </MonoText>
-
-                        <View style={styles.barTrack}>
-                          <View
-                            style={[
-                              styles.pointDot,
-                              { backgroundColor: dotColor },
-                            ]}
-                          />
-                          <View
-                            style={[
-                              styles.barFill,
-                              {
-                                height: barHeight,
-                                backgroundColor: barColor,
-                              },
-                            ]}
-                          />
-                        </View>
-
-                        <MonoText
-                          variant="micro"
-                          color={
-                            isSelected
-                              ? theme.text.primary
-                              : theme.text.muted
-                          }
-                          numberOfLines={1}
-                        >
-                          {formatShortDayMonth(item.point.dateMs)}
-                        </MonoText>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              </View>
+              <LineChart
+                points={linePoints}
+                height={132}
+                lineColor={
+                  metric === 'e1rm' ? theme.accent.positive : theme.accent.rest
+                }
+                formatYLabel={(val) =>
+                  `${String(roundClean(val, 1))} ${effectiveUnit}`
+                }
+                selectedPointId={activePoint?.point.sessionId ?? null}
+                onSelectPoint={(pt) => {
+                  triggerSelectionHaptic(hapticsEnabled);
+                  setInspectedSessionId(pt.id);
+                }}
+              />
             </View>
           )}
         </View>
@@ -549,12 +449,6 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.lg,
     alignItems: 'center',
     gap: spacing.xs,
-  },
-  emptyMetricBox: {
-    borderRadius: radii.cardCompact,
-    ...continuousCurve,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.md,
   },
   emptyTitle: {
     fontWeight: '600',
@@ -627,53 +521,5 @@ const styles = StyleSheet.create({
   },
   chartSessionTitle: {
     flex: 1,
-  },
-  chartPlotArea: {
-    position: 'relative',
-    paddingTop: spacing.xs,
-  },
-  guideLine: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  guideLineTop: {
-    top: 26,
-  },
-  guideLineMid: {
-    top: 26 + CHART_BAR_AREA_HEIGHT / 2,
-  },
-  barsRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    justifyContent: 'space-between',
-    gap: 6,
-  },
-  barColumn: {
-    flex: 1,
-    minWidth: 30,
-    minHeight: touchTargets.min,
-    alignItems: 'center',
-    gap: 6,
-  },
-  barTrack: {
-    height: CHART_BAR_AREA_HEIGHT + 12,
-    width: '100%',
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-    gap: 4,
-  },
-  pointDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-  },
-  barFill: {
-    width: '62%',
-    maxWidth: 26,
-    minWidth: 10,
-    borderRadius: 8,
-    ...continuousCurve,
   },
 });

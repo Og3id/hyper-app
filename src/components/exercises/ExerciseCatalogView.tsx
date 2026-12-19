@@ -14,11 +14,15 @@ import { ExerciseThumbnail } from '@/components/catalog/ExerciseThumbnail';
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { MonoText } from '@/components/ui/MonoText';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
-import type { ExerciseFilterCategory } from '@/domain/exerciseFilters';
+import {
+  isSecondaryOnlyMuscleMatch,
+  type ExerciseFilterCategory,
+} from '@/domain/exerciseFilters';
 import type { ExerciseFiltersController } from '@/hooks/useExerciseFilters';
 import { useExerciseStore } from '@/store/exerciseStore';
 import { useAppTheme } from '@/store/themeStore';
 import {
+  continuousCurve,
   layoutMetrics,
   radii,
   spacing,
@@ -47,6 +51,12 @@ export interface ExerciseCatalogViewProps {
 function triggerLightHaptic(): void {
   if (Platform.OS !== 'web') {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+  }
+}
+
+function triggerSelectionHaptic(): void {
+  if (Platform.OS !== 'web') {
+    Haptics.selectionAsync().catch(() => {});
   }
 }
 
@@ -82,14 +92,21 @@ export function ExerciseCatalogView({
 }: ExerciseCatalogViewProps) {
   const { theme } = useAppTheme();
   const totalCount = useExerciseStore((state) => state.totalCount);
+  const toggleFavorite = useExerciseStore((state) => state.toggleFavorite);
 
   const {
     searchQuery,
     setSearchQuery,
+    selectedMuscles,
+    includeSecondaryMuscles,
+    onlyCustom,
+    onlyRecentOrFavorite,
+    toggleOnlyCustom,
+    toggleOnlyRecentOrFavorite,
     counts,
     hasActiveFilters,
     filteredExercises,
-    resetCategoryFilters,
+    resetFiltersAndShortcuts,
     resetAllFilters,
   } = filterController;
 
@@ -100,6 +117,11 @@ export function ExerciseCatalogView({
     const isSelected = isPicker && selectedIds.includes(item.id);
     const isAlreadyInSession =
       isPicker && alreadyInSessionIds.includes(item.id);
+    const isSecondaryMatch = isSecondaryOnlyMuscleMatch(
+      item,
+      selectedMuscles,
+      includeSecondaryMuscles,
+    );
 
     return (
       <Pressable
@@ -177,6 +199,26 @@ export function ExerciseCatalogView({
               </Text>
             </View>
 
+            {isSecondaryMatch ? (
+              <View
+                style={[
+                  styles.badgePill,
+                  {
+                    backgroundColor: theme.accent.warningSoft,
+                    borderColor: theme.accent.warning,
+                    borderWidth: theme.surface.borderWidth,
+                  },
+                ]}
+              >
+                <Text
+                  style={[typography.micro, { color: theme.accent.warning }]}
+                  numberOfLines={1}
+                >
+                  Secondario
+                </Text>
+              </View>
+            ) : null}
+
             {trackingBadge ? (
               <View
                 style={[
@@ -243,37 +285,68 @@ export function ExerciseCatalogView({
           </View>
         </View>
 
-        {isPicker ? (
-          <View
-            style={[
-              styles.pickerCheckCircle,
+        <View style={styles.trailingActions}>
+          <Pressable
+            onPress={(event) => {
+              event.stopPropagation?.();
+              triggerSelectionHaptic();
+              toggleFavorite(item.id);
+            }}
+            hitSlop={6}
+            accessibilityRole="button"
+            accessibilityState={{ selected: item.isFavorite }}
+            accessibilityLabel={
+              item.isFavorite
+                ? `Rimuovi ${item.name} dai preferiti`
+                : `Aggiungi ${item.name} ai preferiti`
+            }
+            style={({ pressed }) => [
+              styles.favoriteButton,
               {
-                backgroundColor: isSelected
-                  ? theme.accent.positive
-                  : 'transparent',
-                borderColor: isSelected
-                  ? theme.accent.positive
-                  : theme.surface.borderHighlight,
+                opacity: pressed ? 0.65 : 1,
               },
             ]}
           >
-            {isSelected ? (
-              <AppSymbol
-                name="checkmark"
-                size={13}
-                color={theme.isDark ? '#000000' : '#FFFFFF'}
-                weight="bold"
-              />
-            ) : null}
-          </View>
-        ) : (
-          <AppSymbol
-            name="chevron.right"
-            size={13}
-            color={theme.text.muted}
-            weight="semibold"
-          />
-        )}
+            <AppSymbol
+              name={item.isFavorite ? 'star.fill' : 'star'}
+              size={16}
+              color={item.isFavorite ? theme.accent.pr : theme.text.muted}
+              weight="semibold"
+            />
+          </Pressable>
+
+          {isPicker ? (
+            <View
+              style={[
+                styles.pickerCheckCircle,
+                {
+                  backgroundColor: isSelected
+                    ? theme.accent.positive
+                    : 'transparent',
+                  borderColor: isSelected
+                    ? theme.accent.positive
+                    : theme.surface.borderHighlight,
+                },
+              ]}
+            >
+              {isSelected ? (
+                <AppSymbol
+                  name="checkmark"
+                  size={13}
+                  color={theme.isDark ? '#000000' : '#FFFFFF'}
+                  weight="bold"
+                />
+              ) : null}
+            </View>
+          ) : (
+            <AppSymbol
+              name="chevron.right"
+              size={13}
+              color={theme.text.muted}
+              weight="semibold"
+            />
+          )}
+        </View>
       </Pressable>
     );
   };
@@ -333,12 +406,17 @@ export function ExerciseCatalogView({
         ) : null}
       </View>
 
-      {/* 3 Multi-select Filter Buttons: Tipo, Muscolo, Attrezzatura (+ Azzera condizionale) */}
+      {/* 2 Chip Rapidi + 3 Pulsanti Filtro Principali (Tipo, Muscolo, Attrezzatura) */}
       <ExerciseFilterBar
         counts={counts}
         activeCategory={activeFilterCategory}
+        onlyCustom={onlyCustom}
+        onlyRecentOrFavorite={onlyRecentOrFavorite}
+        includeSecondaryMuscles={includeSecondaryMuscles}
+        onToggleOnlyCustom={toggleOnlyCustom}
+        onToggleOnlyRecentOrFavorite={toggleOnlyRecentOrFavorite}
         onOpenCategory={onOpenFilterCategory}
-        onResetFilters={resetCategoryFilters}
+        onResetFilters={resetFiltersAndShortcuts}
       />
 
       {/* Result Counter */}
@@ -441,7 +519,11 @@ export function ExerciseCatalogView({
   return (
     <FlatList
       data={filteredExercises}
-      extraData={mode === 'picker' ? selectedIds : undefined}
+      extraData={{
+        selectedIds: mode === 'picker' ? selectedIds : null,
+        selectedMuscles,
+        includeSecondaryMuscles,
+      }}
       keyExtractor={(item) => item.id}
       renderItem={renderExerciseItem}
       ListHeaderComponent={listHeader}
@@ -451,6 +533,9 @@ export function ExerciseCatalogView({
         { paddingBottom: bottomPadding },
       ]}
       ItemSeparatorComponent={() => <View style={styles.separator} />}
+      bounces={mode !== 'picker'}
+      alwaysBounceVertical={mode !== 'picker'}
+      overScrollMode={mode === 'picker' ? 'never' : 'auto'}
       initialNumToRender={14}
       maxToRenderPerBatch={14}
       windowSize={9}
@@ -471,6 +556,7 @@ const styles = StyleSheet.create({
   searchBar: {
     minHeight: 46,
     borderRadius: radii.input + 2,
+    ...continuousCurve,
     paddingHorizontal: spacing.md,
     flexDirection: 'row',
     alignItems: 'center',
@@ -494,6 +580,7 @@ const styles = StyleSheet.create({
   exerciseCard: {
     minHeight: 74,
     borderRadius: 22,
+    ...continuousCurve,
     paddingHorizontal: spacing.lg,
     paddingVertical: 14,
     flexDirection: 'row',
@@ -530,6 +617,19 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: radii.badge,
+    ...continuousCurve,
+  },
+  trailingActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  favoriteButton: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   pickerCheckCircle: {
     width: 26,

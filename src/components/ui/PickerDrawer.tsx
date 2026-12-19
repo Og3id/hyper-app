@@ -424,9 +424,9 @@ export function PickerDrawer<T extends string | number = string>(
               {
                 backgroundColor: sheetBg,
                 borderColor: theme.overlay.sheetBorder,
-                borderTopWidth: 1,
-                borderLeftWidth: isHighContrast ? 1 : 0.5,
-                borderRightWidth: isHighContrast ? 1 : 0.5,
+                borderTopWidth: theme.surface.borderWidth,
+                borderLeftWidth: theme.surface.borderWidth,
+                borderRightWidth: theme.surface.borderWidth,
               },
             ]}
           >

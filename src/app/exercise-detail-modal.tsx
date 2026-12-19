@@ -38,6 +38,7 @@ import { useExerciseStore } from '@/store/exerciseStore';
 import { useAppTheme } from '@/store/themeStore';
 import { useUiPreviewStore } from '@/store/uiPreviewStore';
 import {
+  continuousCurve,
   layoutMetrics,
   radii,
   spacing,
@@ -45,10 +46,10 @@ import {
   typography,
 } from '@/theme/tokens';
 import {
-  getDisciplineMeta,
   getEquipmentMeta,
   getMuscleLabel,
   getTrackingModeMeta,
+  getTrainingTypeMeta,
 } from '@/types/domain';
 
 type DetailTab = 'details' | 'progress';
@@ -86,6 +87,7 @@ export default function ExerciseDetailModal() {
       : null,
   );
   const deleteCustom = useExerciseStore((state) => state.deleteCustom);
+  const toggleFavorite = useExerciseStore((state) => state.toggleFavorite);
   const globalWeightUnit = useActiveSessionStore(
     (state) => state.globalWeightUnit,
   );
@@ -168,9 +170,16 @@ export default function ExerciseDetailModal() {
     );
   }
 
-  const disciplineMeta = getDisciplineMeta(exercise.discipline);
+  const trainingTypeMeta = getTrainingTypeMeta(exercise.trainingType);
   const equipmentMeta = getEquipmentMeta(exercise.equipment);
   const trackingMeta = getTrackingModeMeta(exercise.trackingMode);
+
+  const handleToggleFavorite = () => {
+    if (Platform.OS !== 'web') {
+      Haptics.selectionAsync().catch(() => {});
+    }
+    toggleFavorite(exercise.id);
+  };
 
   const confirmDelete = () => {
     Alert.alert(
@@ -252,6 +261,38 @@ export default function ExerciseDetailModal() {
 
   const headerButtons = (
     <View style={styles.headerActions}>
+      <Pressable
+        onPress={handleToggleFavorite}
+        accessibilityRole="button"
+        accessibilityState={{ selected: exercise.isFavorite }}
+        accessibilityLabel={
+          exercise.isFavorite
+            ? 'Rimuovi dai preferiti'
+            : 'Aggiungi ai preferiti'
+        }
+        style={({ pressed }) => [
+          styles.favoriteHeaderButton,
+          {
+            backgroundColor: exercise.isFavorite
+              ? theme.accent.prSoft
+              : theme.surface.card,
+            borderColor: exercise.isFavorite
+              ? theme.accent.pr
+              : theme.surface.border,
+            borderWidth: exercise.isFavorite ? 1 : theme.surface.borderWidth,
+            opacity: pressed ? 0.76 : 1,
+            transform: [{ scale: pressed ? 0.96 : 1 }],
+          },
+        ]}
+      >
+        <AppSymbol
+          name={exercise.isFavorite ? 'star.fill' : 'star'}
+          size={17}
+          color={exercise.isFavorite ? theme.accent.pr : theme.text.secondary}
+          weight="semibold"
+        />
+      </Pressable>
+
       {exercise.isCustom ? (
         <LiquidGlassButton
           variant="circle"
@@ -281,7 +322,7 @@ export default function ExerciseDetailModal() {
         <View style={styles.topBar}>
           <View style={styles.titleBlock}>
             <Text style={[typography.micro, { color: theme.accent.rest }]}>
-              {disciplineMeta.label.toUpperCase()}
+              {trainingTypeMeta.label.toUpperCase()}
               {exercise.isCustom ? ' • PERSONALIZZATO' : ''}
             </Text>
             <View style={styles.titleRow}>
@@ -1096,6 +1137,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.sm,
   },
+  favoriteHeaderButton: {
+    width: touchTargets.min,
+    height: touchTargets.min,
+    borderRadius: touchTargets.min / 2,
+    ...continuousCurve,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   scrollBody: {
     gap: spacing.lg,
   },
@@ -1112,6 +1161,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: radii.pill,
+    ...continuousCurve,
   },
   restRow: {
     flexDirection: 'row',
@@ -1141,6 +1191,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: radii.pill,
+    ...continuousCurve,
   },
   pillBold: {
     fontWeight: '600',
@@ -1185,6 +1236,7 @@ const styles = StyleSheet.create({
   segmentedTrack: {
     flexDirection: 'row',
     borderRadius: radii.pill,
+    ...continuousCurve,
     padding: 4,
     gap: 4,
     marginBottom: spacing.lg,
@@ -1193,6 +1245,7 @@ const styles = StyleSheet.create({
     flex: 1,
     minHeight: touchTargets.min,
     borderRadius: radii.pill,
+    ...continuousCurve,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: spacing.md,

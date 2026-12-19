@@ -1,13 +1,11 @@
-import { useEffect, useState } from 'react';
-import {
-  AccessibilityInfo,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
+  cancelAnimation,
+  Easing,
+  runOnJS,
   useAnimatedStyle,
+  useReducedMotion,
   useSharedValue,
   withSpring,
   withTiming,
@@ -22,57 +20,119 @@ import { continuousCurve, radii, spacing, typography } from '@/theme/tokens';
 
 const AUTO_DISMISS_MS = 2800;
 const BOTTOM_SAFE_OFFSET = 76;
+const ENTER_TRANSLATE_Y = 64;
+const EXIT_TRANSLATE_Y = 120;
+const EXIT_DURATION_MS = 220;
 
 export function LiquidGlassToast() {
   const insets = useSafeAreaInsets();
   const { theme } = useAppTheme();
+  const reduceMotion = useReducedMotion();
 
   const toast = useUiPreviewStore((state) => state.toast);
   const dismissToast = useUiPreviewStore((state) => state.dismissToast);
+  type ToastPayload = NonNullable<typeof toast>;
 
-  const [reduceMotion, setReduceMotion] = useState(false);
+  const [renderedToast, setRenderedToast] = useState<ToastPayload | null>(null);
 
-  const translateY = useSharedValue(84);
+  const reduceMotionRef = useRef(reduceMotion);
+  const autoDismissTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
+  const animTokenRef = useRef(0);
+  const isExitingRef = useRef(false);
+  const activeToastRef = useRef<ToastPayload | null>(null);
+
+  const translateY = useSharedValue(EXIT_TRANSLATE_Y);
   const opacity = useSharedValue(0);
   const scale = useSharedValue(0.94);
 
   useEffect(() => {
-    let active = true;
-    AccessibilityInfo.isReduceMotionEnabled()
-      .then((enabled) => {
-        if (active) {
-          setReduceMotion(enabled);
-        }
-      })
-      .catch(() => {});
+    reduceMotionRef.current = reduceMotion;
+  }, [reduceMotion]);
 
-    const subscription = AccessibilityInfo.addEventListener(
-      'reduceMotionChanged',
-      (enabled) => {
-        setReduceMotion(enabled);
-      },
-    );
+  const clearAutoDismissTimer = () => {
+    if (autoDismissTimerRef.current !== null) {
+      clearTimeout(autoDismissTimerRef.current);
+      autoDismissTimerRef.current = null;
+    }
+  };
 
-    return () => {
-      active = false;
-      subscription.remove();
-    };
-  }, []);
+  const finishExit = (expectedToken: number) => {
+    if (animTokenRef.current !== expectedToken) {
+      return;
+    }
+    isExitingRef.current = false;
+    const finishedToast = activeToastRef.current;
+    activeToastRef.current = null;
+    setRenderedToast(null);
+    if (finishedToast && useUiPreviewStore.getState().toast === finishedToast) {
+      dismissToast();
+    }
+  };
 
-  useEffect(() => {
-    if (!toast) {
-      translateY.value = reduceMotion ? 84 : withTiming(84, { duration: 160 });
-      opacity.value = reduceMotion ? 0 : withTiming(0, { duration: 140 });
-      scale.value = 0.94;
+  const startExit = (expectedToken: number) => {
+    if (animTokenRef.current !== expectedToken || isExitingRef.current) {
+      return;
+    }
+    clearAutoDismissTimer();
+    isExitingRef.current = true;
+
+    if (reduceMotionRef.current) {
+      translateY.value = EXIT_TRANSLATE_Y;
+      opacity.value = 0;
+      scale.value = 0.96;
+      finishExit(expectedToken);
       return;
     }
 
-    if (reduceMotion) {
+    opacity.value = withTiming(0, {
+      duration: 200,
+      easing: Easing.in(Easing.quad),
+    });
+    scale.value = withTiming(0.96, {
+      duration: EXIT_DURATION_MS,
+      easing: Easing.in(Easing.cubic),
+    });
+    translateY.value = withTiming(
+      EXIT_TRANSLATE_Y,
+      {
+        duration: EXIT_DURATION_MS,
+        easing: Easing.in(Easing.cubic),
+      },
+      (finished) => {
+        if (finished) {
+          runOnJS(finishExit)(expectedToken);
+        }
+      },
+    );
+  };
+
+  useEffect(() => {
+    if (!toast) {
+      if (activeToastRef.current !== null && !isExitingRef.current) {
+        startExit(animTokenRef.current);
+      }
+      return;
+    }
+
+    clearAutoDismissTimer();
+    animTokenRef.current += 1;
+    const token = animTokenRef.current;
+    isExitingRef.current = false;
+    activeToastRef.current = toast;
+    setRenderedToast(toast);
+
+    cancelAnimation(translateY);
+    cancelAnimation(opacity);
+    cancelAnimation(scale);
+
+    if (reduceMotionRef.current) {
       translateY.value = 0;
       opacity.value = 1;
       scale.value = 1;
     } else {
-      translateY.value = 64;
+      translateY.value = ENTER_TRANSLATE_Y;
       opacity.value = 0;
       scale.value = 0.92;
 
@@ -89,28 +149,40 @@ export function LiquidGlassToast() {
       opacity.value = withTiming(1, { duration: 150 });
     }
 
-    const timeout = setTimeout(() => {
-      dismissToast();
+    autoDismissTimerRef.current = setTimeout(() => {
+      autoDismissTimerRef.current = null;
+      startExit(token);
     }, AUTO_DISMISS_MS);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [toast]);
 
+  useEffect(() => {
     return () => {
-      clearTimeout(timeout);
+      clearAutoDismissTimer();
+      animTokenRef.current += 1;
+      cancelAnimation(translateY);
+      cancelAnimation(opacity);
+      cancelAnimation(scale);
     };
-  }, [toast, reduceMotion, dismissToast, translateY, opacity, scale]);
+  }, [translateY, opacity, scale]);
+
+  const handlePressDismiss = () => {
+    startExit(animTokenRef.current);
+  };
 
   const animatedStyle = useAnimatedStyle(() => ({
     opacity: opacity.value,
     transform: [{ translateY: translateY.value }, { scale: scale.value }],
   }));
 
-  if (!toast) {
+  if (!renderedToast) {
     return null;
   }
 
   const symbolColor =
-    toast.tone === 'positive'
+    renderedToast.tone === 'positive'
       ? theme.accent.positive
-      : toast.tone === 'pr'
+      : renderedToast.tone === 'pr'
         ? theme.accent.pr
         : theme.text.primary;
 
@@ -124,14 +196,14 @@ export function LiquidGlassToast() {
       ]}
     >
       <Pressable
-        onPress={dismissToast}
+        onPress={handlePressDismiss}
         accessibilityRole="button"
-        accessibilityLabel={`Notifica: ${toast.title}. Tocca per chiudere`}
+        accessibilityLabel={`Notifica: ${renderedToast.title}. Tocca per chiudere`}
         style={styles.pressableWrap}
       >
         <LiquidGlassSurface
           isInteractive
-          radius={toast.subtitle ? 22 : radii.pill}
+          radius={renderedToast.subtitle ? 22 : radii.pill}
           style={[
             styles.pillShadow,
             {
@@ -147,16 +219,16 @@ export function LiquidGlassToast() {
               styles.iconWrap,
               {
                 backgroundColor:
-                  toast.tone === 'positive'
+                  renderedToast.tone === 'positive'
                     ? theme.accent.positiveSoft
-                    : toast.tone === 'pr'
+                    : renderedToast.tone === 'pr'
                       ? theme.accent.prSoft
                       : theme.surface.cardSubtle,
               },
             ]}
           >
             <AppSymbol
-              name={toast.symbol}
+              name={renderedToast.symbol}
               size={16}
               color={symbolColor}
               weight="semibold"
@@ -168,14 +240,14 @@ export function LiquidGlassToast() {
               numberOfLines={1}
               style={[typography.body, styles.title, { color: theme.text.primary }]}
             >
-              {toast.title}
+              {renderedToast.title}
             </Text>
-            {toast.subtitle ? (
+            {renderedToast.subtitle ? (
               <Text
                 numberOfLines={2}
                 style={[typography.caption, { color: theme.text.secondary }]}
               >
-                {toast.subtitle}
+                {renderedToast.subtitle}
               </Text>
             ) : null}
           </View>

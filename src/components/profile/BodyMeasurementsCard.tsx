@@ -26,6 +26,7 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppSymbol } from '@/components/ui/AppSymbol';
+import { LineChart, type LineChartPoint } from '@/components/ui/LineChart';
 import { MonoText } from '@/components/ui/MonoText';
 import {
   DRAWER_DISMISS_DISTANCE_PT,
@@ -111,6 +112,13 @@ function formatItalianShortDate(timestampMs: number): string {
   return `${day} ${month}`;
 }
 
+function formatNumericDayMonth(timestampMs: number): string {
+  const date = new Date(timestampMs);
+  const day = String(date.getDate()).padStart(2, '0');
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  return `${day}/${month}`;
+}
+
 function formatSignedWeightDelta(deltaKg: number, unit: WeightUnit): string {
   const converted = unit === 'lb' ? kgToLb(deltaKg, 1) : roundClean(deltaKg, 1);
   if (converted === 0) {
@@ -145,7 +153,39 @@ export function BodyMeasurementsCard({
   onDeleteMeasurement,
 }: BodyMeasurementsCardProps) {
   const { theme } = useAppTheme();
+  const [selectedMeasurementId, setSelectedMeasurementId] = useState<
+    string | null
+  >(null);
   const trend = computeBodyWeightSevenDayTrend(measurements);
+
+  const chronologicalMeasurements = [...measurements]
+    .sort((a, b) => a.recordedAtMs - b.recordedAtMs)
+    .slice(-12);
+
+  const weightLinePoints: LineChartPoint[] = chronologicalMeasurements.map(
+    (item) => {
+      const displayValue =
+        weightUnit === 'lb'
+          ? kgToLb(item.weightKg, 1)
+          : roundClean(item.weightKg, 1);
+      const weightLabel = formatWeight(item.weightKg, weightUnit, 1);
+      const shortDate = formatNumericDayMonth(item.recordedAtMs);
+      return {
+        id: item.id,
+        value: displayValue,
+        xLabel: shortDate,
+        valueLabel: weightLabel,
+        accessibilityLabel: `${formatItalianShortDate(item.recordedAtMs)}: ${weightLabel}`,
+      };
+    },
+  );
+
+  const activeWeightMeasurement =
+    (selectedMeasurementId
+      ? chronologicalMeasurements.find((m) => m.id === selectedMeasurementId)
+      : undefined) ??
+    chronologicalMeasurements[chronologicalMeasurements.length - 1] ??
+    null;
 
   const circumferenceEntries: { label: string; valueCm: number }[] = [];
   if (trend.latestCircumferences.waistCm !== null) {
@@ -321,6 +361,51 @@ export function BodyMeasurementsCard({
                   ? `${formatSignedWeightDelta(trend.deltaKg, weightUnit)} vs 7g prec.`
                   : `${trend.currentWindowCount} ${trend.currentWindowCount === 1 ? 'pesata' : 'pesate'} (7g)`}
               </MonoText>
+            </View>
+          </View>
+
+          {/* Grafico a linee andamento peso corporeo */}
+          <View style={styles.chartSection}>
+            <Text style={[typography.micro, { color: theme.text.secondary }]}>
+              ANDAMENTO PESO CORPOREO
+            </Text>
+            <View style={[styles.chartContainer, subtleBoxStyle]}>
+              {activeWeightMeasurement ? (
+                <View style={styles.chartCaptionRow}>
+                  <Text
+                    numberOfLines={1}
+                    style={[
+                      typography.caption,
+                      { color: theme.text.secondary },
+                    ]}
+                  >
+                    {formatItalianShortDate(
+                      activeWeightMeasurement.recordedAtMs,
+                    )}
+                  </Text>
+                  <MonoText variant="caption" color={theme.text.primary}>
+                    {formatWeight(
+                      activeWeightMeasurement.weightKg,
+                      weightUnit,
+                      1,
+                    )}
+                  </MonoText>
+                </View>
+              ) : null}
+
+              <LineChart
+                points={weightLinePoints}
+                height={128}
+                lineColor={theme.accent.rest}
+                formatYLabel={(val) =>
+                  `${String(roundClean(val, 1))} ${weightUnit}`
+                }
+                selectedPointId={activeWeightMeasurement?.id ?? null}
+                onSelectPoint={(pt) => {
+                  triggerLightHaptic(hapticsEnabled);
+                  setSelectedMeasurementId(pt.id);
+                }}
+              />
             </View>
           </View>
 
@@ -609,9 +694,9 @@ export function BodyMeasurementSheet({
                 {
                   backgroundColor: sheetBg,
                   borderColor: theme.overlay.sheetBorder,
-                  borderTopWidth: 1,
-                  borderLeftWidth: isHighContrast ? 1 : 0.5,
-                  borderRightWidth: isHighContrast ? 1 : 0.5,
+                  borderTopWidth: theme.surface.borderWidth,
+                  borderLeftWidth: theme.surface.borderWidth,
+                  borderRightWidth: theme.surface.borderWidth,
                 },
               ]}
             >
@@ -966,6 +1051,22 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.md,
     gap: 4,
+  },
+  chartSection: {
+    gap: spacing.xs,
+  },
+  chartContainer: {
+    borderRadius: radii.cardCompact,
+    ...continuousCurve,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.md,
+    gap: spacing.sm,
+  },
+  chartCaptionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
   },
   circumferencesSection: {
     gap: spacing.xs,

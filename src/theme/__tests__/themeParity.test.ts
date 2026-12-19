@@ -1,0 +1,118 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  borderWidths,
+  highContrastTheme,
+  layoutMetrics,
+  obsidianTheme,
+  radii,
+  spacing,
+  themes,
+  touchTargets,
+  typography,
+} from '@/theme/tokens';
+
+function collectKeys(obj: unknown, prefix = ''): string[] {
+  if (obj === null || typeof obj !== 'object' || Array.isArray(obj)) {
+    return [prefix];
+  }
+  return Object.entries(obj as Record<string, unknown>)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .flatMap(([key, value]) =>
+      collectKeys(value, prefix ? `${prefix}.${key}` : key),
+    );
+}
+
+function collectNumericLeafPaths(
+  obj: unknown,
+  prefix = '',
+): Record<string, number> {
+  if (typeof obj === 'number') {
+    return { [prefix]: obj };
+  }
+  if (obj === null || typeof obj !== 'object' || Array.isArray(obj)) {
+    return {};
+  }
+  const result: Record<string, number> = {};
+  for (const [key, value] of Object.entries(obj as Record<string, unknown>)) {
+    const path = prefix ? `${prefix}.${key}` : key;
+    Object.assign(result, collectNumericLeafPaths(value, path));
+  }
+  return result;
+}
+
+describe('Theme mathematical dimension parity (obsidian vs highContrast)', () => {
+  it('exposes identical token schema between obsidian and highContrast', () => {
+    expect(collectKeys(themes.obsidian)).toEqual(
+      collectKeys(themes.highContrast),
+    );
+    expect(themes.obsidian).toBe(obsidianTheme);
+    expect(themes.highContrast).toBe(highContrastTheme);
+  });
+
+  it('keeps surface borderWidth strictly identical across both themes', () => {
+    expect(obsidianTheme.surface.borderWidth).toBe(
+      highContrastTheme.surface.borderWidth,
+    );
+    expect(obsidianTheme.surface.borderWidth).toBe(borderWidths.surface);
+    expect(obsidianTheme.surface.borderWidth).toBeGreaterThan(0);
+    expect(borderWidths.glass).toBe(borderWidths.surface);
+    expect(borderWidths.sheet).toBe(borderWidths.surface);
+  });
+
+  it('guarantees no geometric numeric token diverges between obsidian and highContrast', () => {
+    // Only non-geometric visual effect numbers (blur intensity, ambient opacity) may vary
+    const allowedVisualOnlyNumericPaths = new Set([
+      'glass.blurIntensity',
+      'ambient.opacityByState.idle',
+      'ambient.opacityByState.resting',
+      'ambient.opacityByState.prUnlocked',
+    ]);
+
+    const obsidianNums = collectNumericLeafPaths(obsidianTheme);
+    const highContrastNums = collectNumericLeafPaths(highContrastTheme);
+
+    expect(Object.keys(obsidianNums).sort()).toEqual(
+      Object.keys(highContrastNums).sort(),
+    );
+
+    for (const key of Object.keys(obsidianNums)) {
+      if (allowedVisualOnlyNumericPaths.has(key)) {
+        continue;
+      }
+      expect(obsidianNums[key], `Numeric token "${key}" must match`).toBe(
+        highContrastNums[key],
+      );
+    }
+  });
+
+  it('uses shared invariant typography metrics (fontSize, lineHeight, fontWeight, letterSpacing)', () => {
+    for (const [, variant] of Object.entries(typography)) {
+      expect(typeof variant.fontSize).toBe('number');
+      expect(variant.fontSize).toBeGreaterThan(0);
+      expect(typeof variant.lineHeight).toBe('number');
+      expect(variant.lineHeight).toBeGreaterThanOrEqual(variant.fontSize);
+      expect(typeof variant.fontWeight).toBe('string');
+      if ('letterSpacing' in variant) {
+        expect(typeof variant.letterSpacing).toBe('number');
+      }
+    }
+  });
+
+  it('uses shared invariant spacing, radii, touchTargets and layoutMetrics', () => {
+    for (const value of Object.values(spacing)) {
+      expect(typeof value).toBe('number');
+      expect(value).toBeGreaterThan(0);
+    }
+    for (const value of Object.values(radii)) {
+      expect(typeof value).toBe('number');
+      expect(value).toBeGreaterThan(0);
+    }
+    expect(touchTargets.min).toBeGreaterThanOrEqual(44);
+    expect(touchTargets.sessionControl).toBeGreaterThanOrEqual(48);
+    for (const value of Object.values(layoutMetrics)) {
+      expect(typeof value).toBe('number');
+      expect(value).toBeGreaterThan(0);
+    }
+  });
+});

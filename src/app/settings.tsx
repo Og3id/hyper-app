@@ -321,13 +321,12 @@ export default function SettingsScreen() {
     ),
   ).length;
 
-  // High Contrast WCAG AAA palette overrides for Settings
+  // High Contrast WCAG AAA palette overrides for Settings (color-only; zero dimension changes)
   const pageBg = isHighContrast ? '#E5E5EA' : theme.bg.canvas;
   const cardOverrideStyle = isHighContrast
     ? {
         backgroundColor: '#FFFFFF',
         borderColor: '#AEAEB2',
-        borderWidth: 1,
       }
     : undefined;
   const secondaryTextColor = isHighContrast ? '#3A3A3C' : theme.text.secondary;
@@ -1500,7 +1499,6 @@ export default function SettingsScreen() {
                 value={bodyWeightInput}
                 error={bodyWeightError}
                 hasExistingValue={settings.user_bodyweight_kg !== null}
-                isHighContrast={isHighContrast}
                 bottomPadding={
                   keyboardVisible
                     ? spacing.lg
@@ -1668,7 +1666,6 @@ interface BodyWeightSheetContentProps {
   readonly value: string;
   readonly error: string | null;
   readonly hasExistingValue: boolean;
-  readonly isHighContrast: boolean;
   readonly bottomPadding: number;
   readonly onChangeText: (text: string) => void;
   readonly onSave: () => void;
@@ -1681,7 +1678,6 @@ function BodyWeightSheetContent({
   value,
   error,
   hasExistingValue,
-  isHighContrast,
   bottomPadding,
   onChangeText,
   onSave,
@@ -1724,9 +1720,9 @@ function BodyWeightSheetContent({
           {
             backgroundColor: theme.overlay.sheetSurface,
             borderColor: theme.overlay.sheetBorder,
-            borderTopWidth: 1,
-            borderLeftWidth: isHighContrast ? 1 : 0.5,
-            borderRightWidth: isHighContrast ? 1 : 0.5,
+            borderTopWidth: theme.surface.borderWidth,
+            borderLeftWidth: theme.surface.borderWidth,
+            borderRightWidth: theme.surface.borderWidth,
           },
         ]}
       >

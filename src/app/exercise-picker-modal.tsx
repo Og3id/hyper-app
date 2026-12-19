@@ -12,7 +12,10 @@ import {
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { FilterMultiSelectSheet } from '@/components/catalog/FilterMultiSelectSheet';
+import {
+  FilterMultiSelectSheet,
+  type FilterMultiSelectSheetApplyMeta,
+} from '@/components/catalog/FilterMultiSelectSheet';
 import { ExerciseCatalogView } from '@/components/exercises/ExerciseCatalogView';
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { LiquidGlassButton } from '@/components/ui/LiquidGlassButton';
@@ -21,6 +24,7 @@ import { ScreenBackground } from '@/components/ui/ScreenBackground';
 import type {
   EquipmentId,
   ExerciseFilterCategory,
+  ExerciseFilterState,
   MuscleGroupId,
 } from '@/domain/exerciseFilters';
 import { areTrackingModesCompatible } from '@/domain/sessionReorder';
@@ -99,11 +103,15 @@ export default function ExercisePickerModal() {
   const handleApplyPickerFilter = (
     category: ExerciseFilterCategory,
     values: string[],
+    meta?: FilterMultiSelectSheetApplyMeta,
   ) => {
     if (category === 'type') {
       pickerFilters.setSelectedTypes(values as TrainingTypeKey[]);
     } else if (category === 'muscle') {
       pickerFilters.setSelectedMuscles(values as MuscleGroupId[]);
+      if (typeof meta?.includeSecondaryMuscles === 'boolean') {
+        pickerFilters.setIncludeSecondaryMuscles(meta.includeSecondaryMuscles);
+      }
     } else if (category === 'equipment') {
       pickerFilters.setSelectedEquipment(values as EquipmentId[]);
     }
@@ -218,6 +226,15 @@ export default function ExercisePickerModal() {
     useState<number>(defaultFooterHeight);
   const listBottomPadding = Math.max(measuredFooterHeight, defaultFooterHeight) + 12;
   const isFilterSheetOpen = openPickerFilter !== null;
+  const pickerCurrentFilters: ExerciseFilterState = {
+    searchQuery: pickerFilters.searchQuery,
+    selectedTypes: pickerFilters.selectedTypes,
+    selectedMuscles: pickerFilters.selectedMuscles,
+    selectedEquipment: pickerFilters.selectedEquipment,
+    includeSecondaryMuscles: pickerFilters.includeSecondaryMuscles,
+    onlyCustom: pickerFilters.onlyCustom,
+    onlyRecentOrFavorite: pickerFilters.onlyRecentOrFavorite,
+  };
 
   return (
     <GestureHandlerRootView style={styles.root}>
@@ -349,6 +366,10 @@ export default function ExercisePickerModal() {
           visible={isFilterSheetOpen}
           category={openPickerFilter}
           selectedValues={getSelectedValuesForPickerCategory(openPickerFilter)}
+          includeSecondaryMuscles={pickerFilters.includeSecondaryMuscles}
+          exercises={allExercises}
+          currentFilters={pickerCurrentFilters}
+          filterOptions={{ recentExerciseIds }}
           onApply={handleApplyPickerFilter}
           onClose={() => setOpenPickerFilter(null)}
         />

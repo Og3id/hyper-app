@@ -7,7 +7,7 @@ import {
   formatShortDateNumeric,
   formatTimedSec,
 } from '@/components/history/historyHelpers';
-import { AppSymbol } from '@/components/ui/AppSymbol';
+import { LineChart, type LineChartPoint } from '@/components/ui/LineChart';
 import { MonoText } from '@/components/ui/MonoText';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
 import type { ExerciseTrendPoint } from '@/domain/history';
@@ -19,7 +19,13 @@ import {
   type WeightUnit,
 } from '@/domain/units';
 import { useAppTheme } from '@/store/themeStore';
-import { radii, spacing, touchTargets, typography } from '@/theme/tokens';
+import {
+  continuousCurve,
+  radii,
+  spacing,
+  touchTargets,
+  typography,
+} from '@/theme/tokens';
 import type { TrackingMode } from '@/types/domain';
 
 type TrendMetricKey = 'e1rm' | 'load' | 'volume' | 'duration' | 'distance';
@@ -113,9 +119,7 @@ function formatMetricValue(
   }
 }
 
-const CHART_MAX_BAR_HEIGHT = 112;
-const CHART_MIN_BAR_HEIGHT = 14;
-const MAX_VISIBLE_BARS = 8;
+const MAX_VISIBLE_POINTS = 10;
 
 export function ExerciseProgressChart({
   trackingMode,
@@ -126,6 +130,9 @@ export function ExerciseProgressChart({
   const { theme } = useAppTheme();
   const [selectedMetric, setSelectedMetric] = useState<TrendMetricKey>(() =>
     getDefaultMetric(trackingMode),
+  );
+  const [selectedSessionId, setSelectedSessionId] = useState<string | null>(
+    null,
   );
 
   const metricOptions: readonly MetricOption[] =
@@ -156,8 +163,8 @@ export function ExerciseProgressChart({
     );
 
   const visiblePoints =
-    validPoints.length > MAX_VISIBLE_BARS
-      ? validPoints.slice(-MAX_VISIBLE_BARS)
+    validPoints.length > MAX_VISIBLE_POINTS
+      ? validPoints.slice(-MAX_VISIBLE_POINTS)
       : validPoints;
 
   const handleSelectMetric = (metric: TrendMetricKey) => {
@@ -170,7 +177,7 @@ export function ExerciseProgressChart({
     setSelectedMetric(metric);
   };
 
-  if (visiblePoints.length < 2) {
+  if (visiblePoints.length === 0) {
     return (
       <SurfaceCard>
         <View style={styles.headerRow}>
@@ -224,24 +231,15 @@ export function ExerciseProgressChart({
           ) : null}
         </View>
 
-        <View style={styles.emptyChartBox}>
-          <AppSymbol
-            name="chart.xyaxis.line"
-            size={22}
-            color={theme.text.muted}
-            weight="semibold"
+        <View style={styles.emptyChartWrap}>
+          <LineChart
+            points={[]}
+            emptyMessage={
+              activeMetric === 'e1rm'
+                ? 'Completa almeno una sessione con serie valide (≤ 15 rip) per tracciare il trend 1RM.'
+                : 'Completa almeno una sessione con questo esercizio per visualizzare la progressione nel tempo.'
+            }
           />
-          <Text
-            style={[
-              typography.caption,
-              styles.emptyChartText,
-              { color: theme.text.secondary },
-            ]}
-          >
-            {activeMetric === 'e1rm'
-              ? 'Servono almeno 2 sessioni completate con serie valide (≤ 15 rip) per tracciare il trend 1RM.'
-              : 'Completa almeno 2 sessioni con questo esercizio per visualizzare la progressione nel tempo.'}
-          </Text>
         </View>
       </SurfaceCard>
     );
@@ -261,7 +259,37 @@ export function ExerciseProgressChart({
     }
   });
 
-  const valueRange = maxVal - minVal;
+  const activeEntry =
+    (selectedSessionId
+      ? visiblePoints.find(
+          (entry) => entry.point.sessionId === selectedSessionId,
+        )
+      : undefined) ?? visiblePoints[visiblePoints.length - 1];
+
+  const linePoints: LineChartPoint[] = visiblePoints.map((entry, idx) => {
+    const formatted = formatMetricValue(
+      entry.value,
+      activeMetric,
+      weightUnit,
+      distanceUnit,
+    );
+    const shortDate = formatShortDateNumeric(entry.point.dateMs);
+    return {
+      id: entry.point.sessionId,
+      value: entry.value,
+      xLabel: shortDate,
+      valueLabel: formatted,
+      accessibilityLabel: `${shortDate}: ${formatted}`,
+      isPeak: idx === maxIdx,
+    };
+  });
+
+  const lineColor =
+    activeMetric === 'e1rm'
+      ? theme.accent.positive
+      : activeMetric === 'volume'
+        ? theme.accent.pr
+        : theme.accent.rest;
 
   return (
     <SurfaceCard>
@@ -317,7 +345,7 @@ export function ExerciseProgressChart({
         ) : null}
       </View>
 
-      {/* Min / Max summary */}
+      {/* Min / Max / Ultima summary */}
       <View style={styles.summaryRow}>
         <View style={styles.summaryItem}>
           <Text style={[typography.micro, { color: theme.text.muted }]}>
@@ -352,93 +380,52 @@ export function ExerciseProgressChart({
         </View>
       </View>
 
-      {/* Pure RN Vertical Bar Chart */}
+      {/* Pure RN Line Chart */}
       <View
         style={[
-          styles.chartPlotArea,
+          styles.chartBox,
           {
-            borderBottomColor: theme.surface.border,
-            borderBottomWidth: theme.surface.borderWidth,
+            backgroundColor: theme.surface.cardSubtle,
+            borderColor: theme.surface.border,
+            borderWidth: theme.surface.borderWidth,
           },
         ]}
       >
-        {visiblePoints.map((entry, idx) => {
-          const isPeak = idx === maxIdx;
-          const isLatest = idx === visiblePoints.length - 1;
-          const normalized =
-            valueRange > 0
-              ? (entry.value - minVal) / valueRange
-              : 0.72;
-          const barHeight = Math.round(
-            CHART_MIN_BAR_HEIGHT +
-              normalized * (CHART_MAX_BAR_HEIGHT - CHART_MIN_BAR_HEIGHT),
-          );
-          const barColor = isPeak
-            ? theme.accent.pr
-            : isLatest
-              ? theme.accent.positive
-              : theme.accent.rest;
+        <View style={styles.chartCaptionRow}>
+          <MonoText variant="micro" color={theme.text.secondary}>
+            {formatShortDateNumeric(activeEntry.point.dateMs)}
+          </MonoText>
+          <MonoText variant="caption" color={theme.text.primary}>
+            {formatMetricValue(
+              activeEntry.value,
+              activeMetric,
+              weightUnit,
+              distanceUnit,
+            )}
+          </MonoText>
+        </View>
 
-          const showValueAbove =
-            visiblePoints.length <= 5 || isPeak || isLatest;
-
-          return (
-            <View key={entry.point.sessionId} style={styles.barColumn}>
-              <View style={styles.barTopLabelSlot}>
-                {showValueAbove ? (
-                  <MonoText
-                    variant="micro"
-                    color={
-                      isPeak
-                        ? theme.accent.pr
-                        : isLatest
-                          ? theme.accent.positive
-                          : theme.text.secondary
-                    }
-                    numberOfLines={1}
-                  >
-                    {formatMetricValue(
-                      entry.value,
-                      activeMetric,
-                      weightUnit,
-                      distanceUnit,
-                      true,
-                    )}
-                  </MonoText>
-                ) : null}
-              </View>
-
-              <View style={styles.barSlot}>
-                <View
-                  style={[
-                    styles.barRect,
-                    {
-                      height: barHeight,
-                      backgroundColor: barColor,
-                      opacity: isPeak || isLatest ? 1 : 0.72,
-                    },
-                  ]}
-                />
-              </View>
-            </View>
-          );
-        })}
-      </View>
-
-      {/* Date X-Axis */}
-      <View style={styles.datesRow}>
-        {visiblePoints.map((entry) => (
-          <View key={`date-${entry.point.sessionId}`} style={styles.dateSlot}>
-            <MonoText
-              variant="micro"
-              color={theme.text.muted}
-              numberOfLines={1}
-              style={styles.dateLabel}
-            >
-              {formatShortDateNumeric(entry.point.dateMs)}
-            </MonoText>
-          </View>
-        ))}
+        <LineChart
+          points={linePoints}
+          height={128}
+          lineColor={lineColor}
+          formatYLabel={(rawValue) =>
+            formatMetricValue(
+              rawValue,
+              activeMetric,
+              weightUnit,
+              distanceUnit,
+              true,
+            )
+          }
+          selectedPointId={activeEntry.point.sessionId}
+          onSelectPoint={(pt) => {
+            if (Platform.OS !== 'web') {
+              Haptics.selectionAsync().catch(() => {});
+            }
+            setSelectedSessionId(pt.id);
+          }}
+        />
       </View>
     </SurfaceCard>
   );
@@ -456,6 +443,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     borderRadius: radii.pill,
+    ...continuousCurve,
     padding: 3,
     gap: 2,
   },
@@ -464,6 +452,7 @@ const styles = StyleSheet.create({
     minWidth: 52,
     paddingHorizontal: 10,
     borderRadius: radii.pill,
+    ...continuousCurve,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -480,62 +469,21 @@ const styles = StyleSheet.create({
   summaryItem: {
     gap: 2,
   },
-  chartPlotArea: {
+  chartBox: {
     marginTop: spacing.md,
-    height: CHART_MAX_BAR_HEIGHT + 28,
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    gap: 6,
-    paddingBottom: 6,
+    borderRadius: radii.cardCompact,
+    ...continuousCurve,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.md,
+    gap: spacing.sm,
   },
-  barColumn: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-    height: '100%',
-    gap: 4,
-  },
-  barTopLabelSlot: {
-    height: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  barSlot: {
-    width: '100%',
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-  },
-  barRect: {
-    width: '72%',
-    maxWidth: 28,
-    minWidth: 10,
-    borderTopLeftRadius: 6,
-    borderTopRightRadius: 6,
-    borderBottomLeftRadius: 3,
-    borderBottomRightRadius: 3,
-  },
-  datesRow: {
-    marginTop: 6,
-    flexDirection: 'row',
-    gap: 6,
-  },
-  dateSlot: {
-    flex: 1,
-    alignItems: 'center',
-  },
-  dateLabel: {
-    fontSize: 10,
-  },
-  emptyChartBox: {
-    marginTop: spacing.lg,
-    minHeight: touchTargets.sessionControl,
+  chartCaptionRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.md,
+    justifyContent: 'space-between',
+    gap: spacing.sm,
   },
-  emptyChartText: {
-    flex: 1,
-    lineHeight: 19,
+  emptyChartWrap: {
+    marginTop: spacing.md,
   },
 });

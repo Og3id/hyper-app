@@ -24,6 +24,7 @@ import { getTimerSnapshot, type ClockMode } from '@/domain/clock';
 import { useActiveSessionStore } from '@/store/activeSessionStore';
 import { useAppTheme } from '@/store/themeStore';
 import {
+  borderWidths,
   continuousCurve,
   radii,
   spacing,
@@ -495,13 +496,22 @@ export function LiquidGlassTimerDock({
         styles.dockFallback,
         {
           backgroundColor: fallbackBg,
-          borderColor: fallbackBorder,
-          borderWidth: isHighContrast ? 1.5 : 1,
         },
         style,
       ]}
     >
       {dockBody}
+      <View
+        pointerEvents="none"
+        style={[
+          StyleSheet.absoluteFill,
+          styles.dockFallbackBorderOverlay,
+          {
+            borderColor: fallbackBorder,
+            borderWidth: borderWidths.glass,
+          },
+        ]}
+      />
     </View>
   );
 }
@@ -523,6 +533,10 @@ const styles = StyleSheet.create({
     borderRadius: radii.cardLarge,
     ...continuousCurve,
     overflow: 'hidden',
+  },
+  dockFallbackBorderOverlay: {
+    borderRadius: radii.cardLarge,
+    ...continuousCurve,
   },
   dockClipBox: {
     position: 'relative',

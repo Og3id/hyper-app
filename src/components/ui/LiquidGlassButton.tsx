@@ -18,6 +18,7 @@ import { AppSymbol } from '@/components/ui/AppSymbol';
 import { MonoText } from '@/components/ui/MonoText';
 import { useAppTheme } from '@/store/themeStore';
 import {
+  borderWidths,
   continuousCurve,
   radii,
   spacing,
@@ -300,12 +301,22 @@ export function LiquidGlassButton({
             shapeStyle,
             {
               backgroundColor: fallbackColors.bg,
-              borderColor: fallbackColors.border,
-              borderWidth: isHighContrast ? 1.5 : 1,
             },
           ]}
         >
           {content}
+          <View
+            pointerEvents="none"
+            style={[
+              StyleSheet.absoluteFill,
+              styles.fallbackBorderOverlay,
+              {
+                borderRadius: shapeStyle.borderRadius,
+                borderColor: fallbackColors.border,
+                borderWidth: borderWidths.glass,
+              },
+            ]}
+          />
         </View>
       )}
     </Pressable>
@@ -326,6 +337,9 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     justifyContent: 'center',
     alignItems: 'center',
+    ...continuousCurve,
+  },
+  fallbackBorderOverlay: {
     ...continuousCurve,
   },
   innerBase: {

@@ -16,7 +16,7 @@ import {
 } from 'react-native';
 
 import { useAppTheme } from '@/store/themeStore';
-import { continuousCurve, radii } from '@/theme/tokens';
+import { borderWidths, continuousCurve, radii } from '@/theme/tokens';
 
 export interface LiquidGlassSurfaceProps {
   children: ReactNode;
@@ -102,8 +102,6 @@ export function LiquidGlassSurface({
         styles.fallbackContainer,
         {
           borderRadius: radius,
-          borderWidth: theme.surface.borderWidth,
-          borderColor: theme.glass.border,
           backgroundColor: useBlurFallback
             ? 'transparent'
             : theme.glass.fallbackSurface,
@@ -129,6 +127,19 @@ export function LiquidGlassSurface({
       ) : null}
 
       <View style={contentStyle}>{children}</View>
+
+      <View
+        pointerEvents="none"
+        style={[
+          StyleSheet.absoluteFill,
+          styles.fallbackBorderOverlay,
+          {
+            borderRadius: radius,
+            borderWidth: borderWidths.glass,
+            borderColor: theme.glass.border,
+          },
+        ]}
+      />
     </View>
   );
 }
@@ -140,6 +151,9 @@ const styles = StyleSheet.create({
   },
   fallbackContainer: {
     overflow: 'hidden',
+    ...continuousCurve,
+  },
+  fallbackBorderOverlay: {
     ...continuousCurve,
   },
 });

@@ -114,6 +114,12 @@ export const touchTargets = {
   sessionControl: 48,
 } as const;
 
+export const borderWidths = {
+  surface: 1,
+  glass: 1,
+  sheet: 1,
+} as const;
+
 export const typography = {
   displayTimer: {
     fontSize: 32,
@@ -189,7 +195,7 @@ export const obsidianTheme: ThemeTokens = {
     border: 'rgba(255, 255, 255, 0.09)',
     borderHighlight: 'rgba(255, 255, 255, 0.16)',
     divider: 'rgba(255, 255, 255, 0.08)',
-    borderWidth: 0.5,
+    borderWidth: borderWidths.surface,
   },
   glass: {
     fallbackSurface: 'rgba(26, 26, 30, 0.86)',
@@ -270,7 +276,7 @@ export const highContrastTheme: ThemeTokens = {
     border: '#CBD5E1',
     borderHighlight: '#94A3B8',
     divider: '#CBD5E1',
-    borderWidth: 1,
+    borderWidth: borderWidths.surface,
   },
   glass: {
     fallbackSurface: '#FFFFFF',

@@ -1,11 +1,12 @@
 import * as Haptics from 'expo-haptics';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   AccessibilityInfo,
   FlatList,
   Platform,
   Pressable,
   StyleSheet,
+  Switch,
   Text,
   View,
 } from 'react-native';
@@ -30,8 +31,11 @@ import {
   DRAWER_DISMISS_VELOCITY,
 } from '@/components/ui/PickerDrawer';
 import {
+  countMatchingExercisesWithCategoryDraft,
   toggleFilterValue,
   type ExerciseFilterCategory,
+  type ExerciseFilterState,
+  type FilterExercisesOptions,
 } from '@/domain/exerciseFilters';
 import { useAppTheme } from '@/store/themeStore';
 import {
@@ -44,22 +48,37 @@ import {
 import {
   TAXONOMY,
   type EquipmentKey,
+  type Exercise,
   type MuscleGroupSectionKey,
   type TrainingTypeKey,
 } from '@/types/domain';
 
-interface FilterOptionRow {
-  readonly value: string;
-  readonly label: string;
-  readonly subtitle: string;
-}
+type FilterListItem =
+  | {
+      readonly kind: 'sectionHeader';
+      readonly key: string;
+      readonly title: string;
+      readonly isFirst: boolean;
+    }
+  | {
+      readonly kind: 'option';
+      readonly key: string;
+      readonly value: string;
+      readonly label: string;
+      readonly subtitle?: string;
+      readonly accessibilityGroup?: string;
+      readonly showSeparatorAfter: boolean;
+    };
 
-const MUSCLE_GROUP_SUBTITLES: Record<MuscleGroupSectionKey, string> = {
-  upper_push: 'Spinta (Upper)',
-  upper_pull: 'Tirata (Upper)',
-  lower: 'Parte inferiore',
-  core_other: 'Core e Altro',
-};
+const MUSCLE_SECTION_ORDER: readonly {
+  readonly key: MuscleGroupSectionKey;
+  readonly title: string;
+}[] = [
+  { key: 'upper_push', title: 'Spinta' },
+  { key: 'upper_pull', title: 'Tirata' },
+  { key: 'lower', title: 'Parte inferiore' },
+  { key: 'core_other', title: 'Core e Altro' },
+];
 
 const EQUIPMENT_SUBTITLES: Record<EquipmentKey, string> = {
   bodyweight: 'Senza attrezzi, sbarra e parallele',
@@ -87,29 +106,58 @@ function getCategoryTitle(category: ExerciseFilterCategory): string {
   }
 }
 
-function getOptionsForCategory(
+function getListItemsForCategory(
   category: ExerciseFilterCategory,
-): FilterOptionRow[] {
+): FilterListItem[] {
   if (category === 'type') {
-    return TAXONOMY.trainingTypes.map((typeItem) => ({
+    const types = TAXONOMY.trainingTypes;
+    return types.map((typeItem, index) => ({
+      kind: 'option',
+      key: `type:${typeItem.key}`,
       value: typeItem.key satisfies TrainingTypeKey,
       label: typeItem.label,
       subtitle: typeItem.description,
+      showSeparatorAfter: index < types.length - 1,
     }));
   }
 
   if (category === 'muscle') {
-    return TAXONOMY.muscles.map((muscle) => ({
-      value: muscle.key,
-      label: muscle.label,
-      subtitle: MUSCLE_GROUP_SUBTITLES[muscle.group] ?? 'Gruppo muscolare',
-    }));
+    const items: FilterListItem[] = [];
+    MUSCLE_SECTION_ORDER.forEach((section, sectionIndex) => {
+      const musclesInSection = TAXONOMY.muscles.filter(
+        (muscle) => muscle.group === section.key,
+      );
+      if (musclesInSection.length === 0) {
+        return;
+      }
+      items.push({
+        kind: 'sectionHeader',
+        key: `section:${section.key}`,
+        title: section.title,
+        isFirst: sectionIndex === 0,
+      });
+      musclesInSection.forEach((muscle, index) => {
+        items.push({
+          kind: 'option',
+          key: `muscle:${muscle.key}`,
+          value: muscle.key,
+          label: muscle.label,
+          accessibilityGroup: section.title,
+          showSeparatorAfter: index < musclesInSection.length - 1,
+        });
+      });
+    });
+    return items;
   }
 
-  return TAXONOMY.equipment.map((eq) => ({
+  const equipmentList = TAXONOMY.equipment;
+  return equipmentList.map((eq, index) => ({
+    kind: 'option',
+    key: `equipment:${eq.key}`,
     value: eq.key,
     label: eq.label,
     subtitle: EQUIPMENT_SUBTITLES[eq.key],
+    showSeparatorAfter: index < equipmentList.length - 1,
   }));
 }
 
@@ -125,13 +173,22 @@ function triggerSelectionHaptic(): void {
   }
 }
 
+export interface FilterMultiSelectSheetApplyMeta {
+  readonly includeSecondaryMuscles?: boolean;
+}
+
 export interface FilterMultiSelectSheetProps {
   readonly visible: boolean;
   readonly category: ExerciseFilterCategory | null;
   readonly selectedValues: readonly string[];
+  readonly includeSecondaryMuscles?: boolean;
+  readonly exercises: readonly Exercise[];
+  readonly currentFilters: ExerciseFilterState;
+  readonly filterOptions?: FilterExercisesOptions;
   readonly onApply: (
     category: ExerciseFilterCategory,
     values: string[],
+    meta?: FilterMultiSelectSheetApplyMeta,
   ) => void;
   readonly onClose: () => void;
   readonly extraBottomPadding?: number;
@@ -140,9 +197,14 @@ export interface FilterMultiSelectSheetProps {
 interface FilterMultiSelectSheetContentProps {
   readonly category: ExerciseFilterCategory;
   readonly initialSelectedValues: readonly string[];
+  readonly initialIncludeSecondary: boolean;
+  readonly exercises: readonly Exercise[];
+  readonly currentFilters: ExerciseFilterState;
+  readonly filterOptions?: FilterExercisesOptions;
   readonly onApply: (
     category: ExerciseFilterCategory,
     values: string[],
+    meta?: FilterMultiSelectSheetApplyMeta,
   ) => void;
   readonly onClose: () => void;
   readonly extraBottomPadding: number;
@@ -151,16 +213,23 @@ interface FilterMultiSelectSheetContentProps {
 function FilterMultiSelectSheetContent({
   category,
   initialSelectedValues,
+  initialIncludeSecondary,
+  exercises,
+  currentFilters,
+  filterOptions,
   onApply,
   onClose,
   extraBottomPadding,
 }: FilterMultiSelectSheetContentProps) {
   const insets = useSafeAreaInsets();
-  const { theme, isHighContrast } = useAppTheme();
+  const { theme } = useAppTheme();
 
   const [draftValues, setDraftValues] = useState<string[]>(() => [
     ...initialSelectedValues,
   ]);
+  const [draftIncludeSecondary, setDraftIncludeSecondary] = useState<boolean>(
+    initialIncludeSecondary,
+  );
   const [reduceMotion, setReduceMotion] = useState(false);
   const translateY = useSharedValue(0);
 
@@ -198,14 +267,28 @@ function FilterMultiSelectSheetContent({
     setDraftValues((prev) => toggleFilterValue(prev, value));
   };
 
+  const handleToggleIncludeSecondary = (nextValue: boolean) => {
+    triggerSelectionHaptic();
+    setDraftIncludeSecondary(nextValue);
+  };
+
   const handleClearCategory = () => {
     triggerLightHaptic();
     setDraftValues([]);
+    if (category === 'muscle') {
+      setDraftIncludeSecondary(false);
+    }
   };
 
   const handleApply = () => {
     triggerLightHaptic();
-    onApply(category, draftValues);
+    onApply(
+      category,
+      draftValues,
+      category === 'muscle'
+        ? { includeSecondaryMuscles: draftIncludeSecondary }
+        : undefined,
+    );
   };
 
   const topPanGesture = Gesture.Pan()
@@ -234,8 +317,32 @@ function FilterMultiSelectSheetContent({
   }));
 
   const sheetBg = theme.overlay.sheetSurface;
-  const options = getOptionsForCategory(category);
+  const listItems = getListItemsForCategory(category);
   const title = getCategoryTitle(category);
+  const canClearDraft =
+    draftValues.length > 0 || (category === 'muscle' && draftIncludeSecondary);
+  const matchingResultsCount = useMemo(
+    () =>
+      countMatchingExercisesWithCategoryDraft(
+        exercises,
+        currentFilters,
+        {
+          category,
+          values: draftValues,
+          includeSecondaryMuscles:
+            category === 'muscle' ? draftIncludeSecondary : undefined,
+        },
+        filterOptions,
+      ),
+    [
+      exercises,
+      currentFilters,
+      category,
+      draftValues,
+      draftIncludeSecondary,
+      filterOptions,
+    ],
+  );
   const footerBottomPadding =
     Math.max(insets.bottom, spacing.lg) + extraBottomPadding;
 
@@ -270,9 +377,9 @@ function FilterMultiSelectSheetContent({
               {
                 backgroundColor: sheetBg,
                 borderColor: theme.overlay.sheetBorder,
-                borderTopWidth: 1,
-                borderLeftWidth: isHighContrast ? 1 : 0.5,
-                borderRightWidth: isHighContrast ? 1 : 0.5,
+                borderTopWidth: theme.surface.borderWidth,
+                borderLeftWidth: theme.surface.borderWidth,
+                borderRightWidth: theme.surface.borderWidth,
               },
             ]}
           >
@@ -351,9 +458,9 @@ function FilterMultiSelectSheetContent({
 
             {/* Lista verticale multi-selezione (scroll nativo senza conflitto con pan header) */}
             <FlatList
-              data={options}
+              data={listItems}
               extraData={draftValues}
-              keyExtractor={(item) => item.value}
+              keyExtractor={(item) => item.key}
               bounces={false}
               alwaysBounceVertical={false}
               overScrollMode="never"
@@ -361,74 +468,161 @@ function FilterMultiSelectSheetContent({
               contentContainerStyle={styles.optionsListContent}
               showsVerticalScrollIndicator={false}
               nestedScrollEnabled
-              ItemSeparatorComponent={() => (
-                <View
-                  style={[
-                    styles.rowSeparator,
-                    { backgroundColor: theme.surface.border },
-                  ]}
-                />
-              )}
               renderItem={({ item }) => {
-                const isSelected = draftValues.includes(item.value);
-
-                return (
-                  <Pressable
-                    onPress={() => handleToggleOption(item.value)}
-                    accessibilityRole="checkbox"
-                    accessibilityState={{ checked: isSelected }}
-                    accessibilityLabel={`${item.label}, ${item.subtitle}`}
-                    style={({ pressed }) => [
-                      styles.optionRow,
-                      {
-                        backgroundColor: isSelected
-                          ? theme.accent.positiveSoft
-                          : 'transparent',
-                        opacity: pressed ? 0.76 : 1,
-                      },
-                    ]}
-                  >
-                    <FilterOptionMedia
-                      category={category}
-                      optionKey={item.value}
-                      selected={isSelected}
-                      size={40}
-                    />
-
-                    <View style={styles.optionTextWrap}>
+                if (item.kind === 'sectionHeader') {
+                  return (
+                    <View
+                      style={[
+                        styles.sectionHeaderRow,
+                        !item.isFirst && styles.sectionHeaderSpacing,
+                      ]}
+                    >
                       <Text
                         numberOfLines={1}
                         style={[
-                          typography.body,
-                          isSelected && styles.optionLabelSelected,
-                          { color: theme.text.primary },
-                        ]}
-                      >
-                        {item.label}
-                      </Text>
-                      <Text
-                        numberOfLines={1}
-                        style={[
-                          typography.caption,
+                          typography.micro,
+                          styles.sectionHeaderText,
                           { color: theme.text.secondary },
                         ]}
                       >
-                        {item.subtitle}
+                        {item.title}
                       </Text>
                     </View>
+                  );
+                }
 
-                    <AppSymbol
-                      name={isSelected ? 'checkmark.circle.fill' : 'circle'}
-                      size={22}
-                      color={
-                        isSelected ? theme.accent.positive : theme.text.muted
-                      }
-                      weight="semibold"
-                    />
-                  </Pressable>
+                const isSelected = draftValues.includes(item.value);
+                const accessibilityDescription = item.subtitle
+                  ? `${item.label}, ${item.subtitle}`
+                  : item.accessibilityGroup
+                    ? `${item.label}, ${item.accessibilityGroup}`
+                    : item.label;
+
+                return (
+                  <View>
+                    <Pressable
+                      onPress={() => handleToggleOption(item.value)}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked: isSelected }}
+                      accessibilityLabel={accessibilityDescription}
+                      style={({ pressed }) => [
+                        styles.optionRow,
+                        !item.subtitle && styles.optionRowCompact,
+                        {
+                          backgroundColor: isSelected
+                            ? theme.accent.positiveSoft
+                            : 'transparent',
+                          opacity: pressed ? 0.76 : 1,
+                        },
+                      ]}
+                    >
+                      <FilterOptionMedia
+                        category={category}
+                        optionKey={item.value}
+                        selected={isSelected}
+                        size={item.subtitle ? 40 : 36}
+                      />
+
+                      <View style={styles.optionTextWrap}>
+                        <Text
+                          numberOfLines={1}
+                          style={[
+                            typography.body,
+                            isSelected && styles.optionLabelSelected,
+                            { color: theme.text.primary },
+                          ]}
+                        >
+                          {item.label}
+                        </Text>
+                        {item.subtitle ? (
+                          <Text
+                            numberOfLines={1}
+                            style={[
+                              typography.caption,
+                              { color: theme.text.secondary },
+                            ]}
+                          >
+                            {item.subtitle}
+                          </Text>
+                        ) : null}
+                      </View>
+
+                      <AppSymbol
+                        name={isSelected ? 'checkmark.circle.fill' : 'circle'}
+                        size={22}
+                        color={
+                          isSelected ? theme.accent.positive : theme.text.muted
+                        }
+                        weight="semibold"
+                      />
+                    </Pressable>
+
+                    {item.showSeparatorAfter ? (
+                      <View
+                        style={[
+                          styles.rowSeparator,
+                          { backgroundColor: theme.surface.border },
+                        ]}
+                      />
+                    ) : null}
+                  </View>
                 );
               }}
             />
+
+            {/* Toggle opzionale per includere i muscoli secondari (solo foglio Muscolo) */}
+            {category === 'muscle' ? (
+              <Pressable
+                onPress={() =>
+                  handleToggleIncludeSecondary(!draftIncludeSecondary)
+                }
+                accessibilityRole="switch"
+                accessibilityState={{ checked: draftIncludeSecondary }}
+                accessibilityLabel="Includi muscoli secondari"
+                style={[
+                  styles.secondaryToggleBar,
+                  {
+                    backgroundColor: sheetBg,
+                    borderTopColor: theme.surface.border,
+                    borderTopWidth: theme.surface.borderWidth,
+                  },
+                ]}
+              >
+                <View style={styles.secondaryToggleTextWrap}>
+                  <Text
+                    numberOfLines={1}
+                    style={[
+                      typography.body,
+                      styles.secondaryToggleTitle,
+                      { color: theme.text.primary },
+                    ]}
+                  >
+                    Includi muscoli secondari
+                  </Text>
+                  <Text
+                    numberOfLines={1}
+                    style={[
+                      typography.caption,
+                      { color: theme.text.secondary },
+                    ]}
+                  >
+                    {draftIncludeSecondary
+                      ? 'Primari in cima, secondari subito sotto'
+                      : 'Solo muscolo primario (predefinito)'}
+                  </Text>
+                </View>
+
+                <Switch
+                  value={draftIncludeSecondary}
+                  onValueChange={handleToggleIncludeSecondary}
+                  trackColor={{
+                    false: theme.surface.cardSubtle,
+                    true: theme.accent.positive,
+                  }}
+                  thumbColor="#FFFFFF"
+                />
+              </Pressable>
+            ) : null}
 
             {/* Footer fisso con Azzera (solo questo filtro) e Applica */}
             <View
@@ -444,9 +638,9 @@ function FilterMultiSelectSheetContent({
             >
               <Pressable
                 onPress={handleClearCategory}
-                disabled={draftValues.length === 0}
+                disabled={!canClearDraft}
                 accessibilityRole="button"
-                accessibilityState={{ disabled: draftValues.length === 0 }}
+                accessibilityState={{ disabled: !canClearDraft }}
                 accessibilityLabel="Azzera selezione di questo filtro"
                 style={({ pressed }) => [
                   styles.resetButton,
@@ -454,8 +648,7 @@ function FilterMultiSelectSheetContent({
                     backgroundColor: theme.button.secondaryBg,
                     borderColor: theme.button.secondaryBorder,
                     borderWidth: theme.surface.borderWidth,
-                    opacity:
-                      draftValues.length === 0 ? 0.4 : pressed ? 0.75 : 1,
+                    opacity: !canClearDraft ? 0.4 : pressed ? 0.75 : 1,
                   },
                 ]}
               >
@@ -473,11 +666,7 @@ function FilterMultiSelectSheetContent({
               <Pressable
                 onPress={handleApply}
                 accessibilityRole="button"
-                accessibilityLabel={
-                  draftValues.length > 0
-                    ? `Applica ${draftValues.length} filtri`
-                    : 'Applica filtro'
-                }
+                accessibilityLabel={`Applica filtro, ${matchingResultsCount} ${matchingResultsCount === 1 ? 'esercizio risultante' : 'esercizi risultanti'}`}
                 style={({ pressed }) => [
                   styles.applyButton,
                   {
@@ -496,15 +685,13 @@ function FilterMultiSelectSheetContent({
                 >
                   Applica
                 </Text>
-                {draftValues.length > 0 ? (
-                  <MonoText
-                    variant="body"
-                    color={theme.button.primaryText}
-                    style={styles.applyButtonText}
-                  >
-                    ({draftValues.length})
-                  </MonoText>
-                ) : null}
+                <MonoText
+                  variant="body"
+                  color={theme.button.primaryText}
+                  style={styles.applyButtonText}
+                >
+                  ({matchingResultsCount})
+                </MonoText>
               </Pressable>
             </View>
           </View>
@@ -518,6 +705,10 @@ export function FilterMultiSelectSheet({
   visible,
   category,
   selectedValues,
+  includeSecondaryMuscles = false,
+  exercises,
+  currentFilters,
+  filterOptions,
   onApply,
   onClose,
   extraBottomPadding = 0,
@@ -531,6 +722,10 @@ export function FilterMultiSelectSheet({
       key={category}
       category={category}
       initialSelectedValues={selectedValues}
+      initialIncludeSecondary={includeSecondaryMuscles}
+      exercises={exercises}
+      currentFilters={currentFilters}
+      filterOptions={filterOptions}
       onApply={onApply}
       onClose={onClose}
       extraBottomPadding={extraBottomPadding}
@@ -549,7 +744,7 @@ const styles = StyleSheet.create({
   },
   sheetPositioner: {
     width: '100%',
-    maxHeight: '84%',
+    maxHeight: '86%',
   },
   sheetAnimatedWrap: {
     width: '100%',
@@ -606,6 +801,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 2,
     borderRadius: radii.pill,
+    ...continuousCurve,
   },
   closeButton: {
     width: touchTargets.min,
@@ -616,20 +812,37 @@ const styles = StyleSheet.create({
   },
   optionsList: {
     flexGrow: 0,
-    maxHeight: 420,
+    maxHeight: 400,
   },
   optionsListContent: {
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.xs,
+  },
+  sectionHeaderRow: {
+    paddingHorizontal: spacing.sm,
+    paddingTop: spacing.xs + 2,
+    paddingBottom: spacing.xs,
+  },
+  sectionHeaderSpacing: {
+    paddingTop: spacing.md,
+  },
+  sectionHeaderText: {
+    fontWeight: '700',
+    letterSpacing: 0.4,
   },
   optionRow: {
     minHeight: 58,
     paddingHorizontal: spacing.sm,
     paddingVertical: spacing.sm,
     borderRadius: 16,
+    ...continuousCurve,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
+  },
+  optionRowCompact: {
+    minHeight: 52,
+    paddingVertical: spacing.xs + 2,
   },
   optionTextWrap: {
     flex: 1,
@@ -641,6 +854,22 @@ const styles = StyleSheet.create({
   rowSeparator: {
     height: 0.5,
     marginHorizontal: spacing.sm,
+  },
+  secondaryToggleBar: {
+    minHeight: 56,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm + 2,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+  },
+  secondaryToggleTextWrap: {
+    flex: 1,
+    gap: 2,
+  },
+  secondaryToggleTitle: {
+    fontWeight: '600',
   },
   footerBar: {
     flexDirection: 'row',
@@ -654,6 +883,7 @@ const styles = StyleSheet.create({
     minWidth: 108,
     paddingHorizontal: spacing.lg,
     borderRadius: radii.pill,
+    ...continuousCurve,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -662,6 +892,7 @@ const styles = StyleSheet.create({
     minHeight: touchTargets.min + 2,
     paddingHorizontal: spacing.xl,
     borderRadius: radii.pill,
+    ...continuousCurve,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',

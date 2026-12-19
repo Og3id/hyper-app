@@ -87,9 +87,9 @@ import type {
 
 const SWIPE_ACTION_WIDTH = 52;
 const SWIPE_OPEN_THRESHOLD = 26;
-const COMPACT_CELL_HEIGHT = 32;
-const COMPACT_SET_COL_WIDTH = 34;
-const COMPACT_CHECK_COL_WIDTH = 38;
+const COMPACT_CELL_HEIGHT = 37;
+const COMPACT_SET_COL_WIDTH = 38;
+const COMPACT_CHECK_COL_WIDTH = 42;
 const COMPACT_UNILATERAL_CLUSTER_WIDTH = COMPACT_SET_COL_WIDTH * 2 + 4;
 
 type SwipeRowCloser = () => void;
@@ -1327,7 +1327,7 @@ function SetRowItem({
                       onOpenSetTypeSheet();
                     }}
                     disabled={disabled}
-                    hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
+                    hitSlop={{ top: 4, bottom: 4, left: 3, right: 3 }}
                     accessibilityRole="button"
                     accessibilityLabel={`Tipo serie ${setItem.setType}, tocca per cambiare`}
                     style={({ pressed }) => [
@@ -1354,7 +1354,7 @@ function SetRowItem({
                         onToggleSide();
                       }}
                       disabled={disabled}
-                      hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
+                      hitSlop={{ top: 4, bottom: 4, left: 3, right: 3 }}
                       accessibilityRole="button"
                       accessibilityLabel={`Lato ${getSideBadgeLabel(setItem.side)}, tocca per cambiare`}
                       style={({ pressed }) => [
@@ -1538,7 +1538,7 @@ function SetRowItem({
                 >
                   <AppSymbol
                     name="checkmark"
-                    size={14}
+                    size={16}
                     color={
                       setItem.isCompleted
                         ? theme.isDark
@@ -1641,6 +1641,161 @@ function SetRowItem({
 interface ExerciseNoteSlot {
   readonly id: string;
   readonly text: string;
+}
+
+interface ExerciseNoteSwipeRowProps {
+  readonly swipeKey: string;
+  readonly slot: ExerciseNoteSlot;
+  readonly noteIndex: number;
+  readonly disabled: boolean;
+  readonly inputRef: (ref: ComponentRef<typeof TextInput> | null) => void;
+  readonly onChangeText: (text: string) => void;
+  readonly onRequestDelete: () => void;
+}
+
+function ExerciseNoteSwipeRow({
+  swipeKey,
+  slot,
+  noteIndex,
+  disabled,
+  inputRef,
+  onChangeText,
+  onRequestDelete,
+}: ExerciseNoteSwipeRowProps) {
+  const { theme } = useAppTheme();
+  const reduceMotion = useReducedMotion();
+
+  const translateX = useSharedValue(0);
+  const swipeStartX = useSharedValue(0);
+
+  const closeSwipeRow = () => {
+    translateX.value = reduceMotion ? 0 : withTiming(0, { duration: 160 });
+    unregisterOpenSwipeRow(swipeKey);
+  };
+
+  useEffect(() => {
+    return () => {
+      unregisterOpenSwipeRow(swipeKey);
+    };
+  }, [swipeKey]);
+
+  const handleSwipeBegin = () => {
+    closeAllOpenSwipeRows(swipeKey);
+  };
+
+  const handleSwipeSnapOpen = () => {
+    registerOpenSwipeRow(swipeKey, closeSwipeRow);
+  };
+
+  const handleSwipeSnapClosed = () => {
+    unregisterOpenSwipeRow(swipeKey);
+  };
+
+  const handleTapTrashButton = () => {
+    closeSwipeRow();
+    triggerMediumHaptic();
+    onRequestDelete();
+  };
+
+  const swipePanGesture = Gesture.Pan()
+    .enabled(!disabled)
+    .activeOffsetX([-12, 12])
+    .failOffsetY([-8, 8])
+    .onStart(() => {
+      swipeStartX.value = translateX.value;
+      runOnJS(handleSwipeBegin)();
+    })
+    .onUpdate((event) => {
+      const next = swipeStartX.value + event.translationX;
+      translateX.value = Math.max(-SWIPE_ACTION_WIDTH, Math.min(0, next));
+    })
+    .onEnd((event) => {
+      const currentX = translateX.value;
+      const shouldOpen =
+        event.velocityX <= 200 &&
+        (currentX <= -SWIPE_OPEN_THRESHOLD ||
+          (event.velocityX < -280 && currentX < -10));
+      if (shouldOpen) {
+        translateX.value = reduceMotion
+          ? -SWIPE_ACTION_WIDTH
+          : withTiming(-SWIPE_ACTION_WIDTH, { duration: 160 });
+        runOnJS(handleSwipeSnapOpen)();
+      } else {
+        translateX.value = reduceMotion ? 0 : withTiming(0, { duration: 160 });
+        runOnJS(handleSwipeSnapClosed)();
+      }
+    })
+    .onFinalize((_, success) => {
+      if (!success && translateX.value < -1) {
+        translateX.value = reduceMotion ? 0 : withTiming(0, { duration: 160 });
+        runOnJS(handleSwipeSnapClosed)();
+      }
+    });
+
+  const cardSurfaceBg = theme.surface.card;
+  const animatedForegroundStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: translateX.value }],
+    backgroundColor: translateX.value < -0.5 ? cardSurfaceBg : 'transparent',
+  }));
+
+  const animatedDeleteBgStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(
+      -translateX.value,
+      [0, 8, 24],
+      [0, 0, 1],
+      Extrapolation.CLAMP,
+    ),
+  }));
+
+  return (
+    <View style={styles.noteSwipeContainer}>
+      <Animated.View style={[styles.noteSwipeDeleteBg, animatedDeleteBgStyle]}>
+        <Pressable
+          onPress={handleTapTrashButton}
+          disabled={disabled}
+          accessibilityRole="button"
+          accessibilityLabel={`Elimina nota ${noteIndex + 1}`}
+          style={({ pressed }) => [
+            styles.noteSwipeDeleteBtn,
+            {
+              backgroundColor: theme.accent.danger,
+              opacity: pressed ? 0.78 : 1,
+            },
+          ]}
+        >
+          <AppSymbol
+            name="trash.fill"
+            size={15}
+            color="#FFFFFF"
+            weight="semibold"
+          />
+        </Pressable>
+      </Animated.View>
+
+      <GestureDetector gesture={swipePanGesture}>
+        <Animated.View
+          style={[styles.noteSwipeForeground, animatedForegroundStyle]}
+        >
+          <TextInput
+            ref={inputRef}
+            value={slot.text}
+            onChangeText={onChangeText}
+            onFocus={() => closeAllOpenSwipeRows()}
+            editable={!disabled}
+            placeholder={`Nota ${noteIndex + 1} (max ${MAX_EXERCISE_NOTE_LENGTH} car.)`}
+            placeholderTextColor={theme.text.muted}
+            maxLength={MAX_EXERCISE_NOTE_LENGTH}
+            multiline
+            numberOfLines={2}
+            returnKeyType="done"
+            submitBehavior="blurAndSubmit"
+            accessibilityLabel={`Nota esercizio ${noteIndex + 1}`}
+            style={[styles.noteBorderlessInput, { color: theme.text.primary }]}
+          />
+        </Animated.View>
+      </GestureDetector>
+    </View>
+  );
 }
 
 export function ExerciseSessionCard({
@@ -2122,7 +2277,7 @@ export function ExerciseSessionCard({
               { opacity: !isReorderMode && pressed ? 0.72 : 1 },
             ]}
           >
-            <ExerciseThumbnail exercise={item.exercise} size={32} />
+            <ExerciseThumbnail exercise={item.exercise} size={36} />
             <View style={styles.titleTextCluster}>
               <Text
                 numberOfLines={isReorderMode ? 1 : 2}
@@ -2186,7 +2341,7 @@ export function ExerciseSessionCard({
                   }
                 }}
                 disabled={!canMoveUp}
-                hitSlop={{ top: 6, bottom: 6, left: 3, right: 3 }}
+                hitSlop={{ top: 5, bottom: 5, left: 4, right: 4 }}
                 accessibilityRole="button"
                 accessibilityLabel={`Sposta su ${item.exercise.name}`}
                 style={({ pressed }) => [
@@ -2200,7 +2355,7 @@ export function ExerciseSessionCard({
               >
                 <AppSymbol
                   name="chevron.up"
-                  size={14}
+                  size={16}
                   color={theme.text.primary}
                   weight="bold"
                 />
@@ -2213,7 +2368,7 @@ export function ExerciseSessionCard({
                   }
                 }}
                 disabled={!canMoveDown}
-                hitSlop={{ top: 6, bottom: 6, left: 3, right: 3 }}
+                hitSlop={{ top: 5, bottom: 5, left: 4, right: 4 }}
                 accessibilityRole="button"
                 accessibilityLabel={`Sposta giù ${item.exercise.name}`}
                 style={({ pressed }) => [
@@ -2227,7 +2382,7 @@ export function ExerciseSessionCard({
               >
                 <AppSymbol
                   name="chevron.down"
-                  size={14}
+                  size={16}
                   color={theme.text.primary}
                   weight="bold"
                 />
@@ -2240,7 +2395,7 @@ export function ExerciseSessionCard({
                   triggerLightHaptic();
                   onOpenWarmupGenerator(item.id);
                 }}
-                hitSlop={{ top: 6, bottom: 6, left: 3, right: 3 }}
+                hitSlop={{ top: 5, bottom: 5, left: 4, right: 4 }}
                 accessibilityRole="button"
                 accessibilityLabel={`Genera riscaldamento per ${item.exercise.name}`}
                 style={({ pressed }) => [
@@ -2253,7 +2408,7 @@ export function ExerciseSessionCard({
               >
                 <AppSymbol
                   name={hasWarmupSets ? 'flame.fill' : 'flame'}
-                  size={14}
+                  size={17}
                   color={theme.accent.warning}
                   weight="semibold"
                 />
@@ -2261,7 +2416,7 @@ export function ExerciseSessionCard({
 
               <Pressable
                 onPress={openExerciseMenu}
-                hitSlop={{ top: 6, bottom: 6, left: 3, right: 3 }}
+                hitSlop={{ top: 5, bottom: 5, left: 4, right: 4 }}
                 accessibilityRole="button"
                 accessibilityLabel={`Azioni per ${item.exercise.name}`}
                 style={({ pressed }) => [
@@ -2274,7 +2429,7 @@ export function ExerciseSessionCard({
               >
                 <AppSymbol
                   name="ellipsis"
-                  size={14}
+                  size={17}
                   color={theme.text.primary}
                   weight="bold"
                 />
@@ -2301,14 +2456,14 @@ export function ExerciseSessionCard({
             }}
             style={styles.collapsibleBodyInner}
           >
-            {/* Compact Quick Controls below title: Rest Time + Add Note */}
+            {/* Compact Quick Controls below title: Rest Time + Add Note (Level 3 — smallest) */}
             <View style={styles.quickControlsRow}>
               <Pressable
                 onPress={() => {
                   triggerLightHaptic();
                   onOpenRestPicker(item.id);
                 }}
-                hitSlop={{ top: 5, bottom: 5, left: 2, right: 2 }}
+                hitSlop={{ top: 9, bottom: 9, left: 4, right: 4 }}
                 accessibilityRole="button"
                 accessibilityLabel={`Recupero esercizio ${formatRestClockLabel(item.restSec)}, tocca per modificare`}
                 style={({ pressed }) => [
@@ -2338,7 +2493,7 @@ export function ExerciseSessionCard({
               <Pressable
                 onPress={handleAddNoteSlot}
                 disabled={isNotesLimitReached}
-                hitSlop={{ top: 5, bottom: 5, left: 2, right: 2 }}
+                hitSlop={{ top: 9, bottom: 9, left: 4, right: 4 }}
                 accessibilityRole="button"
                 accessibilityState={{ disabled: isNotesLimitReached }}
                 accessibilityLabel={
@@ -2382,6 +2537,26 @@ export function ExerciseSessionCard({
                 </Text>
               </Pressable>
             </View>
+
+            {/* Borderless Swipe-to-Delete Exercise Notes directly below Timer/Nota (max 3, 120 chars) */}
+            {noteSlots.length > 0 ? (
+              <View style={styles.notesListSection}>
+                {noteSlots.map((slot, noteIdx) => (
+                  <ExerciseNoteSwipeRow
+                    key={slot.id}
+                    swipeKey={`note:${item.id}:${slot.id}`}
+                    slot={slot}
+                    noteIndex={noteIdx}
+                    disabled={isReorderMode}
+                    inputRef={(ref) => {
+                      noteInputRefs.current[slot.id] = ref;
+                    }}
+                    onChangeText={(text) => handleChangeNoteSlot(slot.id, text)}
+                    onRequestDelete={() => handleRemoveNoteSlot(slot.id)}
+                  />
+                ))}
+              </View>
+            ) : null}
 
             {/* Adaptive Table Header + Compact Set Rows */}
             {!item.isSkipped ? (
@@ -2586,68 +2761,6 @@ export function ExerciseSessionCard({
                 </Pressable>
               </>
             ) : null}
-
-            {/* Multiple Notes Section at bottom of card (max 3 notes, max 120 chars) */}
-            {noteSlots.length > 0 ? (
-              <View style={styles.notesListSection}>
-                {noteSlots.map((slot, noteIdx) => (
-                  <View
-                    key={slot.id}
-                    style={[
-                      styles.noteSlotRow,
-                      {
-                        backgroundColor: theme.surface.cardSubtle,
-                        borderColor: theme.surface.border,
-                      },
-                    ]}
-                  >
-                    <TextInput
-                      ref={(ref) => {
-                        noteInputRefs.current[slot.id] = ref;
-                      }}
-                      value={slot.text}
-                      onChangeText={(text) =>
-                        handleChangeNoteSlot(slot.id, text)
-                      }
-                      placeholder={`Nota ${noteIdx + 1} (max ${MAX_EXERCISE_NOTE_LENGTH} car.)`}
-                      placeholderTextColor={theme.text.muted}
-                      maxLength={MAX_EXERCISE_NOTE_LENGTH}
-                      multiline
-                      numberOfLines={2}
-                      returnKeyType="done"
-                      submitBehavior="blurAndSubmit"
-                      accessibilityLabel={`Nota esercizio ${noteIdx + 1}`}
-                      style={[
-                        styles.noteSlotInput,
-                        { color: theme.text.primary },
-                      ]}
-                    />
-                    <Pressable
-                      onPress={() => handleRemoveNoteSlot(slot.id)}
-                      hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Elimina nota ${noteIdx + 1}`}
-                      style={({ pressed }) => [
-                        styles.noteRemoveButton,
-                        {
-                          backgroundColor: theme.isDark
-                            ? 'rgba(255, 255, 255, 0.08)'
-                            : 'rgba(0, 0, 0, 0.06)',
-                          opacity: pressed ? 0.65 : 1,
-                        },
-                      ]}
-                    >
-                      <AppSymbol
-                        name="xmark"
-                        size={11}
-                        color={theme.text.secondary}
-                        weight="bold"
-                      />
-                    </Pressable>
-                  </View>
-                ))}
-              </View>
-            ) : null}
           </View>
         </Animated.View>
       </SurfaceCard>
@@ -2690,8 +2803,8 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    minHeight: 32,
+    gap: 9,
+    minHeight: 36,
   },
   titleTextCluster: {
     flex: 1,
@@ -2699,10 +2812,10 @@ const styles = StyleSheet.create({
   },
   exerciseTitleText: {
     flexShrink: 1,
-    fontSize: 15,
-    lineHeight: 19,
+    fontSize: 18,
+    lineHeight: 22,
     fontWeight: '700',
-    letterSpacing: -0.2,
+    letterSpacing: -0.25,
   },
   skippedTitle: {
     textDecorationLine: 'line-through',
@@ -2734,9 +2847,9 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   headerActionButton: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     ...continuousCurve,
     alignItems: 'center',
     justifyContent: 'center',
@@ -2744,12 +2857,12 @@ const styles = StyleSheet.create({
   reorderControlsCluster: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 8,
   },
   reorderArrowButton: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     ...continuousCurve,
     borderWidth: 0.5,
     alignItems: 'center',
@@ -2859,7 +2972,7 @@ const styles = StyleSheet.create({
   },
   childConnectorBranch: {
     width: 9,
-    height: 18,
+    height: 20,
     borderLeftWidth: 1.5,
     borderBottomWidth: 1.5,
     borderBottomLeftRadius: 6,
@@ -2885,7 +2998,7 @@ const styles = StyleSheet.create({
     width: SWIPE_ACTION_WIDTH - 4,
     minWidth: COMPACT_CELL_HEIGHT,
     minHeight: COMPACT_CELL_HEIGHT,
-    borderRadius: 9,
+    borderRadius: 10,
     ...continuousCurve,
     alignItems: 'center',
     justifyContent: 'center',
@@ -2926,7 +3039,7 @@ const styles = StyleSheet.create({
     height: COMPACT_CELL_HEIGHT,
     flexShrink: 0,
     paddingHorizontal: 4,
-    borderRadius: 9,
+    borderRadius: 10,
     ...continuousCurve,
     alignItems: 'center',
     justifyContent: 'center',
@@ -2936,31 +3049,31 @@ const styles = StyleSheet.create({
     height: COMPACT_CELL_HEIGHT,
     flexShrink: 0,
     paddingHorizontal: 4,
-    borderRadius: 9,
+    borderRadius: 10,
     ...continuousCurve,
     borderWidth: 0.5,
     alignItems: 'center',
     justifyContent: 'center',
   },
   compactBadgeText: {
-    fontSize: 11,
-    lineHeight: 13,
+    fontSize: 13,
+    lineHeight: 16,
     fontWeight: '700',
   },
   compactSideText: {
-    fontSize: 10.5,
-    lineHeight: 13,
+    fontSize: 11.5,
+    lineHeight: 14,
     fontWeight: '700',
   },
   cellInput: {
     height: COMPACT_CELL_HEIGHT,
     minHeight: COMPACT_CELL_HEIGHT,
     minWidth: COMPACT_SET_COL_WIDTH,
-    borderRadius: 9,
+    borderRadius: 10,
     ...continuousCurve,
     borderWidth: 0.5,
     textAlign: 'center',
-    fontSize: 13.5,
+    fontSize: 15,
     fontWeight: '600',
     fontVariant: ['tabular-nums'],
     paddingHorizontal: 5,
@@ -2979,7 +3092,7 @@ const styles = StyleSheet.create({
     width: COMPACT_CHECK_COL_WIDTH,
     height: COMPACT_CELL_HEIGHT,
     flexShrink: 0,
-    borderRadius: 9,
+    borderRadius: 10,
     ...continuousCurve,
     borderWidth: 0.75,
     alignItems: 'center',
@@ -3040,36 +3153,43 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   notesListSection: {
-    gap: 6,
-    paddingTop: 2,
+    gap: 2,
   },
-  noteSlotRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
+  noteSwipeContainer: {
+    position: 'relative',
     borderRadius: 10,
     ...continuousCurve,
-    borderWidth: 0.5,
-    paddingLeft: 10,
-    paddingRight: 6,
-    paddingVertical: 5,
-    minHeight: 34,
+    overflow: 'hidden',
   },
-  noteSlotInput: {
-    flex: 1,
-    minWidth: 0,
-    fontSize: 12.5,
-    lineHeight: 16,
-    paddingVertical: 2,
-    maxHeight: 42,
+  noteSwipeDeleteBg: {
+    ...StyleSheet.absoluteFill,
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    alignItems: 'stretch',
+    paddingVertical: 1,
   },
-  noteRemoveButton: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
+  noteSwipeDeleteBtn: {
+    width: SWIPE_ACTION_WIDTH - 4,
+    minHeight: 30,
+    borderRadius: 9,
     ...continuousCurve,
     alignItems: 'center',
     justifyContent: 'center',
-    flexShrink: 0,
+  },
+  noteSwipeForeground: {
+    borderRadius: 10,
+    ...continuousCurve,
+    paddingHorizontal: 2,
+    paddingVertical: 2,
+    minHeight: 32,
+    justifyContent: 'center',
+  },
+  noteBorderlessInput: {
+    width: '100%',
+    fontSize: 12.5,
+    lineHeight: 17,
+    paddingHorizontal: 0,
+    paddingVertical: 2,
+    maxHeight: 42,
   },
 });

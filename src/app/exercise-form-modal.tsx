@@ -38,6 +38,7 @@ import { useExerciseStore } from '@/store/exerciseStore';
 import { useAppTheme } from '@/store/themeStore';
 import { useUiPreviewStore } from '@/store/uiPreviewStore';
 import {
+  continuousCurve,
   layoutMetrics,
   radii,
   spacing,
@@ -45,25 +46,127 @@ import {
 } from '@/theme/tokens';
 import {
   TAXONOMY,
-  getDisciplineMeta,
   getEquipmentMeta,
   getMuscleLabel,
   getTrackingModeMeta,
+  getTrainingTypeMeta,
   type DisciplineKey,
   type DumbbellWeightMode,
   type EquipmentKey,
   type MuscleKey,
   type TrackingMode,
+  type TrainingTypeKey,
 } from '@/types/domain';
 
 type ActivePickerField =
-  | 'discipline'
+  | 'trainingType'
   | 'equipment'
   | 'trackingMode'
   | 'restSec'
   | 'primaryMuscle'
   | 'secondaryMuscles'
   | null;
+
+function suggestDefaultsForTrainingType(
+  nextType: TrainingTypeKey,
+  currentTrackingMode: TrackingMode,
+  currentEquipment: EquipmentKey,
+): { readonly trackingMode: TrackingMode; readonly equipment: EquipmentKey } {
+  let nextTrackingMode: TrackingMode = currentTrackingMode;
+  let preferredEquipment: EquipmentKey = currentEquipment;
+
+  switch (nextType) {
+    case 'cardio':
+      nextTrackingMode = 'cardio';
+      preferredEquipment = 'cardio_machine';
+      break;
+    case 'isometric':
+    case 'mobility_stretching':
+      nextTrackingMode = 'timed';
+      preferredEquipment =
+        isTrackingEquipmentCompatible('timed', currentEquipment) &&
+        currentEquipment !== 'cardio_machine'
+          ? currentEquipment
+          : 'bodyweight';
+      break;
+    case 'olympic_weightlifting':
+      nextTrackingMode = 'strength';
+      preferredEquipment =
+        currentEquipment === 'barbell' || currentEquipment === 'kettlebell'
+          ? currentEquipment
+          : 'barbell';
+      break;
+    case 'plyometrics_power':
+      nextTrackingMode =
+        currentTrackingMode === 'cardio' || currentTrackingMode === 'timed'
+          ? 'bodyweight'
+          : currentTrackingMode;
+      preferredEquipment =
+        isTrackingEquipmentCompatible(nextTrackingMode, currentEquipment) &&
+        currentEquipment !== 'cardio_machine'
+          ? currentEquipment
+          : nextTrackingMode === 'bodyweight'
+            ? 'bodyweight'
+            : getCompatibleEquipment(nextTrackingMode)[0];
+      break;
+    case 'strength_hypertrophy':
+      nextTrackingMode =
+        currentTrackingMode === 'cardio' || currentTrackingMode === 'timed'
+          ? 'strength'
+          : currentTrackingMode;
+      preferredEquipment = isTrackingEquipmentCompatible(
+        nextTrackingMode,
+        currentEquipment,
+      )
+        ? currentEquipment
+        : getCompatibleEquipment(nextTrackingMode)[0];
+      break;
+  }
+
+  const resolvedEquipment = isTrackingEquipmentCompatible(
+    nextTrackingMode,
+    preferredEquipment,
+  )
+    ? preferredEquipment
+    : getCompatibleEquipment(nextTrackingMode)[0];
+
+  return {
+    trackingMode: nextTrackingMode,
+    equipment: resolvedEquipment,
+  };
+}
+
+function deriveDisciplineForStorage(
+  trainingType: TrainingTypeKey,
+  trackingMode: TrackingMode,
+  equipment: EquipmentKey,
+): DisciplineKey {
+  if (
+    trainingType === 'cardio' ||
+    trackingMode === 'cardio' ||
+    equipment === 'cardio_machine'
+  ) {
+    return 'cardio';
+  }
+  if (trainingType === 'mobility_stretching' || trainingType === 'isometric') {
+    return 'core_mobility';
+  }
+  if (
+    trackingMode === 'bodyweight' ||
+    equipment === 'bodyweight' ||
+    equipment === 'suspension'
+  ) {
+    return 'bodyweight';
+  }
+  if (
+    equipment === 'machine' ||
+    equipment === 'smith_machine' ||
+    equipment === 'cable'
+  ) {
+    return 'machines_cables';
+  }
+  return 'free_weights';
+}
 
 const BASE_REST_STEPS: readonly number[] = Array.from(
   { length: 21 },
@@ -233,8 +336,8 @@ export default function ExerciseFormModal() {
     : getCompatibleEquipment(initialTrackingMode)[0];
 
   const [name, setName] = useState(existing?.name ?? '');
-  const [discipline, setDiscipline] = useState<DisciplineKey>(
-    existing?.discipline ?? 'free_weights',
+  const [trainingType, setTrainingType] = useState<TrainingTypeKey>(
+    existing?.trainingType ?? 'strength_hypertrophy',
   );
   const [trackingMode, setTrackingMode] =
     useState<TrackingMode>(initialTrackingMode);
@@ -253,8 +356,11 @@ export default function ExerciseFormModal() {
   const [primaryMuscle, setPrimaryMuscle] = useState<MuscleKey>(
     existing?.primaryMuscle ?? 'chest',
   );
-  const [secondaryMuscles, setSecondaryMuscles] = useState<MuscleKey[]>(
-    existing ? [...existing.secondaryMuscles] : [],
+  const [secondaryMuscles, setSecondaryMuscles] = useState<MuscleKey[]>(() =>
+    sanitizeSecondaryMuscles(
+      existing?.primaryMuscle ?? 'chest',
+      existing ? [...existing.secondaryMuscles] : [],
+    ),
   );
   const [instructionsText, setInstructionsText] = useState(
     existing ? existing.instructions.join('\n') : '',
@@ -269,6 +375,17 @@ export default function ExerciseFormModal() {
     Keyboard.dismiss();
     triggerLightHaptic();
     setActivePicker(field);
+  };
+
+  const handleSelectTrainingType = (nextType: TrainingTypeKey) => {
+    setTrainingType(nextType);
+    const suggested = suggestDefaultsForTrainingType(
+      nextType,
+      trackingMode,
+      equipment,
+    );
+    setTrackingMode(suggested.trackingMode);
+    setEquipment(suggested.equipment);
   };
 
   const handleSelectPrimaryMuscle = (nextPrimary: MuscleKey) => {
@@ -325,7 +442,12 @@ export default function ExerciseFormModal() {
 
     const payload = {
       name: trimmedName,
-      discipline,
+      discipline: deriveDisciplineForStorage(
+        trainingType,
+        trackingMode,
+        equipment,
+      ),
+      trainingType,
       trackingMode,
       dumbbellWeightMode:
         trackingMode === 'dumbbell' ? dumbbellWeightMode : null,
@@ -372,12 +494,12 @@ export default function ExerciseFormModal() {
     }
   };
 
-  const disciplineMeta = getDisciplineMeta(discipline);
+  const trainingTypeMeta = getTrainingTypeMeta(trainingType);
   const equipmentMeta = getEquipmentMeta(equipment);
   const trackingMeta = getTrackingModeMeta(trackingMode);
 
-  const disciplineOptions: WheelPickerOption<DisciplineKey>[] =
-    TAXONOMY.disciplines.map((item) => ({
+  const trainingTypeOptions: WheelPickerOption<TrainingTypeKey>[] =
+    TAXONOMY.trainingTypes.map((item) => ({
       value: item.key,
       label: item.label,
       sfSymbol: item.sfSymbol,
@@ -553,10 +675,11 @@ export default function ExerciseFormModal() {
                 {rowDivider}
 
                 <SelectorRow
-                  label="Disciplina"
-                  valueText={disciplineMeta.label}
-                  valueSymbol={disciplineMeta.sfSymbol}
-                  onPress={() => openPicker('discipline')}
+                  label="Tipo"
+                  valueText={trainingTypeMeta.label}
+                  valueSymbol={trainingTypeMeta.sfSymbol}
+                  subtitle={trainingTypeMeta.description}
+                  onPress={() => openPicker('trainingType')}
                 />
               </SurfaceCard>
             </View>
@@ -862,12 +985,12 @@ export default function ExerciseFormModal() {
 
       {/* Bottom Overlay PickerDrawers (inside formSheet, zero nested native modals) */}
       <PickerDrawer
-        visible={activePicker === 'discipline'}
-        title="Disciplina"
+        visible={activePicker === 'trainingType'}
+        title="Tipo di allenamento"
         mode="wheel"
-        options={disciplineOptions}
-        selectedValue={discipline}
-        onValueChange={setDiscipline}
+        options={trainingTypeOptions}
+        selectedValue={trainingType}
+        onValueChange={handleSelectTrainingType}
         onClose={() => setActivePicker(null)}
       />
 
@@ -959,6 +1082,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm + 2,
     borderRadius: radii.input,
+    ...continuousCurve,
   },
   sectionBlock: {
     gap: spacing.sm,
@@ -1028,6 +1152,7 @@ const styles = StyleSheet.create({
   dumbbellSegment: {
     flexDirection: 'row',
     borderRadius: radii.pill,
+    ...continuousCurve,
     padding: 3,
     gap: 4,
   },
@@ -1035,6 +1160,7 @@ const styles = StyleSheet.create({
     flex: 1,
     minHeight: 38,
     borderRadius: radii.pill,
+    ...continuousCurve,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: spacing.sm,
@@ -1074,6 +1200,7 @@ const styles = StyleSheet.create({
   savePillButton: {
     minHeight: 54,
     borderRadius: radii.pill,
+    ...continuousCurve,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: spacing.xl,

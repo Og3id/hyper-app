@@ -12,7 +12,10 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { FilterMultiSelectSheet } from '@/components/catalog/FilterMultiSelectSheet';
+import {
+  FilterMultiSelectSheet,
+  type FilterMultiSelectSheetApplyMeta,
+} from '@/components/catalog/FilterMultiSelectSheet';
 import { ExerciseCatalogView } from '@/components/exercises/ExerciseCatalogView';
 import { FolderEditorOverlay } from '@/components/routines/FolderEditorOverlay';
 import {
@@ -30,6 +33,7 @@ import { SurfaceCard } from '@/components/ui/SurfaceCard';
 import type {
   EquipmentId,
   ExerciseFilterCategory,
+  ExerciseFilterState,
   MuscleGroupId,
 } from '@/domain/exerciseFilters';
 import { useExerciseFilters } from '@/hooks/useExerciseFilters';
@@ -139,11 +143,17 @@ export default function RoutinesScreen() {
   const handleApplyCatalogFilter = (
     category: ExerciseFilterCategory,
     values: string[],
+    meta?: FilterMultiSelectSheetApplyMeta,
   ) => {
     if (category === 'type') {
       catalogFilters.setSelectedTypes(values as TrainingTypeKey[]);
     } else if (category === 'muscle') {
       catalogFilters.setSelectedMuscles(values as MuscleGroupId[]);
+      if (typeof meta?.includeSecondaryMuscles === 'boolean') {
+        catalogFilters.setIncludeSecondaryMuscles(
+          meta.includeSecondaryMuscles,
+        );
+      }
     } else if (category === 'equipment') {
       catalogFilters.setSelectedEquipment(values as EquipmentId[]);
     }
@@ -641,6 +651,16 @@ export default function RoutinesScreen() {
         </View>
       </SurfaceCard>
     );
+  };
+
+  const catalogCurrentFilters: ExerciseFilterState = {
+    searchQuery: catalogFilters.searchQuery,
+    selectedTypes: catalogFilters.selectedTypes,
+    selectedMuscles: catalogFilters.selectedMuscles,
+    selectedEquipment: catalogFilters.selectedEquipment,
+    includeSecondaryMuscles: catalogFilters.includeSecondaryMuscles,
+    onlyCustom: catalogFilters.onlyCustom,
+    onlyRecentOrFavorite: catalogFilters.onlyRecentOrFavorite,
   };
 
   return (
@@ -1180,6 +1200,10 @@ export default function RoutinesScreen() {
         visible={segment === 'catalog' && openCatalogFilter !== null}
         category={openCatalogFilter}
         selectedValues={getSelectedValuesForCatalogCategory(openCatalogFilter)}
+        includeSecondaryMuscles={catalogFilters.includeSecondaryMuscles}
+        exercises={allExercises}
+        currentFilters={catalogCurrentFilters}
+        filterOptions={{ recentExerciseIds }}
         onApply={handleApplyCatalogFilter}
         onClose={() => setOpenCatalogFilter(null)}
         extraBottomPadding={

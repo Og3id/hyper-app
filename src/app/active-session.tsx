@@ -19,12 +19,14 @@ import {
 } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
+  cancelAnimation,
   Easing,
   LinearTransition,
   runOnJS,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
+  withSpring,
   withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -110,6 +112,259 @@ function triggerLightHaptic(): void {
   if (Platform.OS !== 'web') {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
   }
+}
+
+const UNDO_BANNER_AUTO_DISMISS_MS = 3000;
+const UNDO_BANNER_ENTER_TRANSLATE_Y = 64;
+const UNDO_BANNER_EXIT_TRANSLATE_Y = 120;
+const UNDO_BANNER_EXIT_DURATION_MS = 220;
+
+interface UndoDeleteSetBannerProps {
+  readonly snapshot: DeletedSetUndoSnapshot | null;
+  readonly hidden: boolean;
+  readonly bottomOffset: number;
+  readonly onUndo: (snapshot: DeletedSetUndoSnapshot) => void;
+  readonly onDismissed: (snapshot: DeletedSetUndoSnapshot) => void;
+}
+
+function UndoDeleteSetBanner({
+  snapshot,
+  hidden,
+  bottomOffset,
+  onUndo,
+  onDismissed,
+}: UndoDeleteSetBannerProps) {
+  const { theme } = useAppTheme();
+  const reduceMotion = useReducedMotion();
+
+  const [renderedSnapshot, setRenderedSnapshot] =
+    useState<DeletedSetUndoSnapshot | null>(null);
+
+  const reduceMotionRef = useRef(reduceMotion);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const animTokenRef = useRef(0);
+  const isExitingRef = useRef(false);
+  const activeSnapshotRef = useRef<DeletedSetUndoSnapshot | null>(null);
+
+  const translateY = useSharedValue(UNDO_BANNER_EXIT_TRANSLATE_Y);
+  const opacity = useSharedValue(0);
+  const scale = useSharedValue(0.94);
+
+  useEffect(() => {
+    reduceMotionRef.current = reduceMotion;
+  }, [reduceMotion]);
+
+  const clearTimer = () => {
+    if (timerRef.current !== null) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+  };
+
+  const finishExit = (expectedToken: number) => {
+    if (animTokenRef.current !== expectedToken) {
+      return;
+    }
+    isExitingRef.current = false;
+    const finishedSnapshot = activeSnapshotRef.current;
+    activeSnapshotRef.current = null;
+    setRenderedSnapshot(null);
+    if (finishedSnapshot) {
+      onDismissed(finishedSnapshot);
+    }
+  };
+
+  const startExit = (expectedToken: number) => {
+    if (animTokenRef.current !== expectedToken || isExitingRef.current) {
+      return;
+    }
+    clearTimer();
+    isExitingRef.current = true;
+
+    if (reduceMotionRef.current) {
+      translateY.value = UNDO_BANNER_EXIT_TRANSLATE_Y;
+      opacity.value = 0;
+      scale.value = 0.96;
+      finishExit(expectedToken);
+      return;
+    }
+
+    opacity.value = withTiming(0, {
+      duration: 200,
+      easing: Easing.in(Easing.quad),
+    });
+    scale.value = withTiming(0.96, {
+      duration: UNDO_BANNER_EXIT_DURATION_MS,
+      easing: Easing.in(Easing.cubic),
+    });
+    translateY.value = withTiming(
+      UNDO_BANNER_EXIT_TRANSLATE_Y,
+      {
+        duration: UNDO_BANNER_EXIT_DURATION_MS,
+        easing: Easing.in(Easing.cubic),
+      },
+      (finished) => {
+        if (finished) {
+          runOnJS(finishExit)(expectedToken);
+        }
+      },
+    );
+  };
+
+  useEffect(() => {
+    if (hidden || !snapshot) {
+      if (activeSnapshotRef.current !== null && !isExitingRef.current) {
+        startExit(animTokenRef.current);
+      }
+      return;
+    }
+
+    clearTimer();
+    animTokenRef.current += 1;
+    const token = animTokenRef.current;
+    isExitingRef.current = false;
+    activeSnapshotRef.current = snapshot;
+    setRenderedSnapshot(snapshot);
+
+    cancelAnimation(translateY);
+    cancelAnimation(opacity);
+    cancelAnimation(scale);
+
+    if (reduceMotionRef.current) {
+      translateY.value = 0;
+      opacity.value = 1;
+      scale.value = 1;
+    } else {
+      translateY.value = UNDO_BANNER_ENTER_TRANSLATE_Y;
+      opacity.value = 0;
+      scale.value = 0.94;
+
+      translateY.value = withSpring(0, {
+        damping: 18,
+        stiffness: 240,
+        mass: 0.85,
+      });
+      scale.value = withSpring(1, {
+        damping: 18,
+        stiffness: 240,
+        mass: 0.85,
+      });
+      opacity.value = withTiming(1, { duration: 150 });
+    }
+
+    timerRef.current = setTimeout(() => {
+      timerRef.current = null;
+      startExit(token);
+    }, UNDO_BANNER_AUTO_DISMISS_MS);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [snapshot, hidden]);
+
+  useEffect(() => {
+    return () => {
+      clearTimer();
+      animTokenRef.current += 1;
+      cancelAnimation(translateY);
+      cancelAnimation(opacity);
+      cancelAnimation(scale);
+    };
+  }, [translateY, opacity, scale]);
+
+  const handlePressUndo = () => {
+    const target = activeSnapshotRef.current;
+    if (!target || isExitingRef.current) {
+      return;
+    }
+    triggerLightHaptic();
+    onUndo(target);
+    startExit(animTokenRef.current);
+  };
+
+  const handlePressDismiss = () => {
+    startExit(animTokenRef.current);
+  };
+
+  const animatedStyle = useAnimatedStyle(() => ({
+    opacity: opacity.value,
+    transform: [{ translateY: translateY.value }, { scale: scale.value }],
+  }));
+
+  if (!renderedSnapshot) {
+    return null;
+  }
+
+  return (
+    <Animated.View
+      pointerEvents="box-none"
+      style={[styles.undoToastWrap, { bottom: bottomOffset }, animatedStyle]}
+    >
+      <View
+        style={[
+          styles.undoToastCard,
+          {
+            backgroundColor: theme.isDark
+              ? '#121214'
+              : theme.overlay.sheetSurface,
+            borderColor: theme.overlay.sheetBorder,
+          },
+        ]}
+      >
+        <Pressable
+          onPress={handlePressDismiss}
+          accessibilityRole="button"
+          accessibilityLabel={`Serie eliminata da ${renderedSnapshot.exerciseName}. Tocca per chiudere`}
+          style={styles.undoToastInfo}
+        >
+          <AppSymbol
+            name="trash"
+            size={15}
+            color={theme.accent.danger}
+            weight="semibold"
+          />
+          <View style={styles.undoToastTextCol}>
+            <Text
+              numberOfLines={1}
+              style={[
+                typography.caption,
+                styles.undoToastTitle,
+                { color: theme.text.primary },
+              ]}
+            >
+              Serie eliminata
+            </Text>
+            <Text
+              numberOfLines={1}
+              style={[typography.micro, { color: theme.text.secondary }]}
+            >
+              {renderedSnapshot.exerciseName}
+            </Text>
+          </View>
+        </Pressable>
+
+        <Pressable
+          onPress={handlePressUndo}
+          accessibilityRole="button"
+          accessibilityLabel="Annulla eliminazione serie"
+          style={({ pressed }) => [
+            styles.undoButton,
+            {
+              backgroundColor: theme.button.primaryBg,
+              opacity: pressed ? 0.82 : 1,
+            },
+          ]}
+        >
+          <Text
+            style={[
+              typography.caption,
+              styles.undoButtonText,
+              { color: theme.button.primaryText },
+            ]}
+          >
+            Annulla
+          </Text>
+        </Pressable>
+      </View>
+    </Animated.View>
+  );
 }
 
 export default function ActiveSessionScreen() {
@@ -213,16 +468,7 @@ export default function ActiveSessionScreen() {
     readonly incompleteCount: number;
   } | null>(null);
 
-  const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const replaceNavLockRef = useRef(0);
-
-  useEffect(() => {
-    return () => {
-      if (undoTimerRef.current !== null) {
-        clearTimeout(undoTimerRef.current);
-      }
-    };
-  }, []);
 
   const partnerTranslateY = useSharedValue(0);
 
@@ -478,27 +724,16 @@ export default function ActiveSessionScreen() {
       return;
     }
 
-    if (undoTimerRef.current !== null) {
-      clearTimeout(undoTimerRef.current);
-    }
-
     setUndoDeleteSnapshot(deleted);
-    undoTimerRef.current = setTimeout(() => {
-      setUndoDeleteSnapshot(null);
-      undoTimerRef.current = null;
-    }, 3000);
   };
 
-  const handleUndoDeleteSet = () => {
-    if (!undoDeleteSnapshot) {
-      return;
-    }
-    if (undoTimerRef.current !== null) {
-      clearTimeout(undoTimerRef.current);
-      undoTimerRef.current = null;
-    }
-    restoreSet(undoDeleteSnapshot);
-    setUndoDeleteSnapshot(null);
+  const handleUndoDeleteSet = (snapshot: DeletedSetUndoSnapshot) => {
+    restoreSet(snapshot);
+    setUndoDeleteSnapshot((prev) => (prev === snapshot ? null : prev));
+  };
+
+  const handleUndoBannerDismissed = (snapshot: DeletedSetUndoSnapshot) => {
+    setUndoDeleteSnapshot((prev) => (prev === snapshot ? null : prev));
   };
 
   const handleRequestLinkSuperset = (sourceExerciseId: string) => {
@@ -1159,78 +1394,14 @@ export default function ActiveSessionScreen() {
             ) : null}
           </ScrollView>
 
-          {/* Discrete 3s Bottom Undo Toast for Swipe-to-Delete */}
-          {!isReorderMode && undoDeleteSnapshot ? (
-            <View
-              pointerEvents="box-none"
-              style={[styles.undoToastWrap, { bottom: dockBottomInset + 132 }]}
-            >
-              <View
-                style={[
-                  styles.undoToastCard,
-                  {
-                    backgroundColor: theme.isDark
-                      ? '#121214'
-                      : theme.overlay.sheetSurface,
-                    borderColor: theme.overlay.sheetBorder,
-                  },
-                ]}
-              >
-                <View style={styles.undoToastInfo}>
-                  <AppSymbol
-                    name="trash"
-                    size={15}
-                    color={theme.accent.danger}
-                    weight="semibold"
-                  />
-                  <View style={styles.undoToastTextCol}>
-                    <Text
-                      numberOfLines={1}
-                      style={[
-                        typography.caption,
-                        styles.undoToastTitle,
-                        { color: theme.text.primary },
-                      ]}
-                    >
-                      Serie eliminata
-                    </Text>
-                    <Text
-                      numberOfLines={1}
-                      style={[
-                        typography.micro,
-                        { color: theme.text.secondary },
-                      ]}
-                    >
-                      {undoDeleteSnapshot.exerciseName}
-                    </Text>
-                  </View>
-                </View>
-
-                <Pressable
-                  onPress={handleUndoDeleteSet}
-                  accessibilityRole="button"
-                  accessibilityLabel="Annulla eliminazione serie"
-                  style={({ pressed }) => [
-                    styles.undoButton,
-                    {
-                      backgroundColor: theme.button.primaryBg,
-                      opacity: pressed ? 0.82 : 1,
-                    },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      typography.caption,
-                      styles.undoButtonText,
-                      { color: theme.button.primaryText },
-                    ]}
-                  >
-                    Annulla
-                  </Text>
-                </Pressable>
-              </View>
-            </View>
-          ) : null}
+          {/* Discrete 3s Bottom Undo Toast for Swipe-to-Delete (animated downward exit) */}
+          <UndoDeleteSetBanner
+            snapshot={undoDeleteSnapshot}
+            hidden={isReorderMode}
+            bottomOffset={dockBottomInset + 132}
+            onUndo={handleUndoDeleteSet}
+            onDismissed={handleUndoBannerDismissed}
+          />
 
           {/* Anchored UTC Liquid Glass Timer / Stopwatch Dock */}
           {!isReorderMode ? (

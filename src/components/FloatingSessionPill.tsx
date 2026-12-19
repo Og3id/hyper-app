@@ -21,7 +21,7 @@ import { getTimerSnapshot } from '@/domain/clock';
 import { useActiveSessionStore } from '@/store/activeSessionStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useAppTheme } from '@/store/themeStore';
-import { spacing } from '@/theme/tokens';
+import { borderWidths, spacing } from '@/theme/tokens';
 import type { ActiveWorkoutSession, SessionExerciseItem } from '@/types/domain';
 
 const P = 7; // identico su top, bottom, left, right
@@ -372,7 +372,7 @@ function SessionPillCapsule() {
           styles.fallbackBorderOverlay,
           {
             borderColor: fallbackBorderColor,
-            borderWidth: isHighContrast ? 1.5 : 1,
+            borderWidth: borderWidths.glass,
           },
         ]}
       />

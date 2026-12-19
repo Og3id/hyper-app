@@ -9,6 +9,9 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
-    include: ['src/domain/__tests__/**/*.test.ts'],
+    include: [
+      'src/domain/__tests__/**/*.test.ts',
+      'src/theme/__tests__/**/*.test.ts',
+    ],
   },
 });

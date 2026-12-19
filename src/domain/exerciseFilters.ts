@@ -105,6 +105,26 @@ export function hasAnyExerciseFilter(filters: ExerciseFilterState): boolean {
   );
 }
 
+/**
+ * Restituisce `true` quando l'esercizio è incluso nei risultati esclusivamente
+ * tramite un muscolo secondario (con filtro Muscolo e `includeSecondaryMuscles` attivi).
+ */
+export function isSecondaryOnlyMuscleMatch(
+  exercise: Pick<Exercise, 'primaryMuscle' | 'secondaryMuscles'>,
+  selectedMuscles: readonly MuscleGroupId[],
+  includeSecondaryMuscles: boolean,
+): boolean {
+  if (!includeSecondaryMuscles || selectedMuscles.length === 0) {
+    return false;
+  }
+  if (selectedMuscles.includes(exercise.primaryMuscle)) {
+    return false;
+  }
+  return exercise.secondaryMuscles.some((muscle) =>
+    selectedMuscles.includes(muscle),
+  );
+}
+
 function matchesSearchQuery(
   exercise: Exercise,
   queryTokens: readonly string[],
@@ -285,4 +305,56 @@ export function filterExercises(
   }
 
   return primaryMatches;
+}
+
+export interface FilterCategoryDraftOverride {
+  readonly category: ExerciseFilterCategory;
+  readonly values: readonly string[];
+  readonly includeSecondaryMuscles?: boolean;
+}
+
+/**
+ * Restituisce una copia di `baseFilters` sostituendo solo la categoria aperta
+ * (`type`, `muscle` o `equipment`) con la bozza corrente del foglio filtro,
+ * preservando ricerca testuale, altre 2 categorie e scorciatoie rapide.
+ */
+export function applyCategoryDraftToFilters(
+  baseFilters: ExerciseFilterState,
+  draft: FilterCategoryDraftOverride,
+): ExerciseFilterState {
+  switch (draft.category) {
+    case 'type':
+      return {
+        ...baseFilters,
+        selectedTypes: draft.values as readonly TrainingTypeId[],
+      };
+    case 'muscle':
+      return {
+        ...baseFilters,
+        selectedMuscles: draft.values as readonly MuscleGroupId[],
+        includeSecondaryMuscles:
+          typeof draft.includeSecondaryMuscles === 'boolean'
+            ? draft.includeSecondaryMuscles
+            : baseFilters.includeSecondaryMuscles,
+      };
+    case 'equipment':
+      return {
+        ...baseFilters,
+        selectedEquipment: draft.values as readonly EquipmentId[],
+      };
+  }
+}
+
+/**
+ * Calcola il numero effettivo di esercizi risultanti combinando la bozza
+ * della categoria aperta con tutti gli altri filtri già attivi.
+ */
+export function countMatchingExercisesWithCategoryDraft(
+  exercises: readonly Exercise[],
+  baseFilters: ExerciseFilterState,
+  draft: FilterCategoryDraftOverride,
+  options?: FilterExercisesOptions,
+): number {
+  const previewFilters = applyCategoryDraftToFilters(baseFilters, draft);
+  return filterExercises(exercises, previewFilters, options).length;
 }
