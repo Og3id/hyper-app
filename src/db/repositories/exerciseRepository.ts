@@ -2,6 +2,10 @@ import type { SQLiteBindValue } from 'expo-sqlite';
 
 import { getDatabase } from '@/db/client';
 import {
+  parseRawNotesList,
+  serializeNotesList,
+} from '@/domain/exerciseNotes';
+import {
   TAXONOMY,
   normalizeEquipmentKey,
   normalizeMuscleKey,
@@ -39,6 +43,7 @@ interface ExerciseRow {
   media_video_url: string | null;
   is_custom: number;
   is_favorite?: number | null;
+  pinned_notes?: string | null;
   created_at_ms: number;
   updated_at_ms: number;
 }
@@ -104,6 +109,7 @@ function mapRowToExercise(row: ExerciseRow): Exercise {
     mediaVideoUrl: row.media_video_url,
     isCustom: row.is_custom === 1,
     isFavorite: row.is_favorite === 1,
+    pinnedNotes: row.pinned_notes ?? null,
     createdAtMs: row.created_at_ms,
     updatedAtMs: row.updated_at_ms,
   };
@@ -482,6 +488,24 @@ export function getFavoriteExerciseIds(): string[] {
 /**
  * Restituisce in un solo helper gli ID recenti e preferiti per le scorciatoie filtro.
  */
+export function updateExercisePinnedNotes(
+  exerciseId: string,
+  pinnedNotes: string | readonly string[] | null,
+): string | null {
+  const db = getDatabase();
+  const nowMs = Date.now();
+  const normalized = serializeNotesList(parseRawNotesList(pinnedNotes));
+
+  db.withTransactionSync(() => {
+    db.runSync(
+      'UPDATE exercises SET pinned_notes = ?, updated_at_ms = ? WHERE id = ?;',
+      [normalized, nowMs, exerciseId],
+    );
+  });
+
+  return normalized;
+}
+
 export function getRecentAndFavoriteExerciseIds(recentLimit = 30): {
   readonly recentExerciseIds: string[];
   readonly favoriteExerciseIds: string[];

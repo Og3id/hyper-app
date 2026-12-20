@@ -32,6 +32,7 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ExerciseSessionCard } from '@/components/session/ExerciseSessionCard';
+import { NoteTypeSheet } from '@/components/session/NoteTypeSheet';
 import {
   SessionKeyboardAccessory,
   type FocusedSessionInput,
@@ -52,6 +53,7 @@ import {
 } from '@/components/ui/PickerDrawer';
 import { ScreenBackground } from '@/components/ui/ScreenBackground';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
+import type { ExerciseNoteScope } from '@/domain/exerciseNotes';
 import {
   moveArrayItem,
   normalizeReorderedExercises,
@@ -408,8 +410,11 @@ export default function ActiveSessionScreen() {
   const toggleExerciseSkipped = useActiveSessionStore(
     (state) => state.toggleExerciseSkipped,
   );
-  const updateExerciseNotes = useActiveSessionStore(
-    (state) => state.updateExerciseNotes,
+  const updateExerciseScopedNotes = useActiveSessionStore(
+    (state) => state.updateExerciseScopedNotes,
+  );
+  const refreshPreviousSessionNotesAsync = useActiveSessionStore(
+    (state) => state.refreshPreviousSessionNotesAsync,
   );
   const updateExerciseRestSec = useActiveSessionStore(
     (state) => state.updateExerciseRestSec,
@@ -457,6 +462,14 @@ export default function ActiveSessionScreen() {
     readonly sessionExerciseId: string;
     readonly setId: string;
   } | null>(null);
+  const [noteTypeSheetTarget, setNoteTypeSheetTarget] = useState<{
+    readonly sessionExerciseId: string;
+    readonly noteId: string;
+    readonly currentScope: ExerciseNoteScope;
+  } | null>(null);
+  const noteTypeSelectCallbackRef = useRef<
+    ((nextScope: ExerciseNoteScope) => void) | null
+  >(null);
   const [undoDeleteSnapshot, setUndoDeleteSnapshot] =
     useState<DeletedSetUndoSnapshot | null>(null);
   const [isReorderMode, setIsReorderMode] = useState(false);
@@ -555,6 +568,18 @@ export default function ActiveSessionScreen() {
   }, [session]);
 
   useEffect(() => {
+    if (!session) {
+      return;
+    }
+    const needsAsyncNotesBackfill = session.exercises.some(
+      (ex) => ex.previousSessionNotes === undefined,
+    );
+    if (needsAsyncNotesBackfill) {
+      refreshPreviousSessionNotesAsync().catch(() => {});
+    }
+  }, [session, refreshPreviousSessionNotesAsync]);
+
+  useEffect(() => {
     if (!session && !lastFinishedSummary) {
       exitSessionScreen();
     }
@@ -580,6 +605,7 @@ export default function ActiveSessionScreen() {
     setRestPickerExerciseId(null);
     setSupersetSourceExerciseId(null);
     setSetTypeSheetTarget(null);
+    setNoteTypeSheetTarget(null);
     setFinishConfirmState(null);
     setReorderDraftIds(session.exercises.map((ex) => ex.id));
     triggerLightHaptic();
@@ -712,6 +738,24 @@ export default function ActiveSessionScreen() {
   ) => {
     Keyboard.dismiss();
     setSetTypeSheetTarget({ sessionExerciseId, setId });
+  };
+
+  const handleOpenNoteTypeSheet = (
+    sessionExerciseId: string,
+    noteId: string,
+    currentScope: ExerciseNoteScope,
+    onSelectScope: (nextScope: ExerciseNoteScope) => void,
+  ) => {
+    Keyboard.dismiss();
+    noteTypeSelectCallbackRef.current = onSelectScope;
+    setNoteTypeSheetTarget({ sessionExerciseId, noteId, currentScope });
+  };
+
+  const handleSelectNoteScope = (nextScope: ExerciseNoteScope) => {
+    const callback = noteTypeSelectCallbackRef.current;
+    noteTypeSelectCallbackRef.current = null;
+    setNoteTypeSheetTarget(null);
+    callback?.(nextScope);
   };
 
   const handleDeleteSet = (
@@ -1026,6 +1070,18 @@ export default function ActiveSessionScreen() {
       setTypeSheetSet.setType === 'F' ||
       setTypeSheetSet.setType === 'D');
 
+  const noteTypeSheetExercise =
+    session && noteTypeSheetTarget
+      ? session.exercises.find(
+          (e) => e.id === noteTypeSheetTarget.sessionExerciseId,
+        )
+      : undefined;
+
+  const noteTypeSheetCanUseTemplate =
+    session !== null &&
+    session.templateDayId !== null &&
+    Boolean(noteTypeSheetExercise?.templateExerciseId);
+
   return (
     <ScreenBackground
       ambientState={clock.timerStatus === 'running' ? 'resting' : 'idle'}
@@ -1276,6 +1332,10 @@ export default function ActiveSessionScreen() {
                     <View style={styles.supersetCardsStack}>
                       <ExerciseSessionCard
                         item={item}
+                        canUseTemplateNotes={
+                          session.templateDayId !== null &&
+                          Boolean(item.templateExerciseId)
+                        }
                         canReorder={totalExercises >= 2}
                         canLinkSuperset={totalExercises >= 2}
                         supersetBadge={badge}
@@ -1300,10 +1360,22 @@ export default function ActiveSessionScreen() {
                         onOpenSetTypeSheet={(setItem) =>
                           handleOpenSetTypeSheet(item.id, setItem.id)
                         }
+                        onOpenNoteTypeSheet={(
+                          noteId,
+                          currentScope,
+                          onSelectScope,
+                        ) =>
+                          handleOpenNoteTypeSheet(
+                            item.id,
+                            noteId,
+                            currentScope,
+                            onSelectScope,
+                          )
+                        }
                         onRequestLinkSuperset={handleRequestLinkSuperset}
                         onUnlinkSuperset={unlinkSuperset}
-                        onUpdateNotes={(notes) =>
-                          updateExerciseNotes(item.id, notes)
+                        onUpdateScopedNotes={(notes) =>
+                          updateExerciseScopedNotes(item.id, notes)
                         }
                         onToggleSkipped={() => toggleExerciseSkipped(item.id)}
                         onEnterReorderMode={handleEnterReorderMode}
@@ -1606,6 +1678,18 @@ export default function ActiveSessionScreen() {
           setSetTypeSheetTarget(null);
         }}
         onClose={() => setSetTypeSheetTarget(null)}
+      />
+
+      {/* In-Tree Opaque Note Type Selector Sheet */}
+      <NoteTypeSheet
+        visible={
+          noteTypeSheetExercise !== undefined && noteTypeSheetTarget !== null
+        }
+        exerciseName={noteTypeSheetExercise?.exercise.name ?? ''}
+        currentScope={noteTypeSheetTarget?.currentScope ?? 'session'}
+        canUseTemplateScope={noteTypeSheetCanUseTemplate}
+        onSelectScope={handleSelectNoteScope}
+        onClose={() => setNoteTypeSheetTarget(null)}
       />
 
       {/* In-Tree Opaque Finish Confirmation Overlay (Zero Alert->Modal conflict) */}

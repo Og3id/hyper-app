@@ -12,6 +12,7 @@ import {
   validateBackupPayload,
   type BackupAppSettingRow,
   type BackupBodyMeasurementRow,
+  type BackupExercisePinnedNoteRow,
   type BackupExerciseRow,
   type BackupSessionExerciseRow,
   type BackupSessionSetRow,
@@ -103,6 +104,14 @@ export async function exportFullBackupJson(): Promise<ExportResult> {
   const customExercises = db.getAllSync<BackupExerciseRow>(
     'SELECT * FROM exercises WHERE is_custom = 1 ORDER BY created_at_ms ASC;',
   );
+  const exercisePinnedNotes = db.getAllSync<BackupExercisePinnedNoteRow>(
+    `SELECT id AS exercise_id, pinned_notes
+     FROM exercises
+     WHERE is_custom = 0
+       AND pinned_notes IS NOT NULL
+       AND TRIM(pinned_notes) != ''
+     ORDER BY id ASC;`,
+  );
   const workoutTemplates = db.getAllSync<BackupWorkoutTemplateRow>(
     'SELECT * FROM workout_templates ORDER BY created_at_ms ASC;',
   );
@@ -160,6 +169,9 @@ export async function exportFullBackupJson(): Promise<ExportResult> {
     data: {
       app_settings: appSettings,
       custom_exercises: customExercises,
+      ...(exercisePinnedNotes.length > 0
+        ? { exercise_pinned_notes: exercisePinnedNotes }
+        : {}),
       workout_templates: workoutTemplates,
       template_days: templateDays,
       template_exercises: templateExercises,
@@ -394,6 +406,7 @@ export function restoreBackupPayload(payload: HyperBackupPayload): void {
     db.runSync('DELETE FROM workout_templates;');
     db.runSync('DELETE FROM body_measurements;');
     db.runSync('DELETE FROM exercises WHERE is_custom = 1;');
+    db.runSync('UPDATE exercises SET pinned_notes = NULL WHERE is_custom = 0;');
     db.runSync('DELETE FROM app_settings;');
 
     // Re-seed default settings first so any newer keys always exist
@@ -422,8 +435,8 @@ export function restoreBackupPayload(payload: HyperBackupPayload): void {
           is_unilateral, primary_muscle, secondary_muscles_json, sub_muscles_json,
           equipment, instructions_json, tips_json, default_rest_sec,
           default_warmup_rest_sec, media_poster_key, media_video_url,
-          is_custom, is_favorite, created_at_ms, updated_at_ms
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?);`,
+          is_custom, is_favorite, pinned_notes, created_at_ms, updated_at_ms
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?);`,
         [
           ex.id,
           ex.name,
@@ -443,9 +456,20 @@ export function restoreBackupPayload(payload: HyperBackupPayload): void {
           ex.media_poster_key,
           ex.media_video_url,
           ex.is_favorite ?? 0,
+          ex.pinned_notes ?? null,
           ex.created_at_ms,
           ex.updated_at_ms,
         ],
+      );
+    }
+
+    // Restore pinned notes on built-in catalog exercises (optional in older backups)
+    for (const pinnedEntry of payload.data.exercise_pinned_notes ?? []) {
+      db.runSync(
+        `UPDATE exercises
+         SET pinned_notes = ?, updated_at_ms = ?
+         WHERE id = ? AND is_custom = 0;`,
+        [pinnedEntry.pinned_notes, nowMs, pinnedEntry.exercise_id],
       );
     }
 
@@ -489,12 +513,16 @@ export function restoreBackupPayload(payload: HyperBackupPayload): void {
     }
 
     for (const te of payload.data.template_exercises) {
+      const resolvedTemplateNotes =
+        te.template_notes !== undefined
+          ? te.template_notes
+          : te.recurring_notes;
       db.runSync(
         `INSERT INTO template_exercises (
           id, template_day_id, exercise_id, sort_order, superset_group_id,
           rest_sec, warmup_rest_sec, myo_rest_sec, weight_unit_override,
-          recurring_notes, target_sets_json
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
+          recurring_notes, template_notes, target_sets_json
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
         [
           te.id,
           te.template_day_id,
@@ -506,6 +534,7 @@ export function restoreBackupPayload(payload: HyperBackupPayload): void {
           te.myo_rest_sec,
           te.weight_unit_override,
           te.recurring_notes,
+          resolvedTemplateNotes,
           te.target_sets_json,
         ],
       );

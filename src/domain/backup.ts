@@ -35,8 +35,14 @@ export interface BackupExerciseRow {
   readonly media_video_url: string | null;
   readonly is_custom: number;
   readonly is_favorite?: number;
+  readonly pinned_notes?: string | null;
   readonly created_at_ms: number;
   readonly updated_at_ms: number;
+}
+
+export interface BackupExercisePinnedNoteRow {
+  readonly exercise_id: string;
+  readonly pinned_notes: string | null;
 }
 
 export interface BackupWorkoutTemplateRow {
@@ -72,6 +78,7 @@ export interface BackupTemplateExerciseRow {
   readonly myo_rest_sec: number;
   readonly weight_unit_override: string | null;
   readonly recurring_notes: string | null;
+  readonly template_notes?: string | null;
   readonly target_sets_json: string;
 }
 
@@ -144,6 +151,7 @@ export interface BackupBodyMeasurementRow {
 export interface HyperBackupData {
   readonly app_settings: readonly BackupAppSettingRow[];
   readonly custom_exercises: readonly BackupExerciseRow[];
+  readonly exercise_pinned_notes?: readonly BackupExercisePinnedNoteRow[];
   readonly workout_templates: readonly BackupWorkoutTemplateRow[];
   readonly template_days: readonly BackupTemplateDayRow[];
   readonly template_exercises: readonly BackupTemplateExerciseRow[];
@@ -257,6 +265,9 @@ export function normalizeBackupExerciseRow(
     equipment,
     is_custom: 1,
     is_favorite: row.is_favorite === 1 ? 1 : 0,
+    ...(row.pinned_notes !== undefined
+      ? { pinned_notes: row.pinned_notes }
+      : {}),
   };
 }
 
@@ -394,6 +405,7 @@ export function validateBackupPayload(raw: unknown): BackupValidationResult {
       !isNullableString(item.media_poster_key) ||
       !isNullableString(item.media_video_url) ||
       !(item.is_favorite === undefined || isBinaryFlag(item.is_favorite)) ||
+      !(item.pinned_notes === undefined || isNullableString(item.pinned_notes)) ||
       !isFiniteNumber(item.created_at_ms) ||
       !isFiniteNumber(item.updated_at_ms)
     ) {
@@ -426,6 +438,9 @@ export function validateBackupPayload(raw: unknown): BackupValidationResult {
         ...(item.is_favorite !== undefined
           ? { is_favorite: item.is_favorite }
           : {}),
+        ...(item.pinned_notes !== undefined
+          ? { pinned_notes: item.pinned_notes }
+          : {}),
         created_at_ms: item.created_at_ms,
         updated_at_ms: item.updated_at_ms,
       }),
@@ -434,6 +449,41 @@ export function validateBackupPayload(raw: unknown): BackupValidationResult {
   const customExerciseIds = validateUniqueIds(customExercises, 'custom_exercises');
   if (typeof customExerciseIds === 'string') {
     return { ok: false, error: customExerciseIds };
+  }
+
+  // Validate optional exercise_pinned_notes (backward-compatible with backups prior to R10)
+  const exercisePinnedNotesRaw =
+    data.exercise_pinned_notes === undefined ? [] : data.exercise_pinned_notes;
+  if (!Array.isArray(exercisePinnedNotesRaw)) {
+    return {
+      ok: false,
+      error: 'Tabella "exercise_pinned_notes" corrotta nel backup.',
+    };
+  }
+  const exercisePinnedNotes: BackupExercisePinnedNoteRow[] = [];
+  const seenPinnedExerciseIds = new Set<string>();
+  for (const item of exercisePinnedNotesRaw as unknown[]) {
+    if (
+      !isRecord(item) ||
+      !isNonEmptyString(item.exercise_id) ||
+      !isNullableString(item.pinned_notes)
+    ) {
+      return {
+        ok: false,
+        error: 'Voce non valida in "exercise_pinned_notes".',
+      };
+    }
+    if (seenPinnedExerciseIds.has(item.exercise_id)) {
+      return {
+        ok: false,
+        error: `ID duplicato "${item.exercise_id}" nella tabella exercise_pinned_notes.`,
+      };
+    }
+    seenPinnedExerciseIds.add(item.exercise_id);
+    exercisePinnedNotes.push({
+      exercise_id: item.exercise_id,
+      pinned_notes: item.pinned_notes,
+    });
   }
 
   // Validate workout_templates
@@ -521,6 +571,10 @@ export function validateBackupPayload(raw: unknown): BackupValidationResult {
       !isFiniteNumber(item.myo_rest_sec) ||
       !isNullableString(item.weight_unit_override) ||
       !isNullableString(item.recurring_notes) ||
+      !(
+        item.template_notes === undefined ||
+        isNullableString(item.template_notes)
+      ) ||
       typeof item.target_sets_json !== 'string'
     ) {
       return { ok: false, error: 'Voce non valida in "template_exercises".' };
@@ -542,6 +596,9 @@ export function validateBackupPayload(raw: unknown): BackupValidationResult {
       myo_rest_sec: item.myo_rest_sec,
       weight_unit_override: item.weight_unit_override,
       recurring_notes: item.recurring_notes,
+      ...(item.template_notes !== undefined
+        ? { template_notes: item.template_notes }
+        : {}),
       target_sets_json: item.target_sets_json,
     });
   }
@@ -764,6 +821,9 @@ export function validateBackupPayload(raw: unknown): BackupValidationResult {
     data: {
       app_settings: appSettings,
       custom_exercises: customExercises,
+      ...(exercisePinnedNotes.length > 0
+        ? { exercise_pinned_notes: exercisePinnedNotes }
+        : {}),
       workout_templates: workoutTemplates,
       template_days: templateDays,
       template_exercises: templateExercises,

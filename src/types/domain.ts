@@ -555,6 +555,7 @@ export interface Exercise {
   readonly mediaVideoUrl: string | null;
   readonly isCustom: boolean;
   readonly isFavorite: boolean;
+  readonly pinnedNotes?: string | null;
   readonly createdAtMs: number;
   readonly updatedAtMs: number;
 }
@@ -693,6 +694,10 @@ export interface SessionExerciseItem {
   readonly myoRestSec: number;
   readonly weightUnitOverride: 'kg' | 'lb' | null;
   readonly notes: string | null;
+  readonly pinnedNotes?: string | null;
+  readonly templateNotes?: string | null;
+  readonly templateExerciseId?: string | null;
+  readonly previousSessionNotes?: readonly string[];
   readonly isSkipped: boolean;
   readonly exercise: Exercise;
   readonly sets: readonly SessionSet[];
@@ -825,6 +830,7 @@ export interface RoutineExerciseItem {
   readonly myoRestSec: number;
   readonly weightUnitOverride: 'kg' | 'lb' | null;
   readonly recurringNotes: string | null;
+  readonly templateNotes?: string | null;
   readonly targetSets: readonly RoutineTargetSet[];
   readonly exercise: Exercise;
 }
@@ -868,6 +874,7 @@ export interface SaveRoutineExerciseInput {
   readonly myoRestSec: number;
   readonly weightUnitOverride: 'kg' | 'lb' | null;
   readonly recurringNotes: string | null;
+  readonly templateNotes?: string | null;
   readonly targetSets: readonly RoutineTargetSet[];
 }
 

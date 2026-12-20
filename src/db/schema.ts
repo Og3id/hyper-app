@@ -9,7 +9,7 @@ import {
   normalizeTrainingTypeKey,
 } from '@/types/domain';
 
-export const CURRENT_SCHEMA_VERSION = 3;
+export const CURRENT_SCHEMA_VERSION = 4;
 
 const SCHEMA_V1_SQL = `
 CREATE TABLE IF NOT EXISTS exercises (
@@ -398,6 +398,36 @@ function migrateBodyMeasurementsV2(db: SQLiteDatabase): void {
   `);
 }
 
+export function migrateExerciseNotesV4(db: SQLiteDatabase): void {
+  const exerciseColumns = db.getAllSync<TableColumnInfoRow>(
+    'PRAGMA table_info(exercises);',
+  );
+  const existingExerciseCols = new Set(exerciseColumns.map((col) => col.name));
+  if (!existingExerciseCols.has('pinned_notes')) {
+    db.execSync('ALTER TABLE exercises ADD COLUMN pinned_notes TEXT;');
+  }
+
+  const templateExerciseColumns = db.getAllSync<TableColumnInfoRow>(
+    'PRAGMA table_info(template_exercises);',
+  );
+  const existingTemplateExCols = new Set(
+    templateExerciseColumns.map((col) => col.name),
+  );
+  if (!existingTemplateExCols.has('template_notes')) {
+    db.execSync(
+      'ALTER TABLE template_exercises ADD COLUMN template_notes TEXT;',
+    );
+  }
+
+  db.execSync(`
+    UPDATE template_exercises
+    SET template_notes = recurring_notes
+    WHERE template_notes IS NULL
+      AND recurring_notes IS NOT NULL
+      AND TRIM(recurring_notes) != '';
+  `);
+}
+
 export function runMigrations(db: SQLiteDatabase): void {
   const versionRow = db.getFirstSync<UserVersionRow>('PRAGMA user_version;');
   const currentVersion = versionRow?.user_version ?? 0;
@@ -418,6 +448,10 @@ export function runMigrations(db: SQLiteDatabase): void {
     if (currentVersion < 3) {
       migrateExercisesTaxonomyV3(db);
       db.execSync('PRAGMA user_version = 3;');
+    }
+    if (currentVersion < 4) {
+      migrateExerciseNotesV4(db);
+      db.execSync('PRAGMA user_version = 4;');
     }
   });
 }

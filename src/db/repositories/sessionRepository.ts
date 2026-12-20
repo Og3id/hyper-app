@@ -10,6 +10,11 @@ import {
   type StopwatchStatus,
   type TimerStatus,
 } from '@/domain/clock';
+import {
+  extractPreviousSessionNotes,
+  parseRawNotesList,
+  serializeNotesList,
+} from '@/domain/exerciseNotes';
 import { estimateE1RM, type HistoricalBest } from '@/domain/prs';
 import { parseTargetSetsJson } from '@/domain/routines';
 import {
@@ -300,14 +305,22 @@ export function getLatestBodyWeightKg(): number | null {
   return row?.body_weight_kg ?? null;
 }
 
-export function getPreviousSetsForExercise(
+export interface PreviousExerciseReference {
+  readonly sets: PreviousSetReference[];
+  readonly sessionNotes: string[];
+}
+
+export function getPreviousReferenceForExercise(
   exerciseId: string,
   excludeSessionId: string,
-): PreviousSetReference[] {
+): PreviousExerciseReference {
   const db = getDatabase();
 
-  const latestExerciseRow = db.getFirstSync<{ session_exercise_id: string }>(
-    `SELECT se.id AS session_exercise_id
+  const latestExerciseRow = db.getFirstSync<{
+    session_exercise_id: string;
+    notes: string | null;
+  }>(
+    `SELECT se.id AS session_exercise_id, se.notes AS notes
      FROM session_exercises se
      INNER JOIN workout_sessions ws ON ws.id = se.session_id
      WHERE se.exercise_id = ?
@@ -326,7 +339,7 @@ export function getPreviousSetsForExercise(
   );
 
   if (!latestExerciseRow) {
-    return [];
+    return { sets: [], sessionNotes: [] };
   }
 
   const setRows = db.getAllSync<SessionSetRow>(
@@ -338,17 +351,62 @@ export function getPreviousSetsForExercise(
     [latestExerciseRow.session_exercise_id],
   );
 
-  return setRows.map((row) => ({
-    setOrder: row.set_order,
-    setType: row.set_type as SetType,
-    side: row.side as Side,
-    weightKg: row.weight_kg,
-    reps: row.reps,
-    rir: row.rir,
-    durationSec: row.duration_sec,
-    distanceM: row.distance_m,
-    intensityValue: row.intensity_value,
-  }));
+  return {
+    sets: setRows.map((row) => ({
+      setOrder: row.set_order,
+      setType: row.set_type as SetType,
+      side: row.side as Side,
+      weightKg: row.weight_kg,
+      reps: row.reps,
+      rir: row.rir,
+      durationSec: row.duration_sec,
+      distanceM: row.distance_m,
+      intensityValue: row.intensity_value,
+    })),
+    sessionNotes: extractPreviousSessionNotes(latestExerciseRow.notes),
+  };
+}
+
+export function getPreviousSetsForExercise(
+  exerciseId: string,
+  excludeSessionId: string,
+): PreviousSetReference[] {
+  return getPreviousReferenceForExercise(exerciseId, excludeSessionId).sets;
+}
+
+export function getPreviousSessionNotesForExercise(
+  exerciseId: string,
+  excludeSessionId: string,
+): string[] {
+  return getPreviousReferenceForExercise(exerciseId, excludeSessionId)
+    .sessionNotes;
+}
+
+export async function getPreviousSessionNotesForExerciseAsync(
+  exerciseId: string,
+  excludeSessionId: string,
+): Promise<string[]> {
+  const db = getDatabase();
+  const latestExerciseRow = await db.getFirstAsync<{ notes: string | null }>(
+    `SELECT se.notes AS notes
+     FROM session_exercises se
+     INNER JOIN workout_sessions ws ON ws.id = se.session_id
+     WHERE se.exercise_id = ?
+       AND se.is_skipped = 0
+       AND ws.status = 'completed'
+       AND ws.id != ?
+       AND EXISTS (
+         SELECT 1
+         FROM session_sets ss
+         WHERE ss.session_exercise_id = se.id
+           AND ss.is_completed = 1
+       )
+     ORDER BY COALESCE(ws.ended_at_ms, ws.started_at_ms) DESC, se.sort_order ASC
+     LIMIT 1;`,
+    [exerciseId, excludeSessionId],
+  );
+
+  return extractPreviousSessionNotes(latestExerciseRow?.notes ?? null);
 }
 
 export function getHistoricalBestForExercise(
@@ -506,6 +564,38 @@ function loadSessionById(sessionId: string): ActiveWorkoutSession | null {
     [sessionId],
   );
 
+  const templateExerciseBuckets = new Map<
+    string,
+    { id: string; notes: string | null }[]
+  >();
+  if (sessionRow.template_day_id) {
+    const templateExRows = db.getAllSync<{
+      id: string;
+      exercise_id: string;
+      template_notes: string | null;
+      recurring_notes: string | null;
+    }>(
+      `SELECT id, exercise_id, template_notes, recurring_notes
+       FROM template_exercises
+       WHERE template_day_id = ?
+       ORDER BY sort_order ASC;`,
+      [sessionRow.template_day_id],
+    );
+    for (const tRow of templateExRows) {
+      const resolvedTemplateNotes =
+        tRow.template_notes ?? tRow.recurring_notes ?? null;
+      const bucket = templateExerciseBuckets.get(tRow.exercise_id);
+      if (bucket) {
+        bucket.push({ id: tRow.id, notes: resolvedTemplateNotes });
+      } else {
+        templateExerciseBuckets.set(tRow.exercise_id, [
+          { id: tRow.id, notes: resolvedTemplateNotes },
+        ]);
+      }
+    }
+  }
+  const templateConsumeIndex = new Map<string, number>();
+
   const exercises: SessionExerciseItem[] = [];
 
   for (const exRow of exerciseRows) {
@@ -522,10 +612,20 @@ function loadSessionById(sessionId: string): ActiveWorkoutSession | null {
       [exRow.id],
     );
 
-    const previousSets = getPreviousSetsForExercise(
+    const previousReference = getPreviousReferenceForExercise(
       exRow.exercise_id,
       sessionId,
     );
+
+    const templateBucket = templateExerciseBuckets.get(exRow.exercise_id);
+    const consumedIdx = templateConsumeIndex.get(exRow.exercise_id) ?? 0;
+    const matchedTemplateEx =
+      templateBucket && consumedIdx < templateBucket.length
+        ? templateBucket[consumedIdx]
+        : null;
+    if (matchedTemplateEx) {
+      templateConsumeIndex.set(exRow.exercise_id, consumedIdx + 1);
+    }
 
     exercises.push({
       id: exRow.id,
@@ -538,10 +638,14 @@ function loadSessionById(sessionId: string): ActiveWorkoutSession | null {
       myoRestSec: exRow.myo_rest_sec,
       weightUnitOverride: normalizeUnitOverride(exRow.weight_unit_override),
       notes: exRow.notes,
+      pinnedNotes: exerciseMeta.pinnedNotes ?? null,
+      templateNotes: matchedTemplateEx?.notes ?? null,
+      templateExerciseId: matchedTemplateEx?.id ?? null,
+      previousSessionNotes: previousReference.sessionNotes,
       isSkipped: exRow.is_skipped === 1,
       exercise: exerciseMeta,
       sets: setRows.map(mapSetRow),
-      previousSets,
+      previousSets: previousReference.sets,
     });
   }
 
@@ -792,7 +896,7 @@ export function startSessionFromRoutine(
           Math.max(0, Math.round(exRow.warmup_rest_sec)),
           Math.max(0, Math.round(exRow.myo_rest_sec)),
           normalizeUnitOverride(exRow.weight_unit_override),
-          exRow.recurring_notes,
+          null,
         ],
       );
 
@@ -1039,7 +1143,7 @@ export function startSessionFromPastSession(
           Math.max(0, Math.round(exRow.warmup_rest_sec)),
           Math.max(0, Math.round(exRow.myo_rest_sec)),
           normalizeUnitOverride(exRow.weight_unit_override),
-          exRow.notes,
+          null,
         ],
       );
 
@@ -1525,6 +1629,59 @@ export function updateSessionExerciseNotes(
       [normalized, sessionExerciseId, sessionId],
     );
     touchSessionUpdatedAt(sessionId, nowMs);
+  });
+}
+
+export interface SaveExerciseNotesByScopeParams {
+  readonly sessionId: string;
+  readonly sessionExerciseId: string;
+  readonly exerciseId: string;
+  readonly templateExerciseId: string | null;
+  readonly pinnedNotes: string | null;
+  readonly templateNotes: string | null;
+  readonly sessionNotes: string | null;
+  readonly persistTemplateNotes: boolean;
+}
+
+/**
+ * Atomically persists all 3 note scopes (global pinned, routine template, and session)
+ * in a single SQLite transaction so scope switches never duplicate or lose notes.
+ */
+export function saveExerciseNotesByScopeAtomic(
+  params: SaveExerciseNotesByScopeParams,
+): void {
+  const db = getDatabase();
+  const nowMs = Date.now();
+  const safePinned = serializeNotesList(parseRawNotesList(params.pinnedNotes));
+  const safeTemplate = serializeNotesList(
+    parseRawNotesList(params.templateNotes),
+  );
+  const safeSession = serializeNotesList(
+    parseRawNotesList(params.sessionNotes),
+  );
+
+  db.withTransactionSync(() => {
+    db.runSync(
+      'UPDATE exercises SET pinned_notes = ?, updated_at_ms = ? WHERE id = ?;',
+      [safePinned, nowMs, params.exerciseId],
+    );
+
+    if (params.persistTemplateNotes && params.templateExerciseId) {
+      db.runSync(
+        `UPDATE template_exercises
+         SET template_notes = ?,
+             recurring_notes = ?
+         WHERE id = ?;`,
+        [safeTemplate, safeTemplate, params.templateExerciseId],
+      );
+    }
+
+    db.runSync(
+      'UPDATE session_exercises SET notes = ? WHERE id = ? AND session_id = ?;',
+      [safeSession, params.sessionExerciseId, params.sessionId],
+    );
+
+    touchSessionUpdatedAt(params.sessionId, nowMs);
   });
 }
 

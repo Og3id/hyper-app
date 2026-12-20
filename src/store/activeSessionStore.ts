@@ -20,6 +20,7 @@ import {
   getActiveSession,
   getHistoricalBestForExercise,
   getLatestBodyWeightKg,
+  getPreviousSessionNotesForExerciseAsync,
   getRecentCompletedSessions,
   getWeeklyCompletedSummary,
   insertWarmupSets as insertWarmupSetsDb,
@@ -30,6 +31,7 @@ import {
   replaceSessionExercise as replaceSessionExerciseDb,
   restoreSessionSetAtomic,
   saveClockState,
+  saveExerciseNotesByScopeAtomic,
   setSessionExerciseSkipped,
   startEmptySession as startEmptySessionDb,
   startSessionFromPastSession as startSessionFromPastSessionDb,
@@ -45,6 +47,10 @@ import {
   type SessionPrFlagsPatch,
   type SessionSetUpdatePatch,
 } from '@/db/repositories/sessionRepository';
+import {
+  splitScopedNotesForStorage,
+  type ScopedExerciseNote,
+} from '@/domain/exerciseNotes';
 import type { WeeklyMuscleVolumeItem } from '@/domain/history';
 import {
   adjustRestTimer,
@@ -204,6 +210,11 @@ interface ActiveSessionState {
     sessionExerciseId: string,
     notes: string | readonly string[] | null,
   ) => void;
+  updateExerciseScopedNotes: (
+    sessionExerciseId: string,
+    notes: readonly Pick<ScopedExerciseNote, 'scope' | 'text'>[],
+  ) => void;
+  refreshPreviousSessionNotesAsync: () => Promise<void>;
   setExerciseWeightUnitOverride: (
     sessionExerciseId: string,
     unit: WeightUnit | null,
@@ -1023,6 +1034,117 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
               ? { ...item, notes: normalized }
               : item,
           ),
+        },
+      });
+    },
+
+    updateExerciseScopedNotes: (sessionExerciseId, notes) => {
+      const current = get().session;
+      if (!current) {
+        return;
+      }
+      const target = current.exercises.find(
+        (ex) => ex.id === sessionExerciseId,
+      );
+      if (!target) {
+        return;
+      }
+
+      const canPersistTemplate =
+        current.templateDayId !== null &&
+        Boolean(target.templateExerciseId);
+
+      const serialized = splitScopedNotesForStorage(notes, {
+        allowTemplateScope: canPersistTemplate,
+      });
+
+      saveExerciseNotesByScopeAtomic({
+        sessionId: current.id,
+        sessionExerciseId,
+        exerciseId: target.exerciseId,
+        templateExerciseId: target.templateExerciseId ?? null,
+        pinnedNotes: serialized.pinnedNotes,
+        templateNotes: serialized.templateNotes,
+        sessionNotes: serialized.sessionNotes,
+        persistTemplateNotes: canPersistTemplate,
+      });
+
+      const templateChanged =
+        canPersistTemplate &&
+        (target.templateNotes ?? null) !== serialized.templateNotes;
+
+      set({
+        session: {
+          ...current,
+          updatedAtMs: Date.now(),
+          exercises: current.exercises.map((item) => {
+            if (item.id === sessionExerciseId) {
+              return {
+                ...item,
+                notes: serialized.sessionNotes,
+                pinnedNotes: serialized.pinnedNotes,
+                templateNotes: canPersistTemplate
+                  ? serialized.templateNotes
+                  : (item.templateNotes ?? null),
+                exercise: {
+                  ...item.exercise,
+                  pinnedNotes: serialized.pinnedNotes,
+                },
+              };
+            }
+            if (item.exerciseId === target.exerciseId) {
+              return {
+                ...item,
+                pinnedNotes: serialized.pinnedNotes,
+                exercise: {
+                  ...item.exercise,
+                  pinnedNotes: serialized.pinnedNotes,
+                },
+              };
+            }
+            return item;
+          }),
+        },
+      });
+
+      if (templateChanged) {
+        useRoutineStore.getState().reloadRoutines();
+      }
+    },
+
+    refreshPreviousSessionNotesAsync: async () => {
+      const current = get().session;
+      if (!current || current.exercises.length === 0) {
+        return;
+      }
+      const sessionId = current.id;
+      const entries = await Promise.all(
+        current.exercises.map(async (ex) => ({
+          id: ex.id,
+          notes: await getPreviousSessionNotesForExerciseAsync(
+            ex.exerciseId,
+            sessionId,
+          ),
+        })),
+      );
+      const latest = get().session;
+      if (!latest || latest.id !== sessionId) {
+        return;
+      }
+      const notesById = new Map(entries.map((entry) => [entry.id, entry.notes]));
+      set({
+        session: {
+          ...latest,
+          exercises: latest.exercises.map((item) => {
+            const fetched = notesById.get(item.id);
+            if (!fetched) {
+              return item;
+            }
+            return {
+              ...item,
+              previousSessionNotes: fetched,
+            };
+          }),
         },
       });
     },

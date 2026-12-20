@@ -3,6 +3,10 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import { getDatabase } from '@/db/client';
 import { getExerciseById } from '@/db/repositories/exerciseRepository';
 import {
+  parseRawNotesList,
+  serializeNotesList,
+} from '@/domain/exerciseNotes';
+import {
   countRoutineSetsSummary,
   extractTopRoutineMuscles,
   parseTargetSetsJson,
@@ -63,6 +67,7 @@ interface TemplateExerciseRow {
   myo_rest_sec: number;
   weight_unit_override: string | null;
   recurring_notes: string | null;
+  template_notes?: string | null;
   target_sets_json: string;
 }
 
@@ -689,6 +694,9 @@ export function getRoutineById(routineId: string): RoutineDetail | null {
       continue;
     }
 
+    const resolvedTemplateNotes =
+      row.template_notes ?? row.recurring_notes ?? null;
+
     exercises.push({
       id: row.id,
       routineId: row.template_day_id,
@@ -699,7 +707,8 @@ export function getRoutineById(routineId: string): RoutineDetail | null {
       warmupRestSec: row.warmup_rest_sec,
       myoRestSec: row.myo_rest_sec,
       weightUnitOverride: normalizeUnitOverride(row.weight_unit_override),
-      recurringNotes: row.recurring_notes,
+      recurringNotes: resolvedTemplateNotes,
+      templateNotes: resolvedTemplateNotes,
       targetSets: parseTargetSetsJson(row.target_sets_json, row.id),
       exercise: exerciseMeta,
     });
@@ -821,9 +830,13 @@ export function saveRoutine(payload: SaveRoutineInput): RoutineDetail {
       const restSec = Math.max(0, Math.round(item.restSec));
       const warmupRestSec = Math.max(0, Math.round(item.warmupRestSec));
       const myoRestSec = Math.max(0, Math.round(item.myoRestSec));
+      const rawTemplateNotes =
+        item.templateNotes !== undefined
+          ? item.templateNotes
+          : item.recurringNotes;
       const notes =
-        item.recurringNotes && item.recurringNotes.trim().length > 0
-          ? item.recurringNotes.trim()
+        rawTemplateNotes && rawTemplateNotes.trim().length > 0
+          ? rawTemplateNotes.trim()
           : null;
 
       db.runSync(
@@ -838,8 +851,9 @@ export function saveRoutine(payload: SaveRoutineInput): RoutineDetail {
           myo_rest_sec,
           weight_unit_override,
           recurring_notes,
+          template_notes,
           target_sets_json
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
         [
           templateExerciseId,
           savedId,
@@ -850,6 +864,7 @@ export function saveRoutine(payload: SaveRoutineInput): RoutineDetail {
           warmupRestSec,
           myoRestSec,
           item.weightUnitOverride,
+          notes,
           notes,
           serializeTargetSetsJson(item.targetSets),
         ],
@@ -952,7 +967,8 @@ export function duplicateRoutine(routineId: string): RoutineDetail {
       warmupRestSec: ex.warmupRestSec,
       myoRestSec: ex.myoRestSec,
       weightUnitOverride: ex.weightUnitOverride,
-      recurringNotes: ex.recurringNotes,
+      recurringNotes: ex.templateNotes ?? ex.recurringNotes,
+      templateNotes: ex.templateNotes ?? ex.recurringNotes,
       targetSets: clonedSets,
     };
   });
@@ -1309,11 +1325,9 @@ export function updateRoutineFromSession(
     // mode === 'full'
     const existingNotesByExerciseId = new Map<string, string | null>();
     for (const tEx of existingTemplateExercises) {
-      if (
-        !existingNotesByExerciseId.has(tEx.exercise_id) &&
-        tEx.recurring_notes
-      ) {
-        existingNotesByExerciseId.set(tEx.exercise_id, tEx.recurring_notes);
+      const preserved = tEx.template_notes ?? tEx.recurring_notes ?? null;
+      if (!existingNotesByExerciseId.has(tEx.exercise_id) && preserved) {
+        existingNotesByExerciseId.set(tEx.exercise_id, preserved);
       }
     }
 
@@ -1379,10 +1393,7 @@ export function updateRoutineFromSession(
         }
       }
 
-      const notes =
-        sEx.notes && sEx.notes.trim().length > 0
-          ? sEx.notes.trim()
-          : (existingNotesByExerciseId.get(sEx.exercise_id) ?? null);
+      const notes = existingNotesByExerciseId.get(sEx.exercise_id) ?? null;
 
       db.runSync(
         `INSERT INTO template_exercises (
@@ -1396,8 +1407,9 @@ export function updateRoutineFromSession(
           myo_rest_sec,
           weight_unit_override,
           recurring_notes,
+          template_notes,
           target_sets_json
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
         [
           generateUuidV4(),
           routineId,
@@ -1408,6 +1420,7 @@ export function updateRoutineFromSession(
           Math.max(0, Math.round(sEx.warmup_rest_sec)),
           Math.max(0, Math.round(sEx.myo_rest_sec)),
           normalizeUnitOverride(sEx.weight_unit_override),
+          notes,
           notes,
           serializeTargetSetsJson(targetSets),
         ],
@@ -1429,4 +1442,24 @@ export function updateRoutineFromSession(
     throw new Error('Impossibile aggiornare la seduta.');
   }
   return updated;
+}
+
+export function updateTemplateExerciseNotes(
+  templateExerciseId: string,
+  templateNotes: string | readonly string[] | null,
+): string | null {
+  const db = getDatabase();
+  const normalized = serializeNotesList(parseRawNotesList(templateNotes));
+
+  db.withTransactionSync(() => {
+    db.runSync(
+      `UPDATE template_exercises
+       SET template_notes = ?,
+           recurring_notes = ?
+       WHERE id = ?;`,
+      [normalized, normalized, templateExerciseId],
+    );
+  });
+
+  return normalized;
 }

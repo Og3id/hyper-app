@@ -83,6 +83,8 @@ const NON_IOS_FALLBACK_MAP: Partial<Record<SFSymbol, FallbackGlyph>> = {
   'arrow.up': 'arrow-up',
   'arrow.down': 'arrow-down',
   clock: 'time-outline',
+  'clock.fill': 'time',
+  'pin.fill': 'pin',
   folder: 'folder-outline',
   'folder.fill': 'folder',
   'folder.badge.plus': 'folder-open-outline',

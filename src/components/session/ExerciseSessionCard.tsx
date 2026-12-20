@@ -32,7 +32,21 @@ import {
 } from '@/components/session/SessionKeyboardAccessory';
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { MonoText } from '@/components/ui/MonoText';
+import { NoteTypeIcon } from '@/components/ui/NoteTypeIcon';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
+import {
+  MAX_EXERCISE_NOTES,
+  MAX_EXERCISE_NOTE_LENGTH,
+  addScopedNote,
+  buildScopedExerciseNotes,
+  changeScopedNoteType,
+  formatLastTimeNotesPreview,
+  removeScopedNote,
+  splitScopedNotesForStorage,
+  updateScopedNoteText,
+  type ExerciseNoteScope,
+  type ScopedExerciseNote,
+} from '@/domain/exerciseNotes';
 import {
   RIR_QUICK_OPTIONS,
   formatRirBadgeLabel,
@@ -51,13 +65,9 @@ import {
   type WeightUnit,
 } from '@/domain/units';
 import {
-  MAX_EXERCISE_NOTES,
-  MAX_EXERCISE_NOTE_LENGTH,
   isIncompleteWeightDraft,
-  parseExerciseNotes,
   sanitizeDecimalInput,
   sanitizeIntegerInput,
-  serializeExerciseNotes,
   validateDistanceM,
   validateDurationSec,
   validateIntensity,
@@ -120,6 +130,7 @@ function closeAllOpenSwipeRows(exceptSetId?: string): void {
 
 export interface ExerciseSessionCardProps {
   item: SessionExerciseItem;
+  canUseTemplateNotes: boolean;
   canReorder: boolean;
   canLinkSuperset: boolean;
   supersetBadge?: SupersetBadgeInfo;
@@ -140,9 +151,14 @@ export interface ExerciseSessionCardProps {
   onOpenWarmupGenerator: (sessionExerciseId: string) => void;
   onOpenRestPicker: (sessionExerciseId: string) => void;
   onOpenSetTypeSheet: (setItem: SessionSet) => void;
+  onOpenNoteTypeSheet: (
+    noteId: string,
+    currentScope: ExerciseNoteScope,
+    onSelectScope: (nextScope: ExerciseNoteScope) => void,
+  ) => void;
   onRequestLinkSuperset: (sessionExerciseId: string) => void;
   onUnlinkSuperset: (sessionExerciseId: string) => void;
-  onUpdateNotes: (notes: string | null) => void;
+  onUpdateScopedNotes: (notes: readonly ScopedExerciseNote[]) => void;
   onToggleSkipped: () => void;
   onEnterReorderMode: () => void;
   onReplaceExercise: () => void;
@@ -1638,17 +1654,25 @@ function SetRowItem({
   );
 }
 
-interface ExerciseNoteSlot {
-  readonly id: string;
-  readonly text: string;
+function getNoteScopePlaceholderLabel(scope: ExerciseNoteScope): string {
+  switch (scope) {
+    case 'pinned':
+      return 'Nota fissa';
+    case 'template':
+      return 'Nota di scheda';
+    case 'session':
+    default:
+      return 'Nota di sessione';
+  }
 }
 
 interface ExerciseNoteSwipeRowProps {
   readonly swipeKey: string;
-  readonly slot: ExerciseNoteSlot;
+  readonly slot: ScopedExerciseNote;
   readonly noteIndex: number;
   readonly disabled: boolean;
   readonly inputRef: (ref: ComponentRef<typeof TextInput> | null) => void;
+  readonly onPressTypeIcon: () => void;
   readonly onChangeText: (text: string) => void;
   readonly onRequestDelete: () => void;
 }
@@ -1659,6 +1683,7 @@ function ExerciseNoteSwipeRow({
   noteIndex,
   disabled,
   inputRef,
+  onPressTypeIcon,
   onChangeText,
   onRequestDelete,
 }: ExerciseNoteSwipeRowProps) {
@@ -1747,6 +1772,8 @@ function ExerciseNoteSwipeRow({
     ),
   }));
 
+  const scopeLabel = getNoteScopePlaceholderLabel(slot.scope);
+
   return (
     <View style={styles.noteSwipeContainer}>
       <Animated.View style={[styles.noteSwipeDeleteBg, animatedDeleteBgStyle]}>
@@ -1754,7 +1781,7 @@ function ExerciseNoteSwipeRow({
           onPress={handleTapTrashButton}
           disabled={disabled}
           accessibilityRole="button"
-          accessibilityLabel={`Elimina nota ${noteIndex + 1}`}
+          accessibilityLabel={`Elimina ${scopeLabel} ${noteIndex + 1}`}
           style={({ pressed }) => [
             styles.noteSwipeDeleteBtn,
             {
@@ -1776,20 +1803,48 @@ function ExerciseNoteSwipeRow({
         <Animated.View
           style={[styles.noteSwipeForeground, animatedForegroundStyle]}
         >
+          <Pressable
+            onPress={() => {
+              closeAllOpenSwipeRows();
+              Keyboard.dismiss();
+              triggerLightHaptic();
+              onPressTypeIcon();
+            }}
+            disabled={disabled}
+            hitSlop={{ top: 10, bottom: 10, left: 8, right: 6 }}
+            accessibilityRole="button"
+            accessibilityLabel={`${scopeLabel}, tocca per cambiare tipo di nota`}
+            style={({ pressed }) => [
+              styles.noteTypeIconButton,
+              { opacity: pressed ? 0.65 : 1 },
+            ]}
+          >
+            <NoteTypeIcon
+              variant={slot.scope}
+              size={16}
+              surfaceTone="card"
+              color={
+                slot.scope === 'pinned'
+                  ? theme.text.primary
+                  : theme.text.secondary
+              }
+            />
+          </Pressable>
+
           <TextInput
             ref={inputRef}
             value={slot.text}
             onChangeText={onChangeText}
             onFocus={() => closeAllOpenSwipeRows()}
             editable={!disabled}
-            placeholder={`Nota ${noteIndex + 1} (max ${MAX_EXERCISE_NOTE_LENGTH} car.)`}
+            placeholder={`${scopeLabel} (max ${MAX_EXERCISE_NOTE_LENGTH} car.)`}
             placeholderTextColor={theme.text.muted}
             maxLength={MAX_EXERCISE_NOTE_LENGTH}
             multiline
             numberOfLines={2}
             returnKeyType="done"
             submitBehavior="blurAndSubmit"
-            accessibilityLabel={`Nota esercizio ${noteIndex + 1}`}
+            accessibilityLabel={`${scopeLabel} ${noteIndex + 1}`}
             style={[styles.noteBorderlessInput, { color: theme.text.primary }]}
           />
         </Animated.View>
@@ -1800,6 +1855,7 @@ function ExerciseNoteSwipeRow({
 
 export function ExerciseSessionCard({
   item,
+  canUseTemplateNotes,
   canReorder,
   canLinkSuperset,
   supersetBadge,
@@ -1820,9 +1876,10 @@ export function ExerciseSessionCard({
   onOpenWarmupGenerator,
   onOpenRestPicker,
   onOpenSetTypeSheet,
+  onOpenNoteTypeSheet,
   onRequestLinkSuperset,
   onUnlinkSuperset,
-  onUpdateNotes,
+  onUpdateScopedNotes,
   onToggleSkipped,
   onEnterReorderMode,
   onReplaceExercise,
@@ -1841,30 +1898,63 @@ export function ExerciseSessionCard({
 
   type NoteInputHandle = ComponentRef<typeof TextInput>;
   const nextNoteKeyRef = useRef(0);
-  const lastPersistedNotesRef = useRef<string | null>(item.notes);
+  const lastPersistedScopeNotesRef = useRef<{
+    pinned: string | null;
+    template: string | null;
+    session: string | null;
+  }>({
+    pinned: item.pinnedNotes ?? null,
+    template: item.templateNotes ?? null,
+    session: item.notes ?? null,
+  });
   const noteInputRefs = useRef<Record<string, NoteInputHandle | null>>({});
   const pendingFocusNoteIdRef = useRef<string | null>(null);
-  const [noteSlots, setNoteSlots] = useState<ExerciseNoteSlot[]>(() =>
-    parseExerciseNotes(item.notes).map((text, idx) => ({
-      id: `init-${idx}`,
-      text,
-    })),
+  const [noteSlots, setNoteSlots] = useState<ScopedExerciseNote[]>(() =>
+    buildScopedExerciseNotes({
+      pinnedNotes: item.pinnedNotes ?? null,
+      templateNotes: item.templateNotes ?? null,
+      sessionNotes: item.notes ?? null,
+      allowTemplateScope: canUseTemplateNotes,
+      idPrefix: 'init-',
+    }),
   );
   const lastReplaceTapMsRef = useRef(0);
   const cardTouchStartRef = useRef<{ x: number; y: number } | null>(null);
 
+  const itemPinnedNotes = item.pinnedNotes ?? null;
+  const itemTemplateNotes = item.templateNotes ?? null;
+  const itemSessionNotes = item.notes ?? null;
+
   useEffect(() => {
-    if (item.notes === lastPersistedNotesRef.current) {
+    const prev = lastPersistedScopeNotesRef.current;
+    if (
+      itemPinnedNotes === prev.pinned &&
+      itemTemplateNotes === prev.template &&
+      itemSessionNotes === prev.session
+    ) {
       return;
     }
-    lastPersistedNotesRef.current = item.notes;
+    lastPersistedScopeNotesRef.current = {
+      pinned: itemPinnedNotes,
+      template: itemTemplateNotes,
+      session: itemSessionNotes,
+    };
+    const prefix = `ext-${nextNoteKeyRef.current++}-`;
     setNoteSlots(
-      parseExerciseNotes(item.notes).map((text, idx) => ({
-        id: `ext-${nextNoteKeyRef.current++}-${idx}`,
-        text,
-      })),
+      buildScopedExerciseNotes({
+        pinnedNotes: itemPinnedNotes,
+        templateNotes: itemTemplateNotes,
+        sessionNotes: itemSessionNotes,
+        allowTemplateScope: canUseTemplateNotes,
+        idPrefix: prefix,
+      }),
     );
-  }, [item.notes]);
+  }, [
+    itemPinnedNotes,
+    itemTemplateNotes,
+    itemSessionNotes,
+    canUseTemplateNotes,
+  ]);
 
   useEffect(() => {
     const focusId = pendingFocusNoteIdRef.current;
@@ -1959,6 +2049,23 @@ export function ExerciseSessionCard({
     : 'rgba(0, 0, 0, 0.14)';
 
   const isNotesLimitReached = noteSlots.length >= MAX_EXERCISE_NOTES;
+  const lastTimePreviewText = formatLastTimeNotesPreview(
+    item.previousSessionNotes,
+  );
+
+  const persistScopedSlots = (nextSlots: readonly ScopedExerciseNote[]) => {
+    const serialized = splitScopedNotesForStorage(nextSlots, {
+      allowTemplateScope: canUseTemplateNotes,
+    });
+    lastPersistedScopeNotesRef.current = {
+      pinned: serialized.pinnedNotes,
+      template: canUseTemplateNotes
+        ? serialized.templateNotes
+        : lastPersistedScopeNotesRef.current.template,
+      session: serialized.sessionNotes,
+    };
+    onUpdateScopedNotes(nextSlots);
+  };
 
   const handleAddNoteSlot = () => {
     if (noteSlots.length >= MAX_EXERCISE_NOTES) {
@@ -1968,32 +2075,42 @@ export function ExerciseSessionCard({
     const newId = `note-${nextNoteKeyRef.current++}`;
     pendingFocusNoteIdRef.current = newId;
     setNoteSlots((prev) => {
-      if (prev.length >= MAX_EXERCISE_NOTES) {
-        return prev;
-      }
-      return [...prev, { id: newId, text: '' }];
+      const res = addScopedNote(prev, {
+        id: newId,
+        text: '',
+        scope: 'session',
+        allowTemplateScope: canUseTemplateNotes,
+      });
+      return res.added ? res.notes : prev;
     });
   };
 
   const handleChangeNoteSlot = (slotId: string, rawText: string) => {
-    const clamped = rawText.slice(0, MAX_EXERCISE_NOTE_LENGTH);
-    const nextSlots = noteSlots.map((slot) =>
-      slot.id === slotId ? { ...slot, text: clamped } : slot,
-    );
+    const nextSlots = updateScopedNoteText(noteSlots, slotId, rawText);
     setNoteSlots(nextSlots);
-    const serialized = serializeExerciseNotes(nextSlots.map((s) => s.text));
-    lastPersistedNotesRef.current = serialized;
-    onUpdateNotes(serialized);
+    persistScopedSlots(nextSlots);
   };
 
   const handleRemoveNoteSlot = (slotId: string) => {
     triggerLightHaptic();
-    const nextSlots = noteSlots.filter((slot) => slot.id !== slotId);
+    const nextSlots = removeScopedNote(noteSlots, slotId);
     setNoteSlots(nextSlots);
     delete noteInputRefs.current[slotId];
-    const serialized = serializeExerciseNotes(nextSlots.map((s) => s.text));
-    lastPersistedNotesRef.current = serialized;
-    onUpdateNotes(serialized);
+    persistScopedSlots(nextSlots);
+  };
+
+  const handleChangeNoteSlotScope = (
+    slotId: string,
+    nextScope: ExerciseNoteScope,
+  ) => {
+    const result = changeScopedNoteType(noteSlots, slotId, nextScope, {
+      allowTemplateScope: canUseTemplateNotes,
+    });
+    if (!result.changed) {
+      return;
+    }
+    setNoteSlots(result.notes);
+    persistScopedSlots(result.notes);
   };
 
   const effectiveWeightUnit = resolveExerciseWeightUnit(
@@ -2510,15 +2627,15 @@ export function ExerciseSessionCard({
                   },
                 ]}
               >
-                <AppSymbol
-                  name="note.text"
-                  size={12}
+                <NoteTypeIcon
+                  variant="add"
+                  size={14}
+                  surfaceTone="pill"
                   color={
                     isNotesLimitReached
                       ? theme.text.muted
                       : theme.text.secondary
                   }
-                  weight="semibold"
                 />
                 <Text
                   numberOfLines={1}
@@ -2538,7 +2655,7 @@ export function ExerciseSessionCard({
               </Pressable>
             </View>
 
-            {/* Borderless Swipe-to-Delete Exercise Notes directly below Timer/Nota (max 3, 120 chars) */}
+            {/* Borderless Swipe-to-Delete 3-Scope Exercise Notes directly below Timer/Nota (max 3, 120 chars) */}
             {noteSlots.length > 0 ? (
               <View style={styles.notesListSection}>
                 {noteSlots.map((slot, noteIdx) => (
@@ -2551,10 +2668,39 @@ export function ExerciseSessionCard({
                     inputRef={(ref) => {
                       noteInputRefs.current[slot.id] = ref;
                     }}
+                    onPressTypeIcon={() =>
+                      onOpenNoteTypeSheet(slot.id, slot.scope, (nextScope) =>
+                        handleChangeNoteSlotScope(slot.id, nextScope),
+                      )
+                    }
                     onChangeText={(text) => handleChangeNoteSlot(slot.id, text)}
                     onRequestDelete={() => handleRemoveNoteSlot(slot.id)}
                   />
                 ))}
+              </View>
+            ) : null}
+
+            {/* Read-only "Ultima volta" previous session note preview (does not count in the 3 editable notes limit) */}
+            {lastTimePreviewText ? (
+              <View style={styles.lastTimeNoteRow}>
+                <NoteTypeIcon
+                  variant="session"
+                  size={13}
+                  surfaceTone="card"
+                  color={theme.text.muted}
+                />
+                <Text
+                  numberOfLines={2}
+                  style={[
+                    styles.lastTimeNoteText,
+                    { color: theme.text.secondary },
+                  ]}
+                >
+                  <Text style={[styles.lastTimeNoteLabel, { color: theme.text.muted }]}>
+                    {'Ultima volta: '}
+                  </Text>
+                  {`"${lastTimePreviewText}"`}
+                </Text>
               </View>
             ) : null}
 
@@ -3182,14 +3328,37 @@ const styles = StyleSheet.create({
     paddingHorizontal: 2,
     paddingVertical: 2,
     minHeight: 32,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  noteTypeIconButton: {
+    width: 22,
+    height: 24,
+    alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 0,
   },
   noteBorderlessInput: {
-    width: '100%',
+    flex: 1,
     fontSize: 12.5,
     lineHeight: 17,
     paddingHorizontal: 0,
     paddingVertical: 2,
     maxHeight: 42,
+  },
+  lastTimeNoteRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 2,
+  },
+  lastTimeNoteText: {
+    flex: 1,
+    fontSize: 11,
+    lineHeight: 15,
+  },
+  lastTimeNoteLabel: {
+    fontWeight: '600',
   },
 });
