@@ -171,10 +171,6 @@ export default function ProfileScreen() {
     performedExercises.find((item) => item.exerciseId === selectedExerciseId) ??
     null;
 
-  const sheetBottomClearance =
-    layoutMetrics.nativeTabBarClearance +
-    (pillVisible ? layoutMetrics.accessoryClearance : 0);
-
   const bottomPadding =
     insets.bottom +
     layoutMetrics.nativeTabBarClearance +
@@ -374,14 +370,12 @@ export default function ProfileScreen() {
         }
         onValueChange={handleSelectExercise}
         onClose={() => setExercisePickerOpen(false)}
-        extraBottomPadding={sheetBottomClearance}
       />
 
       <BodyMeasurementSheet
         visible={measurementSheetOpen}
         weightUnit={weightUnit}
         hapticsEnabled={hapticsEnabled}
-        extraBottomPadding={sheetBottomClearance}
         onClose={() => setMeasurementSheetOpen(false)}
         onSave={handleSaveMeasurement}
       />

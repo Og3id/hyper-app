@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import {
   AccessibilityInfo,
   Alert,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -32,6 +33,7 @@ import {
   DRAWER_DISMISS_DISTANCE_PT,
   DRAWER_DISMISS_VELOCITY,
 } from '@/components/ui/PickerDrawer';
+import { RootSheetPortal } from '@/components/ui/RootSheetPortal';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
 import {
   computeBodyWeightSevenDayTrend,
@@ -529,18 +531,18 @@ export function BodyMeasurementsCard({
  * with grabber + header-only swipe-down, sanitized decimal-pad fields,
  * blocking validation, and Italian "Fatto" confirmation action.
  */
-export function BodyMeasurementSheet({
-  visible,
+function BodyMeasurementSheetContent({
   weightUnit,
   hapticsEnabled,
   extraBottomPadding = 0,
   onClose,
   onSave,
-}: BodyMeasurementSheetProps) {
+}: Omit<BodyMeasurementSheetProps, 'visible'>) {
   const insets = useSafeAreaInsets();
   const { theme, isHighContrast } = useAppTheme();
 
   const [reduceMotion, setReduceMotion] = useState(false);
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
   const [weightText, setWeightText] = useState('');
   const [waistText, setWaistText] = useState('');
   const [chestText, setChestText] = useState('');
@@ -552,17 +554,21 @@ export function BodyMeasurementSheet({
   const translateY = useSharedValue(0);
 
   useEffect(() => {
-    translateY.value = 0;
-    if (visible) {
-      setWeightText('');
-      setWaistText('');
-      setChestText('');
-      setArmText('');
-      setThighText('');
-      setNoteText('');
-      setErrorMessage(null);
-    }
-  }, [visible, translateY]);
+    const showEvent =
+      Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent =
+      Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const showSub = Keyboard.addListener(showEvent, () =>
+      setKeyboardVisible(true),
+    );
+    const hideSub = Keyboard.addListener(hideEvent, () =>
+      setKeyboardVisible(false),
+    );
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -588,6 +594,7 @@ export function BodyMeasurementSheet({
   }, []);
 
   const handleClose = () => {
+    Keyboard.dismiss();
     triggerLightHaptic(hapticsEnabled);
     onClose();
   };
@@ -646,11 +653,9 @@ export function BodyMeasurementSheet({
     transform: [{ translateY: translateY.value }],
   }));
 
-  if (!visible) {
-    return null;
-  }
-
   const sheetBg = theme.overlay.sheetSurface;
+  const bottomPadding =
+    (keyboardVisible ? 12 : Math.max(insets.bottom, 12)) + extraBottomPadding;
   const inputSurfaceStyle = {
     backgroundColor: theme.surface.cardSubtle,
     borderColor: theme.surface.border,
@@ -659,7 +664,11 @@ export function BodyMeasurementSheet({
   };
 
   return (
-    <View style={styles.overlayRoot} pointerEvents="box-none">
+    <View
+      style={styles.overlayRoot}
+      pointerEvents="box-none"
+      accessibilityViewIsModal
+    >
       <Animated.View
         entering={reduceMotion ? undefined : FadeIn.duration(160)}
         exiting={reduceMotion ? undefined : FadeOut.duration(140)}
@@ -687,7 +696,7 @@ export function BodyMeasurementSheet({
           exiting={reduceMotion ? undefined : SlideOutDown.duration(180)}
           style={styles.sheetPositioner}
         >
-          <Animated.View style={sheetDragStyle}>
+          <Animated.View style={[styles.sheetAnimatedWrap, sheetDragStyle]}>
             <View
               style={[
                 styles.sheetSurface,
@@ -697,6 +706,7 @@ export function BodyMeasurementSheet({
                   borderTopWidth: theme.surface.borderWidth,
                   borderLeftWidth: theme.surface.borderWidth,
                   borderRightWidth: theme.surface.borderWidth,
+                  borderBottomWidth: 0,
                 },
               ]}
             >
@@ -777,12 +787,14 @@ export function BodyMeasurementSheet({
               </GestureDetector>
 
               <ScrollView
+                bounces={false}
+                alwaysBounceVertical={false}
+                overScrollMode="never"
                 style={styles.formScroll}
                 contentContainerStyle={[
                   styles.formContent,
                   {
-                    paddingBottom:
-                      Math.max(insets.bottom, spacing.lg) + extraBottomPadding,
+                    paddingBottom: bottomPadding,
                   },
                 ]}
                 keyboardShouldPersistTaps="handled"
@@ -996,6 +1008,29 @@ export function BodyMeasurementSheet({
   );
 }
 
+export function BodyMeasurementSheet({
+  visible,
+  weightUnit,
+  hapticsEnabled,
+  extraBottomPadding = 0,
+  onClose,
+  onSave,
+}: BodyMeasurementSheetProps) {
+  return (
+    <RootSheetPortal visible={visible} onRequestClose={onClose}>
+      {visible ? (
+        <BodyMeasurementSheetContent
+          weightUnit={weightUnit}
+          hapticsEnabled={hapticsEnabled}
+          extraBottomPadding={extraBottomPadding}
+          onClose={onClose}
+          onSave={onSave}
+        />
+      ) : null}
+    </RootSheetPortal>
+  );
+}
+
 const styles = StyleSheet.create({
   headerRow: {
     flexDirection: 'row',
@@ -1123,6 +1158,8 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFill,
     zIndex: 65,
     justifyContent: 'flex-end',
+    paddingHorizontal: 0,
+    paddingBottom: 0,
   },
   backdrop: {
     ...StyleSheet.absoluteFill,
@@ -1133,13 +1170,26 @@ const styles = StyleSheet.create({
   },
   sheetPositioner: {
     width: '100%',
+    maxHeight: '88%',
+    marginHorizontal: 0,
+    marginBottom: 0,
+  },
+  sheetAnimatedWrap: {
+    width: '100%',
+    maxHeight: '100%',
   },
   sheetSurface: {
+    width: '100%',
+    maxHeight: '100%',
+    marginHorizontal: 0,
+    marginBottom: 0,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
+    borderBottomWidth: 0,
     ...continuousCurve,
     overflow: 'hidden',
-    maxHeight: '86%',
     shadowColor: '#000000',
     shadowOffset: { width: 0, height: -8 },
     shadowOpacity: 0.36,
@@ -1191,6 +1241,8 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   formScroll: {
+    flexGrow: 0,
+    flexShrink: 1,
     maxHeight: 420,
   },
   formContent: {

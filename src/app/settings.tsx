@@ -40,6 +40,7 @@ import {
   DRAWER_DISMISS_VELOCITY,
   PickerDrawer,
 } from '@/components/ui/PickerDrawer';
+import { RootSheetPortal } from '@/components/ui/RootSheetPortal';
 import { ScreenBackground } from '@/components/ui/ScreenBackground';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
 import {
@@ -268,8 +269,7 @@ export default function SettingsScreen() {
     };
   }, []);
 
-  const bottomPadding = insets.bottom + 12;
-  const drawerBottomOffset = 0;
+  const bottomPadding = Math.max(insets.bottom, 12);
 
   const weightUnit: WeightUnit = settings.weight_unit;
   const distanceUnit: DistanceUnit = settings.distance_unit;
@@ -1424,7 +1424,6 @@ export default function SettingsScreen() {
         onValueChange={handleSetDefaultRestSec}
         onClose={() => setActivePicker(null)}
         mono
-        extraBottomPadding={drawerBottomOffset}
       />
 
       {/* Wheel Picker: Default Warm-up Rest */}
@@ -1441,7 +1440,6 @@ export default function SettingsScreen() {
         onValueChange={handleSetWarmupRestSec}
         onClose={() => setActivePicker(null)}
         mono
-        extraBottomPadding={drawerBottomOffset}
       />
 
       {/* Wheel Picker: Myo-reps Micro-rest */}
@@ -1458,68 +1456,74 @@ export default function SettingsScreen() {
         onValueChange={handleSetMyoRepRestSeconds}
         onClose={() => setActivePicker(null)}
         mono
-        extraBottomPadding={drawerBottomOffset}
       />
 
       {/* Non-Modal Inline Drawer: Body Weight Input (supports Italian decimal comma) */}
-      {bodyWeightEditorOpen ? (
-        <View style={styles.overlayRoot} pointerEvents="box-none">
-          <Animated.View
-            entering={reduceMotion ? undefined : FadeIn.duration(160)}
-            exiting={reduceMotion ? undefined : FadeOut.duration(140)}
-            style={[
-              styles.overlayBackdrop,
-              { backgroundColor: theme.overlay.scrim },
-            ]}
-          >
-            <Pressable
-              style={StyleSheet.absoluteFill}
-              onPress={closeBodyWeightEditor}
-              accessibilityRole="button"
-              accessibilityLabel="Chiudi inserimento peso corporeo"
-            />
-          </Animated.View>
-
-          <KeyboardAvoidingView
-            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-            style={styles.overlayKeyboardWrap}
+      <RootSheetPortal
+        visible={bodyWeightEditorOpen}
+        onRequestClose={closeBodyWeightEditor}
+      >
+        {bodyWeightEditorOpen ? (
+          <View
+            style={styles.overlayRoot}
             pointerEvents="box-none"
+            accessibilityViewIsModal
           >
             <Animated.View
-              entering={
-                reduceMotion
-                  ? undefined
-                  : SlideInDown.springify().damping(22).stiffness(260).mass(0.85)
-              }
-              exiting={reduceMotion ? undefined : SlideOutDown.duration(160)}
-              style={styles.overlaySheetWrap}
+              entering={reduceMotion ? undefined : FadeIn.duration(160)}
+              exiting={reduceMotion ? undefined : FadeOut.duration(140)}
+              style={[
+                styles.overlayBackdrop,
+                { backgroundColor: theme.overlay.scrim },
+              ]}
             >
-              <BodyWeightSheetContent
-                unit={weightUnit}
-                value={bodyWeightInput}
-                error={bodyWeightError}
-                hasExistingValue={settings.user_bodyweight_kg !== null}
-                bottomPadding={
-                  keyboardVisible
-                    ? spacing.lg
-                    : Math.max(insets.bottom, spacing.lg) + drawerBottomOffset
-                }
-                onChangeText={(text) => {
-                  setBodyWeightInput(
-                    sanitizeDecimalInput(text, { maxDecimals: 2 }),
-                  );
-                  if (bodyWeightError) {
-                    setBodyWeightError(null);
-                  }
-                }}
-                onSave={handleSaveBodyWeight}
-                onClear={handleClearBodyWeight}
-                onClose={closeBodyWeightEditor}
+              <Pressable
+                style={StyleSheet.absoluteFill}
+                onPress={closeBodyWeightEditor}
+                accessibilityRole="button"
+                accessibilityLabel="Chiudi inserimento peso corporeo"
               />
             </Animated.View>
-          </KeyboardAvoidingView>
-        </View>
-      ) : null}
+
+            <KeyboardAvoidingView
+              behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+              style={styles.overlayKeyboardWrap}
+              pointerEvents="box-none"
+            >
+              <Animated.View
+                entering={
+                  reduceMotion
+                    ? undefined
+                    : SlideInDown.springify().damping(22).stiffness(260).mass(0.85)
+                }
+                exiting={reduceMotion ? undefined : SlideOutDown.duration(160)}
+                style={styles.overlaySheetWrap}
+              >
+                <BodyWeightSheetContent
+                  unit={weightUnit}
+                  value={bodyWeightInput}
+                  error={bodyWeightError}
+                  hasExistingValue={settings.user_bodyweight_kg !== null}
+                  bottomPadding={
+                    keyboardVisible ? 12 : Math.max(insets.bottom, 12)
+                  }
+                  onChangeText={(text) => {
+                    setBodyWeightInput(
+                      sanitizeDecimalInput(text, { maxDecimals: 2 }),
+                    );
+                    if (bodyWeightError) {
+                      setBodyWeightError(null);
+                    }
+                  }}
+                  onSave={handleSaveBodyWeight}
+                  onClear={handleClearBodyWeight}
+                  onClose={closeBodyWeightEditor}
+                />
+              </Animated.View>
+            </KeyboardAvoidingView>
+          </View>
+        ) : null}
+      </RootSheetPortal>
     </ScreenBackground>
   );
 }
@@ -1684,7 +1688,7 @@ function BodyWeightSheetContent({
   onClear,
   onClose,
 }: BodyWeightSheetContentProps) {
-  const { theme } = useAppTheme();
+  const { theme, isHighContrast } = useAppTheme();
   const translateY = useSharedValue(0);
 
   const topPanGesture = Gesture.Pan()
@@ -1723,6 +1727,7 @@ function BodyWeightSheetContent({
             borderTopWidth: theme.surface.borderWidth,
             borderLeftWidth: theme.surface.borderWidth,
             borderRightWidth: theme.surface.borderWidth,
+            borderBottomWidth: 0,
           },
         ]}
       >
@@ -1739,7 +1744,11 @@ function BodyWeightSheetContent({
                 <View
                   style={[
                     styles.bwGrabber,
-                    { backgroundColor: theme.text.muted },
+                    {
+                      backgroundColor: isHighContrast
+                        ? 'rgba(0, 0, 0, 0.28)'
+                        : 'rgba(255, 255, 255, 0.36)',
+                    },
                   ]}
                 />
               </View>
@@ -2086,20 +2095,31 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFill,
     zIndex: 70,
     justifyContent: 'flex-end',
+    paddingHorizontal: 0,
+    paddingBottom: 0,
   },
   overlayBackdrop: {
     ...StyleSheet.absoluteFill,
   },
   overlayKeyboardWrap: {
+    flex: 1,
     width: '100%',
     justifyContent: 'flex-end',
   },
   overlaySheetWrap: {
     width: '100%',
+    marginHorizontal: 0,
+    marginBottom: 0,
   },
   drawerSurface: {
+    width: '100%',
+    marginHorizontal: 0,
+    marginBottom: 0,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
+    borderBottomWidth: 0,
     ...continuousCurve,
     overflow: 'hidden',
     shadowColor: '#000000',
@@ -2116,15 +2136,15 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   bwGrabberWrap: {
-    height: 22,
+    height: 20,
     alignItems: 'center',
     justifyContent: 'center',
+    paddingTop: spacing.xs,
   },
   bwGrabber: {
-    width: 40,
-    height: 5,
-    borderRadius: 3,
-    opacity: 0.6,
+    width: 36,
+    height: 4,
+    borderRadius: 2,
   },
   bwToolbar: {
     minHeight: 58,

@@ -29,6 +29,7 @@ import {
   type WheelPickerOption,
 } from '@/components/ui/IOSWheelPicker';
 import { MonoText } from '@/components/ui/MonoText';
+import { RootSheetPortal } from '@/components/ui/RootSheetPortal';
 import { useAppTheme } from '@/store/themeStore';
 import {
   continuousCurve,
@@ -186,18 +187,15 @@ export function PickerDrawer<T extends string | number = string>(
     };
   }, []);
 
-  if (!visible) {
-    return null;
-  }
-
   const sheetBg = theme.overlay.sheetSurface;
+  const drawerBottomPadding = Math.max(insets.bottom, 12) + extraBottomPadding;
 
   const drawerContent = (
     <View
       style={[
         styles.innerContainer,
         {
-          paddingBottom: insets.bottom + 12 + extraBottomPadding,
+          paddingBottom: drawerBottomPadding,
         },
       ]}
     >
@@ -394,47 +392,56 @@ export function PickerDrawer<T extends string | number = string>(
   );
 
   return (
-    <View style={styles.overlayRoot} pointerEvents="box-none">
-      <Animated.View
-        entering={reduceMotion ? undefined : FadeIn.duration(160)}
-        exiting={reduceMotion ? undefined : FadeOut.duration(140)}
-        style={[styles.backdrop, { backgroundColor: theme.overlay.scrim }]}
-      >
-        <Pressable
-          style={StyleSheet.absoluteFill}
-          onPress={handleClose}
-          accessibilityRole="button"
-          accessibilityLabel="Chiudi pannello di selezione"
-        />
-      </Animated.View>
-
-      <Animated.View
-        entering={
-          reduceMotion
-            ? undefined
-            : SlideInDown.springify().damping(22).stiffness(260).mass(0.85)
-        }
-        exiting={reduceMotion ? undefined : SlideOutDown.duration(180)}
-        style={styles.sheetPositioner}
-      >
-        <Animated.View style={sheetDragStyle}>
-          <View
-            style={[
-              styles.drawerSurface,
-              {
-                backgroundColor: sheetBg,
-                borderColor: theme.overlay.sheetBorder,
-                borderTopWidth: theme.surface.borderWidth,
-                borderLeftWidth: theme.surface.borderWidth,
-                borderRightWidth: theme.surface.borderWidth,
-              },
-            ]}
+    <RootSheetPortal visible={visible} onRequestClose={onClose}>
+      {visible ? (
+        <View
+          style={styles.overlayRoot}
+          pointerEvents="box-none"
+          accessibilityViewIsModal
+        >
+          <Animated.View
+            entering={reduceMotion ? undefined : FadeIn.duration(160)}
+            exiting={reduceMotion ? undefined : FadeOut.duration(140)}
+            style={[styles.backdrop, { backgroundColor: theme.overlay.scrim }]}
           >
-            {drawerContent}
-          </View>
-        </Animated.View>
-      </Animated.View>
-    </View>
+            <Pressable
+              style={StyleSheet.absoluteFill}
+              onPress={handleClose}
+              accessibilityRole="button"
+              accessibilityLabel="Chiudi pannello di selezione"
+            />
+          </Animated.View>
+
+          <Animated.View
+            entering={
+              reduceMotion
+                ? undefined
+                : SlideInDown.springify().damping(22).stiffness(260).mass(0.85)
+            }
+            exiting={reduceMotion ? undefined : SlideOutDown.duration(180)}
+            style={styles.sheetPositioner}
+          >
+            <Animated.View style={sheetDragStyle}>
+              <View
+                style={[
+                  styles.drawerSurface,
+                  {
+                    backgroundColor: sheetBg,
+                    borderColor: theme.overlay.sheetBorder,
+                    borderTopWidth: theme.surface.borderWidth,
+                    borderLeftWidth: theme.surface.borderWidth,
+                    borderRightWidth: theme.surface.borderWidth,
+                    borderBottomWidth: 0,
+                  },
+                ]}
+              >
+                {drawerContent}
+              </View>
+            </Animated.View>
+          </Animated.View>
+        </View>
+      ) : null}
+    </RootSheetPortal>
   );
 }
 
@@ -443,16 +450,26 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFill,
     zIndex: 60,
     justifyContent: 'flex-end',
+    paddingHorizontal: 0,
+    paddingBottom: 0,
   },
   backdrop: {
     ...StyleSheet.absoluteFill,
   },
   sheetPositioner: {
     width: '100%',
+    marginHorizontal: 0,
+    marginBottom: 0,
   },
   drawerSurface: {
+    width: '100%',
+    marginHorizontal: 0,
+    marginBottom: 0,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
+    borderBottomWidth: 0,
     ...continuousCurve,
     overflow: 'hidden',
     shadowColor: '#000000',

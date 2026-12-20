@@ -8,6 +8,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { ActiveClockWatcher } from '@/components/ActiveClockWatcher';
 import { LiquidGlassToast } from '@/components/ui/LiquidGlassToast';
+import { RootSheetPortalProvider } from '@/components/ui/RootSheetPortal';
 import { initializeDatabase } from '@/db/seed';
 import { useActiveSessionStore } from '@/store/activeSessionStore';
 import { useExerciseStore } from '@/store/exerciseStore';
@@ -71,12 +72,13 @@ export default function RootLayout() {
     >
       <SafeAreaProvider>
         <StatusBar style={theme.isDark ? 'light' : 'dark'} />
-        <Stack
-          screenOptions={{
-            headerShown: false,
-            contentStyle: { backgroundColor: theme.bg.canvas },
-          }}
-        >
+        <RootSheetPortalProvider>
+          <Stack
+            screenOptions={{
+              headerShown: false,
+              contentStyle: { backgroundColor: theme.bg.canvas },
+            }}
+          >
           <Stack.Screen name="(tabs)" />
           <Stack.Screen
             name="history"
@@ -189,14 +191,15 @@ export default function RootLayout() {
               presentation: 'formSheet',
               gestureEnabled: true,
               sheetAllowedDetents: [0.84, 1.0],
-              sheetGrabberVisible: true,
+              sheetGrabberVisible: false,
               sheetExpandsWhenScrolledToEdge: false,
               sheetCornerRadius: 32,
               headerShown: false,
               contentStyle: { backgroundColor: theme.bg.canvas },
             }}
           />
-        </Stack>
+          </Stack>
+        </RootSheetPortalProvider>
         <ActiveClockWatcher />
         <LiquidGlassToast />
       </SafeAreaProvider>

@@ -24,12 +24,11 @@ import {
   DRAWER_DISMISS_DISTANCE_PT,
   DRAWER_DISMISS_VELOCITY,
 } from '@/components/ui/PickerDrawer';
-import { SurfaceCard } from '@/components/ui/SurfaceCard';
+import { RootSheetPortal } from '@/components/ui/RootSheetPortal';
 import type { ExerciseNoteScope } from '@/domain/exerciseNotes';
 import { useAppTheme } from '@/store/themeStore';
 import {
   continuousCurve,
-  layoutMetrics,
   radii,
   spacing,
   touchTargets,
@@ -91,7 +90,7 @@ export function NoteTypeSheet({
   onSelectScope,
   onClose,
 }: NoteTypeSheetProps) {
-  const { theme } = useAppTheme();
+  const { theme, isHighContrast } = useAppTheme();
   const insets = useSafeAreaInsets();
   const translateY = useSharedValue(0);
 
@@ -129,90 +128,98 @@ export function NoteTypeSheet({
     transform: [{ translateY: translateY.value }],
   }));
 
-  if (!visible) {
-    return null;
-  }
-
-  const opaqueSheetBg = theme.isDark ? '#121214' : theme.overlay.sheetSurface;
+  const opaqueSheetBg = theme.overlay.sheetSurface;
+  const bottomPadding = Math.max(insets.bottom, 12);
 
   return (
-    <View style={styles.overlayRoot} accessibilityViewIsModal>
-      <Pressable
-        style={[styles.backdrop, { backgroundColor: theme.overlay.scrim }]}
-        onPress={handleDismiss}
-        accessibilityRole="button"
-        accessibilityLabel="Chiudi selettore tipo nota"
-      />
-
-      <Animated.View
-        style={[
-          styles.sheetWrap,
-          { paddingBottom: Math.max(insets.bottom, spacing.lg) },
-          dragStyle,
-        ]}
-      >
-        <SurfaceCard
-          highlighted
-          style={{
-            backgroundColor: opaqueSheetBg,
-            borderColor: theme.overlay.sheetBorder,
-            borderWidth: 1,
-          }}
-          contentStyle={styles.sheetInner}
+    <RootSheetPortal visible={visible} onRequestClose={onClose}>
+      {visible ? (
+        <View
+          style={styles.overlayRoot}
+          pointerEvents="box-none"
+          accessibilityViewIsModal
         >
-          {/* Header-only swipe-down zone with top grabber */}
-          <GestureDetector gesture={headerPanGesture}>
+          <Pressable
+            style={[styles.backdrop, { backgroundColor: theme.overlay.scrim }]}
+            onPress={handleDismiss}
+            accessibilityRole="button"
+            accessibilityLabel="Chiudi selettore tipo nota"
+          />
+
+          <Animated.View style={[styles.sheetPositioner, dragStyle]}>
             <View
-              collapsable={false}
-              style={[styles.dragHeader, { backgroundColor: opaqueSheetBg }]}
+              style={[
+                styles.sheetSurface,
+                {
+                  backgroundColor: opaqueSheetBg,
+                  borderColor: theme.overlay.sheetBorder,
+                  borderTopWidth: theme.surface.borderWidth,
+                  borderLeftWidth: theme.surface.borderWidth,
+                  borderRightWidth: theme.surface.borderWidth,
+                  borderBottomWidth: 0,
+                  paddingBottom: bottomPadding,
+                },
+              ]}
             >
-              <View style={styles.grabberWrap}>
+              {/* Header-only swipe-down zone with top grabber */}
+              <GestureDetector gesture={headerPanGesture}>
                 <View
-                  style={[
-                    styles.grabber,
-                    { backgroundColor: theme.text.muted },
-                  ]}
-                />
-              </View>
+                  collapsable={false}
+                  style={[styles.dragHeader, { backgroundColor: opaqueSheetBg }]}
+                >
+                  <View style={styles.grabberWrap}>
+                    <View
+                      style={[
+                        styles.grabber,
+                        {
+                          backgroundColor: isHighContrast
+                            ? 'rgba(0, 0, 0, 0.28)'
+                            : 'rgba(255, 255, 255, 0.36)',
+                        },
+                      ]}
+                    />
+                  </View>
 
-              <View style={styles.headerRow}>
-                <View style={styles.headerTitleCluster}>
-                  <Text
-                    style={[
-                      typography.micro,
-                      { color: theme.text.secondary },
-                    ]}
-                  >
-                    TIPO DI NOTA
-                  </Text>
-                  <Text
-                    numberOfLines={1}
-                    style={[typography.h2, { color: theme.text.primary }]}
-                  >
-                    {exerciseName}
-                  </Text>
+                  <View style={styles.headerRow}>
+                    <View style={styles.headerTitleCluster}>
+                      <Text
+                        style={[
+                          typography.micro,
+                          { color: theme.text.secondary },
+                        ]}
+                      >
+                        TIPO DI NOTA
+                      </Text>
+                      <Text
+                        numberOfLines={1}
+                        style={[typography.h2, { color: theme.text.primary }]}
+                      >
+                        {exerciseName}
+                      </Text>
+                    </View>
+
+                    <LiquidGlassButton
+                      variant="circle"
+                      size="md"
+                      tone="neutral"
+                      icon="xmark"
+                      iconSize={15}
+                      iconWeight="bold"
+                      accessibilityLabel="Chiudi selettore tipo nota"
+                      onPress={handleDismiss}
+                    />
+                  </View>
                 </View>
+              </GestureDetector>
 
-                <LiquidGlassButton
-                  variant="circle"
-                  size="md"
-                  tone="neutral"
-                  icon="xmark"
-                  iconSize={15}
-                  iconWeight="bold"
-                  accessibilityLabel="Chiudi selettore tipo nota"
-                  onPress={handleDismiss}
-                />
-              </View>
-            </View>
-          </GestureDetector>
-
-          <ScrollView
-            bounces={false}
-            showsVerticalScrollIndicator={false}
-            style={styles.optionsScroll}
-            contentContainerStyle={styles.optionsList}
-          >
+              <ScrollView
+                bounces={false}
+                alwaysBounceVertical={false}
+                overScrollMode="never"
+                showsVerticalScrollIndicator={false}
+                style={styles.optionsScroll}
+                contentContainerStyle={styles.optionsList}
+              >
             {NOTE_TYPE_OPTIONS.map((option) => {
               const isSelected = currentScope === option.scope;
               const isDisabled =
@@ -312,10 +319,12 @@ export function NoteTypeSheet({
                 </Pressable>
               );
             })}
-          </ScrollView>
-        </SurfaceCard>
-      </Animated.View>
-    </View>
+              </ScrollView>
+            </View>
+          </Animated.View>
+        </View>
+      ) : null}
+    </RootSheetPortal>
   );
 }
 
@@ -324,48 +333,71 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFill,
     zIndex: 70,
     justifyContent: 'flex-end',
+    paddingHorizontal: 0,
+    paddingBottom: 0,
   },
   backdrop: {
     ...StyleSheet.absoluteFill,
   },
-  sheetWrap: {
-    paddingHorizontal: layoutMetrics.screenPaddingHorizontal,
-    paddingTop: spacing.md,
+  sheetPositioner: {
+    width: '100%',
+    maxHeight: '86%',
+    marginHorizontal: 0,
+    marginBottom: 0,
   },
-  sheetInner: {
-    padding: spacing.lg,
-    paddingTop: spacing.xs,
-    gap: spacing.md,
+  sheetSurface: {
+    width: '100%',
+    maxHeight: '100%',
+    marginHorizontal: 0,
+    marginBottom: 0,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
+    borderBottomWidth: 0,
+    ...continuousCurve,
+    overflow: 'hidden',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: -8 },
+    shadowOpacity: 0.36,
+    shadowRadius: 20,
+    elevation: 18,
   },
   dragHeader: {
-    minHeight: 68,
+    minHeight: 72,
     width: '100%',
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.md,
   },
   grabberWrap: {
-    height: 18,
+    height: 20,
     alignItems: 'center',
     justifyContent: 'center',
+    paddingTop: spacing.xs,
   },
   grabber: {
-    width: 40,
-    height: 5,
-    borderRadius: 3,
-    opacity: 0.6,
+    width: 36,
+    height: 4,
+    borderRadius: 2,
   },
   headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: spacing.sm,
+    paddingTop: spacing.xs,
   },
   headerTitleCluster: {
     flex: 1,
     gap: 2,
   },
   optionsScroll: {
-    maxHeight: 340,
+    flexGrow: 0,
+    flexShrink: 1,
+    maxHeight: 360,
   },
   optionsList: {
+    paddingHorizontal: spacing.lg,
     gap: spacing.sm,
   },
   optionRow: {

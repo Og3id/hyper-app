@@ -595,9 +595,9 @@ export default function WarmupGeneratorModal() {
     router.back();
   };
 
-  const footerBottomPadding = Math.max(insets.bottom, spacing.lg);
+  const footerBottomPadding = Math.max(insets.bottom, 12);
   const isBarbell = exerciseItem?.exercise.equipment === 'barbell';
-  const opaqueSheetBg = theme.isDark ? '#121214' : theme.overlay.sheetSurface;
+  const opaqueSheetBg = theme.overlay.sheetSurface;
 
   return (
     <GestureHandlerRootView
@@ -625,7 +625,11 @@ export default function WarmupGeneratorModal() {
                 <View
                   style={[
                     styles.grabberPill,
-                    { backgroundColor: theme.text.muted },
+                    {
+                      backgroundColor: theme.isDark
+                        ? 'rgba(255, 255, 255, 0.36)'
+                        : 'rgba(0, 0, 0, 0.28)',
+                    },
                   ]}
                 />
               </View>
@@ -1405,10 +1409,9 @@ const styles = StyleSheet.create({
     paddingTop: spacing.xs,
   },
   grabberPill: {
-    width: 40,
-    height: 5,
-    borderRadius: 3,
-    opacity: 0.55,
+    width: 36,
+    height: 4,
+    borderRadius: 2,
   },
   topHeader: {
     flexDirection: 'row',

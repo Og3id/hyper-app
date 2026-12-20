@@ -25,6 +25,7 @@ import {
   PickerDrawer,
   type MultiSelectOption,
 } from '@/components/ui/PickerDrawer';
+import { RootSheetPortalProvider } from '@/components/ui/RootSheetPortal';
 import { ScreenBackground } from '@/components/ui/ScreenBackground';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
 import {
@@ -551,7 +552,8 @@ export default function ExerciseFormModal() {
   return (
     <GestureHandlerRootView style={styles.flex}>
       <Stack.Screen options={{ gestureEnabled: activePicker === null }} />
-      <ScreenBackground glowPlacement="modalBottom">
+      <RootSheetPortalProvider>
+        <ScreenBackground glowPlacement="modalBottom">
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -949,7 +951,7 @@ export default function ExerciseFormModal() {
           <View
             style={[
               styles.footer,
-              { paddingBottom: Math.max(insets.bottom, spacing.lg) },
+              { paddingBottom: Math.max(insets.bottom, 12) },
             ]}
           >
             <Pressable
@@ -1045,7 +1047,8 @@ export default function ExerciseFormModal() {
         onClearAll={() => setSecondaryMuscles([])}
         onClose={() => setActivePicker(null)}
       />
-      </ScreenBackground>
+        </ScreenBackground>
+      </RootSheetPortalProvider>
     </GestureHandlerRootView>
   );
 }

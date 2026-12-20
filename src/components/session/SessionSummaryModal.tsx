@@ -13,12 +13,26 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import Animated, {
+  FadeIn,
+  FadeOut,
+  runOnJS,
+  SlideInDown,
+  SlideOutDown,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { MonoText } from '@/components/ui/MonoText';
-import { SurfaceCard } from '@/components/ui/SurfaceCard';
+import {
+  DRAWER_DISMISS_DISTANCE_PT,
+  DRAWER_DISMISS_VELOCITY,
+} from '@/components/ui/PickerDrawer';
+import { RootSheetPortal } from '@/components/ui/RootSheetPortal';
 import type {
   RoutineDiffResult,
   RoutineUpdateMode,
@@ -27,7 +41,6 @@ import { formatWeight, type WeightUnit } from '@/domain/units';
 import { useAppTheme } from '@/store/themeStore';
 import {
   continuousCurve,
-  layoutMetrics,
   radii,
   spacing,
   touchTargets,
@@ -103,8 +116,11 @@ export function SessionSummaryModal({
   onSaveAsRoutine,
   onClose,
 }: SessionSummaryModalProps) {
-  const { theme } = useAppTheme();
+  const { theme, isHighContrast } = useAppTheme();
+  const insets = useSafeAreaInsets();
   const [reduceMotion, setReduceMotion] = useState(false);
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
+  const translateY = useSharedValue(0);
   const [savedRoutineForSessionId, setSavedRoutineForSessionId] = useState<
     string | null
   >(null);
@@ -157,13 +173,75 @@ export function SessionSummaryModal({
     };
   }, []);
 
+  const canUpdateRoutine =
+    Boolean(summary) &&
+    Boolean(onUpdateRoutine) &&
+    Boolean(summary?.templateDayId) &&
+    Boolean(routineDiff?.hasRoutine) &&
+    Boolean(routineDiff?.hasAnyChanges);
+
+  const handleConfirmClose = () => {
+    if (!summary) {
+      return;
+    }
+    Keyboard.dismiss();
+    if (
+      canUpdateRoutine &&
+      onUpdateRoutine &&
+      appliedRoutineMode === null &&
+      selectedRoutineMode !== 'keep'
+    ) {
+      onUpdateRoutine(summary, selectedRoutineMode);
+    }
+    onClose(notesDraft);
+  };
+
+  const headerPanGesture = Gesture.Pan()
+    .activeOffsetY(10)
+    .onUpdate((event) => {
+      translateY.value = Math.max(0, event.translationY);
+    })
+    .onEnd((event) => {
+      if (
+        event.translationY >= DRAWER_DISMISS_DISTANCE_PT ||
+        event.velocityY >= DRAWER_DISMISS_VELOCITY
+      ) {
+        runOnJS(handleConfirmClose)();
+      } else {
+        translateY.value = withTiming(0, { duration: 180 });
+      }
+    })
+    .onFinalize((_, success) => {
+      if (!success) {
+        translateY.value = withTiming(0, { duration: 180 });
+      }
+    });
+
   useEffect(() => {
+    translateY.value = 0;
     if (!summary) {
       return;
     }
 
     Keyboard.dismiss();
-  }, [summary]);
+  }, [summary, translateY]);
+
+  useEffect(() => {
+    const showEvent =
+      Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent =
+      Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const showSub = Keyboard.addListener(showEvent, () =>
+      setKeyboardVisible(true),
+    );
+    const hideSub = Keyboard.addListener(hideEvent, () =>
+      setKeyboardVisible(false),
+    );
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
 
   useEffect(() => {
     if (!summary) {
@@ -171,25 +249,27 @@ export function SessionSummaryModal({
     }
 
     const backSub = BackHandler.addEventListener('hardwareBackPress', () => {
-      onClose(notesDraft);
+      handleConfirmClose();
       return true;
     });
 
     return () => {
       backSub.remove();
     };
-  }, [summary, onClose, notesDraft]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [summary, notesDraft, selectedRoutineMode, appliedRoutineMode, canUpdateRoutine]);
+
+  const sheetDragStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: translateY.value }],
+  }));
 
   if (!summary) {
-    return null;
+    return (
+      <RootSheetPortal visible={false}>{null}</RootSheetPortal>
+    );
   }
 
   const prDetails = summary.prDetails ?? [];
-  const canUpdateRoutine =
-    Boolean(onUpdateRoutine) &&
-    Boolean(summary.templateDayId) &&
-    Boolean(routineDiff?.hasRoutine) &&
-    Boolean(routineDiff?.hasAnyChanges);
   const canSaveAsRoutine =
     Boolean(onSaveAsRoutine) &&
     !summary.templateDayId &&
@@ -289,99 +369,139 @@ export function SessionSummaryModal({
     }
   };
 
-  const handleConfirmClose = () => {
-    Keyboard.dismiss();
-    if (
-      canUpdateRoutine &&
-      onUpdateRoutine &&
-      appliedRoutineMode === null &&
-      selectedRoutineMode !== 'keep'
-    ) {
-      onUpdateRoutine(summary, selectedRoutineMode);
-    }
-    onClose(notesDraft);
-  };
+  const sheetBg = theme.overlay.sheetSurface;
+  const bottomPadding = keyboardVisible ? 12 : Math.max(insets.bottom, 12);
 
   return (
-    <Animated.View
-      entering={reduceMotion ? undefined : FadeIn.duration(180)}
-      exiting={reduceMotion ? undefined : FadeOut.duration(140)}
-      accessibilityViewIsModal
-      style={[
-        StyleSheet.absoluteFill,
-        styles.overlayRoot,
-        {
-          backgroundColor: theme.overlay.scrimStrong,
-        },
-      ]}
-    >
-      <SafeAreaView
-        edges={['top', 'bottom', 'left', 'right']}
-        style={styles.safeContainer}
+    <RootSheetPortal visible={true} onRequestClose={handleConfirmClose}>
+      <View
+        accessibilityViewIsModal
+        pointerEvents="box-none"
+        style={styles.overlayRoot}
       >
-        <KeyboardAvoidingView
-          style={styles.flex}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        <Animated.View
+          entering={reduceMotion ? undefined : FadeIn.duration(180)}
+          exiting={reduceMotion ? undefined : FadeOut.duration(140)}
+          style={[
+            styles.backdrop,
+            { backgroundColor: theme.overlay.scrimStrong },
+          ]}
         >
-          <ScrollView
-            contentContainerStyle={styles.scrollCenter}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-          >
-            <SurfaceCard
-              highlighted
-              style={[
-                styles.sheetCard,
-                {
-                  backgroundColor: theme.overlay.sheetSurface,
-                  borderColor: theme.overlay.sheetBorder,
-                  borderWidth: 1,
-                },
-              ]}
-            >
-              <View style={styles.headerBlock}>
-                <View
-                  style={[
-                    styles.heroBadge,
-                    {
-                      backgroundColor:
-                        summary.prCount > 0
-                          ? theme.accent.prSoft
-                          : theme.accent.positiveSoft,
-                    },
-                  ]}
-                >
-                  <AppSymbol
-                    name={
-                      summary.prCount > 0
-                        ? 'trophy.fill'
-                        : 'checkmark.circle.fill'
-                    }
-                    size={26}
-                    color={
-                      summary.prCount > 0
-                        ? theme.accent.pr
-                        : theme.accent.positive
-                    }
-                    weight="semibold"
-                  />
-                </View>
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={handleConfirmClose}
+            accessibilityRole="button"
+            accessibilityLabel="Chiudi riepilogo e torna ad Allenamento"
+          />
+        </Animated.View>
 
-                <Text
-                  style={[typography.micro, { color: theme.accent.positive }]}
-                >
-                  SESSIONE SALVATA
-                </Text>
-                <Text
-                  style={[
-                    typography.h1,
-                    styles.titleText,
-                    { color: theme.text.primary },
+        <KeyboardAvoidingView
+          style={styles.keyboardAvoiding}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          pointerEvents="box-none"
+        >
+          <Animated.View
+            entering={
+              reduceMotion
+                ? undefined
+                : SlideInDown.springify().damping(22).stiffness(260).mass(0.85)
+            }
+            exiting={reduceMotion ? undefined : SlideOutDown.duration(180)}
+            style={styles.sheetPositioner}
+          >
+            <Animated.View style={[styles.sheetAnimatedWrap, sheetDragStyle]}>
+              <View
+                style={[
+                  styles.sheetSurface,
+                  {
+                    backgroundColor: sheetBg,
+                    borderColor: theme.overlay.sheetBorder,
+                    borderTopWidth: theme.surface.borderWidth,
+                    borderLeftWidth: theme.surface.borderWidth,
+                    borderRightWidth: theme.surface.borderWidth,
+                    borderBottomWidth: 0,
+                  },
+                ]}
+              >
+                <GestureDetector gesture={headerPanGesture}>
+                  <View
+                    collapsable={false}
+                    style={[styles.dragHeaderArea, { backgroundColor: sheetBg }]}
+                  >
+                    <View style={styles.grabberWrap}>
+                      <View
+                        style={[
+                          styles.grabber,
+                          {
+                            backgroundColor: isHighContrast
+                              ? 'rgba(0, 0, 0, 0.28)'
+                              : 'rgba(255, 255, 255, 0.36)',
+                          },
+                        ]}
+                      />
+                    </View>
+
+                    <View style={styles.headerBlock}>
+                      <View
+                        style={[
+                          styles.heroBadge,
+                          {
+                            backgroundColor:
+                              summary.prCount > 0
+                                ? theme.accent.prSoft
+                                : theme.accent.positiveSoft,
+                          },
+                        ]}
+                      >
+                        <AppSymbol
+                          name={
+                            summary.prCount > 0
+                              ? 'trophy.fill'
+                              : 'checkmark.circle.fill'
+                          }
+                          size={26}
+                          color={
+                            summary.prCount > 0
+                              ? theme.accent.pr
+                              : theme.accent.positive
+                          }
+                          weight="semibold"
+                        />
+                      </View>
+
+                      <Text
+                        style={[
+                          typography.micro,
+                          { color: theme.accent.positive },
+                        ]}
+                      >
+                        SESSIONE SALVATA
+                      </Text>
+                      <Text
+                        style={[
+                          typography.h1,
+                          styles.titleText,
+                          { color: theme.text.primary },
+                        ]}
+                      >
+                        {summary.title}
+                      </Text>
+                    </View>
+                  </View>
+                </GestureDetector>
+
+                <ScrollView
+                  bounces={false}
+                  alwaysBounceVertical={false}
+                  overScrollMode="never"
+                  style={styles.summaryScroll}
+                  contentContainerStyle={[
+                    styles.summaryScrollContent,
+                    { paddingBottom: bottomPadding },
                   ]}
+                  keyboardShouldPersistTaps="handled"
+                  showsVerticalScrollIndicator={false}
                 >
-                  {summary.title}
-                </Text>
-              </View>
 
               <View style={styles.metricsGrid}>
                 <View
@@ -897,48 +1017,96 @@ export function SessionSummaryModal({
                   },
                 ]}
               >
-                <Text
-                  style={[
-                    typography.body,
-                    styles.doneButtonLabel,
-                    { color: theme.button.primaryText },
-                  ]}
-                >
-                  Torna ad Allenamento
-                </Text>
-              </Pressable>
-            </SurfaceCard>
-          </ScrollView>
+                  <Text
+                    style={[
+                      typography.body,
+                      styles.doneButtonLabel,
+                      { color: theme.button.primaryText },
+                    ]}
+                  >
+                    Torna ad Allenamento
+                  </Text>
+                </Pressable>
+                </ScrollView>
+              </View>
+            </Animated.View>
+          </Animated.View>
         </KeyboardAvoidingView>
-      </SafeAreaView>
-    </Animated.View>
+      </View>
+    </RootSheetPortal>
   );
 }
 
 const styles = StyleSheet.create({
-  flex: {
-    flex: 1,
-  },
   overlayRoot: {
+    ...StyleSheet.absoluteFill,
     zIndex: 80,
+    justifyContent: 'flex-end',
+    paddingHorizontal: 0,
+    paddingBottom: 0,
+  },
+  backdrop: {
+    ...StyleSheet.absoluteFill,
+  },
+  keyboardAvoiding: {
+    flex: 1,
+    justifyContent: 'flex-end',
+  },
+  sheetPositioner: {
+    width: '100%',
+    maxHeight: '90%',
+    marginHorizontal: 0,
+    marginBottom: 0,
+  },
+  sheetAnimatedWrap: {
+    width: '100%',
+    maxHeight: '100%',
+  },
+  sheetSurface: {
+    width: '100%',
+    maxHeight: '100%',
+    marginHorizontal: 0,
+    marginBottom: 0,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
+    borderBottomWidth: 0,
+    ...continuousCurve,
+    overflow: 'hidden',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: -8 },
+    shadowOpacity: 0.4,
+    shadowRadius: 20,
     elevation: 20,
   },
-  safeContainer: {
-    flex: 1,
-    paddingHorizontal: layoutMetrics.screenPaddingHorizontal,
-  },
-  scrollCenter: {
-    flexGrow: 1,
-    justifyContent: 'center',
-    paddingVertical: spacing.xl,
-  },
-  sheetCard: {
+  dragHeaderArea: {
     width: '100%',
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.md,
+  },
+  grabberWrap: {
+    height: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingTop: spacing.xs,
+  },
+  grabber: {
+    width: 36,
+    height: 4,
+    borderRadius: 2,
+  },
+  summaryScroll: {
+    flexGrow: 0,
+    flexShrink: 1,
+  },
+  summaryScrollContent: {
+    paddingHorizontal: spacing.lg,
   },
   headerBlock: {
     alignItems: 'center',
     gap: spacing.xs + 2,
-    marginBottom: spacing.lg,
+    paddingTop: spacing.xs,
   },
   heroBadge: {
     width: 56,

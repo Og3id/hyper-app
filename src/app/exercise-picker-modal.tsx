@@ -20,6 +20,7 @@ import { ExerciseCatalogView } from '@/components/exercises/ExerciseCatalogView'
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { LiquidGlassButton } from '@/components/ui/LiquidGlassButton';
 import { MonoText } from '@/components/ui/MonoText';
+import { RootSheetPortalProvider } from '@/components/ui/RootSheetPortal';
 import { ScreenBackground } from '@/components/ui/ScreenBackground';
 import type {
   EquipmentId,
@@ -219,7 +220,7 @@ export default function ExercisePickerModal() {
     router.back();
   };
 
-  const footerBottomPadding = Math.max(insets.bottom, spacing.md);
+  const footerBottomPadding = Math.max(insets.bottom, 12);
   const defaultFooterHeight =
     footerBottomPadding + spacing.md + touchTargets.sessionControl + 4;
   const [measuredFooterHeight, setMeasuredFooterHeight] =
@@ -239,7 +240,8 @@ export default function ExercisePickerModal() {
   return (
     <GestureHandlerRootView style={styles.root}>
       <Stack.Screen options={{ gestureEnabled: !isFilterSheetOpen }} />
-      <ScreenBackground glowPlacement="none">
+      <RootSheetPortalProvider>
+        <ScreenBackground glowPlacement="none">
       <View style={styles.root}>
         <View style={styles.topHeader}>
           <View style={styles.titleBlock}>
@@ -374,7 +376,8 @@ export default function ExercisePickerModal() {
           onClose={() => setOpenPickerFilter(null)}
         />
       </View>
-      </ScreenBackground>
+        </ScreenBackground>
+      </RootSheetPortalProvider>
     </GestureHandlerRootView>
   );
 }

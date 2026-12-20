@@ -30,6 +30,7 @@ import {
   DRAWER_DISMISS_DISTANCE_PT,
   DRAWER_DISMISS_VELOCITY,
 } from '@/components/ui/PickerDrawer';
+import { RootSheetPortal } from '@/components/ui/RootSheetPortal';
 import {
   countMatchingExercisesWithCategoryDraft,
   toggleFilterValue,
@@ -343,11 +344,14 @@ function FilterMultiSelectSheetContent({
       filterOptions,
     ],
   );
-  const footerBottomPadding =
-    Math.max(insets.bottom, spacing.lg) + extraBottomPadding;
+  const footerBottomPadding = Math.max(insets.bottom, 12) + extraBottomPadding;
 
   return (
-    <View style={styles.overlayRoot} pointerEvents="box-none">
+    <View
+      style={styles.overlayRoot}
+      pointerEvents="box-none"
+      accessibilityViewIsModal
+    >
       <Animated.View
         entering={reduceMotion ? undefined : FadeIn.duration(160)}
         exiting={reduceMotion ? undefined : FadeOut.duration(140)}
@@ -380,6 +384,7 @@ function FilterMultiSelectSheetContent({
                 borderTopWidth: theme.surface.borderWidth,
                 borderLeftWidth: theme.surface.borderWidth,
                 borderRightWidth: theme.surface.borderWidth,
+                borderBottomWidth: 0,
               },
             ]}
           >
@@ -525,7 +530,6 @@ function FilterMultiSelectSheetContent({
 
                       <View style={styles.optionTextWrap}>
                         <Text
-                          numberOfLines={1}
                           style={[
                             typography.body,
                             isSelected && styles.optionLabelSelected,
@@ -536,9 +540,9 @@ function FilterMultiSelectSheetContent({
                         </Text>
                         {item.subtitle ? (
                           <Text
-                            numberOfLines={1}
                             style={[
                               typography.caption,
+                              styles.optionSubtitle,
                               { color: theme.text.secondary },
                             ]}
                           >
@@ -600,9 +604,9 @@ function FilterMultiSelectSheetContent({
                     Includi muscoli secondari
                   </Text>
                   <Text
-                    numberOfLines={1}
                     style={[
                       typography.caption,
+                      styles.optionSubtitle,
                       { color: theme.text.secondary },
                     ]}
                   >
@@ -713,23 +717,25 @@ export function FilterMultiSelectSheet({
   onClose,
   extraBottomPadding = 0,
 }: FilterMultiSelectSheetProps) {
-  if (!visible || !category) {
-    return null;
-  }
+  const isShown = visible && category !== null;
 
   return (
-    <FilterMultiSelectSheetContent
-      key={category}
-      category={category}
-      initialSelectedValues={selectedValues}
-      initialIncludeSecondary={includeSecondaryMuscles}
-      exercises={exercises}
-      currentFilters={currentFilters}
-      filterOptions={filterOptions}
-      onApply={onApply}
-      onClose={onClose}
-      extraBottomPadding={extraBottomPadding}
-    />
+    <RootSheetPortal visible={isShown} onRequestClose={onClose}>
+      {isShown && category ? (
+        <FilterMultiSelectSheetContent
+          key={category}
+          category={category}
+          initialSelectedValues={selectedValues}
+          initialIncludeSecondary={includeSecondaryMuscles}
+          exercises={exercises}
+          currentFilters={currentFilters}
+          filterOptions={filterOptions}
+          onApply={onApply}
+          onClose={onClose}
+          extraBottomPadding={extraBottomPadding}
+        />
+      ) : null}
+    </RootSheetPortal>
   );
 }
 
@@ -738,13 +744,17 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFill,
     zIndex: 70,
     justifyContent: 'flex-end',
+    paddingHorizontal: 0,
+    paddingBottom: 0,
   },
   backdrop: {
     ...StyleSheet.absoluteFill,
   },
   sheetPositioner: {
     width: '100%',
-    maxHeight: '86%',
+    maxHeight: '88%',
+    marginHorizontal: 0,
+    marginBottom: 0,
   },
   sheetAnimatedWrap: {
     width: '100%',
@@ -753,8 +763,13 @@ const styles = StyleSheet.create({
   sheetSurface: {
     width: '100%',
     maxHeight: '100%',
+    marginHorizontal: 0,
+    marginBottom: 0,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
+    borderBottomWidth: 0,
     ...continuousCurve,
     overflow: 'hidden',
     shadowColor: '#000000',
@@ -764,18 +779,19 @@ const styles = StyleSheet.create({
     elevation: 18,
   },
   dragHeaderArea: {
-    minHeight: 78,
+    minHeight: 76,
     width: '100%',
   },
   grabberWrap: {
-    height: 22,
+    height: 20,
     alignItems: 'center',
     justifyContent: 'center',
+    paddingTop: spacing.xs,
   },
   grabber: {
-    width: 40,
-    height: 5,
-    borderRadius: 3,
+    width: 36,
+    height: 4,
+    borderRadius: 2,
     opacity: 0.6,
   },
   headerBar: {
@@ -812,7 +828,8 @@ const styles = StyleSheet.create({
   },
   optionsList: {
     flexGrow: 0,
-    maxHeight: 400,
+    flexShrink: 1,
+    maxHeight: 460,
   },
   optionsListContent: {
     paddingHorizontal: spacing.md,
@@ -833,7 +850,7 @@ const styles = StyleSheet.create({
   optionRow: {
     minHeight: 58,
     paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.sm,
+    paddingVertical: spacing.sm + 2,
     borderRadius: 16,
     ...continuousCurve,
     flexDirection: 'row',
@@ -846,10 +863,15 @@ const styles = StyleSheet.create({
   },
   optionTextWrap: {
     flex: 1,
+    flexShrink: 1,
+    minWidth: 0,
     gap: 2,
   },
   optionLabelSelected: {
     fontWeight: '700',
+  },
+  optionSubtitle: {
+    lineHeight: 18,
   },
   rowSeparator: {
     height: 0.5,

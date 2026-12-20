@@ -49,7 +49,7 @@ export default function SessionPreviewModal() {
           styles.container,
           {
             paddingTop: spacing.xl,
-            paddingBottom: Math.max(insets.bottom, spacing.xl),
+            paddingBottom: Math.max(insets.bottom, 12),
           },
         ]}
       >
@@ -75,6 +75,9 @@ export default function SessionPreviewModal() {
         </View>
 
         <ScrollView
+          bounces={false}
+          alwaysBounceVertical={false}
+          overScrollMode="never"
           contentContainerStyle={styles.scrollBody}
           showsVerticalScrollIndicator={false}
         >
@@ -207,7 +210,7 @@ const styles = StyleSheet.create({
   },
   scrollBody: {
     gap: spacing.lg,
-    paddingBottom: spacing.xl,
+    paddingBottom: spacing.md,
   },
   kpiRow: {
     flexDirection: 'row',

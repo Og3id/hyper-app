@@ -242,7 +242,7 @@ export default function PlateCalculatorModal() {
     }
   }
 
-  const footerBottomPadding = Math.max(insets.bottom, spacing.lg);
+  const footerBottomPadding = Math.max(insets.bottom, 12);
 
   return (
     <ScreenBackground glowPlacement="none">
@@ -291,7 +291,7 @@ export default function PlateCalculatorModal() {
             styles.scrollContent,
             {
               paddingBottom:
-                exerciseItem && targetSet ? 12 : insets.bottom + 12,
+                exerciseItem && targetSet ? 12 : Math.max(insets.bottom, 12),
             },
           ]}
           keyboardShouldPersistTaps="handled"

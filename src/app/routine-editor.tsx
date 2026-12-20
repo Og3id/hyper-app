@@ -41,6 +41,7 @@ import {
   DRAWER_DISMISS_VELOCITY,
   PickerDrawer,
 } from '@/components/ui/PickerDrawer';
+import { RootSheetPortal } from '@/components/ui/RootSheetPortal';
 import { ScreenBackground } from '@/components/ui/ScreenBackground';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
 import { validateRoutineExercisesForSave } from '@/domain/routines';
@@ -771,7 +772,7 @@ export default function RoutineEditorScreen() {
           overScrollMode="never"
           contentContainerStyle={[
             styles.scrollContent,
-            { paddingBottom: insets.bottom + 12 },
+            { paddingBottom: Math.max(insets.bottom, 12) },
           ]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
@@ -1073,92 +1074,112 @@ export default function RoutineEditorScreen() {
       />
 
       {/* In-Tree Superset Partner Picker Overlay (Zero Modal/Alert Conflict) */}
-      {supersetSourceExercise ? (
-        <View style={styles.partnerOverlayRoot} accessibilityViewIsModal>
-          <Pressable
-            style={[
-              styles.partnerBackdrop,
-              { backgroundColor: theme.overlay.scrim },
-            ]}
-            onPress={closePartnerOverlay}
-            accessibilityRole="button"
-            accessibilityLabel="Chiudi selettore partner superserie"
-          />
-          <Animated.View
-            style={[
-              styles.partnerSheetWrap,
-              { paddingBottom: Math.max(insets.bottom, spacing.lg) },
-              partnerDragStyle,
-            ]}
+      <RootSheetPortal
+        visible={supersetSourceExercise !== undefined}
+        onRequestClose={() => setSupersetSourceExerciseId(null)}
+      >
+        {supersetSourceExercise ? (
+          <View
+            style={styles.partnerOverlayRoot}
+            pointerEvents="box-none"
+            accessibilityViewIsModal
           >
-            <SurfaceCard
-              highlighted
-              style={{
-                backgroundColor: theme.overlay.sheetSurface,
-                borderColor: theme.overlay.sheetBorder,
-                borderWidth: 1,
-              }}
-              contentStyle={styles.partnerSheetInner}
+            <Pressable
+              style={[
+                styles.partnerBackdrop,
+                { backgroundColor: theme.overlay.scrim },
+              ]}
+              onPress={closePartnerOverlay}
+              accessibilityRole="button"
+              accessibilityLabel="Chiudi selettore partner superserie"
+            />
+            <Animated.View
+              style={[styles.partnerSheetPositioner, partnerDragStyle]}
             >
-              <GestureDetector gesture={partnerPanGesture}>
-                <View
-                  collapsable={false}
+              <View
+                style={[
+                  styles.partnerSheetSurface,
+                  {
+                    backgroundColor: theme.overlay.sheetSurface,
+                    borderColor: theme.overlay.sheetBorder,
+                    borderTopWidth: theme.surface.borderWidth,
+                    borderLeftWidth: theme.surface.borderWidth,
+                    borderRightWidth: theme.surface.borderWidth,
+                    borderBottomWidth: 0,
+                    paddingBottom: Math.max(insets.bottom, 12),
+                  },
+                ]}
+              >
+                <GestureDetector gesture={partnerPanGesture}>
+                  <View
+                    collapsable={false}
+                    style={[
+                      styles.partnerDragHeader,
+                      { backgroundColor: theme.overlay.sheetSurface },
+                    ]}
+                  >
+                    <View style={styles.partnerGrabberWrap}>
+                      <View
+                        style={[
+                          styles.partnerGrabber,
+                          {
+                            backgroundColor: theme.isDark
+                              ? 'rgba(255, 255, 255, 0.36)'
+                              : 'rgba(0, 0, 0, 0.28)',
+                          },
+                        ]}
+                      />
+                    </View>
+                    <View style={styles.partnerHeader}>
+                      <View style={styles.partnerTitleWrap}>
+                        <Text
+                          style={[
+                            typography.micro,
+                            { color: theme.accent.rest },
+                          ]}
+                        >
+                          COLLEGA IN SUPERSERIE
+                        </Text>
+                        <Text
+                          numberOfLines={1}
+                          style={[typography.h2, { color: theme.text.primary }]}
+                        >
+                          {supersetSourceExercise.exercise.name}
+                        </Text>
+                      </View>
+
+                      <LiquidGlassButton
+                        variant="circle"
+                        size="md"
+                        tone="neutral"
+                        icon="xmark"
+                        iconSize={15}
+                        iconWeight="bold"
+                        accessibilityLabel="Annulla collegamento superserie"
+                        onPress={closePartnerOverlay}
+                      />
+                    </View>
+                  </View>
+                </GestureDetector>
+
+                <Text
                   style={[
-                    styles.partnerDragHeader,
-                    { backgroundColor: theme.overlay.sheetSurface },
+                    typography.caption,
+                    styles.partnerSubtitle,
+                    { color: theme.text.secondary },
                   ]}
                 >
-                  <View style={styles.partnerGrabberWrap}>
-                    <View
-                      style={[
-                        styles.partnerGrabber,
-                        { backgroundColor: theme.text.muted },
-                      ]}
-                    />
-                  </View>
-                  <View style={styles.partnerHeader}>
-                    <View style={styles.partnerTitleWrap}>
-                      <Text
-                        style={[typography.micro, { color: theme.accent.rest }]}
-                      >
-                        COLLEGA IN SUPERSERIE
-                      </Text>
-                      <Text
-                        numberOfLines={1}
-                        style={[typography.h2, { color: theme.text.primary }]}
-                      >
-                        {supersetSourceExercise.exercise.name}
-                      </Text>
-                    </View>
+                  Scegli l’esercizio partner da alternare:
+                </Text>
 
-                    <LiquidGlassButton
-                      variant="circle"
-                      size="md"
-                      tone="neutral"
-                      icon="xmark"
-                      iconSize={15}
-                      iconWeight="bold"
-                      accessibilityLabel="Annulla collegamento superserie"
-                      onPress={closePartnerOverlay}
-                    />
-                  </View>
-                </View>
-              </GestureDetector>
-
-              <Text
-                style={[typography.caption, { color: theme.text.secondary }]}
-              >
-                Scegli l’esercizio partner da alternare:
-              </Text>
-
-              <ScrollView
-                bounces={false}
-                alwaysBounceVertical={false}
-                overScrollMode="never"
-                style={styles.partnerList}
-                contentContainerStyle={styles.partnerListContent}
-                showsVerticalScrollIndicator={false}
-              >
+                <ScrollView
+                  bounces={false}
+                  alwaysBounceVertical={false}
+                  overScrollMode="never"
+                  style={styles.partnerList}
+                  contentContainerStyle={styles.partnerListContent}
+                  showsVerticalScrollIndicator={false}
+                >
                 {supersetCandidates.map((candidate) => (
                   <Pressable
                     key={candidate.id}
@@ -1208,11 +1229,12 @@ export default function RoutineEditorScreen() {
                     />
                   </Pressable>
                 ))}
-              </ScrollView>
-            </SurfaceCard>
-          </Animated.View>
-        </View>
-      ) : null}
+                </ScrollView>
+              </View>
+            </Animated.View>
+          </View>
+        ) : null}
+      </RootSheetPortal>
 
       {/* Quick Create Folder Overlay */}
       <FolderEditorOverlay
@@ -1362,46 +1384,75 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFill,
     zIndex: 70,
     justifyContent: 'flex-end',
+    paddingHorizontal: 0,
+    paddingBottom: 0,
   },
   partnerBackdrop: {
     ...StyleSheet.absoluteFill,
   },
-  partnerSheetWrap: {
-    paddingHorizontal: layoutMetrics.screenPaddingHorizontal,
+  partnerSheetPositioner: {
+    width: '100%',
+    maxHeight: '86%',
+    marginHorizontal: 0,
+    marginBottom: 0,
   },
-  partnerSheetInner: {
-    paddingTop: spacing.xs,
-    gap: spacing.md,
+  partnerSheetSurface: {
+    width: '100%',
+    maxHeight: '100%',
+    marginHorizontal: 0,
+    marginBottom: 0,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
+    borderBottomWidth: 0,
+    ...continuousCurve,
+    overflow: 'hidden',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: -8 },
+    shadowOpacity: 0.36,
+    shadowRadius: 20,
+    elevation: 18,
   },
   partnerDragHeader: {
-    minHeight: 68,
+    minHeight: 72,
     width: '100%',
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.sm,
   },
   partnerGrabberWrap: {
-    height: 18,
+    height: 20,
     alignItems: 'center',
     justifyContent: 'center',
+    paddingTop: spacing.xs,
   },
   partnerGrabber: {
-    width: 40,
-    height: 5,
-    borderRadius: 3,
-    opacity: 0.6,
+    width: 36,
+    height: 4,
+    borderRadius: 2,
   },
   partnerHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: spacing.sm,
+    paddingTop: spacing.xs,
   },
   partnerTitleWrap: {
     flex: 1,
     gap: 2,
   },
+  partnerSubtitle: {
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.sm,
+  },
   partnerList: {
-    maxHeight: 280,
+    flexGrow: 0,
+    flexShrink: 1,
+    maxHeight: 300,
   },
   partnerListContent: {
+    paddingHorizontal: spacing.lg,
     gap: spacing.sm,
   },
   partnerRow: {

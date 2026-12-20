@@ -1206,10 +1206,6 @@ export default function RoutinesScreen() {
         filterOptions={{ recentExerciseIds }}
         onApply={handleApplyCatalogFilter}
         onClose={() => setOpenCatalogFilter(null)}
-        extraBottomPadding={
-          layoutMetrics.nativeTabBarClearance +
-          (pillVisible ? layoutMetrics.accessoryClearance : 0)
-        }
       />
     </ScreenBackground>
   );

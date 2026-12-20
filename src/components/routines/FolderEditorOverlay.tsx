@@ -12,16 +12,29 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import Animated, {
+  FadeIn,
+  FadeOut,
+  runOnJS,
+  SlideInDown,
+  SlideOutDown,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { LiquidGlassButton } from '@/components/ui/LiquidGlassButton';
-import { SurfaceCard } from '@/components/ui/SurfaceCard';
+import {
+  DRAWER_DISMISS_DISTANCE_PT,
+  DRAWER_DISMISS_VELOCITY,
+} from '@/components/ui/PickerDrawer';
+import { RootSheetPortal } from '@/components/ui/RootSheetPortal';
 import { useAppTheme } from '@/store/themeStore';
 import {
   continuousCurve,
-  layoutMetrics,
   radii,
   spacing,
   touchTargets,
@@ -52,11 +65,14 @@ function FolderEditorContent({
   onCancel,
   onSubmit,
 }: FolderEditorContentProps) {
-  const { theme } = useAppTheme();
+  const insets = useSafeAreaInsets();
+  const { theme, isHighContrast } = useAppTheme();
   const [reduceMotion, setReduceMotion] = useState(false);
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
   const [name, setName] = useState(initialName);
   const [description, setDescription] = useState(initialDescription ?? '');
   const [errorText, setErrorText] = useState<string | null>(null);
+  const translateY = useSharedValue(0);
 
   useEffect(() => {
     let active = true;
@@ -81,7 +97,33 @@ function FolderEditorContent({
   }, []);
 
   useEffect(() => {
+    const showEvent =
+      Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent =
+      Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const showSub = Keyboard.addListener(showEvent, () =>
+      setKeyboardVisible(true),
+    );
+    const hideSub = Keyboard.addListener(hideEvent, () =>
+      setKeyboardVisible(false),
+    );
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
+
+  const handleDismiss = () => {
+    Keyboard.dismiss();
+    if (Platform.OS !== 'web') {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    }
+    onCancel();
+  };
+
+  useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      Keyboard.dismiss();
       onCancel();
       return true;
     });
@@ -107,76 +149,131 @@ function FolderEditorContent({
     onSubmit(trimmed, normalizedDesc);
   };
 
+  const topPanGesture = Gesture.Pan()
+    .activeOffsetY(10)
+    .onUpdate((event) => {
+      translateY.value = Math.max(0, event.translationY);
+    })
+    .onEnd((event) => {
+      if (
+        event.translationY >= DRAWER_DISMISS_DISTANCE_PT ||
+        event.velocityY >= DRAWER_DISMISS_VELOCITY
+      ) {
+        runOnJS(handleDismiss)();
+      } else {
+        translateY.value = withTiming(0, { duration: 180 });
+      }
+    })
+    .onFinalize((_, success) => {
+      if (!success) {
+        translateY.value = withTiming(0, { duration: 180 });
+      }
+    });
+
+  const sheetDragStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: translateY.value }],
+  }));
+
+  const sheetBg = theme.overlay.sheetSurface;
+  const bottomPadding = keyboardVisible ? 12 : Math.max(insets.bottom, 12);
+
   return (
-    <Animated.View
-      entering={reduceMotion ? undefined : FadeIn.duration(160)}
-      exiting={reduceMotion ? undefined : FadeOut.duration(130)}
+    <View
       accessibilityViewIsModal
-      style={[
-        StyleSheet.absoluteFill,
-        styles.overlayRoot,
-        {
-          backgroundColor: theme.overlay.scrim,
-        },
-      ]}
+      pointerEvents="box-none"
+      style={styles.overlayRoot}
     >
-      <Pressable
-        style={StyleSheet.absoluteFill}
-        onPress={() => {
-          Keyboard.dismiss();
-          onCancel();
-        }}
-        accessibilityRole="button"
-        accessibilityLabel="Chiudi finestra scheda"
-      />
-
-      <SafeAreaView
-        edges={['top', 'bottom', 'left', 'right']}
-        pointerEvents="box-none"
-        style={styles.safeArea}
+      <Animated.View
+        entering={reduceMotion ? undefined : FadeIn.duration(160)}
+        exiting={reduceMotion ? undefined : FadeOut.duration(130)}
+        style={[styles.backdrop, { backgroundColor: theme.overlay.scrim }]}
       >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          pointerEvents="box-none"
-          style={styles.centerWrap}
-        >
-          <SurfaceCard
-            highlighted
-            style={[
-              styles.card,
-              {
-                backgroundColor: theme.overlay.sheetSurface,
-                borderColor: theme.overlay.sheetBorder,
-                borderWidth: 1,
-              },
-            ]}
-          >
-            <View style={styles.headerRow}>
-              <View style={styles.titleBlock}>
-                <Text style={[typography.micro, { color: theme.accent.rest }]}>
-                  {mode === 'create' ? 'NUOVA SCHEDA' : 'MODIFICA SCHEDA'}
-                </Text>
-                <Text style={[typography.h2, { color: theme.text.primary }]}>
-                  {mode === 'create'
-                    ? 'Crea una nuova scheda'
-                    : 'Rinomina scheda'}
-                </Text>
-              </View>
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={handleDismiss}
+          accessibilityRole="button"
+          accessibilityLabel="Chiudi finestra scheda"
+        />
+      </Animated.View>
 
-              <LiquidGlassButton
-                variant="circle"
-                size="md"
-                tone="neutral"
-                icon="xmark"
-                iconSize={15}
-                iconWeight="bold"
-                accessibilityLabel="Annulla"
-                onPress={() => {
-                  Keyboard.dismiss();
-                  onCancel();
-                }}
-              />
-            </View>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        pointerEvents="box-none"
+        style={styles.keyboardAvoiding}
+      >
+        <Animated.View
+          entering={
+            reduceMotion
+              ? undefined
+              : SlideInDown.springify().damping(22).stiffness(260).mass(0.85)
+          }
+          exiting={reduceMotion ? undefined : SlideOutDown.duration(180)}
+          style={styles.sheetPositioner}
+        >
+          <Animated.View style={sheetDragStyle}>
+            <View
+              style={[
+                styles.sheetSurface,
+                {
+                  backgroundColor: sheetBg,
+                  borderColor: theme.overlay.sheetBorder,
+                  borderTopWidth: theme.surface.borderWidth,
+                  borderLeftWidth: theme.surface.borderWidth,
+                  borderRightWidth: theme.surface.borderWidth,
+                  borderBottomWidth: 0,
+                  paddingBottom: bottomPadding,
+                },
+              ]}
+            >
+              <GestureDetector gesture={topPanGesture}>
+                <View
+                  collapsable={false}
+                  style={[styles.dragHeaderArea, { backgroundColor: sheetBg }]}
+                >
+                  <View style={styles.grabberWrap}>
+                    <View
+                      style={[
+                        styles.grabber,
+                        {
+                          backgroundColor: isHighContrast
+                            ? 'rgba(0, 0, 0, 0.28)'
+                            : 'rgba(255, 255, 255, 0.36)',
+                        },
+                      ]}
+                    />
+                  </View>
+
+                  <View style={styles.headerRow}>
+                    <View style={styles.titleBlock}>
+                      <Text
+                        style={[typography.micro, { color: theme.accent.rest }]}
+                      >
+                        {mode === 'create' ? 'NUOVA SCHEDA' : 'MODIFICA SCHEDA'}
+                      </Text>
+                      <Text
+                        style={[typography.h2, { color: theme.text.primary }]}
+                      >
+                        {mode === 'create'
+                          ? 'Crea una nuova scheda'
+                          : 'Rinomina scheda'}
+                      </Text>
+                    </View>
+
+                    <LiquidGlassButton
+                      variant="circle"
+                      size="md"
+                      tone="neutral"
+                      icon="xmark"
+                      iconSize={15}
+                      iconWeight="bold"
+                      accessibilityLabel="Annulla"
+                      onPress={handleDismiss}
+                    />
+                  </View>
+                </View>
+              </GestureDetector>
+
+              <View style={styles.bodyContent}>
 
             <View style={styles.fieldsStack}>
               <View style={styles.fieldGroup}>
@@ -308,10 +405,12 @@ function FolderEditorContent({
                 </Text>
               </Pressable>
             </View>
-          </SurfaceCard>
-        </KeyboardAvoidingView>
-      </SafeAreaView>
-    </Animated.View>
+              </View>
+            </View>
+          </Animated.View>
+        </Animated.View>
+      </KeyboardAvoidingView>
+    </View>
   );
 }
 
@@ -323,52 +422,92 @@ export function FolderEditorOverlay({
   onCancel,
   onSubmit,
 }: FolderEditorOverlayProps) {
-  if (!visible) {
-    return null;
-  }
-
   return (
-    <FolderEditorContent
-      key={`${mode}:${initialName}:${initialDescription ?? ''}`}
-      mode={mode}
-      initialName={initialName}
-      initialDescription={initialDescription}
-      onCancel={onCancel}
-      onSubmit={onSubmit}
-    />
+    <RootSheetPortal visible={visible} onRequestClose={onCancel}>
+      {visible ? (
+        <FolderEditorContent
+          key={`${mode}:${initialName}:${initialDescription ?? ''}`}
+          mode={mode}
+          initialName={initialName}
+          initialDescription={initialDescription}
+          onCancel={onCancel}
+          onSubmit={onSubmit}
+        />
+      ) : null}
+    </RootSheetPortal>
   );
 }
 
 const styles = StyleSheet.create({
   overlayRoot: {
+    ...StyleSheet.absoluteFill,
     zIndex: 75,
+    justifyContent: 'flex-end',
+    paddingHorizontal: 0,
+    paddingBottom: 0,
+  },
+  backdrop: {
+    ...StyleSheet.absoluteFill,
+  },
+  keyboardAvoiding: {
+    flex: 1,
+    justifyContent: 'flex-end',
+  },
+  sheetPositioner: {
+    width: '100%',
+    marginHorizontal: 0,
+    marginBottom: 0,
+  },
+  sheetSurface: {
+    width: '100%',
+    marginHorizontal: 0,
+    marginBottom: 0,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
+    borderBottomWidth: 0,
+    ...continuousCurve,
+    overflow: 'hidden',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: -8 },
+    shadowOpacity: 0.36,
+    shadowRadius: 20,
     elevation: 20,
   },
-  safeArea: {
-    flex: 1,
-    paddingHorizontal: layoutMetrics.screenPaddingHorizontal,
-  },
-  centerWrap: {
-    flex: 1,
-    justifyContent: 'center',
-  },
-  card: {
+  dragHeaderArea: {
     width: '100%',
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.md,
+  },
+  grabberWrap: {
+    height: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingTop: spacing.xs,
+  },
+  grabber: {
+    width: 36,
+    height: 4,
+    borderRadius: 2,
   },
   headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: spacing.md,
-    marginBottom: spacing.lg,
+    paddingTop: spacing.xs,
   },
   titleBlock: {
     flex: 1,
     gap: 2,
   },
+  bodyContent: {
+    paddingHorizontal: spacing.lg,
+    gap: spacing.lg,
+  },
   fieldsStack: {
     gap: spacing.md,
-    marginBottom: spacing.xl,
   },
   fieldGroup: {
     gap: spacing.xs + 2,

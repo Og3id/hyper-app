@@ -147,7 +147,7 @@ export default function ExerciseDetailModal() {
             styles.notFoundWrap,
             {
               paddingTop: spacing.xl,
-              paddingBottom: Math.max(insets.bottom, spacing.xl),
+              paddingBottom: Math.max(insets.bottom, 12),
             },
           ]}
         >
@@ -424,7 +424,7 @@ export default function ExerciseDetailModal() {
           overScrollMode="never"
           contentContainerStyle={[
             styles.scrollBody,
-            { paddingBottom: insets.bottom + 12 },
+            { paddingBottom: Math.max(insets.bottom, 12) },
           ]}
           showsVerticalScrollIndicator={false}
         >
