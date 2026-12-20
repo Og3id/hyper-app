@@ -284,12 +284,7 @@ export function ExerciseProgressChart({
     };
   });
 
-  const lineColor =
-    activeMetric === 'e1rm'
-      ? theme.accent.positive
-      : activeMetric === 'volume'
-        ? theme.accent.pr
-        : theme.accent.rest;
+  const lineColor = theme.brand.primary;
 
   return (
     <SurfaceCard>

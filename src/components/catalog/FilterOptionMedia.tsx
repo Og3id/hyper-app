@@ -225,7 +225,7 @@ export function FilterOptionMedia({
             borderRadius: radius,
             backgroundColor: theme.surface.cardSubtle,
             borderColor: selected
-              ? theme.accent.positive
+              ? theme.brand.primary
               : theme.surface.border,
             borderWidth: selected ? 1.5 : theme.surface.borderWidth,
           },
@@ -274,9 +274,9 @@ export function FilterOptionMedia({
       break;
   }
 
-  const frameBg = selected ? theme.accent.positiveSoft : softBg;
+  const frameBg = selected ? theme.brand.soft : softBg;
   const frameBorder = selected
-    ? theme.accent.positive
+    ? theme.brand.primary
     : theme.surface.borderHighlight;
   const iconColor = selected ? theme.accent.positive : accentColor;
 

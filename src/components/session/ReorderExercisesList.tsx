@@ -272,7 +272,7 @@ function ReorderExerciseRow({
       style={[
         styles.rowCard,
         {
-          backgroundColor: theme.isDark ? '#121214' : theme.surface.card,
+          backgroundColor: theme.surface.card,
           shadowColor: '#000000',
         },
         animatedStyle,

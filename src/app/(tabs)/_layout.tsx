@@ -11,7 +11,7 @@ export default function TabsLayout() {
     <View style={[styles.root, { backgroundColor: theme.bg.canvas }]}>
       <NativeTabs
         minimizeBehavior="never"
-        tintColor={theme.text.primary}
+        tintColor={theme.brand.primary}
         backgroundColor={theme.bg.canvas}
         blurEffect={
           theme.isDark
@@ -20,11 +20,11 @@ export default function TabsLayout() {
         }
         iconColor={{
           default: theme.text.secondary,
-          selected: theme.text.primary,
+          selected: theme.brand.primary,
         }}
         labelStyle={{
           default: { color: theme.text.secondary },
-          selected: { color: theme.text.primary },
+          selected: { color: theme.brand.primary },
         }}
       >
         <NativeTabs.Trigger name="index">

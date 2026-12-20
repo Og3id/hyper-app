@@ -68,7 +68,7 @@ export function LineChart({
   const { theme } = useAppTheme();
   const [plotWidth, setPlotWidth] = useState(0);
 
-  const resolvedLineColor = lineColor ?? theme.accent.positive;
+  const resolvedLineColor = lineColor ?? theme.brand.primary;
 
   const handlePlotLayout = (event: LayoutChangeEvent) => {
     const nextWidth = Math.round(event.nativeEvent.layout.width);

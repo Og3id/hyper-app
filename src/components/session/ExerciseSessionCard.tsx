@@ -1197,7 +1197,9 @@ function SetRowItem({
     ...inputBaseStyle,
     invalidDrafts[field]
       ? { borderColor: theme.accent.danger, borderWidth: 1 }
-      : null,
+      : focusedField === field
+        ? { borderColor: theme.brand.primary, borderWidth: 1 }
+        : null,
   ];
 
   const inputBaseStyle = [
@@ -1602,12 +1604,12 @@ function SetRowItem({
                           style={({ pressed }) => [
                             styles.rirBadgeTouchTarget,
                             {
-                              backgroundColor: theme.accent.restSoft,
+                              backgroundColor: theme.brand.soft,
                               opacity: pressed ? 0.72 : 1,
                             },
                           ]}
                         >
-                          <MonoText variant="micro" color={theme.accent.rest}>
+                          <MonoText variant="micro" color={theme.brand.primary}>
                             {formatRirBadgeLabel(setItem.rir)}
                           </MonoText>
                         </Pressable>
@@ -2040,13 +2042,9 @@ export function ExerciseSessionCard({
     };
   });
 
-  const completionWashColor = theme.isDark
-    ? 'rgba(52, 211, 153, 0.18)'
-    : 'rgba(16, 185, 129, 0.16)';
+  const completionWashColor = theme.accent.positiveSoft;
 
-  const setDividerColor = theme.isDark
-    ? 'rgba(255, 255, 255, 0.10)'
-    : 'rgba(0, 0, 0, 0.14)';
+  const setDividerColor = theme.surface.divider;
 
   const isNotesLimitReached = noteSlots.length >= MAX_EXERCISE_NOTES;
   const lastTimePreviewText = formatLastTimeNotesPreview(

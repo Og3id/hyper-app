@@ -832,7 +832,7 @@ export default function ExerciseFormModal() {
                     }}
                     trackColor={{
                       false: theme.surface.cardSubtle,
-                      true: theme.accent.positive,
+                      true: theme.brand.primary,
                     }}
                     thumbColor="#FFFFFF"
                   />

@@ -79,13 +79,9 @@ function triggerHaptic(haptic: ButtonHapticStyle): void {
   Haptics.impactAsync(impactMap[haptic]).catch(() => {});
 }
 
-function getForegroundColor(
-  theme: ThemeTokens,
-  tone: SemanticTone,
-  useNativeGlass: boolean,
-): string {
+function getForegroundColor(theme: ThemeTokens, tone: SemanticTone): string {
   if (tone === 'primary') {
-    return useNativeGlass ? theme.text.primary : theme.button.primaryText;
+    return theme.brand.primary;
   }
   if (tone === 'rest') {
     return theme.accent.rest;
@@ -110,7 +106,7 @@ function getFallbackSurfaceColors(
   tone: SemanticTone,
 ): { bg: string; border: string } {
   if (tone === 'primary') {
-    return { bg: theme.button.primaryBg, border: theme.button.primaryBg };
+    return { bg: theme.brand.soft, border: theme.brand.border };
   }
   if (tone === 'rest') {
     return { bg: theme.accent.restSoft, border: theme.accent.rest };
@@ -128,7 +124,7 @@ function getFallbackSurfaceColors(
     return { bg: theme.accent.dangerSoft, border: theme.accent.danger };
   }
   return {
-    bg: theme.isDark ? '#1C1C20' : theme.glass.fallbackSurface,
+    bg: theme.isDark ? theme.surface.cardSubtle : theme.glass.fallbackSurface,
     border: theme.glass.border,
   };
 }
@@ -150,7 +146,7 @@ export function LiquidGlassButton({
   onPress,
   style,
 }: LiquidGlassButtonProps) {
-  const { theme, isHighContrast } = useAppTheme();
+  const { theme } = useAppTheme();
   const [reduceTransparency, setReduceTransparency] = useState(false);
 
   useEffect(() => {
@@ -178,10 +174,7 @@ export function LiquidGlassButton({
   }, []);
 
   const useNativeGlass =
-    Platform.OS === 'ios' &&
-    isLiquidGlassAvailable() &&
-    !isHighContrast &&
-    !reduceTransparency;
+    Platform.OS === 'ios' && isLiquidGlassAvailable() && !reduceTransparency;
 
   const resolvedSize = size ?? (variant === 'compact' ? 'md' : 'lg');
   const circleDim =
@@ -190,7 +183,7 @@ export function LiquidGlassButton({
     iconSize ??
     (variant === 'circle' ? 19 : variant === 'compact' ? 15 : 17);
 
-  const foregroundColor = getForegroundColor(theme, tone, useNativeGlass);
+  const foregroundColor = getForegroundColor(theme, tone);
   const tintColor = theme.glass.semanticTints[tone];
   const fallbackColors = getFallbackSurfaceColors(theme, tone);
 
@@ -293,6 +286,20 @@ export function LiquidGlassButton({
           style={[styles.glassSurface, shapeStyle]}
         >
           {content}
+          {!theme.isDark || tone === 'primary' ? (
+            <View
+              pointerEvents="none"
+              style={[
+                StyleSheet.absoluteFill,
+                styles.fallbackBorderOverlay,
+                {
+                  borderRadius: shapeStyle.borderRadius,
+                  borderColor: fallbackColors.border,
+                  borderWidth: borderWidths.glass,
+                },
+              ]}
+            />
+          ) : null}
         </GlassView>
       ) : (
         <View

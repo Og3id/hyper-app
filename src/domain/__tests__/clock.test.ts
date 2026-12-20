@@ -10,6 +10,7 @@ import {
   pauseStopwatch,
   resetStopwatch,
   resolveAutoStartRest,
+  resolveMiniBarTimerColorState,
   resumeRestTimer,
   skipRestTimer,
   startRestTimer,
@@ -345,6 +346,164 @@ describe('resolveAutoStartRest rules', () => {
       shouldStart: true,
       durationSec: 120,
       reason: 'superset_round_complete',
+    });
+  });
+
+  describe('resolveMiniBarTimerColorState (3 dynamic colors)', () => {
+    it('returns neutral when timer is stopped, paused, or at 0 seconds', () => {
+      expect(
+        resolveMiniBarTimerColorState({
+          isTimerRunning: false,
+          remainingSeconds: 0,
+          warningThresholdSeconds: 3,
+        }),
+      ).toBe('neutral');
+
+      expect(
+        resolveMiniBarTimerColorState({
+          isTimerRunning: false,
+          remainingSeconds: 45,
+          warningThresholdSeconds: 3,
+        }),
+      ).toBe('neutral');
+
+      expect(
+        resolveMiniBarTimerColorState({
+          isTimerRunning: false,
+          remainingSeconds: 2,
+          warningThresholdSeconds: 3,
+        }),
+      ).toBe('neutral');
+
+      expect(
+        resolveMiniBarTimerColorState({
+          isTimerRunning: true,
+          remainingSeconds: 0,
+          warningThresholdSeconds: 3,
+        }),
+      ).toBe('neutral');
+    });
+
+    it('returns active (green) when timer is running strictly above warning threshold', () => {
+      expect(
+        resolveMiniBarTimerColorState({
+          isTimerRunning: true,
+          remainingSeconds: 60,
+          warningThresholdSeconds: 3,
+        }),
+      ).toBe('active');
+
+      expect(
+        resolveMiniBarTimerColorState({
+          isTimerRunning: true,
+          remainingSeconds: 4,
+          warningThresholdSeconds: 3,
+        }),
+      ).toBe('active');
+
+      expect(
+        resolveMiniBarTimerColorState({
+          isTimerRunning: true,
+          remainingSeconds: 6,
+          warningThresholdSeconds: 5,
+        }),
+      ).toBe('active');
+    });
+
+    it('returns warning (orange) when timer is running exactly on or below warning threshold', () => {
+      // Esattamente sulla soglia
+      expect(
+        resolveMiniBarTimerColorState({
+          isTimerRunning: true,
+          remainingSeconds: 3,
+          warningThresholdSeconds: 3,
+        }),
+      ).toBe('warning');
+
+      expect(
+        resolveMiniBarTimerColorState({
+          isTimerRunning: true,
+          remainingSeconds: 5,
+          warningThresholdSeconds: 5,
+        }),
+      ).toBe('warning');
+
+      // Sotto soglia
+      expect(
+        resolveMiniBarTimerColorState({
+          isTimerRunning: true,
+          remainingSeconds: 2,
+          warningThresholdSeconds: 3,
+        }),
+      ).toBe('warning');
+
+      expect(
+        resolveMiniBarTimerColorState({
+          isTimerRunning: true,
+          remainingSeconds: 1,
+          warningThresholdSeconds: 5,
+        }),
+      ).toBe('warning');
+    });
+
+    it('keeps active (green) until 0 when warningThresholdSeconds is 0 (disabled)', () => {
+      expect(
+        resolveMiniBarTimerColorState({
+          isTimerRunning: true,
+          remainingSeconds: 30,
+          warningThresholdSeconds: 0,
+        }),
+      ).toBe('active');
+
+      expect(
+        resolveMiniBarTimerColorState({
+          isTimerRunning: true,
+          remainingSeconds: 3,
+          warningThresholdSeconds: 0,
+        }),
+      ).toBe('active');
+
+      expect(
+        resolveMiniBarTimerColorState({
+          isTimerRunning: true,
+          remainingSeconds: 1,
+          warningThresholdSeconds: 0,
+        }),
+      ).toBe('active');
+
+      expect(
+        resolveMiniBarTimerColorState({
+          isTimerRunning: true,
+          remainingSeconds: 0,
+          warningThresholdSeconds: 0,
+        }),
+      ).toBe('neutral');
+    });
+
+    it('safely guards NaN and negative values', () => {
+      expect(
+        resolveMiniBarTimerColorState({
+          isTimerRunning: true,
+          remainingSeconds: Number.NaN,
+          warningThresholdSeconds: 3,
+        }),
+      ).toBe('neutral');
+
+      expect(
+        resolveMiniBarTimerColorState({
+          isTimerRunning: true,
+          remainingSeconds: -5,
+          warningThresholdSeconds: 3,
+        }),
+      ).toBe('neutral');
+
+      expect(
+        resolveMiniBarTimerColorState({
+          isTimerRunning: true,
+          remainingSeconds: 2,
+          warningThresholdSeconds: -3,
+        }),
+      ).toBe('active');
     });
   });
 });

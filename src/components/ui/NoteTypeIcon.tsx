@@ -25,32 +25,17 @@ const BADGE_SYMBOL_BY_VARIANT: Readonly<Record<NoteTypeIconVariant, SFSymbol>> =
   };
 
 function resolveOpaqueCutoutColor(
-  isDark: boolean,
   surfaceTone: NoteIconSurfaceTone,
   cardColor: string,
+  cardSubtleColor: string,
   sheetColor: string,
 ): string {
-  if (isDark) {
-    switch (surfaceTone) {
-      case 'pill':
-        return '#1D1D20';
-      case 'sheet':
-        return '#121214';
-      case 'sheetRow':
-        return '#1C1C1F';
-      case 'card':
-      default:
-        return '#121214';
-    }
-  }
-
   switch (surfaceTone) {
     case 'pill':
-      return '#EFEFF2';
+    case 'sheetRow':
+      return cardSubtleColor;
     case 'sheet':
       return sheetColor;
-    case 'sheetRow':
-      return '#F1F1F4';
     case 'card':
     default:
       return cardColor;
@@ -78,9 +63,9 @@ export function NoteTypeIcon({
   const resolvedCutoutColor =
     cutoutColor ??
     resolveOpaqueCutoutColor(
-      theme.isDark,
       surfaceTone,
       theme.surface.card,
+      theme.surface.cardSubtle,
       theme.overlay.sheetSurface,
     );
 

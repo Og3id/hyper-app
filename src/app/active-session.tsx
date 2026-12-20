@@ -304,9 +304,7 @@ function UndoDeleteSetBanner({
         style={[
           styles.undoToastCard,
           {
-            backgroundColor: theme.isDark
-              ? '#121214'
-              : theme.overlay.sheetSurface,
+            backgroundColor: theme.overlay.sheetSurface,
             borderColor: theme.overlay.sheetBorder,
           },
         ]}

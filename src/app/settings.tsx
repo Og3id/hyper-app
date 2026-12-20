@@ -140,7 +140,7 @@ function triggerHapticIfEnabled(enabled: boolean): void {
 export default function SettingsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { mode, theme, isHighContrast, setMode } = useAppTheme();
+  const { mode, theme, setMode } = useAppTheme();
 
   const settings = useSettingsStore((state) => state.settings);
   const setWeightUnit = useSettingsStore((state) => state.setWeightUnit);
@@ -321,19 +321,13 @@ export default function SettingsScreen() {
     ),
   ).length;
 
-  // High Contrast WCAG AAA palette overrides for Settings (color-only; zero dimension changes)
-  const pageBg = isHighContrast ? '#E5E5EA' : theme.bg.canvas;
-  const cardOverrideStyle = isHighContrast
-    ? {
-        backgroundColor: '#FFFFFF',
-        borderColor: '#AEAEB2',
-      }
-    : undefined;
-  const secondaryTextColor = isHighContrast ? '#3A3A3C' : theme.text.secondary;
-  const mutedTextColor = isHighContrast ? '#48484A' : theme.text.muted;
-  const dividerColor = isHighContrast ? '#C7C7CC' : theme.surface.border;
-  const subtleSurfaceBg = isHighContrast ? '#F2F2F7' : theme.surface.cardSubtle;
-  const subtleSurfaceBorder = isHighContrast ? '#AEAEB2' : theme.surface.border;
+  const pageBg = theme.bg.canvas;
+  const cardOverrideStyle = undefined;
+  const secondaryTextColor = theme.text.secondary;
+  const mutedTextColor = theme.text.muted;
+  const dividerColor = theme.surface.divider;
+  const subtleSurfaceBg = theme.surface.cardSubtle;
+  const subtleSurfaceBorder = theme.surface.border;
 
   const openBodyWeightEditor = () => {
     triggerHapticIfEnabled(settings.haptics_enabled);
@@ -557,8 +551,8 @@ export default function SettingsScreen() {
   };
 
   const switchTrackColor = {
-    false: theme.isDark ? 'rgba(255, 255, 255, 0.16)' : '#CBD5E1',
-    true: theme.accent.positive,
+    false: theme.surface.cardSubtle,
+    true: theme.brand.primary,
   };
 
   return (
@@ -1831,7 +1825,7 @@ function BodyWeightSheetContent({
               style={[
                 styles.keyboardAccessoryBar,
                 {
-                  backgroundColor: theme.isDark ? '#1C1C1E' : '#F2F2F7',
+                  backgroundColor: theme.overlay.sheetSurface,
                   borderTopColor: theme.surface.border,
                 },
               ]}

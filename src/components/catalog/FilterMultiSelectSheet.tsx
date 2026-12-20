@@ -428,10 +428,10 @@ function FilterMultiSelectSheetContent({
                       <View
                         style={[
                           styles.countBadge,
-                          { backgroundColor: theme.accent.positiveSoft },
+                          { backgroundColor: theme.brand.soft },
                         ]}
                       >
-                        <MonoText variant="micro" color={theme.accent.positive}>
+                        <MonoText variant="micro" color={theme.brand.primary}>
                           {draftValues.length}
                         </MonoText>
                       </View>
@@ -515,7 +515,7 @@ function FilterMultiSelectSheetContent({
                         !item.subtitle && styles.optionRowCompact,
                         {
                           backgroundColor: isSelected
-                            ? theme.accent.positiveSoft
+                            ? theme.brand.soft
                             : 'transparent',
                           opacity: pressed ? 0.76 : 1,
                         },
@@ -555,7 +555,7 @@ function FilterMultiSelectSheetContent({
                         name={isSelected ? 'checkmark.circle.fill' : 'circle'}
                         size={22}
                         color={
-                          isSelected ? theme.accent.positive : theme.text.muted
+                          isSelected ? theme.brand.primary : theme.text.muted
                         }
                         weight="semibold"
                       />
@@ -621,7 +621,7 @@ function FilterMultiSelectSheetContent({
                   onValueChange={handleToggleIncludeSecondary}
                   trackColor={{
                     false: theme.surface.cardSubtle,
-                    true: theme.accent.positive,
+                    true: theme.brand.primary,
                   }}
                   thumbColor="#FFFFFF"
                 />

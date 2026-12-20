@@ -399,9 +399,7 @@ export function ExercisePrTrendCard({
               <LineChart
                 points={linePoints}
                 height={132}
-                lineColor={
-                  metric === 'e1rm' ? theme.accent.positive : theme.accent.rest
-                }
+                lineColor={theme.brand.primary}
                 formatYLabel={(val) =>
                   `${String(roundClean(val, 1))} ${effectiveUnit}`
                 }

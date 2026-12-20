@@ -321,10 +321,10 @@ export function ExerciseCatalogView({
                 styles.pickerCheckCircle,
                 {
                   backgroundColor: isSelected
-                    ? theme.accent.positive
+                    ? theme.brand.primary
                     : 'transparent',
                   borderColor: isSelected
-                    ? theme.accent.positive
+                    ? theme.brand.primary
                     : theme.surface.borderHighlight,
                 },
               ]}
@@ -333,7 +333,7 @@ export function ExerciseCatalogView({
                 <AppSymbol
                   name="checkmark"
                   size={13}
-                  color={theme.isDark ? '#000000' : '#FFFFFF'}
+                  color={theme.brand.onPrimary}
                   weight="bold"
                 />
               ) : null}

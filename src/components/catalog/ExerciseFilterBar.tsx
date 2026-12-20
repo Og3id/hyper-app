@@ -245,19 +245,19 @@ export function ExerciseFilterBar({
             button.category === 'muscle' && isActive && includeSecondaryMuscles;
 
           const bgColor = isActive
-            ? theme.accent.positiveSoft
+            ? theme.brand.soft
             : isOpen
               ? theme.surface.cardSubtle
               : theme.surface.card;
 
           const borderColor = isActive
-            ? theme.accent.positive
+            ? theme.brand.border
             : isOpen
               ? theme.surface.borderHighlight
               : theme.surface.border;
 
           const fgColor = isActive
-            ? theme.accent.positive
+            ? theme.brand.primary
             : theme.text.primary;
 
           return (
@@ -279,7 +279,7 @@ export function ExerciseFilterBar({
                 {
                   backgroundColor: bgColor,
                   borderColor,
-                  borderWidth: isActive ? 1 : theme.surface.borderWidth,
+                  borderWidth: theme.surface.borderWidth,
                   opacity: pressed ? 0.78 : 1,
                   transform: [{ scale: pressed ? 0.98 : 1 }],
                 },
@@ -288,7 +288,7 @@ export function ExerciseFilterBar({
               <AppSymbol
                 name={button.sfSymbol}
                 size={13}
-                color={isActive ? theme.accent.positive : theme.text.secondary}
+                color={isActive ? theme.brand.primary : theme.text.secondary}
                 weight="semibold"
               />
               <Text
@@ -304,7 +304,7 @@ export function ExerciseFilterBar({
               {isActive ? (
                 <MonoText
                   variant="caption"
-                  color={theme.accent.positive}
+                  color={theme.brand.primary}
                   style={styles.countText}
                 >
                   ({count})
@@ -313,7 +313,7 @@ export function ExerciseFilterBar({
               <AppSymbol
                 name={isOpen ? 'chevron.up' : 'chevron.down'}
                 size={10}
-                color={isActive ? theme.accent.positive : theme.text.muted}
+                color={isActive ? theme.brand.primary : theme.text.muted}
                 weight="bold"
               />
             </Pressable>

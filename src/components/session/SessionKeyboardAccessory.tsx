@@ -141,7 +141,7 @@ export function SessionKeyboardAccessory({
   onOpenPlateCalculator,
   onOpenRirPicker,
 }: SessionKeyboardAccessoryProps) {
-  const { theme, isHighContrast } = useAppTheme();
+  const { theme } = useAppTheme();
   const session = useActiveSessionStore((state) => state.session);
   const globalWeightUnit = useActiveSessionStore(
     (state) => state.globalWeightUnit,
@@ -449,13 +449,9 @@ export function SessionKeyboardAccessory({
     setItem !== undefined && setItem.rir !== null && Number.isFinite(setItem.rir);
   const rirLabel = hasRirValue ? `RIR ${setItem.rir}` : 'RIR';
 
-  const barBg = theme.isDark ? '#121214' : '#F4F4F5';
-  const chipBg = theme.isDark
-    ? 'rgba(255, 255, 255, 0.08)'
-    : '#FFFFFF';
-  const chipBorder = isHighContrast
-    ? 'rgba(9, 9, 11, 0.18)'
-    : 'rgba(255, 255, 255, 0.12)';
+  const barBg = theme.overlay.sheetSurface;
+  const chipBg = theme.surface.cardSubtle;
+  const chipBorder = theme.surface.border;
 
   const accessoryBar = (
     <View
@@ -547,15 +543,15 @@ export function SessionKeyboardAccessory({
         style={({ pressed }) => [
           styles.rirButton,
           {
-            backgroundColor: hasRirValue ? theme.accent.restSoft : chipBg,
-            borderColor: hasRirValue ? theme.accent.rest : chipBorder,
+            backgroundColor: hasRirValue ? theme.brand.soft : chipBg,
+            borderColor: hasRirValue ? theme.brand.border : chipBorder,
             opacity: controlsDisabled ? 0.4 : pressed ? 0.72 : 1,
           },
         ]}
       >
         <MonoText
           variant="caption"
-          color={hasRirValue ? theme.accent.rest : theme.text.primary}
+          color={hasRirValue ? theme.brand.primary : theme.text.primary}
           style={styles.boldLabel}
         >
           {rirLabel}

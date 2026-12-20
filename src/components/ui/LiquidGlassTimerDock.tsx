@@ -22,6 +22,7 @@ import { MonoText } from '@/components/ui/MonoText';
 import { StopwatchTimeDisplay } from '@/components/ui/StopwatchTimeDisplay';
 import { getTimerSnapshot, type ClockMode } from '@/domain/clock';
 import { useActiveSessionStore } from '@/store/activeSessionStore';
+import { useSettingsStore } from '@/store/settingsStore';
 import { useAppTheme } from '@/store/themeStore';
 import {
   borderWidths,
@@ -54,10 +55,12 @@ export function LiquidGlassTimerDock({
   initialTimerSec = 90,
   style,
 }: LiquidGlassTimerDockProps) {
-  const { theme, isHighContrast } = useAppTheme();
+  const { theme } = useAppTheme();
 
   const clock = useActiveSessionStore((state) => state.clock);
-  const restWarningSec = useActiveSessionStore((state) => state.restWarningSec);
+  const restWarningSec = useSettingsStore(
+    (state) => state.settings.rest_countdown_warning_sec,
+  );
   const setClockMode = useActiveSessionStore((state) => state.setClockMode);
   const toggleTimerPause = useActiveSessionStore(
     (state) => state.toggleTimerPause,
@@ -152,10 +155,7 @@ export function LiquidGlassTimerDock({
         : theme.text.primary;
 
   const useNativeGlass =
-    Platform.OS === 'ios' &&
-    isLiquidGlassAvailable() &&
-    !isHighContrast &&
-    !reduceTransparency;
+    Platform.OS === 'ios' && isLiquidGlassAvailable() && !reduceTransparency;
 
   const handleModeSwitch = (nextMode: DockClockMode) => {
     if (nextMode === clock.mode) {
@@ -205,9 +205,7 @@ export function LiquidGlassTimerDock({
         style={[
           styles.switchSegment,
           clock.mode === 'timer' && {
-            backgroundColor: theme.isDark
-              ? 'rgba(255, 255, 255, 0.14)'
-              : '#E2E8F0',
+            backgroundColor: theme.brand.soft,
           },
         ]}
       >
@@ -215,7 +213,7 @@ export function LiquidGlassTimerDock({
           name="timer"
           size={13}
           color={
-            clock.mode === 'timer' ? theme.text.primary : theme.text.secondary
+            clock.mode === 'timer' ? theme.brand.primary : theme.text.secondary
           }
           weight="semibold"
         />
@@ -225,7 +223,7 @@ export function LiquidGlassTimerDock({
             {
               color:
                 clock.mode === 'timer'
-                  ? theme.text.primary
+                  ? theme.brand.primary
                   : theme.text.secondary,
             },
           ]}
@@ -242,9 +240,7 @@ export function LiquidGlassTimerDock({
         style={[
           styles.switchSegment,
           clock.mode === 'stopwatch' && {
-            backgroundColor: theme.isDark
-              ? 'rgba(255, 255, 255, 0.14)'
-              : '#E2E8F0',
+            backgroundColor: theme.brand.soft,
           },
         ]}
       >
@@ -253,7 +249,7 @@ export function LiquidGlassTimerDock({
           size={13}
           color={
             clock.mode === 'stopwatch'
-              ? theme.text.primary
+              ? theme.brand.primary
               : theme.text.secondary
           }
           weight="semibold"
@@ -264,7 +260,7 @@ export function LiquidGlassTimerDock({
             {
               color:
                 clock.mode === 'stopwatch'
-                  ? theme.text.primary
+                  ? theme.brand.primary
                   : theme.text.secondary,
             },
           ]}
@@ -336,9 +332,7 @@ export function LiquidGlassTimerDock({
             style={[
               styles.progressTrack,
               {
-                backgroundColor: theme.isDark
-                  ? 'rgba(255, 255, 255, 0.16)'
-                  : 'rgba(0, 0, 0, 0.12)',
+                backgroundColor: theme.surface.border,
               },
             ]}
           >
@@ -453,6 +447,13 @@ export function LiquidGlassTimerDock({
     </View>
   );
 
+  const fallbackBorder =
+    dockTone === 'warning'
+      ? theme.accent.warning
+      : dockTone === 'rest'
+        ? theme.accent.rest
+        : theme.glass.border;
+
   if (useNativeGlass) {
     return (
       <GlassContainer spacing={8} style={[styles.containerShadow, style]}>
@@ -464,30 +465,30 @@ export function LiquidGlassTimerDock({
           style={styles.dockGlass}
         >
           {dockBody}
+          {!theme.isDark ? (
+            <View
+              pointerEvents="none"
+              style={[
+                StyleSheet.absoluteFill,
+                styles.dockFallbackBorderOverlay,
+                {
+                  borderColor: fallbackBorder,
+                  borderWidth: borderWidths.glass,
+                },
+              ]}
+            />
+          ) : null}
         </GlassView>
       </GlassContainer>
     );
   }
 
-  const fallbackBg =
+  const fallbackTintOverlay =
     dockTone === 'warning'
-      ? isHighContrast
-        ? '#FFF7ED'
-        : '#231A12'
+      ? theme.accent.warningSoft
       : dockTone === 'rest'
-        ? isHighContrast
-          ? '#F0FDFA'
-          : '#112120'
-        : theme.isDark
-          ? '#16161A'
-          : '#FFFFFF';
-
-  const fallbackBorder =
-    dockTone === 'warning'
-      ? theme.accent.warning
-      : dockTone === 'rest'
-        ? theme.accent.rest
-        : theme.glass.border;
+        ? theme.accent.restSoft
+        : undefined;
 
   return (
     <View
@@ -495,11 +496,22 @@ export function LiquidGlassTimerDock({
         styles.containerShadow,
         styles.dockFallback,
         {
-          backgroundColor: fallbackBg,
+          backgroundColor: theme.isDark
+            ? theme.overlay.sheetSurface
+            : theme.glass.fallbackSurface,
         },
         style,
       ]}
     >
+      {fallbackTintOverlay ? (
+        <View
+          pointerEvents="none"
+          style={[
+            StyleSheet.absoluteFill,
+            { backgroundColor: fallbackTintOverlay },
+          ]}
+        />
+      ) : null}
       {dockBody}
       <View
         pointerEvents="none"

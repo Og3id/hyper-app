@@ -204,14 +204,7 @@ export function LiquidGlassToast() {
         <LiquidGlassSurface
           isInteractive
           radius={renderedToast.subtitle ? 22 : radii.pill}
-          style={[
-            styles.pillShadow,
-            {
-              backgroundColor: theme.isDark
-                ? 'rgba(20, 20, 24, 0.92)'
-                : 'rgba(255, 255, 255, 0.96)',
-            },
-          ]}
+          style={styles.pillShadow}
           contentStyle={styles.pillContent}
         >
           <View

@@ -17,11 +17,14 @@ import type { SFSymbol } from 'sf-symbols-typescript';
 
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { MonoText } from '@/components/ui/MonoText';
-import { getTimerSnapshot } from '@/domain/clock';
+import {
+  getTimerSnapshot,
+  resolveMiniBarTimerColorState,
+} from '@/domain/clock';
 import { useActiveSessionStore } from '@/store/activeSessionStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useAppTheme } from '@/store/themeStore';
-import { borderWidths, spacing } from '@/theme/tokens';
+import { borderWidths, continuousCurve, spacing } from '@/theme/tokens';
 import type { ActiveWorkoutSession, SessionExerciseItem } from '@/types/domain';
 
 const P = 7; // identico su top, bottom, left, right
@@ -81,7 +84,9 @@ function useLiveSessionPillState() {
   const session = useActiveSessionStore((state) => state.session);
   const clock = useActiveSessionStore((state) => state.clock);
   const metrics = useActiveSessionStore((state) => state.metrics);
-  const restWarningSec = useActiveSessionStore((state) => state.restWarningSec);
+  const restWarningSec = useSettingsStore(
+    (state) => state.settings.rest_countdown_warning_sec,
+  );
   const startTimer = useActiveSessionStore((state) => state.startTimer);
   const toggleTimerPause = useActiveSessionStore(
     (state) => state.toggleTimerPause,
@@ -116,6 +121,14 @@ function useLiveSessionPillState() {
   const showRestCountdown =
     isTimerActive && !timerSnapshot.isFinished && timerSnapshot.remainingMs > 0;
   const isTimerRunning = showRestCountdown && clock.timerStatus === 'running';
+  const remainingSeconds = showRestCountdown
+    ? Math.ceil(timerSnapshot.remainingMs / 1000)
+    : 0;
+  const timerColorState = resolveMiniBarTimerColorState({
+    isTimerRunning,
+    remainingSeconds,
+    warningThresholdSeconds: warningSec,
+  });
   const elapsedMs = Math.max(0, nowMs - session.startedAtMs);
 
   const handleToggleOrStartTimer = () => {
@@ -135,14 +148,14 @@ function useLiveSessionPillState() {
       : formatSessionDuration(elapsedMs),
     showRestCountdown,
     isTimerRunning,
-    isWarningWindow: showRestCountdown && timerSnapshot.isWarning,
+    timerColorState,
     handleToggleOrStartTimer,
   };
 }
 
 function SessionPillCapsule() {
   const router = useRouter();
-  const { theme, isHighContrast } = useAppTheme();
+  const { theme } = useAppTheme();
   const state = useLiveSessionPillState();
   const lastNavigateAtRef = useRef(0);
   const [reduceTransparency, setReduceTransparency] = useState(false);
@@ -175,30 +188,24 @@ function SessionPillCapsule() {
   }
 
   const canUseNativeLiquidGlass =
-    Platform.OS === 'ios' &&
-    isLiquidGlassAvailable() &&
-    !isHighContrast &&
-    !reduceTransparency;
+    Platform.OS === 'ios' && isLiquidGlassAvailable() && !reduceTransparency;
 
-  const useBlurFallback =
-    Platform.OS === 'ios' && !isHighContrast && !reduceTransparency;
+  const useBlurFallback = Platform.OS === 'ios' && !reduceTransparency;
 
-  const circleBg = isHighContrast
-    ? 'rgba(9, 9, 11, 0.08)'
-    : 'rgba(255, 255, 255, 0.08)';
-  const circleBorder = isHighContrast
-    ? 'rgba(9, 9, 11, 0.28)'
-    : 'rgba(255, 255, 255, 0.22)';
-  const titleColor = isHighContrast ? '#09090B' : '#FFFFFF';
-  const subtitleColor = isHighContrast
-    ? 'rgba(9, 9, 11, 0.68)'
-    : 'rgba(255, 255, 255, 0.58)';
-  const iconColor = isHighContrast ? '#09090B' : '#FFFFFF';
-  const timerColor = state.isWarningWindow
-    ? theme.accent.warning
-    : isHighContrast
-      ? 'rgba(9, 9, 11, 0.82)'
-      : 'rgba(255, 255, 255, 0.72)';
+  const circleBg = theme.isDark
+    ? 'rgba(255, 255, 255, 0.08)'
+    : 'rgba(9, 9, 11, 0.06)';
+  const circleBorder = theme.glass.border;
+  const titleColor = theme.text.primary;
+  const subtitleColor = theme.text.secondary;
+  const neutralIconColor = theme.text.primary;
+
+  const timerColor =
+    state.timerColorState === 'warning'
+      ? theme.accent.warning
+      : state.timerColorState === 'active'
+        ? theme.accent.positive
+        : theme.text.primary;
 
   const rightActionSymbol: SFSymbol = state.isTimerRunning
     ? 'pause.fill'
@@ -248,7 +255,7 @@ function SessionPillCapsule() {
         <AppSymbol
           name="chevron.up"
           size={17}
-          color={iconColor}
+          color={neutralIconColor}
           weight="semibold"
         />
       </Pressable>
@@ -314,7 +321,7 @@ function SessionPillCapsule() {
         <AppSymbol
           name={rightActionSymbol}
           size={16}
-          color={iconColor}
+          color={timerColor}
           weight="semibold"
         />
       </Pressable>
@@ -326,38 +333,52 @@ function SessionPillCapsule() {
       <GlassView
         glassEffectStyle="regular"
         isInteractive
-        colorScheme="dark"
-        tintColor="rgba(28, 28, 30, 0.22)"
+        colorScheme={theme.isDark ? 'dark' : 'light'}
+        tintColor={
+          theme.isDark ? 'rgba(28, 28, 30, 0.22)' : theme.glass.tintColor
+        }
         style={styles.capsuleGlass}
       >
         {innerContent}
+        {!theme.isDark ? (
+          <View
+            pointerEvents="none"
+            style={[
+              StyleSheet.absoluteFill,
+              styles.fallbackBorderOverlay,
+              {
+                borderColor: theme.glass.border,
+                borderWidth: borderWidths.glass,
+              },
+            ]}
+          />
+        ) : null}
       </GlassView>
     );
   }
 
-  const fallbackBg = isHighContrast
-    ? '#FFFFFF'
-    : useBlurFallback
-      ? 'transparent'
-      : 'rgba(24, 24, 28, 0.92)';
-  const fallbackBorderColor = isHighContrast
-    ? 'rgba(9, 9, 11, 0.32)'
-    : 'rgba(255, 255, 255, 0.16)';
+  const fallbackBg = useBlurFallback
+    ? 'transparent'
+    : theme.glass.fallbackSurface;
 
   return (
     <View style={[styles.capsuleFallback, { backgroundColor: fallbackBg }]}>
       {useBlurFallback ? (
         <>
           <BlurView
-            intensity={45}
-            tint="dark"
+            intensity={theme.glass.blurIntensity}
+            tint={theme.isDark ? 'dark' : 'light'}
             style={StyleSheet.absoluteFill}
           />
           <View
             pointerEvents="none"
             style={[
               StyleSheet.absoluteFill,
-              { backgroundColor: 'rgba(28, 28, 30, 0.35)' },
+              {
+                backgroundColor: theme.isDark
+                  ? 'rgba(28, 28, 30, 0.35)'
+                  : 'rgba(255, 255, 255, 0.72)',
+              },
             ]}
           />
         </>
@@ -371,7 +392,7 @@ function SessionPillCapsule() {
           StyleSheet.absoluteFill,
           styles.fallbackBorderOverlay,
           {
-            borderColor: fallbackBorderColor,
+            borderColor: theme.glass.border,
             borderWidth: borderWidths.glass,
           },
         ]}
@@ -445,19 +466,19 @@ const styles = StyleSheet.create({
     width: '100%',
     height: H,
     borderRadius: OUTER_R,
-    borderCurve: 'circular',
+    ...continuousCurve,
     overflow: 'hidden',
   },
   capsuleFallback: {
     width: '100%',
     height: H,
     borderRadius: OUTER_R,
-    borderCurve: 'circular',
+    ...continuousCurve,
     overflow: 'hidden',
   },
   fallbackBorderOverlay: {
     borderRadius: OUTER_R,
-    borderCurve: 'circular',
+    ...continuousCurve,
   },
   innerRow: {
     flex: 1,
@@ -469,7 +490,7 @@ const styles = StyleSheet.create({
     width: D,
     height: D,
     borderRadius: BTN_R,
-    borderCurve: 'circular',
+    ...continuousCurve,
     alignItems: 'center',
     justifyContent: 'center',
     margin: 0,

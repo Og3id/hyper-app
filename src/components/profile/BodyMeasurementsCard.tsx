@@ -398,7 +398,7 @@ export function BodyMeasurementsCard({
               <LineChart
                 points={weightLinePoints}
                 height={128}
-                lineColor={theme.accent.rest}
+                lineColor={theme.brand.primary}
                 formatYLabel={(val) =>
                   `${String(roundClean(val, 1))} ${weightUnit}`
                 }

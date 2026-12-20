@@ -737,9 +737,7 @@ export default function RoutinesScreen() {
                   {
                     backgroundColor:
                       segment === 'routines'
-                        ? theme.isDark
-                          ? 'rgba(0, 0, 0, 0.14)'
-                          : 'rgba(255, 255, 255, 0.22)'
+                        ? 'rgba(255, 255, 255, 0.22)'
                         : theme.surface.cardSubtle,
                   },
                 ]}
@@ -789,9 +787,7 @@ export default function RoutinesScreen() {
                 {
                   backgroundColor:
                     segment === 'catalog'
-                      ? theme.isDark
-                        ? 'rgba(0, 0, 0, 0.14)'
-                        : 'rgba(255, 255, 255, 0.22)'
+                      ? 'rgba(255, 255, 255, 0.22)'
                       : theme.surface.cardSubtle,
                 },
               ]}

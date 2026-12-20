@@ -425,6 +425,44 @@ export function getStopwatchElapsedMs(
   return accumulated;
 }
 
+export type MiniBarTimerColorState = 'neutral' | 'active' | 'warning';
+
+export interface MiniBarTimerColorParams {
+  readonly isTimerRunning: boolean;
+  readonly remainingSeconds: number;
+  readonly warningThresholdSeconds: number;
+}
+
+/**
+ * Resolves the 3 visual color states for the minimized workout mini-bar timer:
+ * 1. `'neutral'` — timer stopped, paused, idle, or finished (0s).
+ * 2. `'active'`  — timer running strictly above warning threshold (or threshold disabled at 0).
+ * 3. `'warning'` — timer running in the final warning window (`0 < remainingSeconds <= warningThresholdSeconds`).
+ */
+export function resolveMiniBarTimerColorState(
+  params: MiniBarTimerColorParams,
+): MiniBarTimerColorState {
+  if (
+    !params.isTimerRunning ||
+    !Number.isFinite(params.remainingSeconds) ||
+    params.remainingSeconds <= 0
+  ) {
+    return 'neutral';
+  }
+
+  const threshold =
+    Number.isFinite(params.warningThresholdSeconds) &&
+    params.warningThresholdSeconds > 0
+      ? params.warningThresholdSeconds
+      : 0;
+
+  if (threshold > 0 && params.remainingSeconds <= threshold) {
+    return 'warning';
+  }
+
+  return 'active';
+}
+
 /**
  * Formats stopwatch elapsed milliseconds with 2-digit centiseconds:
  * - Under 1 hour: `MM:SS.cc` (e.g. `00:14.38`)

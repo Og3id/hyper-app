@@ -30,6 +30,18 @@ export const WHEEL_VISIBLE_ROWS = 5;
 export const WHEEL_HEIGHT = WHEEL_ITEM_HEIGHT * WHEEL_VISIBLE_ROWS; // 220
 const WHEEL_VERTICAL_PADDING = WHEEL_ITEM_HEIGHT * 2; // 88
 
+function toTransparentHexColor(color: string): string {
+  const match = /^#([0-9a-f]{6})$/i.exec(color.trim());
+  if (!match) {
+    return 'transparent';
+  }
+  const hex = match[1];
+  const r = Number.parseInt(hex.slice(0, 2), 16);
+  const g = Number.parseInt(hex.slice(2, 4), 16);
+  const b = Number.parseInt(hex.slice(4, 6), 16);
+  return `rgba(${r}, ${g}, ${b}, 0)`;
+}
+
 export interface WheelPickerOption<T extends string | number = string> {
   readonly value: T;
   readonly label: string;
@@ -252,20 +264,11 @@ export function IOSWheelPicker<T extends string | number = string>({
   };
 
   const maskColor = fadeBaseColor ?? theme.overlay.sheetSurface;
-  const maskTransparent =
-    maskColor.toUpperCase() === '#FFFFFF'
-      ? 'rgba(255, 255, 255, 0)'
-      : maskColor.toUpperCase() === '#121214'
-        ? 'rgba(18, 18, 20, 0)'
-        : 'transparent';
-  const wheelPrimaryColor = theme.isDark ? '#FFFFFF' : '#000000';
-  const wheelSecondaryColor = theme.isDark ? '#E4E4E7' : '#18181B';
-  const highlightBg = theme.isDark
-    ? 'rgba(255, 255, 255, 0.12)'
-    : 'rgba(9, 9, 11, 0.08)';
-  const highlightBorder = theme.isDark
-    ? 'rgba(255, 255, 255, 0.18)'
-    : 'rgba(9, 9, 11, 0.16)';
+  const maskTransparent = toTransparentHexColor(maskColor);
+  const wheelPrimaryColor = theme.text.primary;
+  const wheelSecondaryColor = theme.text.secondary;
+  const highlightBg = theme.surface.cardSubtle;
+  const highlightBorder = theme.surface.borderHighlight;
 
   return (
     <View style={styles.container}>

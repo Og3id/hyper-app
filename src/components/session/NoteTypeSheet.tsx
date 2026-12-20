@@ -246,10 +246,10 @@ export function NoteTypeSheet({
                     styles.optionRow,
                     {
                       backgroundColor: isSelected
-                        ? theme.accent.positiveSoft
+                        ? theme.brand.soft
                         : theme.surface.cardSubtle,
                       borderColor: isSelected
-                        ? theme.accent.positive
+                        ? theme.brand.border
                         : theme.surface.border,
                       opacity: isDisabled ? 0.45 : pressed ? 0.76 : 1,
                     },
@@ -261,7 +261,7 @@ export function NoteTypeSheet({
                       size={22}
                       color={
                         isSelected
-                          ? theme.accent.positive
+                          ? theme.brand.primary
                           : isDisabled
                             ? theme.text.muted
                             : theme.text.primary
@@ -270,8 +270,8 @@ export function NoteTypeSheet({
                       cutoutColor={
                         isSelected
                           ? theme.isDark
-                            ? '#14241E'
-                            : '#E7F7F0'
+                            ? '#13243B'
+                            : '#E1EDFF'
                           : undefined
                       }
                     />

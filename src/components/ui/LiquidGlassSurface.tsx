@@ -37,7 +37,7 @@ export function LiquidGlassSurface({
   style,
   contentStyle,
 }: LiquidGlassSurfaceProps) {
-  const { theme, isHighContrast } = useAppTheme();
+  const { theme } = useAppTheme();
   const [reduceTransparency, setReduceTransparency] = useState(false);
 
   useEffect(() => {
@@ -65,10 +65,7 @@ export function LiquidGlassSurface({
   }, []);
 
   const canUseNativeLiquidGlass =
-    Platform.OS === 'ios' &&
-    isLiquidGlassAvailable() &&
-    !isHighContrast &&
-    !reduceTransparency;
+    Platform.OS === 'ios' && isLiquidGlassAvailable() && !reduceTransparency;
 
   if (canUseNativeLiquidGlass) {
     return (
@@ -86,15 +83,25 @@ export function LiquidGlassSurface({
         ]}
       >
         <View style={contentStyle}>{children}</View>
+        {!theme.isDark ? (
+          <View
+            pointerEvents="none"
+            style={[
+              StyleSheet.absoluteFill,
+              styles.fallbackBorderOverlay,
+              {
+                borderRadius: radius,
+                borderWidth: borderWidths.glass,
+                borderColor: theme.glass.border,
+              },
+            ]}
+          />
+        ) : null}
       </GlassView>
     );
   }
 
-  const useBlurFallback =
-    Platform.OS === 'ios' &&
-    theme.isDark &&
-    !isHighContrast &&
-    !reduceTransparency;
+  const useBlurFallback = Platform.OS === 'ios' && !reduceTransparency;
 
   return (
     <View
@@ -113,14 +120,18 @@ export function LiquidGlassSurface({
         <>
           <BlurView
             intensity={theme.glass.blurIntensity}
-            tint="dark"
+            tint={theme.isDark ? 'dark' : 'light'}
             style={StyleSheet.absoluteFill}
           />
           <View
             pointerEvents="none"
             style={[
               StyleSheet.absoluteFill,
-              { backgroundColor: theme.glass.fallbackSurface },
+              {
+                backgroundColor: theme.isDark
+                  ? theme.glass.fallbackSurface
+                  : 'rgba(255, 255, 255, 0.72)',
+              },
             ]}
           />
         </>

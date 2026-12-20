@@ -191,7 +191,7 @@ export function SessionKeyboardToolbar({
         style={[
           styles.bar,
           {
-            backgroundColor: theme.isDark ? '#121214' : '#F4F5F7',
+            backgroundColor: theme.overlay.sheetSurface,
             borderTopColor: theme.surface.borderHighlight,
             borderTopWidth: theme.surface.borderWidth,
           },
@@ -252,10 +252,10 @@ export function SessionKeyboardToolbar({
                       styles.rirChip,
                       {
                         backgroundColor: isSelected
-                          ? theme.accent.restSoft
+                          ? theme.brand.soft
                           : theme.surface.cardSubtle,
                         borderColor: isSelected
-                          ? theme.accent.rest
+                          ? theme.brand.border
                           : theme.surface.border,
                         opacity: pressed ? 0.72 : 1,
                       },
@@ -264,7 +264,7 @@ export function SessionKeyboardToolbar({
                     <MonoText
                       variant="caption"
                       color={
-                        isSelected ? theme.accent.rest : theme.text.primary
+                        isSelected ? theme.brand.primary : theme.text.primary
                       }
                       style={styles.actionText}
                     >
@@ -359,10 +359,10 @@ export function SessionKeyboardToolbar({
                       styles.rirTriggerBtn,
                       {
                         backgroundColor: hasRirValue
-                          ? theme.accent.restSoft
+                          ? theme.brand.soft
                           : theme.surface.cardSubtle,
                         borderColor: hasRirValue
-                          ? theme.accent.rest
+                          ? theme.brand.border
                           : theme.surface.border,
                         opacity: pressed ? 0.72 : 1,
                       },
@@ -371,7 +371,7 @@ export function SessionKeyboardToolbar({
                     <MonoText
                       variant="caption"
                       color={
-                        hasRirValue ? theme.accent.rest : theme.text.secondary
+                        hasRirValue ? theme.brand.primary : theme.text.secondary
                       }
                       style={styles.actionText}
                     >
@@ -438,10 +438,10 @@ export function SessionKeyboardToolbar({
                       styles.rirTriggerBtn,
                       {
                         backgroundColor: hasRirValue
-                          ? theme.accent.restSoft
+                          ? theme.brand.soft
                           : theme.surface.cardSubtle,
                         borderColor: hasRirValue
-                          ? theme.accent.rest
+                          ? theme.brand.border
                           : theme.surface.border,
                         opacity: pressed ? 0.72 : 1,
                       },
@@ -450,7 +450,7 @@ export function SessionKeyboardToolbar({
                     <MonoText
                       variant="caption"
                       color={
-                        hasRirValue ? theme.accent.rest : theme.text.secondary
+                        hasRirValue ? theme.brand.primary : theme.text.secondary
                       }
                       style={styles.actionText}
                     >
