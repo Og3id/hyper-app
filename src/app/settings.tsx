@@ -44,12 +44,17 @@ import { RootSheetPortal } from '@/components/ui/RootSheetPortal';
 import { ScreenBackground } from '@/components/ui/ScreenBackground';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
 import {
+  getBarbellTareForUnit,
+  getBarbellTarePresetsForUnit,
+  getCatalogPlatesForUnit,
+  getPlatesForUnit,
+} from '@/domain/plates';
+import {
   formatRestDurationCompact,
   formatWeightInputDisplay,
 } from '@/domain/sessionTools';
 import {
   formatWeight,
-  lbToKg,
   type DistanceUnit,
   type WeightUnit,
 } from '@/domain/units';
@@ -87,10 +92,6 @@ import {
   typography,
 } from '@/theme/tokens';
 
-const BARBELL_TARE_PRESETS_KG: readonly number[] = [20, 15, 10, 0];
-const BARBELL_TARE_PRESETS_LB: readonly number[] = [45, 35, 25, 0];
-const CATALOG_PLATES_KG: readonly number[] = [25, 20, 15, 10, 5, 2.5, 1.25, 0.5];
-const CATALOG_PLATES_LB: readonly number[] = [45, 35, 25, 10, 5, 2.5];
 const BODYWEIGHT_ACCESSORY_ID = 'hyper-settings-bodyweight-accessory';
 const WORKING_REST_PRESETS_SEC: readonly number[] = [
   30, 45, 60, 75, 90, 105, 120, 150, 180, 210, 240, 300,
@@ -148,9 +149,11 @@ export default function SettingsScreen() {
   const setUserBodyWeightKg = useSettingsStore(
     (state) => state.setUserBodyWeightKg,
   );
-  const setBarbellTareKg = useSettingsStore((state) => state.setBarbellTareKg);
-  const toggleAvailablePlateKg = useSettingsStore(
-    (state) => state.toggleAvailablePlateKg,
+  const setBarbellTareForUnit = useSettingsStore(
+    (state) => state.setBarbellTareForUnit,
+  );
+  const toggleAvailablePlateForUnit = useSettingsStore(
+    (state) => state.toggleAvailablePlateForUnit,
   );
   const setDefaultRestSec = useSettingsStore(
     (state) => state.setDefaultRestSec,
@@ -278,47 +281,42 @@ export default function SettingsScreen() {
       ? formatWeight(settings.user_bodyweight_kg, weightUnit, 1)
       : 'Non impostato';
 
-  const tarePresets =
-    weightUnit === 'lb'
-      ? BARBELL_TARE_PRESETS_LB.map((lb) => ({
-          displayValue: lb,
-          kgValue: lbToKg(lb, 2),
-          label: `${lb} lb`,
-          a11yLabel: `Tara bilanciere ${lb} libbre`,
-        }))
-      : BARBELL_TARE_PRESETS_KG.map((kg) => ({
-          displayValue: kg,
-          kgValue: kg,
-          label: `${kg} kg`,
-          a11yLabel: `Tara bilanciere ${kg} chilogrammi`,
-        }));
+  const activeBarbellTare = getBarbellTareForUnit(
+    { kg: settings.barbell_tare_kg, lb: settings.barbell_tare_lb },
+    weightUnit,
+  );
 
-  const formattedBarbellTare =
-    weightUnit === 'lb'
-      ? formatWeight(settings.barbell_tare_kg, 'lb', 1)
-      : `${settings.barbell_tare_kg} kg`;
+  const activePlates = getPlatesForUnit(
+    {
+      kg: settings.available_plates_kg,
+      lb: settings.available_plates_lb,
+    },
+    weightUnit,
+  );
 
-  const plateChips =
-    weightUnit === 'lb'
-      ? CATALOG_PLATES_LB.map((lb) => ({
-          displayLabel: String(lb).replace('.', ','),
-          kgValue: lbToKg(lb, 2),
-          a11yLabel: `Disco da ${String(lb).replace('.', ',')} lb`,
-        }))
-      : Array.from(
-          new Set([...CATALOG_PLATES_KG, ...settings.available_plates_kg]),
-        )
-          .sort((a, b) => b - a)
-          .map((kg) => ({
-            displayLabel: String(kg).replace('.', ','),
-            kgValue: kg,
-            a11yLabel: `Disco da ${String(kg).replace('.', ',')} kg`,
-          }));
+  const tarePresets = getBarbellTarePresetsForUnit(weightUnit).map((value) => ({
+    value,
+    label: `${value} ${weightUnit}`,
+    a11yLabel:
+      weightUnit === 'lb'
+        ? `Tara bilanciere ${value} libbre`
+        : `Tara bilanciere ${value} chilogrammi`,
+  }));
+
+  const formattedBarbellTare = `${String(activeBarbellTare).replace('.', ',')} ${weightUnit}`;
+
+  const plateChips = Array.from(
+    new Set([...getCatalogPlatesForUnit(weightUnit), ...activePlates]),
+  )
+    .sort((a, b) => b - a)
+    .map((value) => ({
+      displayLabel: String(value).replace('.', ','),
+      value,
+      a11yLabel: `Disco da ${String(value).replace('.', ',')} ${weightUnit}`,
+    }));
 
   const activePlatesCount = plateChips.filter((chip) =>
-    settings.available_plates_kg.some(
-      (p) => Math.abs(p - chip.kgValue) < 0.015,
-    ),
+    activePlates.some((p) => Math.abs(p - chip.value) < 0.015),
   ).length;
 
   const pageBg = theme.bg.canvas;
@@ -823,13 +821,13 @@ export default function SettingsScreen() {
                 >
                   {tarePresets.map((preset) => {
                     const selected =
-                      Math.abs(settings.barbell_tare_kg - preset.kgValue) < 0.05;
+                      Math.abs(activeBarbellTare - preset.value) < 0.05;
                     return (
                       <Pressable
                         key={preset.label}
                         onPress={() => {
                           triggerHapticIfEnabled(settings.haptics_enabled);
-                          setBarbellTareKg(preset.kgValue);
+                          setBarbellTareForUnit(weightUnit, preset.value);
                         }}
                         accessibilityRole="radio"
                         accessibilityState={{ selected }}
@@ -874,15 +872,15 @@ export default function SettingsScreen() {
                 </View>
                 <View style={styles.plateChipsWrap}>
                   {plateChips.map((chip) => {
-                    const active = settings.available_plates_kg.some(
-                      (p) => Math.abs(p - chip.kgValue) < 0.015,
+                    const active = activePlates.some(
+                      (p) => Math.abs(p - chip.value) < 0.015,
                     );
                     return (
                       <Pressable
                         key={`${weightUnit}-${chip.displayLabel}`}
                         onPress={() => {
                           triggerHapticIfEnabled(settings.haptics_enabled);
-                          toggleAvailablePlateKg(chip.kgValue);
+                          toggleAvailablePlateForUnit(weightUnit, chip.value);
                         }}
                         accessibilityRole="checkbox"
                         accessibilityState={{ checked: active }}

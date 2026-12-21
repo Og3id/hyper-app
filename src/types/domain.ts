@@ -617,7 +617,9 @@ export interface AppSettingsMap {
   prefill_mode: 'last_session' | 'previous_set' | 'empty';
   quick_weight_increment_kg: number;
   barbell_tare_kg: number;
+  barbell_tare_lb: number;
   available_plates_kg: number[];
+  available_plates_lb: number[];
   onboarding_completed: boolean;
   routine_folder_order: string[];
   routine_day_notes: Record<string, string>;
@@ -645,7 +647,9 @@ export const DEFAULT_APP_SETTINGS: AppSettingsMap = {
   prefill_mode: 'last_session',
   quick_weight_increment_kg: 2.5,
   barbell_tare_kg: 20,
+  barbell_tare_lb: 45,
   available_plates_kg: [25, 20, 15, 10, 5, 2.5, 1.25],
+  available_plates_lb: [45, 35, 25, 10, 5, 2.5],
   onboarding_completed: false,
   routine_folder_order: [],
   routine_day_notes: {},

@@ -1,8 +1,278 @@
-import { roundClean } from './units';
+import { kgToLb, lbToKg, roundClean, type WeightUnit } from './units';
 
 export const DEFAULT_AVAILABLE_PLATES_KG: readonly number[] = [
   25, 20, 15, 10, 5, 2.5, 1.25,
 ];
+
+export const DEFAULT_AVAILABLE_PLATES_LB: readonly number[] = [
+  45, 35, 25, 10, 5, 2.5,
+];
+
+export const CATALOG_PLATES_KG: readonly number[] = [
+  25, 20, 15, 10, 5, 2.5, 1.25, 0.5,
+];
+
+export const CATALOG_PLATES_LB: readonly number[] = [45, 35, 25, 10, 5, 2.5];
+
+export const DEFAULT_BARBELL_TARE_KG = 20;
+export const DEFAULT_BARBELL_TARE_LB = 45;
+
+export const BARBELL_TARE_PRESETS_KG: readonly number[] = [20, 15, 10, 0];
+export const BARBELL_TARE_PRESETS_LB: readonly number[] = [45, 35, 25, 0];
+
+const LEGACY_IMPERIAL_PLATE_SNAP_TARGETS: readonly number[] = [
+  55, 45, 35, 25, 15, 10, 5, 2.5, 1.25,
+];
+const LEGACY_IMPERIAL_TARE_SNAP_TARGETS: readonly number[] = [45, 35, 25, 15, 0];
+
+export interface PlateInventoryByUnit {
+  readonly kg: readonly number[];
+  readonly lb: readonly number[];
+}
+
+export interface BarbellTareByUnit {
+  readonly kg: number;
+  readonly lb: number;
+}
+
+export interface LegacyPlateSettingsMigrationInput {
+  readonly weightUnit: WeightUnit;
+  readonly legacyAvailablePlatesKg?: readonly number[] | null;
+  readonly legacyBarbellTareKg?: number | null;
+  readonly existingAvailablePlatesLb?: readonly number[] | null;
+  readonly existingBarbellTareLb?: number | null;
+}
+
+export interface MigratedPlateSettings {
+  readonly availablePlatesKg: number[];
+  readonly availablePlatesLb: number[];
+  readonly barbellTareKg: number;
+  readonly barbellTareLb: number;
+  readonly migratedFromLegacyLb: boolean;
+}
+
+export function normalizePlateList(plates: readonly number[]): number[] {
+  const unique: number[] = [];
+  for (const plate of plates) {
+    if (typeof plate !== 'number' || !Number.isFinite(plate) || plate <= 0) {
+      continue;
+    }
+    const clean = roundClean(plate, 2);
+    if (!unique.some((existing) => Math.abs(existing - clean) < 0.015)) {
+      unique.push(clean);
+    }
+  }
+  return unique.sort((a, b) => b - a);
+}
+
+export function normalizeBarbellTare(
+  tare: number | null | undefined,
+  fallback: number,
+): number {
+  if (typeof tare === 'number' && Number.isFinite(tare) && tare >= 0) {
+    return roundClean(tare, 2);
+  }
+  return fallback;
+}
+
+export function getDefaultPlatesForUnit(unit: WeightUnit): number[] {
+  return unit === 'lb'
+    ? [...DEFAULT_AVAILABLE_PLATES_LB]
+    : [...DEFAULT_AVAILABLE_PLATES_KG];
+}
+
+export function getCatalogPlatesForUnit(unit: WeightUnit): readonly number[] {
+  return unit === 'lb' ? CATALOG_PLATES_LB : CATALOG_PLATES_KG;
+}
+
+export function getDefaultBarbellTareForUnit(unit: WeightUnit): number {
+  return unit === 'lb' ? DEFAULT_BARBELL_TARE_LB : DEFAULT_BARBELL_TARE_KG;
+}
+
+export function getBarbellTarePresetsForUnit(
+  unit: WeightUnit,
+): readonly number[] {
+  return unit === 'lb' ? BARBELL_TARE_PRESETS_LB : BARBELL_TARE_PRESETS_KG;
+}
+
+export function getPlatesForUnit(
+  inventory: PlateInventoryByUnit,
+  unit: WeightUnit,
+): number[] {
+  return unit === 'lb' ? [...inventory.lb] : [...inventory.kg];
+}
+
+export function setPlatesForUnit(
+  inventory: PlateInventoryByUnit,
+  unit: WeightUnit,
+  plates: readonly number[],
+): { readonly kg: number[]; readonly lb: number[] } {
+  const cleaned = normalizePlateList(plates);
+  return unit === 'lb'
+    ? { kg: normalizePlateList(inventory.kg), lb: cleaned }
+    : { kg: cleaned, lb: normalizePlateList(inventory.lb) };
+}
+
+export function togglePlateForUnit(
+  inventory: PlateInventoryByUnit,
+  unit: WeightUnit,
+  plateValue: number,
+): { readonly kg: number[]; readonly lb: number[] } {
+  if (!Number.isFinite(plateValue) || plateValue <= 0) {
+    return {
+      kg: normalizePlateList(inventory.kg),
+      lb: normalizePlateList(inventory.lb),
+    };
+  }
+  const cleanValue = roundClean(plateValue, 2);
+  const current = getPlatesForUnit(inventory, unit);
+  const exists = current.some((p) => Math.abs(p - cleanValue) < 0.015);
+  const next = exists
+    ? current.filter((p) => Math.abs(p - cleanValue) >= 0.015)
+    : [...current, cleanValue];
+  return setPlatesForUnit(inventory, unit, next);
+}
+
+export function getBarbellTareForUnit(
+  tares: BarbellTareByUnit,
+  unit: WeightUnit,
+): number {
+  return unit === 'lb' ? tares.lb : tares.kg;
+}
+
+export function setBarbellTareForUnit(
+  tares: BarbellTareByUnit,
+  unit: WeightUnit,
+  tareValue: number,
+): { readonly kg: number; readonly lb: number } {
+  const fallback = getDefaultBarbellTareForUnit(unit);
+  const clean = normalizeBarbellTare(tareValue, fallback);
+  return unit === 'lb'
+    ? { kg: tares.kg, lb: clean }
+    : { kg: clean, lb: tares.lb };
+}
+
+export function getPlatesInKgForUnit(
+  inventory: PlateInventoryByUnit,
+  unit: WeightUnit,
+): number[] {
+  if (unit === 'lb') {
+    return normalizePlateList(inventory.lb.map((lb) => lbToKg(lb, 2)));
+  }
+  return normalizePlateList(inventory.kg);
+}
+
+export function getBarbellTareInKgForUnit(
+  tares: BarbellTareByUnit,
+  unit: WeightUnit,
+): number {
+  return unit === 'lb' ? lbToKg(tares.lb, 2) : tares.kg;
+}
+
+export function convertLegacyKgPlateToLb(plateKg: number): number {
+  const rawLb = kgToLb(plateKg, 2);
+  const snapped = LEGACY_IMPERIAL_PLATE_SNAP_TARGETS.find(
+    (target) => Math.abs(rawLb - target) <= 0.15,
+  );
+  if (snapped !== undefined) {
+    return snapped;
+  }
+  return roundClean(Math.round(rawLb * 4) / 4, 2);
+}
+
+export function convertLegacyKgTareToLb(tareKg: number): number {
+  if (tareKg <= 0.05) {
+    return 0;
+  }
+  const rawLb = kgToLb(tareKg, 2);
+  const snapped = LEGACY_IMPERIAL_TARE_SNAP_TARGETS.find(
+    (target) => Math.abs(rawLb - target) <= 0.25,
+  );
+  if (snapped !== undefined) {
+    return snapped;
+  }
+  return roundClean(Math.round(rawLb * 2) / 2, 2);
+}
+
+/**
+ * Retrocompatible migration helper that splits legacy single-key plate/tare settings
+ * into separate persistent `kg` and `lb` profiles without losing user customizations.
+ * Idempotent: when `existingAvailablePlatesLb` is already present, preserves both profiles as-is.
+ */
+export function migrateLegacyPlateSettings(
+  input: LegacyPlateSettingsMigrationInput,
+): MigratedPlateSettings {
+  const hasExistingLbPlates = Array.isArray(input.existingAvailablePlatesLb);
+  const hasExistingLbTare =
+    typeof input.existingBarbellTareLb === 'number' &&
+    Number.isFinite(input.existingBarbellTareLb) &&
+    input.existingBarbellTareLb >= 0;
+
+  if (hasExistingLbPlates) {
+    return {
+      availablePlatesKg: Array.isArray(input.legacyAvailablePlatesKg)
+        ? normalizePlateList(input.legacyAvailablePlatesKg)
+        : [...DEFAULT_AVAILABLE_PLATES_KG],
+      availablePlatesLb: normalizePlateList(input.existingAvailablePlatesLb),
+      barbellTareKg: normalizeBarbellTare(
+        input.legacyBarbellTareKg,
+        DEFAULT_BARBELL_TARE_KG,
+      ),
+      barbellTareLb: hasExistingLbTare
+        ? normalizeBarbellTare(
+            input.existingBarbellTareLb,
+            DEFAULT_BARBELL_TARE_LB,
+          )
+        : DEFAULT_BARBELL_TARE_LB,
+      migratedFromLegacyLb: false,
+    };
+  }
+
+  if (input.weightUnit === 'lb') {
+    const convertedPlatesLb = Array.isArray(input.legacyAvailablePlatesKg)
+      ? normalizePlateList(
+          input.legacyAvailablePlatesKg.map((kg) => convertLegacyKgPlateToLb(kg)),
+        )
+      : [...DEFAULT_AVAILABLE_PLATES_LB];
+
+    const convertedTareLb = hasExistingLbTare
+      ? normalizeBarbellTare(
+          input.existingBarbellTareLb,
+          DEFAULT_BARBELL_TARE_LB,
+        )
+      : typeof input.legacyBarbellTareKg === 'number' &&
+          Number.isFinite(input.legacyBarbellTareKg) &&
+          input.legacyBarbellTareKg >= 0
+        ? convertLegacyKgTareToLb(input.legacyBarbellTareKg)
+        : DEFAULT_BARBELL_TARE_LB;
+
+    return {
+      availablePlatesKg: [...DEFAULT_AVAILABLE_PLATES_KG],
+      availablePlatesLb: convertedPlatesLb,
+      barbellTareKg: DEFAULT_BARBELL_TARE_KG,
+      barbellTareLb: convertedTareLb,
+      migratedFromLegacyLb: true,
+    };
+  }
+
+  return {
+    availablePlatesKg: Array.isArray(input.legacyAvailablePlatesKg)
+      ? normalizePlateList(input.legacyAvailablePlatesKg)
+      : [...DEFAULT_AVAILABLE_PLATES_KG],
+    availablePlatesLb: [...DEFAULT_AVAILABLE_PLATES_LB],
+    barbellTareKg: normalizeBarbellTare(
+      input.legacyBarbellTareKg,
+      DEFAULT_BARBELL_TARE_KG,
+    ),
+    barbellTareLb: hasExistingLbTare
+      ? normalizeBarbellTare(
+          input.existingBarbellTareLb,
+          DEFAULT_BARBELL_TARE_LB,
+        )
+      : DEFAULT_BARBELL_TARE_LB,
+    migratedFromLegacyLb: false,
+  };
+}
 
 const UNIT_SCALE = 100; // 0.01 kg precision
 const MAX_DP_UNITS = 50_000; // 500 kg per side

@@ -32,8 +32,9 @@ export interface ChangeScopedNoteTypeResult {
   readonly reason?: 'template_unavailable' | 'not_found' | 'unchanged';
 }
 
-export const MAX_EXERCISE_NOTES = 3;
+export const MAX_EXERCISE_NOTES = 5;
 export const MAX_EXERCISE_NOTE_LENGTH = 120;
+export const DEFAULT_EXERCISE_NOTE_SCOPE: ExerciseNoteScope = 'pinned';
 
 export function clampExerciseNoteText(raw: string): string {
   return raw.slice(0, MAX_EXERCISE_NOTE_LENGTH);
@@ -148,7 +149,7 @@ export function serializeNotesList(
 
 /**
  * Builds the combined ordered editable notes list across the 3 scopes
- * (pinned -> template -> session), enforcing the global cap of MAX_EXERCISE_NOTES (3).
+ * (pinned -> template -> session), enforcing the global cap of MAX_EXERCISE_NOTES (5).
  * Legacy plain strings or JSON arrays in sessionNotes map cleanly to 'session'.
  */
 export function buildScopedExerciseNotes(
@@ -238,7 +239,7 @@ export function canAddScopedNote(
 }
 
 /**
- * Adds a new note (default scope: 'session') while enforcing the max 3 total limit
+ * Adds a new note (default scope: 'pinned' / Nota fissa) while enforcing the max 5 total limit
  * and blocking 'template' in free sessions.
  */
 export function addScopedNote(
@@ -254,7 +255,7 @@ export function addScopedNote(
     return { notes: [...notes], added: false, reason: 'limit_reached' };
   }
 
-  const scope: ExerciseNoteScope = params.scope ?? 'session';
+  const scope: ExerciseNoteScope = params.scope ?? DEFAULT_EXERCISE_NOTE_SCOPE;
   const allowTemplateScope = params.allowTemplateScope ?? true;
 
   if (scope === 'template' && !allowTemplateScope) {

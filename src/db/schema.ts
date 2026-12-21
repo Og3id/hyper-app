@@ -2,6 +2,9 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 
 import exercisesSeedRaw from '@/data/exercises.seed.json';
 import {
+  migrateLegacyPlateSettings,
+} from '@/domain/plates';
+import {
   extractSubMusclesFromLegacy,
   normalizeEquipmentKey,
   normalizeMuscleKey,
@@ -9,7 +12,7 @@ import {
   normalizeTrainingTypeKey,
 } from '@/types/domain';
 
-export const CURRENT_SCHEMA_VERSION = 4;
+export const CURRENT_SCHEMA_VERSION = 5;
 
 const SCHEMA_V1_SQL = `
 CREATE TABLE IF NOT EXISTS exercises (
@@ -428,6 +431,112 @@ export function migrateExerciseNotesV4(db: SQLiteDatabase): void {
   `);
 }
 
+export function migratePlatesByUnitV5(db: SQLiteDatabase): void {
+  const rows = db.getAllSync<{ key: string; value_json: string }>(
+    `SELECT key, value_json
+     FROM app_settings
+     WHERE key IN (
+       'weight_unit',
+       'available_plates_kg',
+       'available_plates_lb',
+       'barbell_tare_kg',
+       'barbell_tare_lb'
+     );`,
+  );
+
+  const byKey = new Map<string, unknown>();
+  for (const row of rows) {
+    try {
+      byKey.set(row.key, JSON.parse(row.value_json));
+    } catch {
+      // Ignore malformed legacy rows
+    }
+  }
+
+  const nowMs = Date.now();
+  const hasLbPlates = byKey.has('available_plates_lb');
+  const hasLbTare = byKey.has('barbell_tare_lb');
+
+  const rawUnit = byKey.get('weight_unit');
+  const weightUnit = rawUnit === 'lb' ? 'lb' : 'kg';
+
+  const rawPlatesKg = byKey.get('available_plates_kg');
+  const legacyAvailablePlatesKg = Array.isArray(rawPlatesKg)
+    ? rawPlatesKg.filter((v): v is number => typeof v === 'number')
+    : undefined;
+
+  const rawPlatesLb = byKey.get('available_plates_lb');
+  const existingAvailablePlatesLb = Array.isArray(rawPlatesLb)
+    ? rawPlatesLb.filter((v): v is number => typeof v === 'number')
+    : undefined;
+
+  const rawTareKg = byKey.get('barbell_tare_kg');
+  const legacyBarbellTareKg =
+    typeof rawTareKg === 'number' && Number.isFinite(rawTareKg)
+      ? rawTareKg
+      : undefined;
+
+  const rawTareLb = byKey.get('barbell_tare_lb');
+  const existingBarbellTareLb =
+    typeof rawTareLb === 'number' && Number.isFinite(rawTareLb)
+      ? rawTareLb
+      : undefined;
+
+  const migrated = migrateLegacyPlateSettings({
+    weightUnit,
+    legacyAvailablePlatesKg,
+    legacyBarbellTareKg,
+    existingAvailablePlatesLb,
+    existingBarbellTareLb,
+  });
+
+  if (!hasLbPlates) {
+    db.runSync(
+      `INSERT OR IGNORE INTO app_settings (key, value_json, updated_at_ms)
+       VALUES (?, ?, ?);`,
+      ['available_plates_lb', JSON.stringify(migrated.availablePlatesLb), nowMs],
+    );
+  }
+
+  if (!hasLbTare) {
+    db.runSync(
+      `INSERT OR IGNORE INTO app_settings (key, value_json, updated_at_ms)
+       VALUES (?, ?, ?);`,
+      ['barbell_tare_lb', JSON.stringify(migrated.barbellTareLb), nowMs],
+    );
+  }
+
+  if (migrated.migratedFromLegacyLb) {
+    db.runSync(
+      `INSERT INTO app_settings (key, value_json, updated_at_ms)
+       VALUES (?, ?, ?)
+       ON CONFLICT(key) DO UPDATE SET
+         value_json = excluded.value_json,
+         updated_at_ms = excluded.updated_at_ms;`,
+      ['available_plates_kg', JSON.stringify(migrated.availablePlatesKg), nowMs],
+    );
+    db.runSync(
+      `INSERT INTO app_settings (key, value_json, updated_at_ms)
+       VALUES (?, ?, ?)
+       ON CONFLICT(key) DO UPDATE SET
+         value_json = excluded.value_json,
+         updated_at_ms = excluded.updated_at_ms;`,
+      ['barbell_tare_kg', JSON.stringify(migrated.barbellTareKg), nowMs],
+    );
+  } else {
+    db.runSync(
+      `INSERT OR IGNORE INTO app_settings (key, value_json, updated_at_ms)
+       VALUES (?, ?, ?);`,
+      ['available_plates_kg', JSON.stringify(migrated.availablePlatesKg), nowMs],
+    );
+    db.runSync(
+      `INSERT OR IGNORE INTO app_settings (key, value_json, updated_at_ms)
+       VALUES (?, ?, ?);`,
+      ['barbell_tare_kg', JSON.stringify(migrated.barbellTareKg), nowMs],
+    );
+  }
+}
+
 export function runMigrations(db: SQLiteDatabase): void {
   const versionRow = db.getFirstSync<UserVersionRow>('PRAGMA user_version;');
   const currentVersion = versionRow?.user_version ?? 0;
@@ -452,6 +561,10 @@ export function runMigrations(db: SQLiteDatabase): void {
     if (currentVersion < 4) {
       migrateExerciseNotesV4(db);
       db.execSync('PRAGMA user_version = 4;');
+    }
+    if (currentVersion < 5) {
+      migratePlatesByUnitV5(db);
+      db.execSync('PRAGMA user_version = 5;');
     }
   });
 }

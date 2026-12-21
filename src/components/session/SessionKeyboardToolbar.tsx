@@ -346,39 +346,6 @@ export function SessionKeyboardToolbar({
                     </MonoText>
                   </Pressable>
                 ) : null}
-
-                {supportsRir ? (
-                  <Pressable
-                    onPress={() => {
-                      triggerLightHaptic(hapticsEnabled);
-                      setRirPickerKey(activeKey);
-                    }}
-                    accessibilityRole="button"
-                    accessibilityLabel="Seleziona RIR"
-                    style={({ pressed }) => [
-                      styles.rirTriggerBtn,
-                      {
-                        backgroundColor: hasRirValue
-                          ? theme.brand.soft
-                          : theme.surface.cardSubtle,
-                        borderColor: hasRirValue
-                          ? theme.brand.border
-                          : theme.surface.border,
-                        opacity: pressed ? 0.72 : 1,
-                      },
-                    ]}
-                  >
-                    <MonoText
-                      variant="caption"
-                      color={
-                        hasRirValue ? theme.brand.primary : theme.text.secondary
-                      }
-                      style={styles.actionText}
-                    >
-                      {formatRirBadgeLabel(setItem.rir)}
-                    </MonoText>
-                  </Pressable>
-                ) : null}
               </>
             ) : focusedInput.field === 'reps' ? (
               <>

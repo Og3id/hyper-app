@@ -25,7 +25,7 @@ import Animated, {
 
 import { ExerciseThumbnail } from '@/components/catalog/ExerciseThumbnail';
 import {
-  SESSION_KEYBOARD_ACCESSORY_ID,
+  type BlurFieldTarget,
   type FocusedSessionInput,
   type SessionInputField,
   type ToolbarDraftSync,
@@ -35,6 +35,7 @@ import { MonoText } from '@/components/ui/MonoText';
 import { NoteTypeIcon } from '@/components/ui/NoteTypeIcon';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
 import {
+  DEFAULT_EXERCISE_NOTE_SCOPE,
   MAX_EXERCISE_NOTES,
   MAX_EXERCISE_NOTE_LENGTH,
   addScopedNote,
@@ -143,8 +144,9 @@ export interface ExerciseSessionCardProps {
   globalDistanceUnit: DistanceUnit;
   userBodyWeightKg: number | null;
   toolbarSync: ToolbarDraftSync | null;
-  onFocusInput: (input: FocusedSessionInput) => void;
-  onBlurInput: (setId: string, field: SessionInputField) => void;
+  onFocusInput: (input: Omit<FocusedSessionInput, 'focusToken'>) => number;
+  onBlurInput: (target: BlurFieldTarget) => void;
+  onFocusNoteInput?: () => void;
   onDraftChange: (setId: string, field: SessionInputField, text: string) => void;
   onOpenExerciseDetail: (exerciseId: string) => void;
   onOpenPlateCalculator: (sessionExerciseId: string) => void;
@@ -428,8 +430,8 @@ interface SetRowItemProps {
   userBodyWeightKg: number | null;
   disabled: boolean;
   toolbarSync: ToolbarDraftSync | null;
-  onFocusInput: (input: FocusedSessionInput) => void;
-  onBlurInput: (setId: string, field: SessionInputField) => void;
+  onFocusInput: (input: Omit<FocusedSessionInput, 'focusToken'>) => number;
+  onBlurInput: (target: BlurFieldTarget) => void;
   onDraftChange: (setId: string, field: SessionInputField, text: string) => void;
   onOpenSetTypeSheet: () => void;
   onOpenRirMenu: () => void;
@@ -472,8 +474,6 @@ function SetRowItem({
   const isCardio = mode === 'cardio';
   const allowSignedLoad = isBodyweight || isTimed;
   const isChildRow = setItem.parentSetId !== null;
-  const accessoryId =
-    Platform.OS === 'ios' ? SESSION_KEYBOARD_ACCESSORY_ID : undefined;
 
   type TextInputHandle = ComponentRef<typeof TextInput>;
   const weightInputRef = useRef<TextInputHandle>(null);
@@ -481,6 +481,9 @@ function SetRowItem({
   const durationInputRef = useRef<TextInputHandle>(null);
   const distanceInputRef = useRef<TextInputHandle>(null);
   const intensityInputRef = useRef<TextInputHandle>(null);
+  const fieldFocusTokensRef = useRef<
+    Partial<Record<SessionInputField, number>>
+  >({});
 
   const [weightDraftState, setWeightDraftState] = useState<{
     text: string;
@@ -844,7 +847,7 @@ function SetRowItem({
       baseSyncSeq: currentSyncSeq,
     });
     setFocusedField('weight');
-    onFocusInput({
+    fieldFocusTokensRef.current.weight = onFocusInput({
       sessionExerciseId,
       setId: setItem.id,
       field: 'weight',
@@ -901,8 +904,13 @@ function SetRowItem({
     } else {
       onValidationError(validation.error);
     }
-    setFocusedField(null);
-    onBlurInput(setItem.id, 'weight');
+    setFocusedField((prev) => (prev === 'weight' ? null : prev));
+    onBlurInput({
+      sessionExerciseId,
+      setId: setItem.id,
+      field: 'weight',
+      focusToken: fieldFocusTokensRef.current.weight,
+    });
   };
 
   const handleRepsFocus = () => {
@@ -910,7 +918,7 @@ function SetRowItem({
     const initialDraft = invalidDrafts.reps?.text ?? externalRepsText;
     setRepsDraftState({ text: initialDraft, baseSyncSeq: currentSyncSeq });
     setFocusedField('reps');
-    onFocusInput({
+    fieldFocusTokensRef.current.reps = onFocusInput({
       sessionExerciseId,
       setId: setItem.id,
       field: 'reps',
@@ -943,8 +951,13 @@ function SetRowItem({
       });
       onValidationError(validation.error);
     }
-    setFocusedField(null);
-    onBlurInput(setItem.id, 'reps');
+    setFocusedField((prev) => (prev === 'reps' ? null : prev));
+    onBlurInput({
+      sessionExerciseId,
+      setId: setItem.id,
+      field: 'reps',
+      focusToken: fieldFocusTokensRef.current.reps,
+    });
   };
 
   const handleDurationFocus = () => {
@@ -952,7 +965,7 @@ function SetRowItem({
     const initialDraft = invalidDrafts.duration?.text ?? externalDurationText;
     setDurationDraftState({ text: initialDraft, baseSyncSeq: currentSyncSeq });
     setFocusedField('duration');
-    onFocusInput({
+    fieldFocusTokensRef.current.duration = onFocusInput({
       sessionExerciseId,
       setId: setItem.id,
       field: 'duration',
@@ -990,8 +1003,13 @@ function SetRowItem({
       });
       onValidationError(validation.error);
     }
-    setFocusedField(null);
-    onBlurInput(setItem.id, 'duration');
+    setFocusedField((prev) => (prev === 'duration' ? null : prev));
+    onBlurInput({
+      sessionExerciseId,
+      setId: setItem.id,
+      field: 'duration',
+      focusToken: fieldFocusTokensRef.current.duration,
+    });
   };
 
   const handleDistanceFocus = () => {
@@ -999,7 +1017,7 @@ function SetRowItem({
     const initialDraft = invalidDrafts.distance?.text ?? externalDistanceText;
     setDistanceDraftState({ text: initialDraft, baseSyncSeq: currentSyncSeq });
     setFocusedField('distance');
-    onFocusInput({
+    fieldFocusTokensRef.current.distance = onFocusInput({
       sessionExerciseId,
       setId: setItem.id,
       field: 'distance',
@@ -1035,8 +1053,13 @@ function SetRowItem({
       });
       onValidationError(validation.error);
     }
-    setFocusedField(null);
-    onBlurInput(setItem.id, 'distance');
+    setFocusedField((prev) => (prev === 'distance' ? null : prev));
+    onBlurInput({
+      sessionExerciseId,
+      setId: setItem.id,
+      field: 'distance',
+      focusToken: fieldFocusTokensRef.current.distance,
+    });
   };
 
   const handleIntensityFocus = () => {
@@ -1044,7 +1067,7 @@ function SetRowItem({
     const initialDraft = invalidDrafts.intensity?.text ?? externalIntensityText;
     setIntensityDraftState({ text: initialDraft, baseSyncSeq: currentSyncSeq });
     setFocusedField('intensity');
-    onFocusInput({
+    fieldFocusTokensRef.current.intensity = onFocusInput({
       sessionExerciseId,
       setId: setItem.id,
       field: 'intensity',
@@ -1080,8 +1103,13 @@ function SetRowItem({
       });
       onValidationError(validation.error);
     }
-    setFocusedField(null);
-    onBlurInput(setItem.id, 'intensity');
+    setFocusedField((prev) => (prev === 'intensity' ? null : prev));
+    onBlurInput({
+      sessionExerciseId,
+      setId: setItem.id,
+      field: 'intensity',
+      focusToken: fieldFocusTokensRef.current.intensity,
+    });
   };
 
   const handlePressCheck = () => {
@@ -1422,8 +1450,6 @@ function SetRowItem({
                           ? 'numbers-and-punctuation'
                           : 'default'
                       }
-                      inputAccessoryViewID={accessoryId}
-                      returnKeyType="done"
                       selectTextOnFocus
                       accessibilityLabel="Durata minuti e secondi"
                       style={[getFieldInputStyle('duration'), styles.cardioDurInput]}
@@ -1438,8 +1464,6 @@ function SetRowItem({
                       placeholder={distancePlaceholder}
                       placeholderTextColor={theme.text.muted}
                       keyboardType="decimal-pad"
-                      inputAccessoryViewID={accessoryId}
-                      returnKeyType="done"
                       selectTextOnFocus
                       accessibilityLabel={`Distanza in ${distanceUnit}`}
                       style={[getFieldInputStyle('distance'), styles.cardioSubInput]}
@@ -1454,8 +1478,6 @@ function SetRowItem({
                       placeholder={intensityPlaceholder}
                       placeholderTextColor={theme.text.muted}
                       keyboardType="decimal-pad"
-                      inputAccessoryViewID={accessoryId}
-                      returnKeyType="done"
                       selectTextOnFocus
                       accessibilityLabel="Intensità o livello"
                       style={[getFieldInputStyle('intensity'), styles.cardioSubInput]}
@@ -1480,8 +1502,6 @@ function SetRowItem({
                             : 'decimal-pad'
                           : 'decimal-pad'
                       }
-                      inputAccessoryViewID={accessoryId}
-                      returnKeyType="done"
                       selectTextOnFocus
                       accessibilityLabel={
                         isBodyweight
@@ -1502,8 +1522,6 @@ function SetRowItem({
                         placeholder={durationPlaceholder}
                         placeholderTextColor={theme.text.muted}
                         keyboardType="number-pad"
-                        inputAccessoryViewID={accessoryId}
-                        returnKeyType="done"
                         selectTextOnFocus
                         accessibilityLabel="Durata in secondi"
                         style={[getFieldInputStyle('duration'), styles.flexInput]}
@@ -1519,8 +1537,6 @@ function SetRowItem({
                         placeholder={repsPlaceholder}
                         placeholderTextColor={theme.text.muted}
                         keyboardType="number-pad"
-                        inputAccessoryViewID={accessoryId}
-                        returnKeyType="done"
                         selectTextOnFocus
                         accessibilityLabel="Ripetizioni"
                         style={[getFieldInputStyle('reps'), styles.flexInput]}
@@ -1674,6 +1690,7 @@ interface ExerciseNoteSwipeRowProps {
   readonly noteIndex: number;
   readonly disabled: boolean;
   readonly inputRef: (ref: ComponentRef<typeof TextInput> | null) => void;
+  readonly onFocusNote?: () => void;
   readonly onPressTypeIcon: () => void;
   readonly onChangeText: (text: string) => void;
   readonly onRequestDelete: () => void;
@@ -1685,6 +1702,7 @@ function ExerciseNoteSwipeRow({
   noteIndex,
   disabled,
   inputRef,
+  onFocusNote,
   onPressTypeIcon,
   onChangeText,
   onRequestDelete,
@@ -1837,9 +1855,12 @@ function ExerciseNoteSwipeRow({
             ref={inputRef}
             value={slot.text}
             onChangeText={onChangeText}
-            onFocus={() => closeAllOpenSwipeRows()}
+            onFocus={() => {
+              closeAllOpenSwipeRows();
+              onFocusNote?.();
+            }}
             editable={!disabled}
-            placeholder={`${scopeLabel} (max ${MAX_EXERCISE_NOTE_LENGTH} car.)`}
+            placeholder={scopeLabel}
             placeholderTextColor={theme.text.muted}
             maxLength={MAX_EXERCISE_NOTE_LENGTH}
             multiline
@@ -1872,6 +1893,7 @@ export function ExerciseSessionCard({
   toolbarSync,
   onFocusInput,
   onBlurInput,
+  onFocusNoteInput,
   onDraftChange,
   onOpenExerciseDetail,
   onOpenPlateCalculator,
@@ -2076,7 +2098,7 @@ export function ExerciseSessionCard({
       const res = addScopedNote(prev, {
         id: newId,
         text: '',
-        scope: 'session',
+        scope: DEFAULT_EXERCISE_NOTE_SCOPE,
         allowTemplateScope: canUseTemplateNotes,
       });
       return res.added ? res.notes : prev;
@@ -2613,7 +2635,7 @@ export function ExerciseSessionCard({
                 accessibilityState={{ disabled: isNotesLimitReached }}
                 accessibilityLabel={
                   isNotesLimitReached
-                    ? 'Limite massimo di 3 note raggiunto'
+                    ? `Limite massimo di ${MAX_EXERCISE_NOTES} note raggiunto`
                     : 'Aggiungi nota esercizio'
                 }
                 style={({ pressed }) => [
@@ -2653,7 +2675,7 @@ export function ExerciseSessionCard({
               </Pressable>
             </View>
 
-            {/* Borderless Swipe-to-Delete 3-Scope Exercise Notes directly below Timer/Nota (max 3, 120 chars) */}
+            {/* Borderless Swipe-to-Delete 3-Scope Exercise Notes directly below Timer/Nota (max 5) */}
             {noteSlots.length > 0 ? (
               <View style={styles.notesListSection}>
                 {noteSlots.map((slot, noteIdx) => (
@@ -2666,6 +2688,7 @@ export function ExerciseSessionCard({
                     inputRef={(ref) => {
                       noteInputRefs.current[slot.id] = ref;
                     }}
+                    onFocusNote={onFocusNoteInput}
                     onPressTypeIcon={() =>
                       onOpenNoteTypeSheet(slot.id, slot.scope, (nextScope) =>
                         handleChangeNoteSlotScope(slot.id, nextScope),

@@ -67,6 +67,12 @@ function sanitizeSettingValue<K extends AppSettingKey>(
           ? Math.round(raw * 100) / 100
           : DEFAULT_APP_SETTINGS.barbell_tare_kg
       ) as AppSettingsMap[K];
+    case 'barbell_tare_lb':
+      return (
+        typeof raw === 'number' && Number.isFinite(raw) && raw >= 0
+          ? Math.round(raw * 100) / 100
+          : DEFAULT_APP_SETTINGS.barbell_tare_lb
+      ) as AppSettingsMap[K];
     case 'quick_weight_increment_kg':
       return (
         typeof raw === 'number' && Number.isFinite(raw) && raw > 0
@@ -86,6 +92,19 @@ function sanitizeSettingValue<K extends AppSettingKey>(
         return cleaned as AppSettingsMap[K];
       }
       return [...DEFAULT_APP_SETTINGS.available_plates_kg] as AppSettingsMap[K];
+    case 'available_plates_lb':
+      if (Array.isArray(raw)) {
+        const cleaned = Array.from(
+          new Set(
+            raw.filter(
+              (item): item is number =>
+                typeof item === 'number' && Number.isFinite(item) && item > 0,
+            ),
+          ),
+        ).sort((a, b) => b - a);
+        return cleaned as AppSettingsMap[K];
+      }
+      return [...DEFAULT_APP_SETTINGS.available_plates_lb] as AppSettingsMap[K];
     case 'prefill_mode':
       return (
         raw === 'last_session' || raw === 'previous_set' || raw === 'empty'
@@ -153,6 +172,7 @@ export function getAllSettings(): AppSettingsMap {
   const merged: AppSettingsMap = {
     ...DEFAULT_APP_SETTINGS,
     available_plates_kg: [...DEFAULT_APP_SETTINGS.available_plates_kg],
+    available_plates_lb: [...DEFAULT_APP_SETTINGS.available_plates_lb],
     routine_folder_order: [...DEFAULT_APP_SETTINGS.routine_folder_order],
     routine_day_notes: { ...DEFAULT_APP_SETTINGS.routine_day_notes },
   };

@@ -7,6 +7,7 @@ import { getDatabase } from '@/db/client';
 import {
   BACKUP_FORMAT,
   BACKUP_SCHEMA_VERSION,
+  ensurePlateSettingsInBackupRows,
   generateHistoryCsv,
   normalizeBackupExerciseRow,
   validateBackupPayload,
@@ -98,8 +99,12 @@ export async function exportFullBackupJson(): Promise<ExportResult> {
   const dateTag = toLocalDateKey(now.getTime());
   const fileName = `hyper-backup-${dateTag}.json`;
 
-  const appSettings = db.getAllSync<BackupAppSettingRow>(
+  const rawAppSettings = db.getAllSync<BackupAppSettingRow>(
     'SELECT key, value_json, updated_at_ms FROM app_settings ORDER BY key ASC;',
+  );
+  const appSettings = ensurePlateSettingsInBackupRows(
+    rawAppSettings,
+    now.getTime(),
   );
   const customExercises = db.getAllSync<BackupExerciseRow>(
     'SELECT * FROM exercises WHERE is_custom = 1 ORDER BY created_at_ms ASC;',

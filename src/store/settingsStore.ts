@@ -4,7 +4,12 @@ import {
   getAllSettings,
   setSetting,
 } from '@/db/repositories/settingsRepository';
-import { lbToKg, type DistanceUnit, type WeightUnit } from '@/domain/units';
+import {
+  setBarbellTareForUnit,
+  setPlatesForUnit,
+  togglePlateForUnit,
+} from '@/domain/plates';
+import type { DistanceUnit, WeightUnit } from '@/domain/units';
 import { validateMyoRepRestSec } from '@/domain/validation';
 import { cancelRestTimerNotification } from '@/services/timerFeedback';
 import type { ThemeMode } from '@/theme/tokens';
@@ -15,30 +20,6 @@ import {
 } from '@/types/domain';
 
 export type RestWarningThresholdSec = 0 | 3 | 5;
-
-const METRIC_TO_IMPERIAL_TARE_PAIRS: readonly (readonly [number, number])[] = [
-  [20, lbToKg(45, 2)],
-  [15, lbToKg(35, 2)],
-  [10, lbToKg(25, 2)],
-  [0, 0],
-];
-
-const DEFAULT_IMPERIAL_PLATES_KG: readonly number[] = [
-  45, 35, 25, 10, 5, 2.5,
-].map((lb) => lbToKg(lb, 2));
-
-function mapBarbellTareForUnit(currentTareKg: number, nextUnit: WeightUnit): number {
-  if (nextUnit === 'lb') {
-    const match = METRIC_TO_IMPERIAL_TARE_PAIRS.find(
-      ([kg]) => Math.abs(currentTareKg - kg) < 0.05,
-    );
-    return match ? match[1] : currentTareKg;
-  }
-  const match = METRIC_TO_IMPERIAL_TARE_PAIRS.find(
-    ([, imperialKg]) => Math.abs(currentTareKg - imperialKg) < 0.05,
-  );
-  return match ? match[0] : currentTareKg;
-}
 
 interface SettingsStoreState {
   settings: AppSettingsMap;
@@ -58,8 +39,14 @@ interface SettingsStoreState {
   setDistanceUnit: (unit: DistanceUnit) => void;
   setUserBodyWeightKg: (kg: number | null) => void;
   setBarbellTareKg: (tareKg: number) => void;
+  setBarbellTareForUnit: (unit: WeightUnit, tareValue: number) => void;
   setAvailablePlatesKg: (platesKg: readonly number[]) => void;
   toggleAvailablePlateKg: (plateKg: number) => void;
+  setAvailablePlatesForUnit: (
+    unit: WeightUnit,
+    plates: readonly number[],
+  ) => void;
+  toggleAvailablePlateForUnit: (unit: WeightUnit, plateValue: number) => void;
   setDefaultRestSec: (sec: number) => void;
   setDefaultWarmupRestSec: (sec: number) => void;
   setMyoRepRestSeconds: (sec: number) => void;
@@ -76,6 +63,7 @@ function createDefaultSnapshot(): AppSettingsMap {
   return {
     ...DEFAULT_APP_SETTINGS,
     available_plates_kg: [...DEFAULT_APP_SETTINGS.available_plates_kg],
+    available_plates_lb: [...DEFAULT_APP_SETTINGS.available_plates_lb],
     routine_folder_order: [...DEFAULT_APP_SETTINGS.routine_folder_order],
     routine_day_notes: { ...DEFAULT_APP_SETTINGS.routine_day_notes },
   };
@@ -158,20 +146,9 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => {
       if (current.weight_unit === normalized) {
         return;
       }
-      const nextTareKg = mapBarbellTareForUnit(
-        current.barbell_tare_kg,
-        normalized,
-      );
-      const nextPlatesKg =
-        normalized === 'lb'
-          ? [...DEFAULT_IMPERIAL_PLATES_KG]
-          : [...DEFAULT_APP_SETTINGS.available_plates_kg];
-
+      // Separate persistent plate & barbell tare inventories per unit:
+      // switching kg <-> lb never resets or overwrites either profile.
       persistAndSet('weight_unit', normalized);
-      if (Math.abs(nextTareKg - current.barbell_tare_kg) >= 0.005) {
-        persistAndSet('barbell_tare_kg', nextTareKg);
-      }
-      persistAndSet('available_plates_kg', nextPlatesKg);
     },
 
     setDistanceUnit: (unit) => {
@@ -194,37 +171,72 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => {
     },
 
     setBarbellTareKg: (tareKg) => {
-      const normalized =
-        Number.isFinite(tareKg) && tareKg >= 0
-          ? Math.round(tareKg * 100) / 100
-          : DEFAULT_APP_SETTINGS.barbell_tare_kg;
-      if (get().settings.barbell_tare_kg === normalized) {
+      get().setBarbellTareForUnit('kg', tareKg);
+    },
+
+    setBarbellTareForUnit: (unit, tareValue) => {
+      const current = get().settings;
+      const nextTares = setBarbellTareForUnit(
+        { kg: current.barbell_tare_kg, lb: current.barbell_tare_lb },
+        unit,
+        tareValue,
+      );
+      if (unit === 'lb') {
+        if (current.barbell_tare_lb === nextTares.lb) {
+          return;
+        }
+        persistAndSet('barbell_tare_lb', nextTares.lb);
         return;
       }
-      persistAndSet('barbell_tare_kg', normalized);
+      if (current.barbell_tare_kg === nextTares.kg) {
+        return;
+      }
+      persistAndSet('barbell_tare_kg', nextTares.kg);
     },
 
     setAvailablePlatesKg: (platesKg) => {
-      const cleaned = Array.from(
-        new Set(
-          platesKg.filter(
-            (plate) => typeof plate === 'number' && Number.isFinite(plate) && plate > 0,
-          ),
-        ),
-      ).sort((a, b) => b - a);
-      persistAndSet('available_plates_kg', cleaned);
+      get().setAvailablePlatesForUnit('kg', platesKg);
     },
 
     toggleAvailablePlateKg: (plateKg) => {
-      if (!Number.isFinite(plateKg) || plateKg <= 0) {
+      get().toggleAvailablePlateForUnit('kg', plateKg);
+    },
+
+    setAvailablePlatesForUnit: (unit, plates) => {
+      const current = get().settings;
+      const nextInventory = setPlatesForUnit(
+        {
+          kg: current.available_plates_kg,
+          lb: current.available_plates_lb,
+        },
+        unit,
+        plates,
+      );
+      if (unit === 'lb') {
+        persistAndSet('available_plates_lb', nextInventory.lb);
+      } else {
+        persistAndSet('available_plates_kg', nextInventory.kg);
+      }
+    },
+
+    toggleAvailablePlateForUnit: (unit, plateValue) => {
+      if (!Number.isFinite(plateValue) || plateValue <= 0) {
         return;
       }
-      const current = get().settings.available_plates_kg;
-      const exists = current.some((p) => Math.abs(p - plateKg) < 0.015);
-      const next = exists
-        ? current.filter((p) => Math.abs(p - plateKg) >= 0.015)
-        : [...current, plateKg].sort((a, b) => b - a);
-      persistAndSet('available_plates_kg', next);
+      const current = get().settings;
+      const nextInventory = togglePlateForUnit(
+        {
+          kg: current.available_plates_kg,
+          lb: current.available_plates_lb,
+        },
+        unit,
+        plateValue,
+      );
+      if (unit === 'lb') {
+        persistAndSet('available_plates_lb', nextInventory.lb);
+      } else {
+        persistAndSet('available_plates_kg', nextInventory.kg);
+      }
     },
 
     setDefaultRestSec: (sec) => {

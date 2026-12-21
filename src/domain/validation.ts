@@ -33,7 +33,7 @@ export const LIMITS = {
   myoRepRestSec: { min: 5, max: 60 },
   rir: { min: 0, max: 10 },
   exerciseName: { min: 2, max: 80 },
-  exerciseNotes: { maxCount: 3, maxLength: 120 },
+  exerciseNotes: { maxCount: 5, maxLength: 120 },
 } as const;
 
 export const MAX_EXERCISE_NOTES = LIMITS.exerciseNotes.maxCount;
@@ -473,7 +473,7 @@ export function selectWeightCascadeTargetSetIds<
 }
 
 // ---------------------------------------------------------------------------
-// Note multiple per esercizio (max 3 note, max 120 caratteri, retrocompatibile)
+// Note multiple per esercizio (max 5 note, retrocompatibile)
 // ---------------------------------------------------------------------------
 
 function cleanSingleNoteForStorage(raw: string): string {
@@ -485,7 +485,7 @@ function cleanSingleNoteForStorage(raw: string): string {
 
 /**
  * Converte il valore persistito nel campo `notes` di `session_exercises`
- * in un array normalizzato di al massimo `MAX_EXERCISE_NOTES` (3) stringhe.
+ * in un array normalizzato di al massimo `MAX_EXERCISE_NOTES` (5) stringhe.
  * Retrocompatibile con vecchie note salvate come stringa singola semplice.
  */
 export function parseExerciseNotes(raw: string | null | undefined): string[] {
@@ -526,8 +526,8 @@ export function parseExerciseNotes(raw: string | null | undefined): string[] {
 }
 
 /**
- * Serializza un array di note esercizio (fino a 3 stringhe non vuote, max 120
- * caratteri ciascuna) in formato JSON array compatibile con la colonna `notes`.
+ * Serializza un array di note esercizio (fino a 5 stringhe non vuote)
+ * in formato JSON array compatibile con la colonna `notes`.
  * Restituisce `null` se non sono presenti note valide.
  */
 export function serializeExerciseNotes(

@@ -8,14 +8,15 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActionSheetIOS,
   Alert,
+  Dimensions,
   Keyboard,
-  KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
+  type KeyboardEvent,
 } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
@@ -35,6 +36,7 @@ import { ExerciseSessionCard } from '@/components/session/ExerciseSessionCard';
 import { NoteTypeSheet } from '@/components/session/NoteTypeSheet';
 import {
   SessionKeyboardAccessory,
+  type BlurFieldTarget,
   type FocusedSessionInput,
   type SessionInputField,
   type ToolbarDraftSync,
@@ -55,6 +57,11 @@ import { RootSheetPortal } from '@/components/ui/RootSheetPortal';
 import { ScreenBackground } from '@/components/ui/ScreenBackground';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
 import type { ExerciseNoteScope } from '@/domain/exerciseNotes';
+import {
+  applyDraftChangeTransition,
+  applyFocusTransition,
+  resolveSessionScrollBottomPadding,
+} from '@/domain/sessionKeyboard';
 import {
   moveArrayItem,
   normalizeReorderedExercises,
@@ -450,6 +457,8 @@ export default function ActiveSessionScreen() {
   const [focusedInput, setFocusedInput] = useState<FocusedSessionInput | null>(
     null,
   );
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
   const [toolbarSync, setToolbarSync] = useState<ToolbarDraftSync | null>(null);
   const [restPickerExerciseId, setRestPickerExerciseId] = useState<
     string | null
@@ -555,7 +564,99 @@ export default function ActiveSessionScreen() {
   }));
 
   const syncSeqRef = useRef(0);
+  const focusTokenCounterRef = useRef(0);
+  const activeFocusedInputRef = useRef<FocusedSessionInput | null>(null);
   const hasExitedRef = useRef(false);
+
+  const clearFocusedInputNow = () => {
+    activeFocusedInputRef.current = null;
+    setFocusedInput(null);
+  };
+
+  useEffect(() => {
+    const applyKeyboardShown = (event: KeyboardEvent) => {
+      const nextHeight = Math.max(
+        0,
+        Math.round(event.endCoordinates?.height ?? 0),
+      );
+      setKeyboardVisible(true);
+      setKeyboardHeight(nextHeight);
+    };
+
+    const handleFrameChange = (event: KeyboardEvent) => {
+      const endCoordinates = event.endCoordinates;
+      const nextHeight = Math.max(
+        0,
+        Math.round(endCoordinates?.height ?? 0),
+      );
+      const windowHeight = Dimensions.get('window').height;
+      const isOffscreen =
+        typeof endCoordinates?.screenY === 'number' &&
+        endCoordinates.screenY >= windowHeight - 1;
+
+      if (isOffscreen || nextHeight <= 0) {
+        setKeyboardHeight(0);
+        setKeyboardVisible(false);
+        return;
+      }
+
+      setKeyboardHeight(nextHeight);
+      setKeyboardVisible(true);
+    };
+
+    const handleWillHide = () => {
+      // Drop height immediately so the toolbar hides in sync with the keyboard,
+      // while keeping focusedInput alive until keyboardDidHide so RIR/Dischi taps never race.
+      setKeyboardHeight(0);
+      setKeyboardVisible(false);
+    };
+
+    const handleDidHide = () => {
+      setKeyboardHeight(0);
+      setKeyboardVisible(false);
+      activeFocusedInputRef.current = null;
+      setFocusedInput(null);
+    };
+
+    if (Platform.OS === 'ios') {
+      const willShowSub = Keyboard.addListener(
+        'keyboardWillShow',
+        applyKeyboardShown,
+      );
+      const willChangeFrameSub = Keyboard.addListener(
+        'keyboardWillChangeFrame',
+        handleFrameChange,
+      );
+      const didShowSub = Keyboard.addListener(
+        'keyboardDidShow',
+        applyKeyboardShown,
+      );
+      const willHideSub = Keyboard.addListener(
+        'keyboardWillHide',
+        handleWillHide,
+      );
+      const didHideSub = Keyboard.addListener('keyboardDidHide', handleDidHide);
+
+      return () => {
+        willShowSub.remove();
+        willChangeFrameSub.remove();
+        didShowSub.remove();
+        willHideSub.remove();
+        didHideSub.remove();
+      };
+    }
+
+    const didShowSub = Keyboard.addListener(
+      'keyboardDidShow',
+      applyKeyboardShown,
+    );
+    const didHideSub = Keyboard.addListener('keyboardDidHide', handleDidHide);
+
+    return () => {
+      didShowSub.remove();
+      didHideSub.remove();
+    };
+  }, []);
 
   const exitSessionScreen = useCallback(() => {
     if (hasExitedRef.current) {
@@ -636,7 +737,7 @@ export default function ActiveSessionScreen() {
       return;
     }
     Keyboard.dismiss();
-    setFocusedInput(null);
+    clearFocusedInputNow();
     setRestPickerExerciseId(null);
     setSupersetSourceExerciseId(null);
     setSetTypeSheetTarget(null);
@@ -685,7 +786,7 @@ export default function ActiveSessionScreen() {
     }
     replaceNavLockRef.current = now;
     Keyboard.dismiss();
-    setFocusedInput(null);
+    clearFocusedInputNow();
     triggerLightHaptic();
     router.push({
       pathname: '/exercise-picker-modal',
@@ -833,14 +934,21 @@ export default function ActiveSessionScreen() {
     setSupersetSourceExerciseId(sourceExerciseId);
   };
 
-  const handleFocusInput = (input: FocusedSessionInput) => {
-    setFocusedInput(input);
+  const handleFocusInput = (
+    input: Omit<FocusedSessionInput, 'focusToken'>,
+  ): number => {
+    focusTokenCounterRef.current += 1;
+    const nextToken = focusTokenCounterRef.current;
+    const nextState = applyFocusTransition(input, nextToken);
+    activeFocusedInputRef.current = nextState;
+    setFocusedInput(nextState);
+    return nextToken;
   };
 
-  const handleBlurInput = (setId: string, field: SessionInputField) => {
-    setFocusedInput((prev) =>
-      prev && prev.setId === setId && prev.field === field ? null : prev,
-    );
+  const handleBlurInput = (_target: BlurFieldTarget) => {
+    // Do not clear focusedInput on TextInput blur: switching KG <-> RIP or across sets
+    // must never wipe active focus. Focus is cleared deterministically on keyboardDidHide
+    // or when focusing a non-set input (e.g. exercise notes).
   };
 
   const handleDraftChange = (
@@ -848,10 +956,13 @@ export default function ActiveSessionScreen() {
     field: SessionInputField,
     text: string,
   ) => {
+    const nextState = applyDraftChangeTransition(
+      activeFocusedInputRef.current,
+      { setId, field, text },
+    );
+    activeFocusedInputRef.current = nextState;
     setFocusedInput((prev) =>
-      prev && prev.setId === setId && prev.field === field
-        ? { ...prev, draftText: text }
-        : prev,
+      applyDraftChangeTransition(prev, { setId, field, text }),
     );
   };
 
@@ -867,10 +978,13 @@ export default function ActiveSessionScreen() {
       field,
       text,
     });
+    const nextState = applyDraftChangeTransition(
+      activeFocusedInputRef.current,
+      { setId, field, text },
+    );
+    activeFocusedInputRef.current = nextState;
     setFocusedInput((prev) =>
-      prev && prev.setId === setId && prev.field === field
-        ? { ...prev, draftText: text }
-        : prev,
+      applyDraftChangeTransition(prev, { setId, field, text }),
     );
   };
 
@@ -1123,10 +1237,7 @@ export default function ActiveSessionScreen() {
       glowPlacement="hero"
     >
       {session ? (
-        <KeyboardAvoidingView
-          style={styles.flex}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        >
+        <View style={styles.flex}>
           {/* Compact Top Bar (Normal vs iOS Reorder Mode) */}
           {isReorderMode ? (
             <View
@@ -1263,10 +1374,14 @@ export default function ActiveSessionScreen() {
               {
                 paddingBottom: isReorderMode
                   ? Math.max(insets.bottom, spacing.xl) + spacing.lg
-                  : scrollBottomPadding,
+                  : resolveSessionScrollBottomPadding({
+                      baseBottomPadding: scrollBottomPadding,
+                      keyboardVisible,
+                      keyboardHeight,
+                    }),
               },
             ]}
-            keyboardShouldPersistTaps="handled"
+            keyboardShouldPersistTaps="always"
             showsVerticalScrollIndicator={false}
           >
             {session.exercises.length === 0 ? (
@@ -1387,6 +1502,7 @@ export default function ActiveSessionScreen() {
                         toolbarSync={toolbarSync}
                         onFocusInput={handleFocusInput}
                         onBlurInput={handleBlurInput}
+                        onFocusNoteInput={clearFocusedInputNow}
                         onDraftChange={handleDraftChange}
                         onOpenExerciseDetail={handleOpenExerciseDetail}
                         onOpenPlateCalculator={handleOpenPlateCalculator}
@@ -1511,7 +1627,7 @@ export default function ActiveSessionScreen() {
           />
 
           {/* Anchored UTC Liquid Glass Timer / Stopwatch Dock */}
-          {!isReorderMode ? (
+          {!isReorderMode && !keyboardVisible ? (
             <View
               pointerEvents="box-none"
               style={[styles.dockOverlay, { bottom: dockBottomInset }]}
@@ -1519,12 +1635,14 @@ export default function ActiveSessionScreen() {
               <LiquidGlassTimerDock />
             </View>
           ) : null}
-        </KeyboardAvoidingView>
+        </View>
       ) : null}
 
-      {/* Native iOS InputAccessoryView (and Android fallback) Keyboard Bar */}
+      {/* Anchored Single Keyboard Toolbar (direct child of full-screen root, 0pt gap above iOS keyboard) */}
       <SessionKeyboardAccessory
         focusedInput={isReorderMode ? null : focusedInput}
+        keyboardVisible={!isReorderMode && keyboardVisible}
+        keyboardHeight={keyboardHeight}
         onSyncDraft={handleSyncDraft}
         onOpenPlateCalculator={handleOpenPlateCalculator}
         onOpenRirPicker={handleOpenRirPicker}

@@ -1,7 +1,5 @@
 import * as Haptics from 'expo-haptics';
-import { useEffect, useState } from 'react';
 import {
-  InputAccessoryView,
   Keyboard,
   Platform,
   Pressable,
@@ -12,6 +10,14 @@ import {
 
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { MonoText } from '@/components/ui/MonoText';
+import {
+  SESSION_KEYBOARD_BAR_HEIGHT,
+  resolveSessionKeyboardBarLayout,
+  resolveSessionKeyboardControls,
+  type BlurFieldTarget,
+  type FocusedSessionInput,
+  type SessionInputField,
+} from '@/domain/sessionKeyboard';
 import {
   formatWeightInputDisplay,
   parseWeightInputToKg,
@@ -44,21 +50,7 @@ import {
   typography,
 } from '@/theme/tokens';
 
-export const SESSION_KEYBOARD_ACCESSORY_ID = 'hyper-session-numeric-accessory';
-
-export type SessionInputField =
-  | 'weight'
-  | 'reps'
-  | 'duration'
-  | 'distance'
-  | 'intensity';
-
-export interface FocusedSessionInput {
-  readonly sessionExerciseId: string;
-  readonly setId: string;
-  readonly field: SessionInputField;
-  readonly draftText: string;
-}
+export type { BlurFieldTarget, FocusedSessionInput, SessionInputField };
 
 export interface ToolbarDraftSync {
   readonly seq: number;
@@ -69,6 +61,8 @@ export interface ToolbarDraftSync {
 
 export interface SessionKeyboardAccessoryProps {
   readonly focusedInput: FocusedSessionInput | null;
+  readonly keyboardVisible: boolean;
+  readonly keyboardHeight: number;
   readonly onSyncDraft: (
     setId: string,
     field: SessionInputField,
@@ -137,6 +131,8 @@ function parseCardioDurationDraftSec(raw: string): number | null {
 
 export function SessionKeyboardAccessory({
   focusedInput,
+  keyboardVisible,
+  keyboardHeight,
   onSyncDraft,
   onOpenPlateCalculator,
   onOpenRirPicker,
@@ -157,24 +153,6 @@ export function SessionKeyboardAccessory({
   );
   const showToast = useUiPreviewStore((state) => state.showToast);
 
-  const [androidKeyboardVisible, setAndroidKeyboardVisible] = useState(false);
-
-  useEffect(() => {
-    if (Platform.OS !== 'android') {
-      return;
-    }
-    const showSub = Keyboard.addListener('keyboardDidShow', () => {
-      setAndroidKeyboardVisible(true);
-    });
-    const hideSub = Keyboard.addListener('keyboardDidHide', () => {
-      setAndroidKeyboardVisible(false);
-    });
-    return () => {
-      showSub.remove();
-      hideSub.remove();
-    };
-  }, []);
-
   const exerciseItem =
     session && focusedInput
       ? session.exercises.find((ex) => ex.id === focusedInput.sessionExerciseId)
@@ -185,34 +163,40 @@ export function SessionKeyboardAccessory({
       ? exerciseItem.sets.find((s) => s.id === focusedInput.setId)
       : undefined;
 
-  const trackingMode = exerciseItem?.exercise.trackingMode ?? 'strength';
+  const platformKey =
+    Platform.OS === 'ios'
+      ? 'ios'
+      : Platform.OS === 'android'
+        ? 'android'
+        : 'web';
+  const barLayout = resolveSessionKeyboardBarLayout({
+    platform: platformKey,
+    hasActiveTarget: Boolean(focusedInput && exerciseItem && setItem),
+    keyboardVisible,
+    keyboardHeight,
+  });
+
+  if (!barLayout.visible || !focusedInput || !exerciseItem || !setItem) {
+    return null;
+  }
+
+  const trackingMode = exerciseItem.exercise.trackingMode ?? 'strength';
   const isCardio = trackingMode === 'cardio';
-  const hasLoadControl = !isCardio;
   const allowSignedLoad =
     trackingMode === 'bodyweight' || trackingMode === 'timed';
   const effectiveWeightUnit = resolveExerciseWeightUnit(
-    exerciseItem?.weightUnitOverride ?? null,
+    exerciseItem.weightUnitOverride ?? null,
     globalWeightUnit,
   );
 
-  const weightStep = effectiveWeightUnit === 'lb' ? 5 : 2.5;
-  const activeField = focusedInput?.field ?? 'weight';
-
-  let minusLabel = `-${weightStep}`;
-  let plusLabel = `+${weightStep}`;
-  if (activeField === 'reps') {
-    minusLabel = '-1';
-    plusLabel = '+1';
-  } else if (activeField === 'duration') {
-    minusLabel = '-5s';
-    plusLabel = '+5s';
-  } else if (activeField === 'distance') {
-    minusLabel = '-0.5';
-    plusLabel = '+0.5';
-  } else if (activeField === 'intensity') {
-    minusLabel = '-1';
-    plusLabel = '+1';
-  }
+  const controls = resolveSessionKeyboardControls({
+    field: focusedInput.field,
+    weightUnit: effectiveWeightUnit,
+    trackingMode,
+  });
+  const weightStep = controls.stepDelta;
+  const minusLabel = controls.minusLabel;
+  const plusLabel = controls.plusLabel;
 
   const showValidationToast = (message: string) => {
     triggerErrorHaptic();
@@ -401,9 +385,11 @@ export function SessionKeyboardAccessory({
   };
 
   const handlePressPlates = () => {
-    if (!focusedInput || !exerciseItem || !setItem || !hasLoadControl) {
+    if (!controls.showPlatesButton) {
       return;
     }
+    const targetExerciseId = exerciseItem.id;
+    const targetSetId = setItem.id;
 
     if (focusedInput.field === 'weight') {
       const trimmed = focusedInput.draftText.trim();
@@ -419,7 +405,7 @@ export function SessionKeyboardAccessory({
             userBodyWeightKg,
           });
           if (check.ok) {
-            updateSetFields(exerciseItem.id, setItem.id, {
+            updateSetFields(targetExerciseId, targetSetId, {
               weightKg: check.value,
             });
           }
@@ -428,15 +414,17 @@ export function SessionKeyboardAccessory({
     }
 
     triggerLightHaptic();
-    onOpenPlateCalculator(exerciseItem.id, setItem.id);
+    onOpenPlateCalculator(targetExerciseId, targetSetId);
   };
 
   const handlePressRir = () => {
-    if (!focusedInput || !exerciseItem || !setItem) {
+    if (!controls.showRir) {
       return;
     }
+    const targetExerciseId = exerciseItem.id;
+    const targetSetId = setItem.id;
     triggerLightHaptic();
-    onOpenRirPicker(exerciseItem.id, setItem.id);
+    onOpenRirPicker(targetExerciseId, targetSetId);
   };
 
   const handlePressDone = () => {
@@ -444,182 +432,188 @@ export function SessionKeyboardAccessory({
     Keyboard.dismiss();
   };
 
-  const controlsDisabled = !focusedInput || !exerciseItem || !setItem;
-  const hasRirValue =
-    setItem !== undefined && setItem.rir !== null && Number.isFinite(setItem.rir);
+  const hasRirValue = setItem.rir !== null && Number.isFinite(setItem.rir);
   const rirLabel = hasRirValue ? `RIR ${setItem.rir}` : 'RIR';
 
   const barBg = theme.overlay.sheetSurface;
   const chipBg = theme.surface.cardSubtle;
   const chipBorder = theme.surface.border;
 
-  const accessoryBar = (
+  return (
     <View
       style={[
-        styles.barContainer,
+        styles.anchoredDock,
         {
-          backgroundColor: barBg,
-          borderTopColor: theme.surface.border,
+          bottom: barLayout.bottomOffset,
+          height: barLayout.barHeight,
         },
       ]}
     >
-      <Pressable
-        onPress={() => handleStep(-1)}
-        disabled={controlsDisabled}
-        accessibilityRole="button"
-        accessibilityLabel={`Riduci di ${minusLabel.replace('-', '')}`}
-        style={({ pressed }) => [
-          styles.stepButton,
+      <View
+        style={[
+          styles.barContainer,
           {
-            backgroundColor: chipBg,
-            borderColor: chipBorder,
-            opacity: controlsDisabled ? 0.4 : pressed ? 0.72 : 1,
+            backgroundColor: barBg,
+            borderTopColor: theme.surface.border,
           },
         ]}
       >
-        <MonoText variant="caption" color={theme.text.primary} style={styles.boldLabel}>
-          {minusLabel}
-        </MonoText>
-      </Pressable>
+        {controls.showStepButtons ? (
+          <>
+            <Pressable
+              onPress={() => handleStep(-1)}
+              accessibilityRole="button"
+              accessibilityLabel={`Riduci di ${minusLabel.replace('-', '')}`}
+              style={({ pressed }) => [
+                styles.stepButton,
+                {
+                  backgroundColor: chipBg,
+                  borderColor: chipBorder,
+                  opacity: pressed ? 0.72 : 1,
+                },
+              ]}
+            >
+              <MonoText
+                variant="caption"
+                color={theme.text.primary}
+                style={styles.boldLabel}
+              >
+                {minusLabel}
+              </MonoText>
+            </Pressable>
 
-      <Pressable
-        onPress={() => handleStep(1)}
-        disabled={controlsDisabled}
-        accessibilityRole="button"
-        accessibilityLabel={`Aumenta di ${plusLabel.replace('+', '')}`}
-        style={({ pressed }) => [
-          styles.stepButton,
-          {
-            backgroundColor: chipBg,
-            borderColor: chipBorder,
-            opacity: controlsDisabled ? 0.4 : pressed ? 0.72 : 1,
-          },
-        ]}
-      >
-        <MonoText variant="caption" color={theme.text.primary} style={styles.boldLabel}>
-          {plusLabel}
-        </MonoText>
-      </Pressable>
+            <Pressable
+              onPress={() => handleStep(1)}
+              accessibilityRole="button"
+              accessibilityLabel={`Aumenta di ${plusLabel.replace('+', '')}`}
+              style={({ pressed }) => [
+                styles.stepButton,
+                {
+                  backgroundColor: chipBg,
+                  borderColor: chipBorder,
+                  opacity: pressed ? 0.72 : 1,
+                },
+              ]}
+            >
+              <MonoText
+                variant="caption"
+                color={theme.text.primary}
+                style={styles.boldLabel}
+              >
+                {plusLabel}
+              </MonoText>
+            </Pressable>
+          </>
+        ) : null}
 
-      {hasLoadControl ? (
+        {controls.showPlatesButton ? (
+          <Pressable
+            onPress={handlePressPlates}
+            accessibilityRole="button"
+            accessibilityLabel="Apri calcolatore dischi"
+            style={({ pressed }) => [
+              styles.utilityButton,
+              {
+                backgroundColor: chipBg,
+                borderColor: chipBorder,
+                opacity: pressed ? 0.72 : 1,
+              },
+            ]}
+          >
+            <AppSymbol
+              name="scalemass.fill"
+              size={13}
+              color={theme.text.secondary}
+              weight="semibold"
+            />
+            <Text
+              numberOfLines={1}
+              style={[
+                typography.caption,
+                styles.utilityLabel,
+                { color: theme.text.primary },
+              ]}
+            >
+              Dischi
+            </Text>
+          </Pressable>
+        ) : null}
+
+        {controls.showRir ? (
+          <Pressable
+            onPress={handlePressRir}
+            accessibilityRole="button"
+            accessibilityLabel="Imposta ripetizioni in riserva RIR"
+            style={({ pressed }) => [
+              styles.rirButton,
+              {
+                backgroundColor: hasRirValue ? theme.brand.soft : chipBg,
+                borderColor: hasRirValue ? theme.brand.border : chipBorder,
+                opacity: pressed ? 0.72 : 1,
+              },
+            ]}
+          >
+            <MonoText
+              variant="caption"
+              color={hasRirValue ? theme.brand.primary : theme.text.primary}
+              style={styles.boldLabel}
+            >
+              {rirLabel}
+            </MonoText>
+          </Pressable>
+        ) : null}
+
+        {!controls.showPlatesButton ? <View style={styles.barSpacer} /> : null}
+
         <Pressable
-          onPress={handlePressPlates}
-          disabled={controlsDisabled}
+          onPress={handlePressDone}
           accessibilityRole="button"
-          accessibilityLabel="Apri calcolatore dischi"
+          accessibilityLabel="Conferma valore e chiudi tastiera"
           style={({ pressed }) => [
-            styles.utilityButton,
+            styles.doneButton,
             {
-              backgroundColor: chipBg,
-              borderColor: chipBorder,
-              opacity: controlsDisabled ? 0.4 : pressed ? 0.72 : 1,
+              backgroundColor: theme.button.primaryBg,
+              opacity: pressed ? 0.82 : 1,
             },
           ]}
         >
-          <AppSymbol
-            name="scalemass.fill"
-            size={13}
-            color={theme.text.secondary}
-            weight="semibold"
-          />
           <Text
             numberOfLines={1}
             style={[
               typography.caption,
-              styles.utilityLabel,
-              { color: theme.text.primary },
+              styles.doneLabel,
+              { color: theme.button.primaryText },
             ]}
           >
-            Dischi
+            Fine
           </Text>
         </Pressable>
-      ) : null}
-
-      <Pressable
-        onPress={handlePressRir}
-        disabled={controlsDisabled}
-        accessibilityRole="button"
-        accessibilityLabel="Imposta ripetizioni in riserva RIR"
-        style={({ pressed }) => [
-          styles.rirButton,
-          {
-            backgroundColor: hasRirValue ? theme.brand.soft : chipBg,
-            borderColor: hasRirValue ? theme.brand.border : chipBorder,
-            opacity: controlsDisabled ? 0.4 : pressed ? 0.72 : 1,
-          },
-        ]}
-      >
-        <MonoText
-          variant="caption"
-          color={hasRirValue ? theme.brand.primary : theme.text.primary}
-          style={styles.boldLabel}
-        >
-          {rirLabel}
-        </MonoText>
-      </Pressable>
-
-      <Pressable
-        onPress={handlePressDone}
-        accessibilityRole="button"
-        accessibilityLabel="Conferma valore e chiudi tastiera"
-        style={({ pressed }) => [
-          styles.doneButton,
-          {
-            backgroundColor: theme.button.primaryBg,
-            opacity: pressed ? 0.82 : 1,
-          },
-        ]}
-      >
-        <Text
-          numberOfLines={1}
-          style={[
-            typography.caption,
-            styles.doneLabel,
-            { color: theme.button.primaryText },
-          ]}
-        >
-          Fatto
-        </Text>
-      </Pressable>
+      </View>
     </View>
   );
-
-  if (Platform.OS === 'ios') {
-    return (
-      <InputAccessoryView nativeID={SESSION_KEYBOARD_ACCESSORY_ID}>
-        {accessoryBar}
-      </InputAccessoryView>
-    );
-  }
-
-  if (Platform.OS === 'android' && focusedInput && androidKeyboardVisible) {
-    return <View style={styles.androidDock}>{accessoryBar}</View>;
-  }
-
-  return null;
 }
 
 const styles = StyleSheet.create({
-  androidDock: {
+  anchoredDock: {
     position: 'absolute',
     left: 0,
     right: 0,
-    bottom: 0,
-    zIndex: 70,
+    zIndex: 90,
+    elevation: 20,
   },
   barContainer: {
     width: '100%',
-    minHeight: 56,
+    height: SESSION_KEYBOARD_BAR_HEIGHT,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 6,
     paddingHorizontal: spacing.sm,
-    paddingVertical: 6,
+    paddingVertical: 2,
     borderTopWidth: StyleSheet.hairlineWidth,
   },
   stepButton: {
-    minHeight: touchTargets.min,
+    height: touchTargets.min,
     minWidth: 48,
     paddingHorizontal: 8,
     borderRadius: radii.input,
@@ -630,7 +624,7 @@ const styles = StyleSheet.create({
   },
   utilityButton: {
     flex: 1,
-    minHeight: touchTargets.min,
+    height: touchTargets.min,
     minWidth: touchTargets.min,
     paddingHorizontal: 8,
     borderRadius: radii.input,
@@ -645,17 +639,20 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   rirButton: {
-    minHeight: touchTargets.min,
-    minWidth: 50,
-    paddingHorizontal: 10,
+    height: touchTargets.min,
+    minWidth: 58,
+    paddingHorizontal: 14,
     borderRadius: radii.input,
     ...continuousCurve,
     borderWidth: 0.75,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  barSpacer: {
+    flex: 1,
+  },
   doneButton: {
-    minHeight: touchTargets.min,
+    height: touchTargets.min,
     minWidth: 66,
     paddingHorizontal: 14,
     borderRadius: radii.pill,

@@ -11,7 +11,7 @@ import {
   type WeightCascadeCandidateSet,
 } from '@/domain/validation';
 
-describe('Blocco R7A — Note multiple esercizio (max 3, max 120 caratteri)', () => {
+describe('Blocco R7A/R13 — Note multiple esercizio (max 5)', () => {
   it('restituisce array vuoto per valori null, undefined o vuoti', () => {
     expect(parseExerciseNotes(null)).toEqual([]);
     expect(parseExerciseNotes(undefined)).toEqual([]);
@@ -30,33 +30,40 @@ describe('Blocco R7A — Note multiple esercizio (max 3, max 120 caratteri)', ()
     ]);
   });
 
-  it('serializza e deserializza correttamente fino a 3 note in JSON array', () => {
-    const notes = ['Foro panca 3', 'Fermo 1s al petto', 'Presa media'];
+  it('serializza e deserializza correttamente fino a 5 note in JSON array', () => {
+    const notes = [
+      'Foro panca 3',
+      'Fermo 1s al petto',
+      'Presa media',
+      'Scapole addotte',
+      'Piedi stabili',
+    ];
     const serialized = serializeExerciseNotes(notes);
     expect(serialized).toBe(JSON.stringify(notes));
     expect(parseExerciseNotes(serialized)).toEqual(notes);
   });
 
-  it('applica il limite rigido di massimo 3 note in parse, serialize e normalize', () => {
-    expect(MAX_EXERCISE_NOTES).toBe(3);
+  it('applica il limite rigido di massimo 5 note in parse, serialize e normalize', () => {
+    expect(MAX_EXERCISE_NOTES).toBe(5);
 
-    const fiveNotes = ['Nota 1', 'Nota 2', 'Nota 3', 'Nota 4', 'Nota 5'];
-    const serialized = serializeExerciseNotes(fiveNotes);
-    expect(parseExerciseNotes(serialized)).toEqual([
+    const sevenNotes = [
       'Nota 1',
       'Nota 2',
       'Nota 3',
-    ]);
+      'Nota 4',
+      'Nota 5',
+      'Nota 6',
+      'Nota 7',
+    ];
+    const expectedFive = ['Nota 1', 'Nota 2', 'Nota 3', 'Nota 4', 'Nota 5'];
+    const serialized = serializeExerciseNotes(sevenNotes);
+    expect(parseExerciseNotes(serialized)).toEqual(expectedFive);
 
-    const rawFiveJson = JSON.stringify(fiveNotes);
-    expect(parseExerciseNotes(rawFiveJson)).toEqual([
-      'Nota 1',
-      'Nota 2',
-      'Nota 3',
-    ]);
+    const rawSevenJson = JSON.stringify(sevenNotes);
+    expect(parseExerciseNotes(rawSevenJson)).toEqual(expectedFive);
     expect(
-      parseExerciseNotes(normalizeExerciseNotesForStorage(fiveNotes)),
-    ).toEqual(['Nota 1', 'Nota 2', 'Nota 3']);
+      parseExerciseNotes(normalizeExerciseNotesForStorage(sevenNotes)),
+    ).toEqual(expectedFive);
   });
 
   it('tronca le singole note oltre il limite di 120 caratteri e filtra voci vuote', () => {

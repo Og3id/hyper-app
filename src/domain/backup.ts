@@ -1,4 +1,11 @@
 import {
+  DEFAULT_AVAILABLE_PLATES_KG,
+  DEFAULT_AVAILABLE_PLATES_LB,
+  DEFAULT_BARBELL_TARE_KG,
+  DEFAULT_BARBELL_TARE_LB,
+  migrateLegacyPlateSettings,
+} from '@/domain/plates';
+import {
   extractSubMusclesFromLegacy,
   normalizeEquipmentKey,
   normalizeMuscleKey,
@@ -230,6 +237,166 @@ function parseBackupStringArray(raw: string | undefined): string[] {
   } catch {
     return [];
   }
+}
+
+function parseNumberArraySetting(valueJson: string | undefined): number[] | undefined {
+  if (valueJson === undefined) {
+    return undefined;
+  }
+  try {
+    const parsed: unknown = JSON.parse(valueJson);
+    if (Array.isArray(parsed)) {
+      return parsed.filter(
+        (item): item is number => typeof item === 'number' && Number.isFinite(item),
+      );
+    }
+    return undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function parseNumberSetting(valueJson: string | undefined): number | undefined {
+  if (valueJson === undefined) {
+    return undefined;
+  }
+  try {
+    const parsed: unknown = JSON.parse(valueJson);
+    return typeof parsed === 'number' && Number.isFinite(parsed)
+      ? parsed
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Ensures exported `app_settings` rows always include both `kg` and `lb` plate/tare
+ * profiles (falling back to defaults if any key was never explicitly written).
+ */
+export function ensurePlateSettingsInBackupRows(
+  rows: readonly BackupAppSettingRow[],
+  fallbackTimestampMs: number,
+): BackupAppSettingRow[] {
+  const result = [...rows];
+  const existingKeys = new Set(rows.map((r) => r.key));
+
+  const requiredDefaults: readonly [string, unknown][] = [
+    ['available_plates_kg', DEFAULT_AVAILABLE_PLATES_KG],
+    ['available_plates_lb', DEFAULT_AVAILABLE_PLATES_LB],
+    ['barbell_tare_kg', DEFAULT_BARBELL_TARE_KG],
+    ['barbell_tare_lb', DEFAULT_BARBELL_TARE_LB],
+  ];
+
+  for (const [key, defaultValue] of requiredDefaults) {
+    if (!existingKeys.has(key)) {
+      result.push({
+        key,
+        value_json: JSON.stringify(defaultValue),
+        updated_at_ms: fallbackTimestampMs,
+      });
+    }
+  }
+
+  return result.sort((a, b) => a.key.localeCompare(b.key));
+}
+
+/**
+ * Retrocompatibly normalizes `app_settings` rows from imported backups so legacy
+ * single-key backups (`available_plates_kg` / `barbell_tare_kg` only) are upgraded
+ * cleanly into separate `kg` and `lb` profiles without losing user customizations,
+ * while modern backups with both keys are preserved verbatim.
+ */
+export function normalizeBackupAppSettings(
+  rows: readonly BackupAppSettingRow[],
+): BackupAppSettingRow[] {
+  if (rows.length === 0) {
+    return [];
+  }
+
+  const byKey = new Map<string, BackupAppSettingRow>();
+  for (const row of rows) {
+    byKey.set(row.key, row);
+  }
+
+  const hasAnyPlateOrUnitKey =
+    byKey.has('weight_unit') ||
+    byKey.has('available_plates_kg') ||
+    byKey.has('available_plates_lb') ||
+    byKey.has('barbell_tare_kg') ||
+    byKey.has('barbell_tare_lb');
+
+  if (!hasAnyPlateOrUnitKey) {
+    return [...rows];
+  }
+
+  const unitRow = byKey.get('weight_unit');
+  let weightUnit: 'kg' | 'lb' = 'kg';
+  if (unitRow) {
+    try {
+      weightUnit = JSON.parse(unitRow.value_json) === 'lb' ? 'lb' : 'kg';
+    } catch {
+      weightUnit = 'kg';
+    }
+  }
+
+  const legacyAvailablePlatesKg = parseNumberArraySetting(
+    byKey.get('available_plates_kg')?.value_json,
+  );
+  const existingAvailablePlatesLb = parseNumberArraySetting(
+    byKey.get('available_plates_lb')?.value_json,
+  );
+  const legacyBarbellTareKg = parseNumberSetting(
+    byKey.get('barbell_tare_kg')?.value_json,
+  );
+  const existingBarbellTareLb = parseNumberSetting(
+    byKey.get('barbell_tare_lb')?.value_json,
+  );
+
+  const migrated = migrateLegacyPlateSettings({
+    weightUnit,
+    legacyAvailablePlatesKg,
+    legacyBarbellTareKg,
+    existingAvailablePlatesLb,
+    existingBarbellTareLb,
+  });
+
+  const referenceTs =
+    byKey.get('available_plates_kg')?.updated_at_ms ??
+    byKey.get('weight_unit')?.updated_at_ms ??
+    rows[0].updated_at_ms;
+
+  const upsertRow = (key: string, value: unknown) => {
+    const prev = byKey.get(key);
+    byKey.set(key, {
+      key,
+      value_json: JSON.stringify(value),
+      updated_at_ms: prev?.updated_at_ms ?? referenceTs,
+    });
+  };
+
+  if (byKey.has('available_plates_kg') || migrated.migratedFromLegacyLb) {
+    upsertRow('available_plates_kg', migrated.availablePlatesKg);
+  }
+  if (
+    byKey.has('available_plates_lb') ||
+    byKey.has('available_plates_kg') ||
+    migrated.migratedFromLegacyLb
+  ) {
+    upsertRow('available_plates_lb', migrated.availablePlatesLb);
+  }
+  if (byKey.has('barbell_tare_kg') || migrated.migratedFromLegacyLb) {
+    upsertRow('barbell_tare_kg', migrated.barbellTareKg);
+  }
+  if (
+    byKey.has('barbell_tare_lb') ||
+    byKey.has('barbell_tare_kg') ||
+    migrated.migratedFromLegacyLb
+  ) {
+    upsertRow('barbell_tare_lb', migrated.barbellTareLb);
+  }
+
+  return Array.from(byKey.values());
 }
 
 /**
@@ -813,13 +980,15 @@ export function validateBackupPayload(raw: unknown): BackupValidationResult {
     return { ok: false, error: measurementIds };
   }
 
+  const normalizedAppSettings = normalizeBackupAppSettings(appSettings);
+
   const payload: HyperBackupPayload = {
     format: BACKUP_FORMAT,
     schemaVersion: BACKUP_SCHEMA_VERSION,
     exportedAt: raw.exportedAt,
     appVersion,
     data: {
-      app_settings: appSettings,
+      app_settings: normalizedAppSettings,
       custom_exercises: customExercises,
       ...(exercisePinnedNotes.length > 0
         ? { exercise_pinned_notes: exercisePinnedNotes }

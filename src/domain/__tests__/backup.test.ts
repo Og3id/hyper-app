@@ -3,11 +3,19 @@ import { describe, expect, it } from 'vitest';
 import {
   BACKUP_FORMAT,
   BACKUP_SCHEMA_VERSION,
+  ensurePlateSettingsInBackupRows,
   escapeCsvField,
   generateHistoryCsv,
   validateBackupPayload,
   type HyperBackupPayload,
 } from '../backup';
+import {
+  DEFAULT_AVAILABLE_PLATES_KG,
+  DEFAULT_AVAILABLE_PLATES_LB,
+  DEFAULT_BARBELL_TARE_KG,
+  DEFAULT_BARBELL_TARE_LB,
+} from '../plates';
+import { lbToKg } from '../units';
 
 function createValidBackupPayload(): HyperBackupPayload {
   return {
@@ -310,6 +318,127 @@ describe('validateBackupPayload', () => {
       expect(res.payload.data.workout_sessions[0].template_id).toBeNull();
       expect(res.payload.data.workout_sessions[0].template_day_id).toBeNull();
     }
+  });
+
+  it('exports and restores both kg and lb plate inventories & barbell tares without data loss', () => {
+    const exportedRows = ensurePlateSettingsInBackupRows(
+      [
+        {
+          key: 'weight_unit',
+          value_json: '"kg"',
+          updated_at_ms: 1700000000000,
+        },
+        {
+          key: 'available_plates_kg',
+          value_json: JSON.stringify([20, 15, 10, 5, 2.5]),
+          updated_at_ms: 1700000000000,
+        },
+        {
+          key: 'available_plates_lb',
+          value_json: JSON.stringify([45, 25, 10, 5]),
+          updated_at_ms: 1700000000000,
+        },
+        {
+          key: 'barbell_tare_kg',
+          value_json: '15',
+          updated_at_ms: 1700000000000,
+        },
+        {
+          key: 'barbell_tare_lb',
+          value_json: '35',
+          updated_at_ms: 1700000000000,
+        },
+      ],
+      1700000000000,
+    );
+
+    const base = createValidBackupPayload();
+    const res = validateBackupPayload({
+      ...base,
+      data: {
+        ...base.data,
+        app_settings: exportedRows,
+      },
+    });
+    expect(res.ok).toBe(true);
+    if (!res.ok) {
+      return;
+    }
+
+    const byKey = new Map(
+      res.payload.data.app_settings.map((row) => [row.key, JSON.parse(row.value_json)]),
+    );
+    expect(byKey.get('available_plates_kg')).toEqual([20, 15, 10, 5, 2.5]);
+    expect(byKey.get('available_plates_lb')).toEqual([45, 25, 10, 5]);
+    expect(byKey.get('barbell_tare_kg')).toBe(15);
+    expect(byKey.get('barbell_tare_lb')).toBe(35);
+  });
+
+  it('fills default plate keys on export when absent and migrates legacy lb/kg backups backward-compatibly on import', () => {
+    const exportedWithDefaults = ensurePlateSettingsInBackupRows(
+      [
+        {
+          key: 'weight_unit',
+          value_json: '"kg"',
+          updated_at_ms: 1700000000000,
+        },
+      ],
+      1700000000123,
+    );
+    const exportedMap = new Map(
+      exportedWithDefaults.map((row) => [row.key, JSON.parse(row.value_json)]),
+    );
+    expect(exportedMap.get('available_plates_kg')).toEqual([
+      ...DEFAULT_AVAILABLE_PLATES_KG,
+    ]);
+    expect(exportedMap.get('available_plates_lb')).toEqual([
+      ...DEFAULT_AVAILABLE_PLATES_LB,
+    ]);
+    expect(exportedMap.get('barbell_tare_kg')).toBe(DEFAULT_BARBELL_TARE_KG);
+    expect(exportedMap.get('barbell_tare_lb')).toBe(DEFAULT_BARBELL_TARE_LB);
+
+    // Legacy backup saved while user was in lb mode (plates stored as kg equivalents, no _lb keys)
+    const base = createValidBackupPayload();
+    const legacyLbImport = validateBackupPayload({
+      ...base,
+      data: {
+        ...base.data,
+        app_settings: [
+          {
+            key: 'weight_unit',
+            value_json: '"lb"',
+            updated_at_ms: 1700000000000,
+          },
+          {
+            key: 'available_plates_kg',
+            value_json: JSON.stringify([45, 25, 10].map((lb) => lbToKg(lb, 2))),
+            updated_at_ms: 1700000000000,
+          },
+          {
+            key: 'barbell_tare_kg',
+            value_json: JSON.stringify(lbToKg(35, 2)),
+            updated_at_ms: 1700000000000,
+          },
+        ],
+      },
+    });
+
+    expect(legacyLbImport.ok).toBe(true);
+    if (!legacyLbImport.ok) {
+      return;
+    }
+    const importedMap = new Map(
+      legacyLbImport.payload.data.app_settings.map((row) => [
+        row.key,
+        JSON.parse(row.value_json),
+      ]),
+    );
+    expect(importedMap.get('available_plates_lb')).toEqual([45, 25, 10]);
+    expect(importedMap.get('barbell_tare_lb')).toBe(35);
+    expect(importedMap.get('available_plates_kg')).toEqual([
+      ...DEFAULT_AVAILABLE_PLATES_KG,
+    ]);
+    expect(importedMap.get('barbell_tare_kg')).toBe(DEFAULT_BARBELL_TARE_KG);
   });
 });
 

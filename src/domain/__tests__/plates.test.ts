@@ -2,8 +2,17 @@ import { describe, expect, it } from 'vitest';
 
 import {
   DEFAULT_AVAILABLE_PLATES_KG,
+  DEFAULT_AVAILABLE_PLATES_LB,
+  DEFAULT_BARBELL_TARE_KG,
+  DEFAULT_BARBELL_TARE_LB,
   calculateBarbellPlates,
+  getBarbellTareForUnit,
+  getPlatesForUnit,
+  migrateLegacyPlateSettings,
+  setBarbellTareForUnit,
+  togglePlateForUnit,
 } from '../plates';
+import { lbToKg } from '../units';
 
 describe('plates calculator', () => {
   it('calculates 100 kg on a 20 kg barbell accurately with standard plates', () => {
@@ -81,5 +90,103 @@ describe('plates calculator', () => {
       { weightKg: 25, count: 1 },
       { weightKg: 15, count: 1 },
     ]);
+  });
+
+  it('calculates imperial 225 lb on a 45 lb barbell directly using lb plate inventory', () => {
+    const result = calculateBarbellPlates(
+      225,
+      DEFAULT_BARBELL_TARE_LB,
+      DEFAULT_AVAILABLE_PLATES_LB,
+    );
+    expect(result.isExact).toBe(true);
+    expect(result.perSideWeightKg).toBe(90);
+    expect(result.achievableWeightKg).toBe(225);
+    expect(result.platesPerSide).toEqual([{ weightKg: 45, count: 2 }]);
+  });
+});
+
+describe('plates per-unit persistence & kg <-> lb switching (R13)', () => {
+  it('preserves customized kg and lb plate inventories & barbell tares across kg -> lb -> kg switches', () => {
+    let inventory = {
+      kg: [...DEFAULT_AVAILABLE_PLATES_KG],
+      lb: [...DEFAULT_AVAILABLE_PLATES_LB],
+    };
+    let tares = {
+      kg: DEFAULT_BARBELL_TARE_KG,
+      lb: DEFAULT_BARBELL_TARE_LB,
+    };
+
+    // Customize KG profile: remove 25 kg & 1.25 kg, add 0.5 kg, set tare 15 kg
+    inventory = togglePlateForUnit(inventory, 'kg', 25);
+    inventory = togglePlateForUnit(inventory, 'kg', 1.25);
+    inventory = togglePlateForUnit(inventory, 'kg', 0.5);
+    tares = setBarbellTareForUnit(tares, 'kg', 15);
+
+    expect(getPlatesForUnit(inventory, 'kg')).toEqual([20, 15, 10, 5, 2.5, 0.5]);
+    expect(getBarbellTareForUnit(tares, 'kg')).toBe(15);
+
+    // Switch to LB: default imperial plates and tare are intact
+    expect(getPlatesForUnit(inventory, 'lb')).toEqual([45, 35, 25, 10, 5, 2.5]);
+    expect(getBarbellTareForUnit(tares, 'lb')).toBe(45);
+
+    // Customize LB profile: remove 35 lb & 2.5 lb, set tare 35 lb
+    inventory = togglePlateForUnit(inventory, 'lb', 35);
+    inventory = togglePlateForUnit(inventory, 'lb', 2.5);
+    tares = setBarbellTareForUnit(tares, 'lb', 35);
+
+    expect(getPlatesForUnit(inventory, 'lb')).toEqual([45, 25, 10, 5]);
+    expect(getBarbellTareForUnit(tares, 'lb')).toBe(35);
+
+    // Switch back to KG -> LB -> KG: zero loss on either profile
+    expect(getPlatesForUnit(inventory, 'kg')).toEqual([20, 15, 10, 5, 2.5, 0.5]);
+    expect(getBarbellTareForUnit(tares, 'kg')).toBe(15);
+    expect(getPlatesForUnit(inventory, 'lb')).toEqual([45, 25, 10, 5]);
+    expect(getBarbellTareForUnit(tares, 'lb')).toBe(35);
+  });
+
+  it('migrates legacy single-key kg settings without losing customizations and initializes lb defaults', () => {
+    const migrated = migrateLegacyPlateSettings({
+      weightUnit: 'kg',
+      legacyAvailablePlatesKg: [20, 10, 5, 2.5],
+      legacyBarbellTareKg: 15,
+    });
+
+    expect(migrated.migratedFromLegacyLb).toBe(false);
+    expect(migrated.availablePlatesKg).toEqual([20, 10, 5, 2.5]);
+    expect(migrated.barbellTareKg).toBe(15);
+    expect(migrated.availablePlatesLb).toEqual([...DEFAULT_AVAILABLE_PLATES_LB]);
+    expect(migrated.barbellTareLb).toBe(DEFAULT_BARBELL_TARE_LB);
+  });
+
+  it('migrates legacy lb settings stored in kg columns cleanly into lb profile and stays idempotent', () => {
+    const legacyLbPlatesAsKg = [45, 25, 10, 5].map((lb) => lbToKg(lb, 2));
+    const legacyLbTareAsKg = lbToKg(35, 2);
+
+    const firstPass = migrateLegacyPlateSettings({
+      weightUnit: 'lb',
+      legacyAvailablePlatesKg: legacyLbPlatesAsKg,
+      legacyBarbellTareKg: legacyLbTareAsKg,
+    });
+
+    expect(firstPass.migratedFromLegacyLb).toBe(true);
+    expect(firstPass.availablePlatesLb).toEqual([45, 25, 10, 5]);
+    expect(firstPass.barbellTareLb).toBe(35);
+    expect(firstPass.availablePlatesKg).toEqual([...DEFAULT_AVAILABLE_PLATES_KG]);
+    expect(firstPass.barbellTareKg).toBe(DEFAULT_BARBELL_TARE_KG);
+
+    // Re-running migration when lb keys already exist is strictly idempotent
+    const secondPass = migrateLegacyPlateSettings({
+      weightUnit: 'lb',
+      legacyAvailablePlatesKg: [20, 10, 5],
+      legacyBarbellTareKg: 15,
+      existingAvailablePlatesLb: firstPass.availablePlatesLb,
+      existingBarbellTareLb: firstPass.barbellTareLb,
+    });
+
+    expect(secondPass.migratedFromLegacyLb).toBe(false);
+    expect(secondPass.availablePlatesKg).toEqual([20, 10, 5]);
+    expect(secondPass.barbellTareKg).toBe(15);
+    expect(secondPass.availablePlatesLb).toEqual([45, 25, 10, 5]);
+    expect(secondPass.barbellTareLb).toBe(35);
   });
 });

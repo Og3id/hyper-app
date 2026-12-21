@@ -6,6 +6,7 @@ import {
   validateBackupPayload,
 } from '@/domain/backup';
 import {
+  DEFAULT_EXERCISE_NOTE_SCOPE,
   MAX_EXERCISE_NOTES,
   MAX_EXERCISE_NOTE_LENGTH,
   addScopedNote,
@@ -56,38 +57,60 @@ describe('exerciseNotes — backward-compatible parsing & serialization', () => 
   });
 });
 
-describe('exerciseNotes — max 3 notes & maxLength 120 limits', () => {
-  it('enforces a global cap of 3 editable notes across pinned + template + session', () => {
+describe('exerciseNotes — max 5 notes, default Nota fissa & maxLength limits', () => {
+  it('enforces a global cap of 5 editable notes across pinned + template + session', () => {
+    expect(MAX_EXERCISE_NOTES).toBe(5);
+
     const combined = buildScopedExerciseNotes({
       pinnedNotes: JSON.stringify(['P1', 'P2']),
-      templateNotes: 'T1',
-      sessionNotes: 'S1',
+      templateNotes: JSON.stringify(['T1', 'T2']),
+      sessionNotes: JSON.stringify(['S1', 'S2']),
       allowTemplateScope: true,
     });
 
-    expect(combined).toHaveLength(MAX_EXERCISE_NOTES);
+    expect(combined).toHaveLength(5);
     expect(combined.map((n) => `${n.scope}:${n.text}`)).toEqual([
       'pinned:P1',
       'pinned:P2',
       'template:T1',
+      'template:T2',
+      'session:S1',
     ]);
     expect(canAddScopedNote(combined)).toBe(false);
 
     const addAttempt = addScopedNote(combined, {
       id: 'extra',
-      text: 'S2',
-      scope: 'session',
+      text: 'S3',
     });
     expect(addAttempt.added).toBe(false);
     expect(addAttempt.reason).toBe('limit_reached');
-    expect(addAttempt.notes).toHaveLength(MAX_EXERCISE_NOTES);
+    expect(addAttempt.notes).toHaveLength(5);
   });
 
-  it('clamps note length to MAX_EXERCISE_NOTE_LENGTH (120 chars) on add, edit, and storage split', () => {
+  it('defaults newly created notes to pinned (Nota fissa) and allows up to 5 notes', () => {
+    expect(DEFAULT_EXERCISE_NOTE_SCOPE).toBe('pinned');
+
+    let notes = buildScopedExerciseNotes({});
+    for (let i = 1; i <= 5; i += 1) {
+      expect(canAddScopedNote(notes)).toBe(true);
+      const res = addScopedNote(notes, { id: `n-${i}`, text: `Nota ${i}` });
+      expect(res.added).toBe(true);
+      notes = res.notes;
+    }
+    expect(notes).toHaveLength(5);
+    expect(notes.every((n) => n.scope === 'pinned')).toBe(true);
+    expect(canAddScopedNote(notes)).toBe(false);
+
+    const sixth = addScopedNote(notes, { id: 'n-6', text: 'Nota 6' });
+    expect(sixth.added).toBe(false);
+    expect(sixth.reason).toBe('limit_reached');
+  });
+
+  it('clamps note length to MAX_EXERCISE_NOTE_LENGTH on add, edit, and storage split', () => {
     const overlong = 'A'.repeat(160);
     const created = addScopedNote([], { id: 'n1', text: overlong });
     expect(created.added).toBe(true);
-    expect(created.notes[0].scope).toBe('session');
+    expect(created.notes[0].scope).toBe('pinned');
     expect(created.notes[0].text).toHaveLength(MAX_EXERCISE_NOTE_LENGTH);
 
     const updated = updateScopedNoteText(created.notes, 'n1', 'B'.repeat(180));
@@ -96,8 +119,8 @@ describe('exerciseNotes — max 3 notes & maxLength 120 limits', () => {
     const split = splitScopedNotesForStorage(updated, {
       allowTemplateScope: true,
     });
-    expect(split.sessionNotes).toHaveLength(MAX_EXERCISE_NOTE_LENGTH);
-    expect(split.pinnedNotes).toBeNull();
+    expect(split.pinnedNotes).toHaveLength(MAX_EXERCISE_NOTE_LENGTH);
+    expect(split.sessionNotes).toBeNull();
     expect(split.templateNotes).toBeNull();
   });
 });

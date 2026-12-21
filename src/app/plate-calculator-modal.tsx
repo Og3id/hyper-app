@@ -19,8 +19,20 @@ import { LiquidGlassButton } from '@/components/ui/LiquidGlassButton';
 import { MonoText } from '@/components/ui/MonoText';
 import { ScreenBackground } from '@/components/ui/ScreenBackground';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
-import { calculateBarbellPlates } from '@/domain/plates';
-import { roundClean } from '@/domain/units';
+import {
+  calculateBarbellPlates,
+  getBarbellTareForUnit,
+  getBarbellTarePresetsForUnit,
+  getCatalogPlatesForUnit,
+  getPlatesForUnit,
+} from '@/domain/plates';
+import {
+  kgToLb,
+  lbToKg,
+  resolveExerciseWeightUnit,
+  roundClean,
+  type WeightUnit,
+} from '@/domain/units';
 import { useActiveSessionStore } from '@/store/activeSessionStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useAppTheme } from '@/store/themeStore';
@@ -34,9 +46,6 @@ import {
 } from '@/theme/tokens';
 import type { SessionExerciseItem, SessionSet } from '@/types/domain';
 
-const TARE_OPTIONS_KG: readonly number[] = [20, 15, 10, 0];
-const CATALOG_PLATES_KG: readonly number[] = [25, 20, 15, 10, 5, 2.5, 1.25, 0.5];
-
 interface PlateVisualSpec {
   readonly height: number;
   readonly width: number;
@@ -44,20 +53,25 @@ interface PlateVisualSpec {
   readonly textColor: string;
 }
 
-function getPlateVisualSpec(weightKg: number, isDark: boolean): PlateVisualSpec {
-  if (weightKg >= 25) {
+function getPlateVisualSpec(
+  weightValue: number,
+  unit: WeightUnit,
+  isDark: boolean,
+): PlateVisualSpec {
+  const approxKg = unit === 'lb' ? lbToKg(weightValue, 2) : weightValue;
+  if (approxKg >= 24) {
     return { height: 96, width: 24, color: '#EF4444', textColor: '#FFFFFF' };
   }
-  if (weightKg >= 20) {
+  if (approxKg >= 19) {
     return { height: 90, width: 22, color: '#3B82F6', textColor: '#FFFFFF' };
   }
-  if (weightKg >= 15) {
+  if (approxKg >= 14) {
     return { height: 80, width: 20, color: '#EAB308', textColor: '#09090B' };
   }
-  if (weightKg >= 10) {
+  if (approxKg >= 9.5) {
     return { height: 70, width: 18, color: '#22C55E', textColor: '#09090B' };
   }
-  if (weightKg >= 5) {
+  if (approxKg >= 4.2) {
     return {
       height: 56,
       width: 16,
@@ -65,10 +79,10 @@ function getPlateVisualSpec(weightKg: number, isDark: boolean): PlateVisualSpec 
       textColor: isDark ? '#09090B' : '#FFFFFF',
     };
   }
-  if (weightKg >= 2.5) {
+  if (approxKg >= 2.0) {
     return { height: 46, width: 14, color: '#A855F7', textColor: '#FFFFFF' };
   }
-  if (weightKg >= 1.25) {
+  if (approxKg >= 1.0) {
     return { height: 38, width: 12, color: '#2DD4BF', textColor: '#09090B' };
   }
   return { height: 32, width: 11, color: '#94A3B8', textColor: '#09090B' };
@@ -104,13 +118,21 @@ function resolveTargetSet(
   return { set: targetSet, label };
 }
 
-function resolveInitialTargetWeightKg(
+function resolveInitialTargetWeightDisplay(
   exerciseItem: SessionExerciseItem | undefined,
   targetSet: SessionSet | undefined,
-  fallbackTareKg: number,
+  unit: WeightUnit,
+  fallbackTareDisplay: number,
 ): number {
-  if (targetSet?.weightKg !== null && targetSet?.weightKg !== undefined && targetSet.weightKg > 0) {
-    return roundClean(targetSet.weightKg, 2);
+  const toDisplay = (kg: number): number =>
+    unit === 'lb' ? kgToLb(kg, 1) : roundClean(kg, 2);
+
+  if (
+    targetSet?.weightKg !== null &&
+    targetSet?.weightKg !== undefined &&
+    targetSet.weightKg > 0
+  ) {
+    return toDisplay(targetSet.weightKg);
   }
   if (exerciseItem) {
     const anyFilled =
@@ -121,16 +143,18 @@ function resolveInitialTargetWeightKg(
         .reverse()
         .find((s) => s.weightKg !== null && s.weightKg > 0);
     if (anyFilled?.weightKg) {
-      return roundClean(anyFilled.weightKg, 2);
+      return toDisplay(anyFilled.weightKg);
     }
     const prevFilled = exerciseItem.previousSets.find(
       (p) => p.setType !== 'W' && p.weightKg !== null && p.weightKg > 0,
     );
     if (prevFilled?.weightKg) {
-      return roundClean(prevFilled.weightKg, 2);
+      return toDisplay(prevFilled.weightKg);
     }
   }
-  return Math.max(60, fallbackTareKg + 40);
+  return unit === 'lb'
+    ? Math.max(135, fallbackTareDisplay + 90)
+    : Math.max(60, fallbackTareDisplay + 40);
 }
 
 function triggerLightHaptic(): void {
@@ -162,50 +186,86 @@ export default function PlateCalculatorModal() {
     params.setId,
   );
 
+  const globalWeightUnit = useSettingsStore(
+    (state) => state.settings.weight_unit,
+  );
   const barbellTareKg = useSettingsStore(
     (state) => state.settings.barbell_tare_kg,
+  );
+  const barbellTareLb = useSettingsStore(
+    (state) => state.settings.barbell_tare_lb,
   );
   const availablePlatesKg = useSettingsStore(
     (state) => state.settings.available_plates_kg,
   );
-  const setBarbellTareKg = useSettingsStore((state) => state.setBarbellTareKg);
-  const toggleAvailablePlateKg = useSettingsStore(
-    (state) => state.toggleAvailablePlateKg,
+  const availablePlatesLb = useSettingsStore(
+    (state) => state.settings.available_plates_lb,
   );
+  const setBarbellTareForUnit = useSettingsStore(
+    (state) => state.setBarbellTareForUnit,
+  );
+  const toggleAvailablePlateForUnit = useSettingsStore(
+    (state) => state.toggleAvailablePlateForUnit,
+  );
+
+  const activeUnit: WeightUnit = exerciseItem
+    ? resolveExerciseWeightUnit(
+        exerciseItem.weightUnitOverride,
+        globalWeightUnit,
+      )
+    : globalWeightUnit;
+  const activeUnitUpper = activeUnit.toUpperCase();
+  const stepDelta = activeUnit === 'lb' ? 5 : 2.5;
+
+  const activeTare = getBarbellTareForUnit(
+    { kg: barbellTareKg, lb: barbellTareLb },
+    activeUnit,
+  );
+  const activePlates = getPlatesForUnit(
+    { kg: availablePlatesKg, lb: availablePlatesLb },
+    activeUnit,
+  );
+  const tareOptions = getBarbellTarePresetsForUnit(activeUnit);
+  const catalogPlates = getCatalogPlatesForUnit(activeUnit);
 
   const [targetWeightText, setTargetWeightText] = useState<string>(() =>
     String(
-      resolveInitialTargetWeightKg(exerciseItem, targetSet, barbellTareKg),
+      resolveInitialTargetWeightDisplay(
+        exerciseItem,
+        targetSet,
+        activeUnit,
+        activeTare,
+      ),
     ),
   );
 
   const parsedTarget = Number(targetWeightText.trim().replace(',', '.'));
-  const safeTargetWeightKg =
+  const safeTargetWeight =
     Number.isFinite(parsedTarget) && parsedTarget >= 0 ? parsedTarget : 0;
 
   const result = calculateBarbellPlates(
-    safeTargetWeightKg,
-    barbellTareKg,
-    availablePlatesKg,
+    safeTargetWeight,
+    activeTare,
+    activePlates,
   );
 
   const allPlateChips = Array.from(
-    new Set([...CATALOG_PLATES_KG, ...availablePlatesKg]),
+    new Set([...catalogPlates, ...activePlates]),
   ).sort((a, b) => b - a);
 
   const handleSelectTare = (tare: number) => {
     triggerLightHaptic();
-    setBarbellTareKg(tare);
+    setBarbellTareForUnit(activeUnit, tare);
   };
 
-  const handleTogglePlate = (plateKg: number) => {
+  const handleTogglePlate = (plateValue: number) => {
     triggerLightHaptic();
-    toggleAvailablePlateKg(plateKg);
+    toggleAvailablePlateForUnit(activeUnit, plateValue);
   };
 
-  const handleStepTarget = (deltaKg: number) => {
+  const handleStepTarget = (delta: number) => {
     triggerLightHaptic();
-    const next = Math.max(0, roundClean(safeTargetWeightKg + deltaKg, 2));
+    const next = Math.max(0, roundClean(safeTargetWeight + delta, 2));
     setTargetWeightText(String(next));
   };
 
@@ -215,9 +275,13 @@ export default function PlateCalculatorModal() {
       return;
     }
     Keyboard.dismiss();
-    const weightToApply = result.achievableWeightKg;
+    const achievableDisplay = result.achievableWeightKg;
+    const weightKgToApply =
+      activeUnit === 'lb'
+        ? lbToKg(achievableDisplay, 2)
+        : achievableDisplay;
     updateSetFields(exerciseItem.id, targetSet.id, {
-      weightKg: weightToApply,
+      weightKg: weightKgToApply,
     });
     if (Platform.OS !== 'web') {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
@@ -225,7 +289,7 @@ export default function PlateCalculatorModal() {
       );
     }
     showToast({
-      title: `${weightToApply} kg applicati`,
+      title: `${achievableDisplay} ${activeUnit} applicati`,
       subtitle: targetSetLabel
         ? `${exerciseItem.exercise.name} · ${targetSetLabel}`
         : exerciseItem.exercise.name,
@@ -300,14 +364,14 @@ export default function PlateCalculatorModal() {
           {/* Target Load Card */}
           <SurfaceCard contentStyle={styles.cardSection}>
             <Text style={[typography.micro, { color: theme.text.secondary }]}>
-              CARICO TARGET TOTALE (KG)
+              {`CARICO TARGET TOTALE (${activeUnitUpper})`}
             </Text>
 
             <View style={styles.targetInputRow}>
               <Pressable
-                onPress={() => handleStepTarget(-2.5)}
+                onPress={() => handleStepTarget(-stepDelta)}
                 accessibilityRole="button"
-                accessibilityLabel="Riduci carico target di 2.5 kg"
+                accessibilityLabel={`Riduci carico target di ${stepDelta} ${activeUnit}`}
                 style={({ pressed }) => [
                   styles.stepCircleBtn,
                   {
@@ -318,7 +382,7 @@ export default function PlateCalculatorModal() {
                 ]}
               >
                 <MonoText variant="caption" color={theme.text.primary}>
-                  -2.5
+                  {`-${stepDelta}`}
                 </MonoText>
               </Pressable>
 
@@ -339,18 +403,22 @@ export default function PlateCalculatorModal() {
                   selectTextOnFocus
                   placeholder="0"
                   placeholderTextColor={theme.text.muted}
-                  accessibilityLabel="Carico target in chilogrammi"
+                  accessibilityLabel={
+                    activeUnit === 'lb'
+                      ? 'Carico target in libbre'
+                      : 'Carico target in chilogrammi'
+                  }
                   style={[styles.targetInput, { color: theme.text.primary }]}
                 />
                 <MonoText variant="body" color={theme.text.secondary}>
-                  kg
+                  {activeUnit}
                 </MonoText>
               </View>
 
               <Pressable
-                onPress={() => handleStepTarget(2.5)}
+                onPress={() => handleStepTarget(stepDelta)}
                 accessibilityRole="button"
-                accessibilityLabel="Aumenta carico target di 2.5 kg"
+                accessibilityLabel={`Aumenta carico target di ${stepDelta} ${activeUnit}`}
                 style={({ pressed }) => [
                   styles.stepCircleBtn,
                   {
@@ -361,7 +429,7 @@ export default function PlateCalculatorModal() {
                 ]}
               >
                 <MonoText variant="caption" color={theme.accent.positive}>
-                  +2.5
+                  {`+${stepDelta}`}
                 </MonoText>
               </Pressable>
             </View>
@@ -372,15 +440,15 @@ export default function PlateCalculatorModal() {
                 TARA BILANCIERE
               </Text>
               <View style={styles.tareRow}>
-                {TARE_OPTIONS_KG.map((tare) => {
-                  const isSelected = Math.abs(barbellTareKg - tare) < 1e-4;
+                {tareOptions.map((tare) => {
+                  const isSelected = Math.abs(activeTare - tare) < 0.05;
                   return (
                     <Pressable
-                      key={tare}
+                      key={`${activeUnit}-${tare}`}
                       onPress={() => handleSelectTare(tare)}
                       accessibilityRole="button"
                       accessibilityState={{ selected: isSelected }}
-                      accessibilityLabel={`Tara bilanciere ${tare} kg`}
+                      accessibilityLabel={`Tara bilanciere ${tare} ${activeUnit}`}
                       style={({ pressed }) => [
                         styles.tareChip,
                         {
@@ -403,7 +471,7 @@ export default function PlateCalculatorModal() {
                         }
                         style={styles.boldText}
                       >
-                        {tare} kg
+                        {`${tare} ${activeUnit}`}
                       </MonoText>
                     </Pressable>
                   );
@@ -422,7 +490,7 @@ export default function PlateCalculatorModal() {
                   PER LATO
                 </Text>
                 <MonoText variant="h2" color={theme.text.primary}>
-                  {result.perSideWeightKg} kg
+                  {`${result.perSideWeightKg} ${activeUnit}`}
                 </MonoText>
               </View>
 
@@ -440,7 +508,7 @@ export default function PlateCalculatorModal() {
                       : theme.accent.warning
                   }
                 >
-                  {result.achievableWeightKg} kg
+                  {`${result.achievableWeightKg} ${activeUnit}`}
                 </MonoText>
               </View>
             </View>
@@ -485,11 +553,15 @@ export default function PlateCalculatorModal() {
                 contentContainerStyle={styles.platesStack}
               >
                 {expandedPlatesForGraphic.length > 0 ? (
-                  expandedPlatesForGraphic.map((weightKg, idx) => {
-                    const spec = getPlateVisualSpec(weightKg, theme.isDark);
+                  expandedPlatesForGraphic.map((plateWeight, idx) => {
+                    const spec = getPlateVisualSpec(
+                      plateWeight,
+                      activeUnit,
+                      theme.isDark,
+                    );
                     return (
                       <View
-                        key={`${weightKg}-${idx}`}
+                        key={`${plateWeight}-${idx}`}
                         style={[
                           styles.plateRect,
                           {
@@ -505,7 +577,7 @@ export default function PlateCalculatorModal() {
                             color={spec.textColor}
                             style={styles.plateLabelVertical}
                           >
-                            {weightKg}
+                            {plateWeight}
                           </MonoText>
                         ) : null}
                       </View>
@@ -561,8 +633,7 @@ export default function PlateCalculatorModal() {
                     Carico non raggiungibile esattamente con i dischi attivi
                   </Text>
                   <MonoText variant="caption" color={theme.text.primary}>
-                    Caricabile: {result.achievableWeightKg} kg · Scarto:{' '}
-                    {result.remainderKg} kg
+                    {`Caricabile: ${result.achievableWeightKg} ${activeUnit} · Scarto: ${result.remainderKg} ${activeUnit}`}
                   </MonoText>
                 </View>
               </View>
@@ -572,7 +643,11 @@ export default function PlateCalculatorModal() {
             <View style={styles.breakdownList}>
               {result.platesPerSide.length > 0 ? (
                 result.platesPerSide.map((alloc) => {
-                  const spec = getPlateVisualSpec(alloc.weightKg, theme.isDark);
+                  const spec = getPlateVisualSpec(
+                    alloc.weightKg,
+                    activeUnit,
+                    theme.isDark,
+                  );
                   return (
                     <View
                       key={alloc.weightKg}
@@ -589,11 +664,11 @@ export default function PlateCalculatorModal() {
                           ]}
                         />
                         <MonoText variant="body" color={theme.text.primary}>
-                          {alloc.count} × {alloc.weightKg} kg
+                          {`${alloc.count} × ${alloc.weightKg} ${activeUnit}`}
                         </MonoText>
                       </View>
                       <MonoText variant="caption" color={theme.text.secondary}>
-                        {roundClean(alloc.count * alloc.weightKg, 2)} kg / lato
+                        {`${roundClean(alloc.count * alloc.weightKg, 2)} ${activeUnit} / lato`}
                       </MonoText>
                     </View>
                   );
@@ -606,7 +681,7 @@ export default function PlateCalculatorModal() {
                     { color: theme.text.secondary },
                   ]}
                 >
-                  Nessun disco da caricare (tara bilanciere: {barbellTareKg} kg).
+                  {`Nessun disco da caricare (tara bilanciere: ${activeTare} ${activeUnit}).`}
                 </Text>
               )}
             </View>
@@ -616,7 +691,7 @@ export default function PlateCalculatorModal() {
           <SurfaceCard contentStyle={styles.cardSection}>
             <View style={styles.inventoryHeader}>
               <Text style={[typography.micro, { color: theme.text.secondary }]}>
-                DISCHI DISPONIBILI IN PALESTRA (KG)
+                {`DISCHI DISPONIBILI IN PALESTRA (${activeUnitUpper})`}
               </Text>
               <Text style={[typography.micro, { color: theme.text.muted }]}>
                 Salvato
@@ -624,19 +699,23 @@ export default function PlateCalculatorModal() {
             </View>
 
             <View style={styles.platesGrid}>
-              {allPlateChips.map((plateKg) => {
-                const isEnabled = availablePlatesKg.some(
-                  (p) => Math.abs(p - plateKg) < 1e-4,
+              {allPlateChips.map((plateValue) => {
+                const isEnabled = activePlates.some(
+                  (p) => Math.abs(p - plateValue) < 0.015,
                 );
-                const spec = getPlateVisualSpec(plateKg, theme.isDark);
+                const spec = getPlateVisualSpec(
+                  plateValue,
+                  activeUnit,
+                  theme.isDark,
+                );
                 return (
                   <Pressable
-                    key={plateKg}
-                    onPress={() => handleTogglePlate(plateKg)}
+                    key={`${activeUnit}-${plateValue}`}
+                    onPress={() => handleTogglePlate(plateValue)}
                     hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
                     accessibilityRole="checkbox"
                     accessibilityState={{ checked: isEnabled }}
-                    accessibilityLabel={`Disco da ${plateKg} kg ${isEnabled ? 'attivo' : 'disattivo'}`}
+                    accessibilityLabel={`Disco da ${plateValue} ${activeUnit} ${isEnabled ? 'attivo' : 'disattivo'}`}
                     style={({ pressed }) => [
                       styles.plateChip,
                       {
@@ -668,7 +747,7 @@ export default function PlateCalculatorModal() {
                       }
                       style={styles.boldText}
                     >
-                      {plateKg}
+                      {plateValue}
                     </MonoText>
                   </Pressable>
                 );
@@ -693,7 +772,7 @@ export default function PlateCalculatorModal() {
             <Pressable
               onPress={handleApplyToSet}
               accessibilityRole="button"
-              accessibilityLabel={`Applica ${result.achievableWeightKg} kg alla serie`}
+              accessibilityLabel={`Applica ${result.achievableWeightKg} ${activeUnit} alla serie`}
               style={({ pressed }) => [
                 styles.applyButton,
                 {
@@ -715,7 +794,7 @@ export default function PlateCalculatorModal() {
                   { color: theme.button.primaryText },
                 ]}
               >
-                Applica alla serie ({result.achievableWeightKg} kg)
+                {`Applica alla serie (${result.achievableWeightKg} ${activeUnit})`}
               </Text>
             </Pressable>
           </View>

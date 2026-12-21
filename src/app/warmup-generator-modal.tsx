@@ -39,6 +39,10 @@ import {
   parseWeightInputToKg,
 } from '@/domain/sessionTools';
 import {
+  getBarbellTareInKgForUnit,
+  getPlatesInKgForUnit,
+} from '@/domain/plates';
+import {
   formatWeight,
   resolveExerciseWeightUnit,
   roundClean,
@@ -388,11 +392,26 @@ export default function WarmupGeneratorModal() {
 
   const [replaceExisting, setReplaceExisting] = useState<boolean>(true);
 
-  const barbellTareKg = useSettingsStore(
+  const settingsBarbellTareKg = useSettingsStore(
     (state) => state.settings.barbell_tare_kg,
   );
-  const availablePlatesKg = useSettingsStore(
+  const settingsBarbellTareLb = useSettingsStore(
+    (state) => state.settings.barbell_tare_lb,
+  );
+  const settingsAvailablePlatesKg = useSettingsStore(
     (state) => state.settings.available_plates_kg,
+  );
+  const settingsAvailablePlatesLb = useSettingsStore(
+    (state) => state.settings.available_plates_lb,
+  );
+
+  const barbellTareKg = getBarbellTareInKgForUnit(
+    { kg: settingsBarbellTareKg, lb: settingsBarbellTareLb },
+    effectiveUnit,
+  );
+  const availablePlatesKg = getPlatesInKgForUnit(
+    { kg: settingsAvailablePlatesKg, lb: settingsAvailablePlatesLb },
+    effectiveUnit,
   );
 
   // Header-only swipe-down dismiss gesture
