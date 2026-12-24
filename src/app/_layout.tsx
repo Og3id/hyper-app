@@ -12,6 +12,7 @@ import { RootSheetPortalProvider } from '@/components/ui/RootSheetPortal';
 import { initializeDatabase } from '@/db/seed';
 import { useActiveSessionStore } from '@/store/activeSessionStore';
 import { useExerciseStore } from '@/store/exerciseStore';
+import { useMesocycleStore } from '@/store/mesocycleStore';
 import { useRoutineStore } from '@/store/routineStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useAppTheme } from '@/store/themeStore';
@@ -30,6 +31,7 @@ export default function RootLayout() {
       useSettingsStore.getState().hydrateSettings();
       useExerciseStore.getState().refreshExercises();
       useRoutineStore.getState().hydrateRoutines();
+      useMesocycleStore.getState().loadMesocycles();
       useActiveSessionStore.getState().hydrateActiveSession();
       setDbReady(true);
     } catch (error) {

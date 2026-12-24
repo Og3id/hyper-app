@@ -15,6 +15,7 @@ import {
   type BackupBodyMeasurementRow,
   type BackupExercisePinnedNoteRow,
   type BackupExerciseRow,
+  type BackupMesocycleRow,
   type BackupSessionExerciseRow,
   type BackupSessionSetRow,
   type BackupSummaryCounts,
@@ -48,6 +49,7 @@ import {
 import { cancelRestTimerNotification } from '@/services/timerFeedback';
 import { useActiveSessionStore } from '@/store/activeSessionStore';
 import { useExerciseStore } from '@/store/exerciseStore';
+import { useMesocycleStore } from '@/store/mesocycleStore';
 import { useRoutineStore } from '@/store/routineStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { DEFAULT_APP_SETTINGS, type AppSettingKey } from '@/types/domain';
@@ -180,6 +182,22 @@ export async function exportFullBackupJson(): Promise<ExportResult> {
      FROM body_measurements
      ORDER BY recorded_at_ms ASC;`,
   );
+  const mesocycles = db.getAllSync<BackupMesocycleRow>(
+    `SELECT
+       id,
+       name,
+       start_date,
+       planned_weeks,
+       include_deload,
+       starting_rir,
+       ending_rir,
+       status,
+       notes,
+       created_at,
+       completed_at
+     FROM mesocycles
+     ORDER BY created_at ASC;`,
+  );
 
   const payload: HyperBackupPayload = {
     format: BACKUP_FORMAT,
@@ -199,6 +217,7 @@ export async function exportFullBackupJson(): Promise<ExportResult> {
       session_exercises: sessionExercises,
       session_sets: sessionSets,
       body_measurements: bodyMeasurements,
+      mesocycles,
     },
   };
 
@@ -645,6 +664,7 @@ export function restoreBackupPayload(payload: HyperBackupPayload): void {
     db.runSync('DELETE FROM template_days;');
     db.runSync('DELETE FROM workout_templates;');
     db.runSync('DELETE FROM body_measurements;');
+    db.runSync('DELETE FROM mesocycles;');
     db.runSync('DELETE FROM exercises WHERE is_custom = 1;');
     db.runSync('UPDATE exercises SET pinned_notes = NULL WHERE is_custom = 0;');
     db.runSync('DELETE FROM app_settings;');
@@ -897,6 +917,28 @@ export function restoreBackupPayload(payload: HyperBackupPayload): void {
         ],
       );
     }
+
+    for (const meso of payload.data.mesocycles ?? []) {
+      db.runSync(
+        `INSERT INTO mesocycles (
+          id, name, start_date, planned_weeks, include_deload,
+          starting_rir, ending_rir, status, notes, created_at, completed_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
+        [
+          meso.id,
+          meso.name,
+          meso.start_date,
+          meso.planned_weeks,
+          meso.include_deload,
+          meso.starting_rir,
+          meso.ending_rir,
+          meso.status,
+          meso.notes,
+          meso.created_at,
+          meso.completed_at,
+        ],
+      );
+    }
   });
 
   void cancelRestTimerNotification();
@@ -905,6 +947,7 @@ export function restoreBackupPayload(payload: HyperBackupPayload): void {
   useSettingsStore.getState().hydrateSettings();
   useExerciseStore.getState().refreshExercises();
   useRoutineStore.getState().hydrateRoutines();
+  useMesocycleStore.getState().loadMesocycles();
   const initialSessionState = useActiveSessionStore.getInitialState();
   useActiveSessionStore.setState({
     session: initialSessionState.session,

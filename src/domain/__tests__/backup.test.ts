@@ -530,6 +530,149 @@ describe('validateBackupPayload', () => {
       expect(sanitizedMap.get('training_focus')).toBe('hypertrophy');
     }
   });
+
+  it('validates and preserves mesocycles on export/import and stays backward-compatible with legacy backups lacking mesocycles', () => {
+    // 1. Legacy backup without `mesocycles` key stays 100% valid
+    const legacyPayload = createValidBackupPayload();
+    const legacyResult = validateBackupPayload(legacyPayload);
+    expect(legacyResult.ok).toBe(true);
+    if (legacyResult.ok) {
+      expect(legacyResult.payload.data.mesocycles).toEqual([]);
+    }
+
+    // 2. Modern backup with active + completed mesocycles passes intact
+    const withMesocycles = validateBackupPayload({
+      ...legacyPayload,
+      data: {
+        ...legacyPayload.data,
+        mesocycles: [
+          {
+            id: 'meso-old',
+            name: 'Forza — Blocco 1',
+            start_date: '2026-10-01',
+            planned_weeks: 4,
+            include_deload: 1,
+            starting_rir: 3,
+            ending_rir: 1,
+            status: 'completed',
+            notes: 'Ottima progressione',
+            created_at: 1700000000000,
+            completed_at: 1702419200000,
+          },
+          {
+            id: 'meso-active',
+            name: 'Ipertrofia — Blocco 2',
+            start_date: '2026-12-01',
+            planned_weeks: 5,
+            include_deload: 1,
+            starting_rir: 3,
+            ending_rir: 0,
+            status: 'active',
+            notes: null,
+            created_at: 1703000000000,
+            completed_at: null,
+          },
+        ],
+      },
+    });
+    expect(withMesocycles.ok).toBe(true);
+    if (withMesocycles.ok) {
+      expect(withMesocycles.payload.data.mesocycles).toHaveLength(2);
+      expect(withMesocycles.payload.data.mesocycles?.[1].status).toBe('active');
+    }
+
+    // 3. Multiple active mesocycles in backup are normalized to single active (newest kept)
+    const multiActive = validateBackupPayload({
+      ...legacyPayload,
+      data: {
+        ...legacyPayload.data,
+        mesocycles: [
+          {
+            id: 'meso-a1',
+            name: 'Blocco A',
+            start_date: '2026-11-01',
+            planned_weeks: 5,
+            include_deload: 1,
+            starting_rir: 3,
+            ending_rir: 0,
+            status: 'active',
+            notes: null,
+            created_at: 1700000000000,
+            completed_at: null,
+          },
+          {
+            id: 'meso-a2',
+            name: 'Blocco B',
+            start_date: '2026-12-01',
+            planned_weeks: 6,
+            include_deload: 1,
+            starting_rir: 2,
+            ending_rir: 0,
+            status: 'active',
+            notes: null,
+            created_at: 1705000000000,
+            completed_at: null,
+          },
+        ],
+      },
+    });
+    expect(multiActive.ok).toBe(true);
+    if (multiActive.ok) {
+      const activeRows =
+        multiActive.payload.data.mesocycles?.filter(
+          (m) => m.status === 'active',
+        ) ?? [];
+      expect(activeRows).toHaveLength(1);
+      expect(activeRows[0].id).toBe('meso-a2');
+    }
+
+    // 4. Rejects malformed mesocycle rows (invalid RIR order / out-of-range weeks / invalid date)
+    const invalidWeeks = validateBackupPayload({
+      ...legacyPayload,
+      data: {
+        ...legacyPayload.data,
+        mesocycles: [
+          {
+            id: 'meso-bad',
+            name: 'Bad',
+            start_date: '2026-12-01',
+            planned_weeks: 10,
+            include_deload: 1,
+            starting_rir: 3,
+            ending_rir: 0,
+            status: 'active',
+            notes: null,
+            created_at: 1700000000000,
+            completed_at: null,
+          },
+        ],
+      },
+    });
+    expect(invalidWeeks.ok).toBe(false);
+
+    const invalidRir = validateBackupPayload({
+      ...legacyPayload,
+      data: {
+        ...legacyPayload.data,
+        mesocycles: [
+          {
+            id: 'meso-bad-rir',
+            name: 'Bad RIR',
+            start_date: '2026-12-01',
+            planned_weeks: 5,
+            include_deload: 1,
+            starting_rir: 1,
+            ending_rir: 3,
+            status: 'active',
+            notes: null,
+            created_at: 1700000000000,
+            completed_at: null,
+          },
+        ],
+      },
+    });
+    expect(invalidRir.ok).toBe(false);
+  });
 });
 
 describe('escapeCsvField & generateHistoryCsv', () => {

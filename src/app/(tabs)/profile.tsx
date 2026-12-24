@@ -16,6 +16,7 @@ import {
   BodyMeasurementSheet,
   type OpenAddMeasurementOptions,
 } from '@/components/profile/BodyMeasurementsCard';
+import { MesocycleSheet } from '@/components/mesocycle/MesocycleSheet';
 import {
   ExercisePrPickerSheet,
   ExercisePrTrendCard,
@@ -61,6 +62,7 @@ import {
   type PerformedExerciseSummary,
 } from '@/domain/prTrends';
 import { useActiveSessionStore } from '@/store/activeSessionStore';
+import { useMesocycleStore } from '@/store/mesocycleStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useAppTheme } from '@/store/themeStore';
 import {
@@ -119,9 +121,11 @@ export default function ProfileScreen() {
   const refreshHistorySummary = useActiveSessionStore(
     (state) => state.refreshHistorySummary,
   );
+  const activeMesocycle = useMesocycleStore((state) => state.activeMesocycle);
 
   const [activeSegment, setActiveSegment] =
     useState<ProfileSegment>('overview');
+  const [mesocycleSheetOpen, setMesocycleSheetOpen] = useState(false);
   const [summaryPeriod, setSummaryPeriod] =
     useState<ProfileSummaryPeriod>('30d');
   const [volumePeriod, setVolumePeriod] =
@@ -465,6 +469,11 @@ export default function ProfileScreen() {
             recentPrs={recentPrs}
             weightUnit={weightUnit}
             hapticsEnabled={hapticsEnabled}
+            activeMesocycle={activeMesocycle}
+            onOpenMesocycle={() => {
+              triggerHapticIfEnabled(hapticsEnabled);
+              setMesocycleSheetOpen(true);
+            }}
             onSelectPeriod={setSummaryPeriod}
             onOpenCurrentWeekHistory={() =>
               pushOnce(() =>
@@ -556,6 +565,11 @@ export default function ProfileScreen() {
         initialCircumferencesExpanded={expandCircumferencesOnOpen}
         onClose={handleCloseMeasurementSheet}
         onSave={handleSaveMeasurement}
+      />
+
+      <MesocycleSheet
+        visible={mesocycleSheetOpen}
+        onClose={() => setMesocycleSheetOpen(false)}
       />
     </ScreenBackground>
   );

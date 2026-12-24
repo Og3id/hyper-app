@@ -17,6 +17,8 @@ import {
   type FilterMultiSelectSheetApplyMeta,
 } from '@/components/catalog/FilterMultiSelectSheet';
 import { ExerciseCatalogView } from '@/components/exercises/ExerciseCatalogView';
+import { MesocycleSheet } from '@/components/mesocycle/MesocycleSheet';
+import { MesocycleSummaryCard } from '@/components/mesocycle/MesocycleSummaryCard';
 import { FolderEditorOverlay } from '@/components/routines/FolderEditorOverlay';
 import {
   formatRoutineLastPerformed,
@@ -39,6 +41,7 @@ import type {
 import { useExerciseFilters } from '@/hooks/useExerciseFilters';
 import { useActiveSessionStore } from '@/store/activeSessionStore';
 import { useExerciseStore } from '@/store/exerciseStore';
+import { useMesocycleStore } from '@/store/mesocycleStore';
 import { useRoutineStore } from '@/store/routineStore';
 import { useAppTheme } from '@/store/themeStore';
 import { useUiPreviewStore } from '@/store/uiPreviewStore';
@@ -94,6 +97,7 @@ export default function RoutinesScreen() {
     (state) => state.moveRoutineToFolder,
   );
   const deleteRoutine = useRoutineStore((state) => state.deleteRoutine);
+  const activeMesocycle = useMesocycleStore((state) => state.activeMesocycle);
   const showToast = useUiPreviewStore((state) => state.showToast);
 
   const pillVisible = useActiveSessionStore(
@@ -101,6 +105,7 @@ export default function RoutinesScreen() {
   );
 
   const [segment, setSegment] = useState<RoutinesSegment>('routines');
+  const [mesocycleSheetOpen, setMesocycleSheetOpen] = useState(false);
   const [folderOverlay, setFolderOverlay] = useState<FolderOverlayState>({
     visible: false,
   });
@@ -824,6 +829,18 @@ export default function RoutinesScreen() {
           ]}
           showsVerticalScrollIndicator={false}
         >
+          <MesocycleSummaryCard
+            activeMesocycle={activeMesocycle}
+            onPress={() => {
+              if (Platform.OS !== 'web') {
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(
+                  () => {},
+                );
+              }
+              setMesocycleSheetOpen(true);
+            }}
+          />
+
           {routines.length === 0 && folders.length === 0 ? (
             <SurfaceCard style={styles.emptyStateCard}>
               <View style={styles.emptyStateInner}>
@@ -1190,6 +1207,11 @@ export default function RoutinesScreen() {
         }
         onCancel={() => setFolderOverlay({ visible: false })}
         onSubmit={handleSubmitFolderOverlay}
+      />
+
+      <MesocycleSheet
+        visible={mesocycleSheetOpen}
+        onClose={() => setMesocycleSheetOpen(false)}
       />
 
       <FilterMultiSelectSheet

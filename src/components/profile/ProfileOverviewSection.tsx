@@ -6,9 +6,11 @@ import {
   formatDurationCompact,
   formatShortDateNumeric,
 } from '@/components/history/historyHelpers';
+import { MesocycleSummaryCard } from '@/components/mesocycle/MesocycleSummaryCard';
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { MonoText } from '@/components/ui/MonoText';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
+import type { Mesocycle } from '@/domain/mesocycle';
 import {
   formatPrValueLabel,
   formatVolumeCompact,
@@ -44,6 +46,8 @@ export interface ProfileOverviewSectionProps {
   readonly recentPrs: readonly RecentPrItem[];
   readonly weightUnit: WeightUnit;
   readonly hapticsEnabled: boolean;
+  readonly activeMesocycle?: Mesocycle | null;
+  readonly onOpenMesocycle?: () => void;
   readonly onSelectPeriod: (period: ProfileSummaryPeriod) => void;
   readonly onOpenCurrentWeekHistory: () => void;
   readonly onOpenHistory: () => void;
@@ -65,6 +69,8 @@ export function ProfileOverviewSection({
   recentPrs,
   weightUnit,
   hapticsEnabled,
+  activeMesocycle = null,
+  onOpenMesocycle,
   onSelectPeriod,
   onOpenCurrentWeekHistory,
   onOpenHistory,
@@ -495,6 +501,15 @@ export function ProfileOverviewSection({
           weight="semibold"
         />
       </Pressable>
+
+      {/* 3b. Pill sintetica Mesociclo */}
+      {onOpenMesocycle ? (
+        <MesocycleSummaryCard
+          variant="compactRow"
+          activeMesocycle={activeMesocycle}
+          onPress={onOpenMesocycle}
+        />
+      ) : null}
 
       {/* 4. Card Record Recenti (preview 3 righe) */}
       <SurfaceCard>

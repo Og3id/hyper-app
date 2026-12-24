@@ -1,4 +1,14 @@
 import {
+  isValidIsoDateString,
+  MESOCYCLE_MAX_ENDING_RIR,
+  MESOCYCLE_MAX_STARTING_RIR,
+  MESOCYCLE_MAX_WEEKS,
+  MESOCYCLE_MIN_ENDING_RIR,
+  MESOCYCLE_MIN_STARTING_RIR,
+  MESOCYCLE_MIN_WEEKS,
+  type MesocycleStatus,
+} from '@/domain/mesocycle';
+import {
   DEFAULT_AVAILABLE_PLATES_KG,
   DEFAULT_AVAILABLE_PLATES_LB,
   DEFAULT_BARBELL_TARE_KG,
@@ -158,6 +168,20 @@ export interface BackupBodyMeasurementRow {
   readonly created_at_ms?: number | null;
 }
 
+export interface BackupMesocycleRow {
+  readonly id: string;
+  readonly name: string;
+  readonly start_date: string;
+  readonly planned_weeks: number;
+  readonly include_deload: number;
+  readonly starting_rir: number;
+  readonly ending_rir: number;
+  readonly status: MesocycleStatus;
+  readonly notes: string | null;
+  readonly created_at: number;
+  readonly completed_at: number | null;
+}
+
 export interface HyperBackupData {
   readonly app_settings: readonly BackupAppSettingRow[];
   readonly custom_exercises: readonly BackupExerciseRow[];
@@ -169,6 +193,7 @@ export interface HyperBackupData {
   readonly session_exercises: readonly BackupSessionExerciseRow[];
   readonly session_sets: readonly BackupSessionSetRow[];
   readonly body_measurements: readonly BackupBodyMeasurementRow[];
+  readonly mesocycles?: readonly BackupMesocycleRow[];
 }
 
 export interface HyperBackupPayload {
@@ -1056,6 +1081,86 @@ export function validateBackupPayload(raw: unknown): BackupValidationResult {
     return { ok: false, error: measurementIds };
   }
 
+  // Validate optional mesocycles (100% backward-compatible with backups prior to R15A)
+  const mesocyclesRaw =
+    data.mesocycles === undefined ? [] : data.mesocycles;
+  if (!Array.isArray(mesocyclesRaw)) {
+    return {
+      ok: false,
+      error: 'Tabella "mesocycles" corrotta nel backup.',
+    };
+  }
+  const mesocycles: BackupMesocycleRow[] = [];
+  for (const item of mesocyclesRaw as unknown[]) {
+    if (
+      !isRecord(item) ||
+      !isNonEmptyString(item.id) ||
+      !isNonEmptyString(item.name) ||
+      !isNonEmptyString(item.start_date) ||
+      !isValidIsoDateString(item.start_date) ||
+      !isFiniteNumber(item.planned_weeks) ||
+      !Number.isInteger(item.planned_weeks) ||
+      item.planned_weeks < MESOCYCLE_MIN_WEEKS ||
+      item.planned_weeks > MESOCYCLE_MAX_WEEKS ||
+      !(isBinaryFlag(item.include_deload) || typeof item.include_deload === 'boolean') ||
+      !isFiniteNumber(item.starting_rir) ||
+      !Number.isInteger(item.starting_rir) ||
+      item.starting_rir < MESOCYCLE_MIN_STARTING_RIR ||
+      item.starting_rir > MESOCYCLE_MAX_STARTING_RIR ||
+      !isFiniteNumber(item.ending_rir) ||
+      !Number.isInteger(item.ending_rir) ||
+      item.ending_rir < MESOCYCLE_MIN_ENDING_RIR ||
+      item.ending_rir > MESOCYCLE_MAX_ENDING_RIR ||
+      item.ending_rir > item.starting_rir ||
+      (item.status !== 'active' &&
+        item.status !== 'completed' &&
+        item.status !== 'archived') ||
+      !(item.notes === undefined || isNullableString(item.notes)) ||
+      !isFiniteNumber(item.created_at) ||
+      !isOptionalNullableFiniteNumber(item.completed_at)
+    ) {
+      return { ok: false, error: 'Voce non valida in "mesocycles".' };
+    }
+    mesocycles.push({
+      id: item.id,
+      name: item.name.trim(),
+      start_date: item.start_date.trim(),
+      planned_weeks: item.planned_weeks,
+      include_deload:
+        item.include_deload === true || item.include_deload === 1 ? 1 : 0,
+      starting_rir: item.starting_rir,
+      ending_rir: item.ending_rir,
+      status: item.status,
+      notes: item.notes ?? null,
+      created_at: item.created_at,
+      completed_at: item.completed_at ?? null,
+    });
+  }
+  const mesocycleIds = validateUniqueIds(mesocycles, 'mesocycles');
+  if (typeof mesocycleIds === 'string') {
+    return { ok: false, error: mesocycleIds };
+  }
+
+  // Enforce single-active invariant if a backup manually edited multiple active blocks
+  let activeKeeperId: string | null = null;
+  let activeKeeperCreatedAt = -Infinity;
+  for (const meso of mesocycles) {
+    if (meso.status === 'active' && meso.created_at >= activeKeeperCreatedAt) {
+      activeKeeperId = meso.id;
+      activeKeeperCreatedAt = meso.created_at;
+    }
+  }
+  const normalizedMesocycles: BackupMesocycleRow[] = mesocycles.map((meso) => {
+    if (meso.status === 'active' && meso.id !== activeKeeperId) {
+      return {
+        ...meso,
+        status: 'completed',
+        completed_at: meso.completed_at ?? meso.created_at,
+      };
+    }
+    return meso;
+  });
+
   const normalizedAppSettings = normalizeBackupAppSettings(appSettings);
 
   const payload: HyperBackupPayload = {
@@ -1076,6 +1181,7 @@ export function validateBackupPayload(raw: unknown): BackupValidationResult {
       session_exercises: sessionExercises,
       session_sets: sessionSets,
       body_measurements: bodyMeasurements,
+      mesocycles: normalizedMesocycles,
     },
   };
 
