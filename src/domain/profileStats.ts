@@ -372,3 +372,22 @@ export function computeProfilePeriodStats(
         : null,
   };
 }
+
+/**
+ * Selects the most recent Personal Records for the compact Profile Overview preview
+ * (default max 3 rows, sorted newest-first by `achievedAtMs`).
+ */
+export function selectRecentPersonalRecordsPreview(
+  records: readonly RecentPrItem[],
+  limit = 3,
+): RecentPrItem[] {
+  const safeLimit =
+    Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : 0;
+  if (safeLimit === 0 || records.length === 0) {
+    return [];
+  }
+  return [...records]
+    .filter((item) => Number.isFinite(item.achievedAtMs))
+    .sort((a, b) => b.achievedAtMs - a.achievedAtMs)
+    .slice(0, safeLimit);
+}

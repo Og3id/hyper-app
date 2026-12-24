@@ -4,6 +4,7 @@ import {
   BACKUP_FORMAT,
   BACKUP_SCHEMA_VERSION,
   ensurePlateSettingsInBackupRows,
+  ensureTrainingGoalSettingsInBackupRows,
   escapeCsvField,
   generateHistoryCsv,
   validateBackupPayload,
@@ -439,6 +440,95 @@ describe('validateBackupPayload', () => {
       ...DEFAULT_AVAILABLE_PLATES_KG,
     ]);
     expect(importedMap.get('barbell_tare_kg')).toBe(DEFAULT_BARBELL_TARE_KG);
+  });
+
+  it('exports, restores, and backward-compatibly sanitizes weekly_workout_goal and training_focus', () => {
+    const exportedDefaults = ensureTrainingGoalSettingsInBackupRows(
+      [
+        {
+          key: 'weight_unit',
+          value_json: '"kg"',
+          updated_at_ms: 1700000000000,
+        },
+      ],
+      1700000000999,
+    );
+    const defaultsMap = new Map(
+      exportedDefaults.map((row) => [row.key, JSON.parse(row.value_json)]),
+    );
+    expect(defaultsMap.get('weekly_workout_goal')).toBe(4);
+    expect(defaultsMap.get('training_focus')).toBe('hypertrophy');
+
+    const exportedCustom = ensureTrainingGoalSettingsInBackupRows(
+      [
+        {
+          key: 'weekly_workout_goal',
+          value_json: '5',
+          updated_at_ms: 1700000000000,
+        },
+        {
+          key: 'training_focus',
+          value_json: '"strength"',
+          updated_at_ms: 1700000000000,
+        },
+      ],
+      1700000000999,
+    );
+    const base = createValidBackupPayload();
+
+    const validImport = validateBackupPayload({
+      ...base,
+      data: {
+        ...base.data,
+        app_settings: exportedCustom,
+      },
+    });
+    expect(validImport.ok).toBe(true);
+    if (validImport.ok) {
+      const importedMap = new Map(
+        validImport.payload.data.app_settings.map((row) => [
+          row.key,
+          JSON.parse(row.value_json),
+        ]),
+      );
+      expect(importedMap.get('weekly_workout_goal')).toBe(5);
+      expect(importedMap.get('training_focus')).toBe('strength');
+    }
+
+    // Legacy backup without weekly_workout_goal / training_focus remains valid
+    const legacyImport = validateBackupPayload(base);
+    expect(legacyImport.ok).toBe(true);
+
+    // Corrupted / out-of-range goal & unknown focus are sanitized back to safe defaults
+    const outOfRangeImport = validateBackupPayload({
+      ...base,
+      data: {
+        ...base.data,
+        app_settings: [
+          {
+            key: 'weekly_workout_goal',
+            value_json: '12',
+            updated_at_ms: 1700000000000,
+          },
+          {
+            key: 'training_focus',
+            value_json: '"unknown_focus"',
+            updated_at_ms: 1700000000000,
+          },
+        ],
+      },
+    });
+    expect(outOfRangeImport.ok).toBe(true);
+    if (outOfRangeImport.ok) {
+      const sanitizedMap = new Map(
+        outOfRangeImport.payload.data.app_settings.map((row) => [
+          row.key,
+          JSON.parse(row.value_json),
+        ]),
+      );
+      expect(sanitizedMap.get('weekly_workout_goal')).toBe(4);
+      expect(sanitizedMap.get('training_focus')).toBe('hypertrophy');
+    }
   });
 });
 

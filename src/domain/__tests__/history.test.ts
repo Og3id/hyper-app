@@ -1,15 +1,20 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  ANOMALOUS_SESSION_DURATION_SEC,
   aggregateWeeklyMuscleVolume,
   buildCalendarMonthGrid,
   computeExerciseProgress,
+  computeMonthlyHistorySummary,
+  filterHistorySessions,
   formatYearMonth,
   getLocalMonthBounds,
   getLocalWeekBounds,
+  isAnomalousSessionDuration,
   parseYearMonth,
   shiftYearMonth,
   toLocalDateKey,
+  validateManualDurationMinutes,
   type ExerciseProgressSessionInput,
 } from '../history';
 
@@ -349,6 +354,126 @@ describe('history domain helpers', () => {
       expect(cardioProgress.personalRecords.maxDistanceM).toBe(5200);
       expect(cardioProgress.personalRecords.maxE1rmKg).toBeNull();
       expect(cardioProgress.trendPoints[0].totalDistanceM).toBe(5200);
+    });
+  });
+
+  describe('computeMonthlyHistorySummary', () => {
+    it('returns zeroed metrics and null average duration for an empty month', () => {
+      expect(computeMonthlyHistorySummary([])).toEqual({
+        sessionsCount: 0,
+        totalVolumeKg: 0,
+        totalPrCount: 0,
+        averageDurationSec: null,
+      });
+    });
+
+    it('aggregates sessions count, total volume, PR count, and rounded average duration', () => {
+      const summary = computeMonthlyHistorySummary([
+        { totalVolumeKg: 10500.5, prCount: 2, durationSec: 3000 },
+        { totalVolumeKg: 12400.25, prCount: 1, durationSec: 3600 },
+        { totalVolumeKg: 10000, prCount: 1, durationSec: 3120 },
+      ]);
+
+      expect(summary).toEqual({
+        sessionsCount: 3,
+        totalVolumeKg: 32900.75,
+        totalPrCount: 4,
+        averageDurationSec: 3240, // 54 min
+      });
+    });
+  });
+
+  describe('filterHistorySessions', () => {
+    const sampleSessions = [
+      {
+        id: 'h1',
+        title: 'Push A',
+        routineName: 'PPL Forza',
+        exercisePreviewNames: [
+          'Panca Piana Bilanciere',
+          'Spinte Manubri',
+          'Alzate Laterali',
+          'Pushdown Cavo',
+        ],
+        exerciseNames: [
+          'Panca Piana Bilanciere',
+          'Spinte Manubri',
+          'Alzate Laterali',
+          'Pushdown Cavo',
+          'French Press Manubri',
+        ],
+      },
+      {
+        id: 'h2',
+        title: 'Gambe & Mobilità',
+        routineName: 'Lower B',
+        exercisePreviewNames: ['Squat Bilanciere', 'Leg Curl Sdraiato'],
+      },
+    ];
+
+    it('returns all sessions when query is empty or whitespace', () => {
+      expect(filterHistorySessions(sampleSessions, '')).toHaveLength(2);
+      expect(filterHistorySessions(sampleSessions, '   ')).toHaveLength(2);
+    });
+
+    it('matches by session title, routine name, and performed exercise name (case- and accent-insensitive)', () => {
+      expect(
+        filterHistorySessions(sampleSessions, 'push').map((s) => s.id),
+      ).toEqual(['h1']);
+      expect(
+        filterHistorySessions(sampleSessions, 'lower b').map((s) => s.id),
+      ).toEqual(['h2']);
+      expect(
+        filterHistorySessions(sampleSessions, 'mobilita').map((s) => s.id),
+      ).toEqual(['h2']);
+      // Matches 5th exercise not present in 4-item preview via exerciseNames
+      expect(
+        filterHistorySessions(sampleSessions, 'french press').map((s) => s.id),
+      ).toEqual(['h1']);
+      // Falls back to exercisePreviewNames when exerciseNames is omitted
+      expect(
+        filterHistorySessions(sampleSessions, 'leg curl').map((s) => s.id),
+      ).toEqual(['h2']);
+      expect(filterHistorySessions(sampleSessions, 'stacco')).toEqual([]);
+    });
+  });
+
+  describe('anomalous duration detection & manual duration validation', () => {
+    it('flags durations strictly above 4 hours (14400 s)', () => {
+      expect(ANOMALOUS_SESSION_DURATION_SEC).toBe(14400);
+      expect(isAnomalousSessionDuration(3600)).toBe(false);
+      expect(isAnomalousSessionDuration(14400)).toBe(false);
+      expect(isAnomalousSessionDuration(14401)).toBe(true);
+      expect(isAnomalousSessionDuration(Number.NaN)).toBe(false);
+    });
+
+    it('validates whole minutes in [1..300] and rejects invalid values', () => {
+      expect(validateManualDurationMinutes('1')).toEqual({
+        ok: true,
+        minutes: 1,
+        durationSec: 60,
+      });
+      expect(validateManualDurationMinutes('60')).toEqual({
+        ok: true,
+        minutes: 60,
+        durationSec: 3600,
+      });
+      expect(validateManualDurationMinutes(300)).toEqual({
+        ok: true,
+        minutes: 300,
+        durationSec: 18000,
+      });
+
+      expect(validateManualDurationMinutes('0').ok).toBe(false);
+      expect(validateManualDurationMinutes(0).ok).toBe(false);
+      expect(validateManualDurationMinutes('301').ok).toBe(false);
+      expect(validateManualDurationMinutes(301).ok).toBe(false);
+      expect(validateManualDurationMinutes('-15').ok).toBe(false);
+      expect(validateManualDurationMinutes('45.5').ok).toBe(false);
+      expect(validateManualDurationMinutes(45.5).ok).toBe(false);
+      expect(validateManualDurationMinutes('').ok).toBe(false);
+      expect(validateManualDurationMinutes('abc').ok).toBe(false);
+      expect(validateManualDurationMinutes(Number.NaN).ok).toBe(false);
     });
   });
 });

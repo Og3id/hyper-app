@@ -12,6 +12,7 @@ import { SurfaceCard } from '@/components/ui/SurfaceCard';
 import {
   formatPrValueLabel,
   formatVolumeCompact,
+  selectRecentPersonalRecordsPreview,
   type CurrentWeekOverview,
   type ProfilePeriodStats,
   type ProfileSummaryPeriod,
@@ -72,6 +73,7 @@ export function ProfileOverviewSection({
 }: ProfileOverviewSectionProps) {
   const { theme } = useAppTheme();
 
+  const recentPrPreview = selectRecentPersonalRecordsPreview(recentPrs, 3);
   const streakLabel = `${weekOverview.streakWeeks} sett.`;
   const hasStreak = weekOverview.streakWeeks > 0;
   const averageDurationLabel =
@@ -528,7 +530,7 @@ export function ProfileOverviewSection({
           </Pressable>
         </View>
 
-        {recentPrs.length === 0 ? (
+        {recentPrPreview.length === 0 ? (
           <View style={styles.emptyPrBox}>
             <View
               style={[
@@ -556,7 +558,7 @@ export function ProfileOverviewSection({
           </View>
         ) : (
           <View style={styles.recentPrList}>
-            {recentPrs.slice(0, 3).map((pr, index) => {
+            {recentPrPreview.map((pr, index) => {
               const displayUnit = resolveExerciseWeightUnit(
                 pr.weightUnitOverride,
                 weightUnit,

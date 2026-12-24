@@ -572,7 +572,7 @@ export function isAnomalousSessionDuration(durationSec: number): boolean {
 /**
  * Validates user-edited session duration in whole minutes (`1..300`).
  */
-export function validateEditableSessionDurationMinutes(
+export function validateManualDurationMinutes(
   raw: string | number,
 ): SessionDurationValidationResult {
   const numeric =
@@ -604,6 +604,9 @@ export function validateEditableSessionDurationMinutes(
     durationSec: numeric * 60,
   };
 }
+
+export const validateEditableSessionDurationMinutes =
+  validateManualDurationMinutes;
 
 /**
  * Aggregates KPI metrics for the sessions of the currently viewed calendar month.

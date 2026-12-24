@@ -56,7 +56,7 @@ import {
   isAnomalousSessionDuration,
   MAX_EDITABLE_SESSION_DURATION_MIN,
   MIN_EDITABLE_SESSION_DURATION_MIN,
-  validateEditableSessionDurationMinutes,
+  validateManualDurationMinutes,
 } from '@/domain/history';
 import { formatVolumeCompact } from '@/domain/profileStats';
 import { resolveExerciseWeightUnit } from '@/domain/units';
@@ -357,8 +357,7 @@ export default function SessionDetailScreen() {
     if (!detail) {
       return;
     }
-    const validation =
-      validateEditableSessionDurationMinutes(durationMinutesInput);
+    const validation = validateManualDurationMinutes(durationMinutesInput);
     if (!validation.ok) {
       setDurationError(validation.error);
       return;
