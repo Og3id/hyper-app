@@ -740,6 +740,7 @@ export interface SessionExerciseItem {
   readonly templateNotes?: string | null;
   readonly templateExerciseId?: string | null;
   readonly previousSessionNotes?: readonly string[];
+  readonly targetRepRange?: { readonly min: number; readonly max: number } | null;
   readonly isSkipped: boolean;
   readonly exercise: Exercise;
   readonly sets: readonly SessionSet[];

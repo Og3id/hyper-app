@@ -57,6 +57,8 @@ import { RootSheetPortal } from '@/components/ui/RootSheetPortal';
 import { ScreenBackground } from '@/components/ui/ScreenBackground';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
 import type { ExerciseNoteScope } from '@/domain/exerciseNotes';
+import { resolveMesocycleWeekState } from '@/domain/mesocycle';
+import { computeExerciseProgressionHint } from '@/domain/mesocycleProgression';
 import {
   applyDraftChangeTransition,
   applyFocusTransition,
@@ -71,11 +73,12 @@ import {
   computeSupersetBadgeMap,
   formatRestDurationCompact,
 } from '@/domain/sessionTools';
-import { formatWeight } from '@/domain/units';
+import { formatWeight, resolveExerciseWeightUnit } from '@/domain/units';
 import {
   useActiveSessionStore,
   type DeletedSetUndoSnapshot,
 } from '@/store/activeSessionStore';
+import { useMesocycleStore } from '@/store/mesocycleStore';
 import { useRoutineStore } from '@/store/routineStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useAppTheme } from '@/store/themeStore';
@@ -452,6 +455,15 @@ export default function ActiveSessionScreen() {
   const discardActiveSession = useActiveSessionStore(
     (state) => state.discardActiveSession,
   );
+  const deloadAppliedSessionId = useActiveSessionStore(
+    (state) => state.deloadAppliedSessionId,
+  );
+  const applyDeloadToActiveSession = useActiveSessionStore(
+    (state) => state.applyDeloadToActiveSession,
+  );
+  const activeMesocycle = useMesocycleStore((state) => state.activeMesocycle);
+  const mesocycleHydrated = useMesocycleStore((state) => state.isHydrated);
+  const loadMesocycles = useMesocycleStore((state) => state.loadMesocycles);
 
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [focusedInput, setFocusedInput] = useState<FocusedSessionInput | null>(
@@ -690,6 +702,12 @@ export default function ActiveSessionScreen() {
       deactivateKeepAwake(ACTIVE_SESSION_KEEP_AWAKE_TAG).catch(() => {});
     };
   }, [keepAwakeEnabled, session]);
+
+  useEffect(() => {
+    if (!mesocycleHydrated) {
+      loadMesocycles();
+    }
+  }, [mesocycleHydrated, loadMesocycles]);
 
   useEffect(() => {
     if (!session) {
@@ -1177,6 +1195,23 @@ export default function ActiveSessionScreen() {
     return computeSupersetBadgeMap(session.exercises);
   })();
   const totalExercises = session?.exercises.length ?? 0;
+  const activeMesocycleWeekState = activeMesocycle
+    ? resolveMesocycleWeekState(activeMesocycle)
+    : null;
+  const isDeloadApplied =
+    session !== null && deloadAppliedSessionId === session.id;
+
+  const handleApplyDeload = () => {
+    if (!activeMesocycleWeekState || isDeloadApplied) {
+      return;
+    }
+    Keyboard.dismiss();
+    triggerLightHaptic();
+    applyDeloadToActiveSession(
+      activeMesocycleWeekState.loadModifier,
+      activeMesocycleWeekState.setDelta,
+    );
+  };
 
   const restPickerExercise =
     session && restPickerExerciseId
@@ -1384,6 +1419,145 @@ export default function ActiveSessionScreen() {
             keyboardShouldPersistTaps="always"
             showsVerticalScrollIndicator={false}
           >
+            {/* Compact Active Mesocycle Live Banner (visible only when a mesocycle is active) */}
+            {!isReorderMode && activeMesocycle && activeMesocycleWeekState ? (
+              <View
+                style={[
+                  styles.mesocycleBanner,
+                  {
+                    backgroundColor: activeMesocycleWeekState.isDeloadWeek
+                      ? theme.accent.warningSoft
+                      : theme.brand.soft,
+                    borderColor: activeMesocycleWeekState.isDeloadWeek
+                      ? theme.accent.warning
+                      : theme.brand.border,
+                    borderWidth: theme.surface.borderWidth,
+                  },
+                ]}
+              >
+                <View style={styles.mesocycleBannerLeft}>
+                  <View style={styles.mesocycleBannerTopLine}>
+                    <AppSymbol
+                      name={
+                        activeMesocycleWeekState.isDeloadWeek
+                          ? 'arrow.down.circle.fill'
+                          : 'calendar.badge.clock'
+                      }
+                      size={13}
+                      color={
+                        activeMesocycleWeekState.isDeloadWeek
+                          ? theme.accent.warning
+                          : theme.brand.primary
+                      }
+                      weight="semibold"
+                    />
+                    <Text
+                      numberOfLines={1}
+                      style={[
+                        typography.caption,
+                        styles.mesocycleBannerName,
+                        { color: theme.text.primary },
+                      ]}
+                    >
+                      {activeMesocycle.name}
+                    </Text>
+                    <MonoText
+                      variant="micro"
+                      color={theme.text.secondary}
+                      style={styles.mesocycleBannerWeek}
+                    >
+                      Sett. {activeMesocycleWeekState.currentWeek}/
+                      {activeMesocycleWeekState.plannedWeeks}
+                    </MonoText>
+                  </View>
+
+                  <View
+                    style={[
+                      styles.mesocycleTargetPill,
+                      {
+                        backgroundColor: activeMesocycleWeekState.isDeloadWeek
+                          ? theme.surface.card
+                          : theme.brand.primary,
+                        borderColor: activeMesocycleWeekState.isDeloadWeek
+                          ? theme.accent.warning
+                          : theme.brand.primary,
+                        borderWidth: theme.surface.borderWidth,
+                      },
+                    ]}
+                  >
+                    <MonoText
+                      variant="micro"
+                      color={
+                        activeMesocycleWeekState.isDeloadWeek
+                          ? theme.accent.warning
+                          : theme.brand.onPrimary
+                      }
+                      style={styles.mesocycleTargetPillText}
+                    >
+                      {activeMesocycleWeekState.isDeloadWeek
+                        ? 'Deload · -15% / -1 serie'
+                        : `Target RIR ${activeMesocycleWeekState.targetRir}`}
+                    </MonoText>
+                  </View>
+                </View>
+
+                {activeMesocycleWeekState.isDeloadWeek ? (
+                  isDeloadApplied ? (
+                    <View
+                      style={[
+                        styles.deloadAppliedBadge,
+                        {
+                          backgroundColor: theme.accent.positiveSoft,
+                          borderColor: theme.accent.positive,
+                          borderWidth: theme.surface.borderWidth,
+                        },
+                      ]}
+                    >
+                      <AppSymbol
+                        name="checkmark.circle.fill"
+                        size={13}
+                        color={theme.accent.positive}
+                        weight="semibold"
+                      />
+                      <Text
+                        style={[
+                          typography.micro,
+                          styles.deloadActionText,
+                          { color: theme.accent.positive },
+                        ]}
+                      >
+                        Deload attivo
+                      </Text>
+                    </View>
+                  ) : (
+                    <Pressable
+                      onPress={handleApplyDeload}
+                      hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+                      accessibilityRole="button"
+                      accessibilityLabel="Applica Deload alla sessione attiva"
+                      style={({ pressed }) => [
+                        styles.deloadApplyButton,
+                        {
+                          backgroundColor: theme.accent.warning,
+                          opacity: pressed ? 0.84 : 1,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          typography.micro,
+                          styles.deloadActionText,
+                          { color: '#FFFFFF' },
+                        ]}
+                      >
+                        Applica Deload
+                      </Text>
+                    </Pressable>
+                  )
+                ) : null}
+              </View>
+            ) : null}
+
             {session.exercises.length === 0 ? (
               <SurfaceCard style={styles.emptyCard}>
                 <View style={styles.emptyInner}>
@@ -1454,6 +1628,19 @@ export default function ActiveSessionScreen() {
               displayedExercises.map((item, idx) => {
                 const badge = supersetBadges[item.id];
                 const isLinkedMember = badge !== undefined;
+                const itemWeightUnit = resolveExerciseWeightUnit(
+                  item.weightUnitOverride,
+                  globalWeightUnit,
+                );
+                const progressionHint = activeMesocycleWeekState
+                  ? computeExerciseProgressionHint({
+                      weekState: activeMesocycleWeekState,
+                      unit: itemWeightUnit,
+                      targetRepRange: item.targetRepRange ?? null,
+                      previousSets: item.previousSets,
+                      trackingMode: item.exercise.trackingMode,
+                    })
+                  : null;
 
                 return (
                   <Animated.View
@@ -1489,6 +1676,7 @@ export default function ActiveSessionScreen() {
                         canReorder={totalExercises >= 2}
                         canLinkSuperset={totalExercises >= 2}
                         supersetBadge={badge}
+                        progressionHint={progressionHint}
                         isReorderMode={isReorderMode}
                         reorderIndex={idx}
                         reorderTotal={displayedExercises.length}
@@ -2203,6 +2391,65 @@ const styles = StyleSheet.create({
   },
   scrollContentReorder: {
     gap: spacing.sm,
+  },
+  mesocycleBanner: {
+    borderRadius: radii.cardCompact,
+    ...continuousCurve,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm + 2,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  mesocycleBannerLeft: {
+    flex: 1,
+    gap: 5,
+  },
+  mesocycleBannerTopLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  mesocycleBannerName: {
+    flexShrink: 1,
+    fontWeight: '700',
+  },
+  mesocycleBannerWeek: {
+    flexShrink: 0,
+    fontWeight: '600',
+  },
+  mesocycleTargetPill: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 8,
+    paddingVertical: 2.5,
+    borderRadius: radii.pill,
+    ...continuousCurve,
+  },
+  mesocycleTargetPillText: {
+    fontWeight: '700',
+  },
+  deloadApplyButton: {
+    minHeight: 36,
+    paddingHorizontal: spacing.md,
+    borderRadius: radii.pill,
+    ...continuousCurve,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  deloadAppliedBadge: {
+    minHeight: 32,
+    paddingHorizontal: spacing.sm + 2,
+    borderRadius: radii.pill,
+    ...continuousCurve,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    flexShrink: 0,
+  },
+  deloadActionText: {
+    fontWeight: '700',
   },
   supersetGroupRow: {
     flexDirection: 'row',

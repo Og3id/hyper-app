@@ -29,6 +29,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { MesocycleReportSheet } from '@/components/mesocycle/MesocycleReportSheet';
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { LiquidGlassButton } from '@/components/ui/LiquidGlassButton';
 import { MonoText } from '@/components/ui/MonoText';
@@ -72,6 +73,7 @@ type SheetMode = 'overview' | 'create' | 'edit';
 
 interface MesocycleSheetContentProps {
   readonly onClose: () => void;
+  readonly onOpenReport: (mesocycle: Mesocycle) => void;
 }
 
 function triggerLightHaptic(): void {
@@ -94,7 +96,10 @@ function triggerSuccessHaptic(): void {
   }
 }
 
-function MesocycleSheetContent({ onClose }: MesocycleSheetContentProps) {
+function MesocycleSheetContent({
+  onClose,
+  onOpenReport,
+}: MesocycleSheetContentProps) {
   const insets = useSafeAreaInsets();
   const { theme, isHighContrast } = useAppTheme();
 
@@ -364,6 +369,7 @@ function MesocycleSheetContent({ onClose }: MesocycleSheetContentProps) {
               });
               resetFormForNew(completedMesocycles.length + 2);
               setMode('create');
+              onOpenReport(completed);
             }
           },
         },
@@ -503,24 +509,43 @@ function MesocycleSheetContent({ onClose }: MesocycleSheetContentProps) {
                     },
                   ]}
                 >
-                  <View style={styles.historyItemTextBlock}>
-                    <Text
-                      numberOfLines={1}
-                      style={[
-                        typography.body,
-                        styles.historyItemName,
-                        { color: theme.text.primary },
-                      ]}
-                    >
-                      {item.name}
-                    </Text>
-                    <MonoText variant="micro" color={theme.text.secondary}>
-                      {formatIsoDateShort(item.start_date)}
-                      {completedDateStr ? ` → ${completedDateStr}` : ''} ·{' '}
-                      {item.planned_weeks} sett. · RIR {item.starting_rir}→
-                      {item.ending_rir}
-                    </MonoText>
-                  </View>
+                  <Pressable
+                    onPress={() => {
+                      triggerLightHaptic();
+                      onOpenReport(item);
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Apri report di ${item.name}`}
+                    style={({ pressed }) => [
+                      styles.historyItemOpenRow,
+                      { opacity: pressed ? 0.7 : 1 },
+                    ]}
+                  >
+                    <View style={styles.historyItemTextBlock}>
+                      <Text
+                        numberOfLines={1}
+                        style={[
+                          typography.body,
+                          styles.historyItemName,
+                          { color: theme.text.primary },
+                        ]}
+                      >
+                        {item.name}
+                      </Text>
+                      <MonoText variant="micro" color={theme.text.secondary}>
+                        {formatIsoDateShort(item.start_date)}
+                        {completedDateStr ? ` → ${completedDateStr}` : ''} ·{' '}
+                        {item.planned_weeks} sett. · RIR {item.starting_rir}→
+                        {item.ending_rir}
+                      </MonoText>
+                    </View>
+                    <AppSymbol
+                      name="chevron.right"
+                      size={13}
+                      color={theme.text.muted}
+                      weight="semibold"
+                    />
+                  </Pressable>
 
                   <Pressable
                     onPress={() => handleDeleteCompleted(item)}
@@ -939,6 +964,40 @@ function MesocycleSheetContent({ onClose }: MesocycleSheetContentProps) {
                       </View>
 
                       <Pressable
+                        onPress={() => {
+                          triggerLightHaptic();
+                          onOpenReport(activeMesocycle);
+                        }}
+                        accessibilityRole="button"
+                        accessibilityLabel="Apri report parziale del mesociclo attivo"
+                        style={({ pressed }) => [
+                          styles.partialReportBtn,
+                          {
+                            backgroundColor: theme.brand.soft,
+                            borderColor: theme.brand.border,
+                            borderWidth: theme.surface.borderWidth,
+                            opacity: pressed ? 0.78 : 1,
+                          },
+                        ]}
+                      >
+                        <AppSymbol
+                          name="chart.bar.doc.horizontal"
+                          size={14}
+                          color={theme.brand.primary}
+                          weight="semibold"
+                        />
+                        <Text
+                          style={[
+                            typography.caption,
+                            styles.quickBtnLabel,
+                            { color: theme.brand.primary },
+                          ]}
+                        >
+                          Report parziale
+                        </Text>
+                      </Pressable>
+
+                      <Pressable
                         onPress={handleCompleteActive}
                         accessibilityRole="button"
                         accessibilityLabel="Concludi mesociclo"
@@ -1332,10 +1391,34 @@ function MesocycleSheetContent({ onClose }: MesocycleSheetContentProps) {
 }
 
 export function MesocycleSheet({ visible, onClose }: MesocycleSheetProps) {
+  const [reportMesocycle, setReportMesocycle] = useState<Mesocycle | null>(
+    null,
+  );
+
+  useEffect(() => {
+    if (!visible) {
+      setReportMesocycle(null);
+    }
+  }, [visible]);
+
   return (
-    <RootSheetPortal visible={visible} onRequestClose={onClose}>
-      {visible ? <MesocycleSheetContent onClose={onClose} /> : null}
-    </RootSheetPortal>
+    <>
+      <RootSheetPortal visible={visible} onRequestClose={onClose}>
+        {visible ? (
+          <MesocycleSheetContent
+            onClose={onClose}
+            onOpenReport={(meso) => setReportMesocycle(meso)}
+          />
+        ) : null}
+      </RootSheetPortal>
+
+      <MesocycleReportSheet
+        visible={visible && reportMesocycle !== null}
+        mesocycle={reportMesocycle}
+        onClose={() => setReportMesocycle(null)}
+        onStartNewMesocycle={() => setReportMesocycle(null)}
+      />
+    </>
   );
 }
 
@@ -1619,6 +1702,16 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingHorizontal: spacing.md,
   },
+  partialReportBtn: {
+    minHeight: touchTargets.min,
+    borderRadius: radii.pill,
+    ...continuousCurve,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: spacing.md,
+  },
   quickBtnLabel: {
     fontWeight: '700',
   },
@@ -1652,10 +1745,18 @@ const styles = StyleSheet.create({
     ...continuousCurve,
     paddingLeft: spacing.md,
     paddingRight: spacing.xs,
-    paddingVertical: spacing.sm,
+    paddingVertical: spacing.xs,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  historyItemOpenRow: {
+    flex: 1,
+    minHeight: touchTargets.min,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
+    paddingVertical: spacing.xs,
   },
   historyItemTextBlock: {
     flex: 1,

@@ -48,6 +48,7 @@ import {
   type ExerciseNoteScope,
   type ScopedExerciseNote,
 } from '@/domain/exerciseNotes';
+import type { ExerciseProgressionHint } from '@/domain/mesocycleProgression';
 import {
   RIR_QUICK_OPTIONS,
   formatRirBadgeLabel,
@@ -135,6 +136,7 @@ export interface ExerciseSessionCardProps {
   canReorder: boolean;
   canLinkSuperset: boolean;
   supersetBadge?: SupersetBadgeInfo;
+  progressionHint?: ExerciseProgressionHint | null;
   isReorderMode?: boolean;
   reorderIndex?: number;
   reorderTotal?: number;
@@ -1882,6 +1884,7 @@ export function ExerciseSessionCard({
   canReorder,
   canLinkSuperset,
   supersetBadge,
+  progressionHint = null,
   isReorderMode = false,
   reorderIndex = 0,
   reorderTotal = 1,
@@ -2593,6 +2596,73 @@ export function ExerciseSessionCard({
             }}
             style={styles.collapsibleBodyInner}
           >
+            {/* Compact Mesocycle Progression Hint Pill (Zero SQLite reads in render) */}
+            {progressionHint && !item.isSkipped ? (
+              <View
+                style={[
+                  styles.progressionHintPill,
+                  {
+                    backgroundColor:
+                      progressionHint.tone === 'positive'
+                        ? theme.accent.positiveSoft
+                        : progressionHint.tone === 'warning'
+                          ? theme.accent.warningSoft
+                          : progressionHint.tone === 'brand'
+                            ? theme.brand.soft
+                            : theme.surface.cardSubtle,
+                    borderColor:
+                      progressionHint.tone === 'positive'
+                        ? theme.accent.positive
+                        : progressionHint.tone === 'warning'
+                          ? theme.accent.warning
+                          : progressionHint.tone === 'brand'
+                            ? theme.brand.border
+                            : theme.surface.border,
+                    borderWidth: theme.surface.borderWidth,
+                  },
+                ]}
+              >
+                <AppSymbol
+                  name={
+                    progressionHint.tone === 'positive'
+                      ? 'arrow.up.right'
+                      : progressionHint.tone === 'warning'
+                        ? 'arrow.down.circle.fill'
+                        : progressionHint.tone === 'brand'
+                          ? 'arrow.up.circle.fill'
+                          : 'target'
+                  }
+                  size={12}
+                  color={
+                    progressionHint.tone === 'positive'
+                      ? theme.accent.positive
+                      : progressionHint.tone === 'warning'
+                        ? theme.accent.warning
+                        : progressionHint.tone === 'brand'
+                          ? theme.brand.primary
+                          : theme.text.secondary
+                  }
+                  weight="semibold"
+                />
+                <MonoText
+                  variant="micro"
+                  color={
+                    progressionHint.tone === 'positive'
+                      ? theme.accent.positive
+                      : progressionHint.tone === 'warning'
+                        ? theme.accent.warning
+                        : progressionHint.tone === 'brand'
+                          ? theme.brand.primary
+                          : theme.text.secondary
+                  }
+                  numberOfLines={1}
+                  style={styles.progressionHintText}
+                >
+                  {progressionHint.shortLabel}
+                </MonoText>
+              </View>
+            ) : null}
+
             {/* Compact Quick Controls below title: Rest Time + Add Note (Level 3 — smallest) */}
             <View style={styles.quickControlsRow}>
               <Pressable
@@ -3041,6 +3111,22 @@ const styles = StyleSheet.create({
   collapsibleBodyInner: {
     paddingTop: 6,
     gap: 7,
+  },
+  progressionHintPill: {
+    alignSelf: 'flex-start',
+    maxWidth: '100%',
+    minHeight: 24,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: radii.pill,
+    ...continuousCurve,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  progressionHintText: {
+    fontWeight: '600',
+    flexShrink: 1,
   },
   quickControlsRow: {
     flexDirection: 'row',

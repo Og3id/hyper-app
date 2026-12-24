@@ -15,6 +15,7 @@ import {
   addExercisesToSession,
   addMyoRepSet as addMyoRepSetDb,
   addSessionSet,
+  applyDeloadToSessionAtomic,
   deleteSessionSetAtomic,
   discardSession,
   finishSession,
@@ -53,6 +54,7 @@ import {
   type ScopedExerciseNote,
 } from '@/domain/exerciseNotes';
 import type { WeeklyMuscleVolumeItem } from '@/domain/history';
+import { planSessionDeloadAdjustments } from '@/domain/mesocycleProgression';
 import {
   adjustRestTimer,
   createInitialClockState,
@@ -184,10 +186,15 @@ interface ActiveSessionState {
   lastFinishedRoutineDiff: RoutineDiffResult | null;
   lastFinishedRoutineName: string | null;
   manuallyCustomizedWeightSetIds: Record<string, true>;
+  deloadAppliedSessionId: string | null;
 
   hydrateActiveSession: () => void;
   refreshHistorySummary: () => void;
   setSessionScreenOpen: (open: boolean) => void;
+  applyDeloadToActiveSession: (
+    loadModifier?: number,
+    setDelta?: number,
+  ) => boolean;
 
   startEmptySession: (name?: string) => ActiveWorkoutSession;
   startSessionFromRoutine: (
@@ -705,6 +712,7 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
     lastFinishedRoutineDiff: null,
     lastFinishedRoutineName: null,
     manuallyCustomizedWeightSetIds: {},
+    deloadAppliedSessionId: null,
 
     hydrateActiveSession: () => {
       const settings = useSettingsStore.getState().settings;
@@ -742,6 +750,7 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
           restWarningSec,
           myoRepRestSeconds,
           manuallyCustomizedWeightSetIds: {},
+          deloadAppliedSessionId: null,
         });
         return;
       }
@@ -786,7 +795,10 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
         restWarningSec,
         myoRepRestSeconds,
         ...(prevSessionId !== hydrated.session.id
-          ? { manuallyCustomizedWeightSetIds: {} }
+          ? {
+              manuallyCustomizedWeightSetIds: {},
+              deloadAppliedSessionId: null,
+            }
           : {}),
       });
     },
@@ -806,6 +818,62 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
       set({ isSessionScreenOpen: open });
     },
 
+    applyDeloadToActiveSession: (loadModifier, setDelta) => {
+      const state = get();
+      const current = state.session;
+      if (!current || state.deloadAppliedSessionId === current.id) {
+        return false;
+      }
+
+      const plan = planSessionDeloadAdjustments({
+        exercises: current.exercises.map((ex) => ({
+          id: ex.id,
+          isSkipped: ex.isSkipped,
+          weightUnitOverride: ex.weightUnitOverride,
+          trackingMode: ex.exercise.trackingMode,
+          sets: ex.sets.map((s) => ({
+            id: s.id,
+            setType: s.setType,
+            parentSetId: s.parentSetId,
+            weightKg: s.weightKg,
+            isCompleted: s.isCompleted,
+          })),
+          previousSets: ex.previousSets,
+        })),
+        globalWeightUnit: state.globalWeightUnit,
+        loadModifier,
+        setDelta,
+      });
+
+      const updatedSession =
+        plan.weightUpdates.length > 0 || plan.removeSetIds.length > 0
+          ? applyDeloadToSessionAtomic(current.id, plan)
+          : current;
+
+      const metrics = computeMetricsForSession(
+        updatedSession,
+        state.userBodyWeightKg,
+      );
+
+      set({
+        session: updatedSession,
+        metrics,
+        deloadAppliedSessionId: current.id,
+      });
+
+      triggerNotificationHaptic(
+        state.hapticsEnabled,
+        Haptics.NotificationFeedbackType.Success,
+      );
+      useUiPreviewStore.getState().showToast({
+        title: 'Deload applicato',
+        subtitle: '-15% carico · -1 serie',
+        symbol: 'arrow.down.circle.fill',
+        tone: 'neutral',
+      });
+      return true;
+    },
+
     startEmptySession: (name) => {
       const hydrated = startEmptySessionDb(name);
       const userBodyWeightKg = getLatestBodyWeightKg();
@@ -823,6 +891,7 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
         lastFinishedRoutineDiff: null,
         lastFinishedRoutineName: null,
         manuallyCustomizedWeightSetIds: {},
+        deloadAppliedSessionId: null,
       });
 
       return hydrated.session;
@@ -845,6 +914,7 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
         lastFinishedRoutineDiff: null,
         lastFinishedRoutineName: null,
         manuallyCustomizedWeightSetIds: {},
+        deloadAppliedSessionId: null,
       });
 
       return hydrated.session;
@@ -867,6 +937,7 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
         lastFinishedRoutineDiff: null,
         lastFinishedRoutineName: null,
         manuallyCustomizedWeightSetIds: {},
+        deloadAppliedSessionId: null,
       });
 
       return hydrated.session;
@@ -2308,6 +2379,7 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
         lastFinishedRoutineDiff,
         lastFinishedRoutineName,
         manuallyCustomizedWeightSetIds: {},
+        deloadAppliedSessionId: null,
       });
 
       triggerNotificationHaptic(
@@ -2400,6 +2472,7 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
         lastFinishedRoutineDiff: null,
         lastFinishedRoutineName: null,
         manuallyCustomizedWeightSetIds: {},
+        deloadAppliedSessionId: null,
       });
     },
   };

@@ -24,6 +24,13 @@ import {
   type RecentPrItem,
   type RecentPrKind,
 } from '@/domain/profileStats';
+import type { Mesocycle } from '@/domain/mesocycle';
+import type {
+  MesocycleReportPrEvent,
+  MesocycleReportSessionExercise,
+  MesocycleReportSessionInput,
+  MesocycleReportSetInput,
+} from '@/domain/mesocycleProgression';
 import {
   buildExercisePrTrendSeries,
   EMPTY_PR_TREND_SERIES,
@@ -1787,4 +1794,215 @@ export function getPrBoardCandidates(): PrBoardCandidate[] {
   }
 
   return candidates;
+}
+
+interface MesocycleSessionQueryRow {
+  id: string;
+  started_at_ms: number;
+  ended_at_ms: number | null;
+  manual_duration_sec: number | null;
+  total_volume_kg: number;
+  working_sets_count: number;
+}
+
+interface MesocycleSetQueryRow {
+  session_id: string;
+  started_at_ms: number;
+  session_exercise_id: string;
+  exercise_id: string;
+  exercise_name: string;
+  tracking_mode: string;
+  dumbbell_weight_mode: string | null;
+  primary_muscle: string;
+  weight_unit_override: string | null;
+  set_id: string;
+  parent_set_id: string | null;
+  set_type: string;
+  side: string;
+  weight_kg: number | null;
+  reps: number | null;
+  is_pr_weight: number;
+  is_pr_e1rm: number;
+  is_pr_set_volume: number;
+}
+
+export interface MesocycleReportQueryResult {
+  readonly sessions: readonly MesocycleReportSessionInput[];
+  readonly prEvents: readonly MesocycleReportPrEvent[];
+  readonly userBodyWeightKg: number | null;
+}
+
+/**
+ * Loads completed sessions, non-skipped resistance sets, and PR events inside
+ * the given mesocycle date window for `buildMesocycleReport`.
+ * Invoke exclusively inside effects or user actions (never in component render).
+ */
+export function getMesocycleReportData(
+  mesocycle: Mesocycle,
+  referenceNowMs = Date.now(),
+): MesocycleReportQueryResult {
+  const db = getDatabase();
+  const userBodyWeightKg = getLatestBodyWeightKg();
+
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(mesocycle.start_date.trim());
+  const windowStartMs = match
+    ? new Date(
+        Number(match[1]),
+        Number(match[2]) - 1,
+        Number(match[3]),
+        0,
+        0,
+        0,
+        0,
+      ).getTime()
+    : mesocycle.created_at;
+  const windowEndMs =
+    mesocycle.completed_at !== null && Number.isFinite(mesocycle.completed_at)
+      ? Math.max(windowStartMs, mesocycle.completed_at)
+      : Math.max(windowStartMs, referenceNowMs);
+
+  const sessionRows = db.getAllSync<MesocycleSessionQueryRow>(
+    `SELECT
+       ws.id,
+       ws.started_at_ms,
+       ws.ended_at_ms,
+       ws.manual_duration_sec,
+       ws.total_volume_kg,
+       ws.working_sets_count
+     FROM workout_sessions ws
+     WHERE ws.status = 'completed'
+       AND ws.started_at_ms >= ?
+       AND ws.started_at_ms <= ?
+     ORDER BY ws.started_at_ms ASC;`,
+    [windowStartMs, windowEndMs],
+  );
+
+  if (sessionRows.length === 0) {
+    return {
+      sessions: [],
+      prEvents: [],
+      userBodyWeightKg,
+    };
+  }
+
+  const setRows = db.getAllSync<MesocycleSetQueryRow>(
+    `SELECT
+       ws.id AS session_id,
+       ws.started_at_ms,
+       se.id AS session_exercise_id,
+       e.id AS exercise_id,
+       e.name AS exercise_name,
+       e.tracking_mode,
+       e.dumbbell_weight_mode,
+       e.primary_muscle,
+       se.weight_unit_override,
+       ss.id AS set_id,
+       ss.parent_set_id,
+       ss.set_type,
+       ss.side,
+       ss.weight_kg,
+       ss.reps,
+       ss.is_pr_weight,
+       ss.is_pr_e1rm,
+       ss.is_pr_set_volume
+     FROM session_sets ss
+     INNER JOIN session_exercises se ON se.id = ss.session_exercise_id
+     INNER JOIN workout_sessions ws ON ws.id = se.session_id
+     INNER JOIN exercises e ON e.id = se.exercise_id
+     WHERE ws.status = 'completed'
+       AND ws.started_at_ms >= ?
+       AND ws.started_at_ms <= ?
+       AND se.is_skipped = 0
+       AND ss.is_completed = 1
+     ORDER BY ws.started_at_ms ASC, se.sort_order ASC, ss.set_order ASC;`,
+    [windowStartMs, windowEndMs],
+  );
+
+  const exercisesBySession = new Map<
+    string,
+    Map<
+      string,
+      {
+        exerciseId: string;
+        exerciseName: string;
+        trackingMode: TrackingMode;
+        dumbbellWeightMode: DumbbellWeightMode | undefined;
+        primaryMuscle: string;
+        weightUnitOverride: WeightUnit | null;
+        sets: MesocycleReportSetInput[];
+      }
+    >
+  >();
+  const prEvents: MesocycleReportPrEvent[] = [];
+
+  for (const row of setRows) {
+    if (
+      row.set_type !== 'W' &&
+      (row.is_pr_weight === 1 ||
+        row.is_pr_e1rm === 1 ||
+        row.is_pr_set_volume === 1)
+    ) {
+      prEvents.push({
+        id: row.set_id,
+        sessionId: row.session_id,
+        achievedAtMs: row.started_at_ms,
+      });
+    }
+
+    let sessionExMap = exercisesBySession.get(row.session_id);
+    if (!sessionExMap) {
+      sessionExMap = new Map();
+      exercisesBySession.set(row.session_id, sessionExMap);
+    }
+
+    let exBucket = sessionExMap.get(row.session_exercise_id);
+    if (!exBucket) {
+      exBucket = {
+        exerciseId: row.exercise_id,
+        exerciseName: row.exercise_name,
+        trackingMode: row.tracking_mode as TrackingMode,
+        dumbbellWeightMode: normalizeDumbbellMode(row.dumbbell_weight_mode),
+        primaryMuscle: row.primary_muscle,
+        weightUnitOverride: normalizeUnitOverride(row.weight_unit_override),
+        sets: [],
+      };
+      sessionExMap.set(row.session_exercise_id, exBucket);
+    }
+
+    exBucket.sets.push({
+      setType: row.set_type as SetType,
+      weightKg: row.weight_kg,
+      reps: row.reps,
+      isCompleted: true,
+      side: row.side as Side,
+      parentSetId: row.parent_set_id,
+    });
+  }
+
+  const sessions: MesocycleReportSessionInput[] = sessionRows.map((row) => {
+    const exMap = exercisesBySession.get(row.id);
+    const exercises: MesocycleReportSessionExercise[] = exMap
+      ? Array.from(exMap.values())
+      : [];
+    return {
+      id: row.id,
+      status: 'completed',
+      startedAtMs: row.started_at_ms,
+      endedAtMs: row.ended_at_ms,
+      durationSec: resolveSessionDurationSec(
+        row.started_at_ms,
+        row.ended_at_ms,
+        row.manual_duration_sec,
+      ),
+      totalVolumeKg: row.total_volume_kg,
+      workingSetsCount: row.working_sets_count,
+      exercises,
+    };
+  });
+
+  return {
+    sessions,
+    prEvents,
+    userBodyWeightKg,
+  };
 }

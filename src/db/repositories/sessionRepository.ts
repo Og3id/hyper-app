@@ -15,6 +15,7 @@ import {
   parseRawNotesList,
   serializeNotesList,
 } from '@/domain/exerciseNotes';
+import type { SessionDeloadPlan } from '@/domain/mesocycleProgression';
 import { estimateE1RM, type HistoricalBest } from '@/domain/prs';
 import { parseTargetSetsJson } from '@/domain/routines';
 import {
@@ -566,7 +567,11 @@ function loadSessionById(sessionId: string): ActiveWorkoutSession | null {
 
   const templateExerciseBuckets = new Map<
     string,
-    { id: string; notes: string | null }[]
+    {
+      id: string;
+      notes: string | null;
+      targetRepRange: { readonly min: number; readonly max: number } | null;
+    }[]
   >();
   if (sessionRow.template_day_id) {
     const templateExRows = db.getAllSync<{
@@ -574,8 +579,9 @@ function loadSessionById(sessionId: string): ActiveWorkoutSession | null {
       exercise_id: string;
       template_notes: string | null;
       recurring_notes: string | null;
+      target_sets_json: string | null;
     }>(
-      `SELECT id, exercise_id, template_notes, recurring_notes
+      `SELECT id, exercise_id, template_notes, recurring_notes, target_sets_json
        FROM template_exercises
        WHERE template_day_id = ?
        ORDER BY sort_order ASC;`,
@@ -584,12 +590,43 @@ function loadSessionById(sessionId: string): ActiveWorkoutSession | null {
     for (const tRow of templateExRows) {
       const resolvedTemplateNotes =
         tRow.template_notes ?? tRow.recurring_notes ?? null;
+      let targetRepRange: { readonly min: number; readonly max: number } | null =
+        null;
+      if (tRow.target_sets_json) {
+        const parsedTargets = parseTargetSetsJson(tRow.target_sets_json, tRow.id);
+        const workingTargets = parsedTargets.filter(
+          (s) =>
+            s.setType !== 'W' &&
+            s.setType !== 'D' &&
+            s.parentSetId === null &&
+            s.reps !== null &&
+            Number.isFinite(s.reps) &&
+            s.reps > 0,
+        );
+        if (workingTargets.length > 0) {
+          const minReps = Math.min(
+            ...workingTargets.map((s) => Math.round(s.reps!)),
+          );
+          const maxReps = Math.max(
+            ...workingTargets.map((s) =>
+              Math.round(
+                s.repsMax !== null && Number.isFinite(s.repsMax) && s.repsMax >= s.reps!
+                  ? s.repsMax
+                  : s.reps!,
+              ),
+            ),
+          );
+          if (minReps > 0 && maxReps >= minReps) {
+            targetRepRange = { min: minReps, max: maxReps };
+          }
+        }
+      }
       const bucket = templateExerciseBuckets.get(tRow.exercise_id);
       if (bucket) {
-        bucket.push({ id: tRow.id, notes: resolvedTemplateNotes });
+        bucket.push({ id: tRow.id, notes: resolvedTemplateNotes, targetRepRange });
       } else {
         templateExerciseBuckets.set(tRow.exercise_id, [
-          { id: tRow.id, notes: resolvedTemplateNotes },
+          { id: tRow.id, notes: resolvedTemplateNotes, targetRepRange },
         ]);
       }
     }
@@ -642,6 +679,7 @@ function loadSessionById(sessionId: string): ActiveWorkoutSession | null {
       templateNotes: matchedTemplateEx?.notes ?? null,
       templateExerciseId: matchedTemplateEx?.id ?? null,
       previousSessionNotes: previousReference.sessionNotes,
+      targetRepRange: matchedTemplateEx?.targetRepRange ?? null,
       isSkipped: exRow.is_skipped === 1,
       exercise: exerciseMeta,
       sets: setRows.map(mapSetRow),
@@ -2891,4 +2929,65 @@ export function getWeeklyCompletedSummary(
     totalVolumeKg: roundClean(row?.total_volume_kg ?? 0, 2),
     prCount: row?.pr_count ?? 0,
   };
+}
+
+/**
+ * Atomically applies a planned deload adjustment (weight scaling + uncompleted set
+ * removal + set_order re-indexing) to an active session in SQLite.
+ */
+export function applyDeloadToSessionAtomic(
+  sessionId: string,
+  plan: SessionDeloadPlan,
+): ActiveWorkoutSession {
+  const db = getDatabase();
+  const nowMs = Date.now();
+
+  db.withTransactionSync(() => {
+    const affectedExerciseIds = new Set<string>();
+
+    for (const removal of plan.removeSetIds) {
+      db.runSync(
+        `DELETE FROM session_sets
+         WHERE id = ? OR parent_set_id = ?;`,
+        [removal.setId, removal.setId],
+      );
+      affectedExerciseIds.add(removal.sessionExerciseId);
+    }
+
+    for (const sessionExerciseId of affectedExerciseIds) {
+      const remaining = db.getAllSync<{ id: string }>(
+        `SELECT id
+         FROM session_sets
+         WHERE session_exercise_id = ?
+         ORDER BY set_order ASC;`,
+        [sessionExerciseId],
+      );
+      remaining.forEach((row, idx) => {
+        db.runSync(
+          'UPDATE session_sets SET set_order = ? WHERE id = ?;',
+          [idx, row.id],
+        );
+      });
+    }
+
+    for (const update of plan.weightUpdates) {
+      db.runSync(
+        `UPDATE session_sets
+         SET weight_kg = ?
+         WHERE id = ? AND is_completed = 0;`,
+        [update.weightKg, update.setId],
+      );
+    }
+
+    db.runSync(
+      'UPDATE workout_sessions SET updated_at_ms = ? WHERE id = ?;',
+      [nowMs, sessionId],
+    );
+  });
+
+  const updated = loadSessionById(sessionId);
+  if (!updated) {
+    throw new Error('Sessione attiva non trovata dopo applicazione deload.');
+  }
+  return updated;
 }
