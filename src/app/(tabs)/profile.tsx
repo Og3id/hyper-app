@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { BodyHeatmapCard } from '@/components/profile/BodyHeatmapCard';
 import {
   BodyMeasurementsCard,
   BodyMeasurementSheet,
@@ -21,7 +22,11 @@ import {
   ExercisePrPickerSheet,
   ExercisePrTrendCard,
 } from '@/components/profile/ExercisePrTrendCard';
-import { MuscleVolumeAnalysisCard } from '@/components/profile/MuscleVolumeAnalysisCard';
+import { MuscleBalanceCard } from '@/components/profile/MuscleBalanceCard';
+import {
+  MuscleVolumeAnalysisCard,
+  MuscleVolumeDrilldownSheet,
+} from '@/components/profile/MuscleVolumeAnalysisCard';
 import { PrBoardCard } from '@/components/profile/PrBoardCard';
 import { ProfileOverviewSection } from '@/components/profile/ProfileOverviewSection';
 import { AppSymbol } from '@/components/ui/AppSymbol';
@@ -45,10 +50,17 @@ import type {
   ValidatedBodyMeasurementInput,
 } from '@/domain/bodyMeasurements';
 import {
+  computeMuscleBalanceRatios,
+  resolveHeatmapZoneLevels,
+} from '@/domain/muscleBalance';
+import {
   computeCurrentWeekOverview,
   computeMuscleVolumeAnalysis,
   computeProfilePeriodStats,
+  getMuscleVolumeTarget,
   selectPrBoardEntries,
+  TRACKED_VOLUME_MUSCLE_KEYS,
+  type MuscleVolumeAnalysisItem,
   type MuscleVolumePeriod,
   type MuscleVolumeSessionExerciseInput,
   type PrBoardCandidate,
@@ -130,6 +142,9 @@ export default function ProfileScreen() {
     useState<ProfileSummaryPeriod>('30d');
   const [volumePeriod, setVolumePeriod] =
     useState<MuscleVolumePeriod>('week');
+  const [selectedAnalysisMuscleKey, setSelectedAnalysisMuscleKey] = useState<
+    string | null
+  >(null);
   const [sessionSnapshots, setSessionSnapshots] = useState<
     ProfileSessionSnapshot[]
   >([]);
@@ -322,6 +337,31 @@ export default function ProfileScreen() {
     nowMs: referenceNowMs,
     userBodyWeightKg: latestBodyWeightKg,
   });
+  const heatmapZoneLevels = resolveHeatmapZoneLevels(
+    muscleVolumeAnalysis.activeMuscles,
+    volumePeriod,
+  );
+  const activeHeatmapMusclesCount = TRACKED_VOLUME_MUSCLE_KEYS.filter(
+    (key) => heatmapZoneLevels[key] !== 'none',
+  ).length;
+  const muscleBalanceRatios = computeMuscleBalanceRatios(
+    muscleVolumeAnalysis.activeMuscles,
+  );
+  const selectedAnalysisMuscleItem: MuscleVolumeAnalysisItem | null =
+    selectedAnalysisMuscleKey === null
+      ? null
+      : (muscleVolumeAnalysis.activeMuscles.find(
+          (item) => item.muscleKey === selectedAnalysisMuscleKey,
+        ) ?? {
+          muscleKey: selectedAnalysisMuscleKey,
+          label: getMuscleLabel(selectedAnalysisMuscleKey),
+          workingSets: 0,
+          weeklyEquivalentSets: 0,
+          totalVolumeKg: 0,
+          target: getMuscleVolumeTarget(selectedAnalysisMuscleKey),
+          zone: 'zero',
+          exercises: [],
+        });
   const prBoardSelection = selectPrBoardEntries(prBoardCandidates, 6);
 
   const bottomPadding =
@@ -501,12 +541,29 @@ export default function ProfileScreen() {
               analysisSectionOffsetYRef.current = event.nativeEvent.layout.y;
             }}
           >
+            <BodyHeatmapCard
+              zoneLevels={heatmapZoneLevels}
+              period={volumePeriod}
+              activeMusclesCount={activeHeatmapMusclesCount}
+              selectedMuscleKey={selectedAnalysisMuscleKey}
+              hapticsEnabled={hapticsEnabled}
+              onSelectPeriod={setVolumePeriod}
+              onSelectMuscle={setSelectedAnalysisMuscleKey}
+            />
+
+            <MuscleBalanceCard
+              ratios={muscleBalanceRatios}
+              period={volumePeriod}
+            />
+
             <MuscleVolumeAnalysisCard
               analysis={muscleVolumeAnalysis}
               period={volumePeriod}
               weightUnit={weightUnit}
               hapticsEnabled={hapticsEnabled}
               onSelectPeriod={setVolumePeriod}
+              showPeriodSelector={false}
+              onSelectMuscle={setSelectedAnalysisMuscleKey}
             />
 
             <View
@@ -570,6 +627,15 @@ export default function ProfileScreen() {
       <MesocycleSheet
         visible={mesocycleSheetOpen}
         onClose={() => setMesocycleSheetOpen(false)}
+      />
+
+      <MuscleVolumeDrilldownSheet
+        item={selectedAnalysisMuscleItem}
+        period={volumePeriod}
+        isWeeklyAverage={muscleVolumeAnalysis.isWeeklyAverage}
+        weightUnit={weightUnit}
+        hapticsEnabled={hapticsEnabled}
+        onClose={() => setSelectedAnalysisMuscleKey(null)}
       />
     </ScreenBackground>
   );

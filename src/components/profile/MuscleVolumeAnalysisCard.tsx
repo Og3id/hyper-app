@@ -66,6 +66,8 @@ export interface MuscleVolumeAnalysisCardProps {
   readonly hapticsEnabled: boolean;
   readonly onSelectPeriod: (period: MuscleVolumePeriod) => void;
   readonly maxCollapsedItems?: number;
+  readonly showPeriodSelector?: boolean;
+  readonly onSelectMuscle?: (muscleKey: string) => void;
 }
 
 function triggerSelectionHaptic(enabled: boolean): void {
@@ -140,7 +142,7 @@ function getPeriodSheetLabel(period: MuscleVolumePeriod): string {
   }
 }
 
-interface MuscleVolumeDrilldownSheetProps {
+export interface MuscleVolumeDrilldownSheetProps {
   readonly item: MuscleVolumeAnalysisItem | null;
   readonly period: MuscleVolumePeriod;
   readonly isWeeklyAverage: boolean;
@@ -149,7 +151,7 @@ interface MuscleVolumeDrilldownSheetProps {
   readonly onClose: () => void;
 }
 
-function MuscleVolumeDrilldownSheet({
+export function MuscleVolumeDrilldownSheet({
   item,
   period,
   isWeeklyAverage,
@@ -411,61 +413,99 @@ function MuscleVolumeDrilldownSheet({
                   </MonoText>
                 </View>
 
-                <FlatList<MuscleVolumeExerciseBreakdown>
-                  data={item.exercises}
-                  keyExtractor={(ex) => ex.exerciseId}
-                  bounces={false}
-                  alwaysBounceVertical={false}
-                  overScrollMode="never"
-                  showsVerticalScrollIndicator={false}
-                  style={styles.sheetList}
-                  contentContainerStyle={styles.sheetListContent}
-                  ItemSeparatorComponent={() => (
+                {item.exercises.length > 0 ? (
+                  <FlatList<MuscleVolumeExerciseBreakdown>
+                    data={item.exercises}
+                    keyExtractor={(ex) => ex.exerciseId}
+                    bounces={false}
+                    alwaysBounceVertical={false}
+                    overScrollMode="never"
+                    showsVerticalScrollIndicator={false}
+                    style={styles.sheetList}
+                    contentContainerStyle={styles.sheetListContent}
+                    ItemSeparatorComponent={() => (
+                      <View
+                        style={[
+                          styles.sheetRowSeparator,
+                          { backgroundColor: theme.surface.divider },
+                        ]}
+                      />
+                    )}
+                    renderItem={({ item: ex }) => (
+                      <View style={styles.sheetExerciseRow}>
+                        <View style={styles.sheetExerciseLeft}>
+                          <Text
+                            numberOfLines={1}
+                            ellipsizeMode="tail"
+                            style={[
+                              typography.body,
+                              styles.sheetExerciseName,
+                              { color: theme.text.primary },
+                            ]}
+                          >
+                            {ex.exerciseName}
+                          </Text>
+                          <MonoText
+                            variant="micro"
+                            color={theme.text.secondary}
+                          >
+                            {ex.sessionsCount}{' '}
+                            {ex.sessionsCount === 1 ? 'seduta' : 'sedute'}
+                            {isWeeklyAverage
+                              ? ` · ${formatCompactSetsNumber(ex.weeklyAverageSets)}/sett.`
+                              : ''}
+                          </MonoText>
+                        </View>
+
+                        <View style={styles.sheetExerciseRight}>
+                          <MonoText
+                            variant="body"
+                            color={theme.text.primary}
+                            style={styles.sheetExerciseSets}
+                          >
+                            {formatCompactSetsNumber(ex.workingSets)} serie
+                          </MonoText>
+                          <MonoText
+                            variant="micro"
+                            color={theme.text.secondary}
+                          >
+                            {formatVolumeCompact(ex.totalVolumeKg, weightUnit)}
+                          </MonoText>
+                        </View>
+                      </View>
+                    )}
+                  />
+                ) : (
+                  <View style={styles.sheetEmptyWrap}>
                     <View
                       style={[
-                        styles.sheetRowSeparator,
-                        { backgroundColor: theme.surface.divider },
+                        styles.sheetEmptyCard,
+                        {
+                          backgroundColor: theme.surface.cardSubtle,
+                          borderColor: theme.surface.border,
+                          borderWidth: theme.surface.borderWidth,
+                        },
                       ]}
-                    />
-                  )}
-                  renderItem={({ item: ex }) => (
-                    <View style={styles.sheetExerciseRow}>
-                      <View style={styles.sheetExerciseLeft}>
-                        <Text
-                          numberOfLines={1}
-                          ellipsizeMode="tail"
-                          style={[
-                            typography.body,
-                            styles.sheetExerciseName,
-                            { color: theme.text.primary },
-                          ]}
-                        >
-                          {ex.exerciseName}
-                        </Text>
-                        <MonoText variant="micro" color={theme.text.secondary}>
-                          {ex.sessionsCount}{' '}
-                          {ex.sessionsCount === 1 ? 'seduta' : 'sedute'}
-                          {isWeeklyAverage
-                            ? ` · ${formatCompactSetsNumber(ex.weeklyAverageSets)}/sett.`
-                            : ''}
-                        </MonoText>
-                      </View>
-
-                      <View style={styles.sheetExerciseRight}>
-                        <MonoText
-                          variant="body"
-                          color={theme.text.primary}
-                          style={styles.sheetExerciseSets}
-                        >
-                          {formatCompactSetsNumber(ex.workingSets)} serie
-                        </MonoText>
-                        <MonoText variant="micro" color={theme.text.secondary}>
-                          {formatVolumeCompact(ex.totalVolumeKg, weightUnit)}
-                        </MonoText>
-                      </View>
+                    >
+                      <AppSymbol
+                        name="dumbbell"
+                        size={18}
+                        color={theme.text.muted}
+                        weight="semibold"
+                      />
+                      <Text
+                        style={[
+                          typography.caption,
+                          styles.sheetEmptyText,
+                          { color: theme.text.secondary },
+                        ]}
+                      >
+                        Nessuna serie allenante registrata per questo distretto
+                        nel periodo selezionato.
+                      </Text>
                     </View>
-                  )}
-                />
+                  </View>
+                )}
               </View>
             </Animated.View>
           </Animated.View>
@@ -482,20 +522,30 @@ export function MuscleVolumeAnalysisCard({
   hapticsEnabled,
   onSelectPeriod,
   maxCollapsedItems = 6,
+  showPeriodSelector = true,
+  onSelectMuscle,
 }: MuscleVolumeAnalysisCardProps) {
   const { theme } = useAppTheme();
   const [expandedActive, setExpandedActive] = useState(false);
   const [showZeroMuscles, setShowZeroMuscles] = useState(false);
-  const [selectedMuscleKey, setSelectedMuscleKey] = useState<string | null>(
-    null,
-  );
+  const [internalSelectedMuscleKey, setInternalSelectedMuscleKey] = useState<
+    string | null
+  >(null);
 
   const selectedMuscleItem =
-    selectedMuscleKey !== null
+    onSelectMuscle === undefined && internalSelectedMuscleKey !== null
       ? (analysis.activeMuscles.find(
-          (item) => item.muscleKey === selectedMuscleKey,
+          (item) => item.muscleKey === internalSelectedMuscleKey,
         ) ?? null)
       : null;
+
+  const handleOpenMuscle = (muscleKey: string) => {
+    if (onSelectMuscle) {
+      onSelectMuscle(muscleKey);
+    } else {
+      setInternalSelectedMuscleKey(muscleKey);
+    }
+  };
 
   const hasOverflow = analysis.activeMuscles.length > maxCollapsedItems;
   const visibleMuscles =
@@ -540,55 +590,57 @@ export function MuscleVolumeAnalysisCard({
         </View>
 
         {/* Selettore periodo compatto: Questa sett. | 7G | 30G */}
-        <View
-          accessibilityRole="radiogroup"
-          style={[
-            styles.periodTrack,
-            {
-              backgroundColor: theme.surface.cardSubtle,
-              borderColor: theme.surface.border,
-              borderWidth: theme.surface.borderWidth,
-            },
-          ]}
-        >
-          {VOLUME_PERIOD_OPTIONS.map((opt) => {
-            const selected = period === opt.value;
-            return (
-              <Pressable
-                key={opt.value}
-                onPress={() => {
-                  if (!selected) {
-                    triggerSelectionHaptic(hapticsEnabled);
-                    onSelectPeriod(opt.value);
-                  }
-                }}
-                accessibilityRole="radio"
-                accessibilityState={{ selected }}
-                accessibilityLabel={`Periodo volume ${opt.label}`}
-                style={({ pressed }) => [
-                  styles.periodButton,
-                  selected && { backgroundColor: theme.brand.primary },
-                  { opacity: pressed && !selected ? 0.72 : 1 },
-                ]}
-              >
-                <Text
-                  numberOfLines={1}
-                  style={[
-                    typography.caption,
-                    styles.periodLabel,
-                    {
-                      color: selected
-                        ? theme.brand.onPrimary
-                        : theme.text.secondary,
-                    },
+        {showPeriodSelector ? (
+          <View
+            accessibilityRole="radiogroup"
+            style={[
+              styles.periodTrack,
+              {
+                backgroundColor: theme.surface.cardSubtle,
+                borderColor: theme.surface.border,
+                borderWidth: theme.surface.borderWidth,
+              },
+            ]}
+          >
+            {VOLUME_PERIOD_OPTIONS.map((opt) => {
+              const selected = period === opt.value;
+              return (
+                <Pressable
+                  key={opt.value}
+                  onPress={() => {
+                    if (!selected) {
+                      triggerSelectionHaptic(hapticsEnabled);
+                      onSelectPeriod(opt.value);
+                    }
+                  }}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected }}
+                  accessibilityLabel={`Periodo volume ${opt.label}`}
+                  style={({ pressed }) => [
+                    styles.periodButton,
+                    selected && { backgroundColor: theme.brand.primary },
+                    { opacity: pressed && !selected ? 0.72 : 1 },
                   ]}
                 >
-                  {opt.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
+                  <Text
+                    numberOfLines={1}
+                    style={[
+                      typography.caption,
+                      styles.periodLabel,
+                      {
+                        color: selected
+                          ? theme.brand.onPrimary
+                          : theme.text.secondary,
+                      },
+                    ]}
+                  >
+                    {opt.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        ) : null}
 
         {/* Legenda compatta zone MEV / MAV */}
         <View style={styles.legendRow}>
@@ -674,7 +726,7 @@ export function MuscleVolumeAnalysisCard({
                   key={item.muscleKey}
                   onPress={() => {
                     triggerLightHaptic(hapticsEnabled);
-                    setSelectedMuscleKey(item.muscleKey);
+                    handleOpenMuscle(item.muscleKey);
                   }}
                   accessibilityRole="button"
                   accessibilityLabel={`${item.label}: ${primaryMetricLabel}, fascia ${zoneVisual.label}, target ${item.target.mev}–${item.target.mav}. Tocca per vedere gli esercizi`}
@@ -946,14 +998,16 @@ export function MuscleVolumeAnalysisCard({
         ) : null}
       </SurfaceCard>
 
-      <MuscleVolumeDrilldownSheet
-        item={selectedMuscleItem}
-        period={period}
-        isWeeklyAverage={analysis.isWeeklyAverage}
-        weightUnit={weightUnit}
-        hapticsEnabled={hapticsEnabled}
-        onClose={() => setSelectedMuscleKey(null)}
-      />
+      {onSelectMuscle === undefined ? (
+        <MuscleVolumeDrilldownSheet
+          item={selectedMuscleItem}
+          period={period}
+          isWeeklyAverage={analysis.isWeeklyAverage}
+          weightUnit={weightUnit}
+          hapticsEnabled={hapticsEnabled}
+          onClose={() => setInternalSelectedMuscleKey(null)}
+        />
+      ) : null}
     </>
   );
 }
@@ -1273,5 +1327,23 @@ const styles = StyleSheet.create({
   },
   sheetExerciseSets: {
     fontWeight: '700',
+  },
+  sheetEmptyWrap: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.xs,
+    paddingBottom: spacing.sm,
+  },
+  sheetEmptyCard: {
+    borderRadius: radii.cardCompact,
+    ...continuousCurve,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+  },
+  sheetEmptyText: {
+    flex: 1,
+    lineHeight: 19,
   },
 });
