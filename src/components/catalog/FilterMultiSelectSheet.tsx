@@ -1,7 +1,6 @@
 import * as Haptics from 'expo-haptics';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
-  AccessibilityInfo,
   FlatList,
   Platform,
   Pressable,
@@ -10,27 +9,15 @@ import {
   Text,
   View,
 } from 'react-native';
-import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, {
-  FadeIn,
-  FadeOut,
-  runOnJS,
-  SlideInDown,
-  SlideOutDown,
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { FilterOptionMedia } from '@/components/catalog/FilterOptionMedia';
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { MonoText } from '@/components/ui/MonoText';
 import {
-  DRAWER_DISMISS_DISTANCE_PT,
-  DRAWER_DISMISS_VELOCITY,
-} from '@/components/ui/PickerDrawer';
-import { RootSheetPortal } from '@/components/ui/RootSheetPortal';
+  RootSheetDragHeader,
+  RootSheetPortal,
+} from '@/components/ui/RootSheetPortal';
 import {
   countMatchingExercisesWithCategoryDraft,
   toggleFilterValue,
@@ -231,32 +218,6 @@ function FilterMultiSelectSheetContent({
   const [draftIncludeSecondary, setDraftIncludeSecondary] = useState<boolean>(
     initialIncludeSecondary,
   );
-  const [reduceMotion, setReduceMotion] = useState(false);
-  const translateY = useSharedValue(0);
-
-  useEffect(() => {
-    let active = true;
-
-    AccessibilityInfo.isReduceMotionEnabled()
-      .then((enabled) => {
-        if (active) {
-          setReduceMotion(enabled);
-        }
-      })
-      .catch(() => {});
-
-    const motionSub = AccessibilityInfo.addEventListener(
-      'reduceMotionChanged',
-      (enabled) => {
-        setReduceMotion(enabled);
-      },
-    );
-
-    return () => {
-      active = false;
-      motionSub.remove();
-    };
-  }, []);
 
   const handleClose = () => {
     triggerLightHaptic();
@@ -292,31 +253,6 @@ function FilterMultiSelectSheetContent({
     );
   };
 
-  const topPanGesture = Gesture.Pan()
-    .activeOffsetY(10)
-    .onUpdate((event) => {
-      translateY.value = Math.max(0, event.translationY);
-    })
-    .onEnd((event) => {
-      if (
-        event.translationY >= DRAWER_DISMISS_DISTANCE_PT ||
-        event.velocityY >= DRAWER_DISMISS_VELOCITY
-      ) {
-        runOnJS(handleClose)();
-      } else {
-        translateY.value = withTiming(0, { duration: 180 });
-      }
-    })
-    .onFinalize((_, success) => {
-      if (!success) {
-        translateY.value = withTiming(0, { duration: 180 });
-      }
-    });
-
-  const sheetDragStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: translateY.value }],
-  }));
-
   const sheetBg = theme.overlay.sheetSurface;
   const listItems = getListItemsForCategory(category);
   const title = getCategoryTitle(category);
@@ -347,82 +283,41 @@ function FilterMultiSelectSheetContent({
   const footerBottomPadding = Math.max(insets.bottom, 12) + extraBottomPadding;
 
   return (
-    <View
-      style={styles.overlayRoot}
-      pointerEvents="box-none"
-      accessibilityViewIsModal
-    >
-      <Animated.View
-        entering={reduceMotion ? undefined : FadeIn.duration(160)}
-        exiting={reduceMotion ? undefined : FadeOut.duration(140)}
-        style={[styles.backdrop, { backgroundColor: theme.overlay.scrim }]}
+    <View style={styles.sheetInner}>
+      {/* Fascia superiore dedicata allo swipe-down (fuori dallo scroll lista) */}
+      <RootSheetDragHeader
+        onDismiss={handleClose}
+        style={[styles.dragHeaderArea, { backgroundColor: sheetBg }]}
       >
-        <Pressable
-          style={StyleSheet.absoluteFill}
-          onPress={handleClose}
-          accessibilityRole="button"
-          accessibilityLabel={`Chiudi ${title}`}
-        />
-      </Animated.View>
-
-      <Animated.View
-        entering={
-          reduceMotion
-            ? undefined
-            : SlideInDown.springify().damping(22).stiffness(260).mass(0.85)
-        }
-        exiting={reduceMotion ? undefined : SlideOutDown.duration(180)}
-        style={styles.sheetPositioner}
-      >
-        <Animated.View style={[styles.sheetAnimatedWrap, sheetDragStyle]}>
+        <View style={styles.grabberWrap}>
           <View
             style={[
-              styles.sheetSurface,
-              {
-                backgroundColor: sheetBg,
-                borderColor: theme.overlay.sheetBorder,
-                borderTopWidth: theme.surface.borderWidth,
-                borderLeftWidth: theme.surface.borderWidth,
-                borderRightWidth: theme.surface.borderWidth,
-                borderBottomWidth: 0,
-              },
+              styles.grabber,
+              { backgroundColor: theme.text.muted },
             ]}
-          >
-            {/* Fascia superiore dedicata allo swipe-down (fuori dallo scroll lista) */}
-            <GestureDetector gesture={topPanGesture}>
-              <View
-                collapsable={false}
-                style={[styles.dragHeaderArea, { backgroundColor: sheetBg }]}
-              >
-                <View style={styles.grabberWrap}>
-                  <View
-                    style={[
-                      styles.grabber,
-                      { backgroundColor: theme.text.muted },
-                    ]}
-                  />
-                </View>
+          />
+        </View>
 
-                <View
-                  style={[
-                    styles.headerBar,
-                    {
-                      borderBottomColor: theme.surface.border,
-                      borderBottomWidth: theme.surface.borderWidth,
-                    },
-                  ]}
-                >
-                  <View style={styles.headerTitleGroup}>
-                    <Text
-                      numberOfLines={1}
-                      style={[
-                        typography.h2,
-                        styles.headerTitle,
-                        { color: theme.text.primary },
-                      ]}
-                    >
-                      {title}
-                    </Text>
+        <View
+          style={[
+            styles.headerBar,
+            {
+              borderBottomColor: theme.surface.border,
+              borderBottomWidth: theme.surface.borderWidth,
+            },
+          ]}
+        >
+          <View style={styles.headerTitleGroup}>
+            <Text
+              numberOfLines={1}
+              style={[
+                typography.h2,
+                styles.headerTitle,
+                { color: theme.text.primary },
+              ]}
+            >
+              {title}
+            </Text>
 
                     {draftValues.length > 0 ? (
                       <View
@@ -458,8 +353,7 @@ function FilterMultiSelectSheetContent({
                     />
                   </Pressable>
                 </View>
-              </View>
-            </GestureDetector>
+      </RootSheetDragHeader>
 
             {/* Lista verticale multi-selezione (scroll nativo senza conflitto con pan header) */}
             <FlatList
@@ -698,9 +592,6 @@ function FilterMultiSelectSheetContent({
                 </MonoText>
               </Pressable>
             </View>
-          </View>
-        </Animated.View>
-      </Animated.View>
     </View>
   );
 }
@@ -720,7 +611,14 @@ export function FilterMultiSelectSheet({
   const isShown = visible && category !== null;
 
   return (
-    <RootSheetPortal visible={isShown} onRequestClose={onClose}>
+    <RootSheetPortal
+      visible={isShown}
+      variant="sheet"
+      onRequestClose={onClose}
+      backdropAccessibilityLabel="Chiudi filtri"
+      zIndex={70}
+      maxHeight="88%"
+    >
       {isShown && category ? (
         <FilterMultiSelectSheetContent
           key={category}
@@ -740,43 +638,9 @@ export function FilterMultiSelectSheet({
 }
 
 const styles = StyleSheet.create({
-  overlayRoot: {
-    ...StyleSheet.absoluteFill,
-    zIndex: 70,
-    justifyContent: 'flex-end',
-    paddingHorizontal: 0,
-    paddingBottom: 0,
-  },
-  backdrop: {
-    ...StyleSheet.absoluteFill,
-  },
-  sheetPositioner: {
-    width: '100%',
-    maxHeight: '88%',
-    marginHorizontal: 0,
-    marginBottom: 0,
-  },
-  sheetAnimatedWrap: {
+  sheetInner: {
     width: '100%',
     maxHeight: '100%',
-  },
-  sheetSurface: {
-    width: '100%',
-    maxHeight: '100%',
-    marginHorizontal: 0,
-    marginBottom: 0,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    borderBottomLeftRadius: 0,
-    borderBottomRightRadius: 0,
-    borderBottomWidth: 0,
-    ...continuousCurve,
-    overflow: 'hidden',
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: -8 },
-    shadowOpacity: 0.4,
-    shadowRadius: 20,
-    elevation: 18,
   },
   dragHeaderArea: {
     minHeight: 76,

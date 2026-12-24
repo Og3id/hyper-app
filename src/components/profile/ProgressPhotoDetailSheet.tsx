@@ -1,7 +1,6 @@
 import * as Haptics from 'expo-haptics';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
-  AccessibilityInfo,
   Alert,
   Platform,
   Pressable,
@@ -10,27 +9,15 @@ import {
   Text,
   View,
 } from 'react-native';
-import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, {
-  FadeIn,
-  FadeOut,
-  runOnJS,
-  SlideInDown,
-  SlideOutDown,
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ProgressPhotoImage } from '@/components/profile/ProgressPhotoImage';
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { MonoText } from '@/components/ui/MonoText';
 import {
-  DRAWER_DISMISS_DISTANCE_PT,
-  DRAWER_DISMISS_VELOCITY,
-} from '@/components/ui/PickerDrawer';
-import { RootSheetPortal } from '@/components/ui/RootSheetPortal';
+  RootSheetDragHeader,
+  RootSheetPortal,
+} from '@/components/ui/RootSheetPortal';
 import {
   formatProgressPhotoWeight,
   formatTakenDateDisplay,
@@ -84,32 +71,7 @@ function ProgressPhotoDetailSheetContent({
 }) {
   const insets = useSafeAreaInsets();
   const { theme, isHighContrast } = useAppTheme();
-  const [reduceMotion, setReduceMotion] = useState(false);
   const [todayIso] = useState<string>(() => getLocalIsoDate());
-  const translateY = useSharedValue(0);
-
-  useEffect(() => {
-    let active = true;
-    AccessibilityInfo.isReduceMotionEnabled()
-      .then((enabled) => {
-        if (active) {
-          setReduceMotion(enabled);
-        }
-      })
-      .catch(() => {});
-
-    const sub = AccessibilityInfo.addEventListener(
-      'reduceMotionChanged',
-      (enabled) => {
-        setReduceMotion(enabled);
-      },
-    );
-
-    return () => {
-      active = false;
-      sub.remove();
-    };
-  }, []);
 
   const handleClose = () => {
     triggerLightHaptic(hapticsEnabled);
@@ -145,31 +107,6 @@ function ProgressPhotoDetailSheetContent({
     );
   };
 
-  const topPanGesture = Gesture.Pan()
-    .activeOffsetY(10)
-    .onUpdate((event) => {
-      translateY.value = Math.max(0, event.translationY);
-    })
-    .onEnd((event) => {
-      if (
-        event.translationY >= DRAWER_DISMISS_DISTANCE_PT ||
-        event.velocityY >= DRAWER_DISMISS_VELOCITY
-      ) {
-        runOnJS(handleClose)();
-      } else {
-        translateY.value = withTiming(0, { duration: 180 });
-      }
-    })
-    .onFinalize((_, success) => {
-      if (!success) {
-        translateY.value = withTiming(0, { duration: 180 });
-      }
-    });
-
-  const sheetDragStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: translateY.value }],
-  }));
-
   const sheetBg = theme.overlay.sheetSurface;
   const poseLabel = getProgressPhotoPoseLabel(photo.pose);
   const dateDisplay = formatTakenDateDisplay(photo.taken_date, todayIso);
@@ -180,84 +117,43 @@ function ProgressPhotoDetailSheetContent({
   const resolvedNote = photo.notes ?? checkInNote ?? null;
 
   return (
-    <View
-      style={styles.overlayRoot}
-      pointerEvents="box-none"
-      accessibilityViewIsModal
-    >
-      <Animated.View
-        entering={reduceMotion ? undefined : FadeIn.duration(160)}
-        exiting={reduceMotion ? undefined : FadeOut.duration(140)}
-        style={[styles.backdrop, { backgroundColor: theme.overlay.scrim }]}
+    <View style={styles.sheetInner}>
+      <RootSheetDragHeader
+        onDismiss={handleClose}
+        style={[styles.dragHeaderArea, { backgroundColor: sheetBg }]}
       >
-        <Pressable
-          style={StyleSheet.absoluteFill}
-          onPress={handleClose}
-          accessibilityRole="button"
-          accessibilityLabel="Chiudi dettaglio foto"
-        />
-      </Animated.View>
-
-      <Animated.View
-        entering={
-          reduceMotion
-            ? undefined
-            : SlideInDown.springify().damping(22).stiffness(260).mass(0.85)
-        }
-        exiting={reduceMotion ? undefined : SlideOutDown.duration(180)}
-        style={styles.sheetPositioner}
-      >
-        <Animated.View style={[styles.sheetAnimatedWrap, sheetDragStyle]}>
+        <View style={styles.grabberWrap}>
           <View
             style={[
-              styles.sheetSurface,
+              styles.grabber,
               {
-                backgroundColor: sheetBg,
-                borderColor: theme.overlay.sheetBorder,
-                borderTopWidth: theme.surface.borderWidth,
-                borderLeftWidth: theme.surface.borderWidth,
-                borderRightWidth: theme.surface.borderWidth,
-                borderBottomWidth: 0,
+                backgroundColor: isHighContrast
+                  ? 'rgba(0, 0, 0, 0.28)'
+                  : 'rgba(255, 255, 255, 0.36)',
               },
             ]}
-          >
-            <GestureDetector gesture={topPanGesture}>
-              <View
-                collapsable={false}
-                style={[styles.dragHeaderArea, { backgroundColor: sheetBg }]}
-              >
-                <View style={styles.grabberWrap}>
-                  <View
-                    style={[
-                      styles.grabber,
-                      {
-                        backgroundColor: isHighContrast
-                          ? 'rgba(0, 0, 0, 0.28)'
-                          : 'rgba(255, 255, 255, 0.36)',
-                      },
-                    ]}
-                  />
-                </View>
+          />
+        </View>
 
-                <View
-                  style={[
-                    styles.toolbar,
-                    {
-                      borderBottomWidth: theme.surface.borderWidth,
-                      borderBottomColor: theme.surface.border,
-                    },
-                  ]}
-                >
-                  <View style={styles.toolbarTitleStack}>
-                    <Text
-                      numberOfLines={1}
-                      style={[
-                        typography.h2,
-                        styles.toolbarTitle,
-                        { color: theme.text.primary },
-                      ]}
-                    >
-                      {`Posa ${poseLabel}`}
+        <View
+          style={[
+            styles.toolbar,
+            {
+              borderBottomWidth: theme.surface.borderWidth,
+              borderBottomColor: theme.surface.border,
+            },
+          ]}
+        >
+          <View style={styles.toolbarTitleStack}>
+            <Text
+              numberOfLines={1}
+              style={[
+                typography.h2,
+                styles.toolbarTitle,
+                { color: theme.text.primary },
+              ]}
+            >
+              {`Posa ${poseLabel}`}
                     </Text>
                     <MonoText variant="caption" color={theme.text.secondary}>
                       {dateDisplay}
@@ -286,8 +182,7 @@ function ProgressPhotoDetailSheetContent({
                     />
                   </Pressable>
                 </View>
-              </View>
-            </GestureDetector>
+      </RootSheetDragHeader>
 
             <ScrollView
               bounces={false}
@@ -479,9 +374,6 @@ function ProgressPhotoDetailSheetContent({
                 </Pressable>
               </View>
             </ScrollView>
-          </View>
-        </Animated.View>
-      </Animated.View>
     </View>
   );
 }
@@ -498,7 +390,14 @@ export function ProgressPhotoDetailSheet({
   onDelete,
 }: ProgressPhotoDetailSheetProps) {
   return (
-    <RootSheetPortal visible={photo !== null} onRequestClose={onClose}>
+    <RootSheetPortal
+      visible={photo !== null}
+      variant="sheet"
+      onRequestClose={onClose}
+      backdropAccessibilityLabel="Chiudi dettaglio foto"
+      zIndex={66}
+      maxHeight="90%"
+    >
       {photo ? (
         <ProgressPhotoDetailSheetContent
           key={photo.id}
@@ -518,37 +417,9 @@ export function ProgressPhotoDetailSheet({
 }
 
 const styles = StyleSheet.create({
-  overlayRoot: {
-    ...StyleSheet.absoluteFill,
-    zIndex: 66,
-    justifyContent: 'flex-end',
-  },
-  backdrop: {
-    ...StyleSheet.absoluteFill,
-  },
-  sheetPositioner: {
-    width: '100%',
-    maxHeight: '90%',
-  },
-  sheetAnimatedWrap: {
+  sheetInner: {
     width: '100%',
     maxHeight: '100%',
-  },
-  sheetSurface: {
-    width: '100%',
-    maxHeight: '100%',
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    borderBottomLeftRadius: 0,
-    borderBottomRightRadius: 0,
-    borderBottomWidth: 0,
-    ...continuousCurve,
-    overflow: 'hidden',
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: -8 },
-    shadowOpacity: 0.36,
-    shadowRadius: 20,
-    elevation: 16,
   },
   dragHeaderArea: {
     minHeight: 76,

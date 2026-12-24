@@ -1,8 +1,7 @@
 import * as Haptics from 'expo-haptics';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import {
-  AccessibilityInfo,
   Alert,
   InputAccessoryView,
   Keyboard,
@@ -15,17 +14,6 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, {
-  FadeIn,
-  FadeOut,
-  runOnJS,
-  SlideInDown,
-  SlideOutDown,
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
@@ -44,10 +32,9 @@ import { AppSymbol } from '@/components/ui/AppSymbol';
 import { LiquidGlassButton } from '@/components/ui/LiquidGlassButton';
 import { MonoText } from '@/components/ui/MonoText';
 import {
-  DRAWER_DISMISS_DISTANCE_PT,
-  DRAWER_DISMISS_VELOCITY,
-} from '@/components/ui/PickerDrawer';
-import { RootSheetPortal } from '@/components/ui/RootSheetPortal';
+  RootSheetDragHeader,
+  RootSheetPortal,
+} from '@/components/ui/RootSheetPortal';
 import { ScreenBackground } from '@/components/ui/ScreenBackground';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
 import { getCompletedSessionDetail } from '@/db/repositories/historyRepository';
@@ -157,49 +144,10 @@ export default function SessionDetailScreen() {
   const [durationSheetOpen, setDurationSheetOpen] = useState(false);
   const [durationMinutesInput, setDurationMinutesInput] = useState('');
   const [durationError, setDurationError] = useState<string | null>(null);
-  const [keyboardVisible, setKeyboardVisible] = useState(false);
-  const [reduceMotion, setReduceMotion] = useState(false);
   const navLockRef = useRef(false);
   const pushLockRef = useRef(false);
   const isSavingRoutineRef = useRef(false);
   const isLeavingRef = useRef(false);
-
-  useEffect(() => {
-    let mounted = true;
-    AccessibilityInfo.isReduceMotionEnabled()
-      .then((enabled) => {
-        if (mounted) {
-          setReduceMotion(enabled);
-        }
-      })
-      .catch(() => {});
-
-    const motionSub = AccessibilityInfo.addEventListener(
-      'reduceMotionChanged',
-      (enabled) => setReduceMotion(enabled),
-    );
-    return () => {
-      mounted = false;
-      motionSub.remove();
-    };
-  }, []);
-
-  useEffect(() => {
-    const showEvent =
-      Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
-    const hideEvent =
-      Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
-    const showSub = Keyboard.addListener(showEvent, () =>
-      setKeyboardVisible(true),
-    );
-    const hideSub = Keyboard.addListener(hideEvent, () =>
-      setKeyboardVisible(false),
-    );
-    return () => {
-      showSub.remove();
-      hideSub.remove();
-    };
-  }, []);
 
   const loadDetail = useCallback(() => {
     if (!sessionId) {
@@ -1173,75 +1121,36 @@ export default function SessionDetailScreen() {
       {/* Bottom Sheet: Edit Session Duration via RootSheetPortal */}
       <RootSheetPortal
         visible={durationSheetOpen}
+        variant="sheet"
+        avoidKeyboard
         onRequestClose={handleCloseDurationEditor}
+        backdropAccessibilityLabel="Chiudi modifica durata"
+        zIndex={70}
       >
         {durationSheetOpen ? (
-          <View
-            style={styles.overlayRoot}
-            pointerEvents="box-none"
-            accessibilityViewIsModal
-          >
-            <Animated.View
-              entering={reduceMotion ? undefined : FadeIn.duration(160)}
-              exiting={reduceMotion ? undefined : FadeOut.duration(140)}
-              style={[
-                styles.overlayBackdrop,
-                { backgroundColor: theme.overlay.scrim },
-              ]}
-            >
-              <Pressable
-                style={StyleSheet.absoluteFill}
-                onPress={handleCloseDurationEditor}
-                accessibilityRole="button"
-                accessibilityLabel="Chiudi modifica durata"
-              />
-            </Animated.View>
-
-            <KeyboardAvoidingView
-              behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-              style={styles.overlayKeyboardWrap}
-              pointerEvents="box-none"
-            >
-              <Animated.View
-                entering={
-                  reduceMotion
-                    ? undefined
-                    : SlideInDown.springify()
-                        .damping(22)
-                        .stiffness(260)
-                        .mass(0.85)
-                }
-                exiting={reduceMotion ? undefined : SlideOutDown.duration(160)}
-                style={styles.overlaySheetWrap}
-              >
-                <DurationEditorSheetContent
-                  value={durationMinutesInput}
-                  error={durationError}
-                  bottomPadding={
-                    keyboardVisible ? 12 : Math.max(insets.bottom, 12)
-                  }
-                  onChangeText={(text) => {
-                    const digitsOnly = text.replace(/[^0-9]/g, '').slice(0, 3);
-                    setDurationMinutesInput(digitsOnly);
-                    if (durationError) {
-                      setDurationError(null);
-                    }
-                  }}
-                  onSelectPreset={(minutes) => {
-                    if (Platform.OS !== 'web') {
-                      Haptics.selectionAsync().catch(() => {});
-                    }
-                    setDurationMinutesInput(String(minutes));
-                    if (durationError) {
-                      setDurationError(null);
-                    }
-                  }}
-                  onSave={handleSaveDuration}
-                  onClose={handleCloseDurationEditor}
-                />
-              </Animated.View>
-            </KeyboardAvoidingView>
-          </View>
+          <DurationEditorSheetContent
+            value={durationMinutesInput}
+            error={durationError}
+            bottomPadding={Math.max(insets.bottom, 12)}
+            onChangeText={(text) => {
+              const digitsOnly = text.replace(/[^0-9]/g, '').slice(0, 3);
+              setDurationMinutesInput(digitsOnly);
+              if (durationError) {
+                setDurationError(null);
+              }
+            }}
+            onSelectPreset={(minutes) => {
+              if (Platform.OS !== 'web') {
+                Haptics.selectionAsync().catch(() => {});
+              }
+              setDurationMinutesInput(String(minutes));
+              if (durationError) {
+                setDurationError(null);
+              }
+            }}
+            onSave={handleSaveDuration}
+            onClose={handleCloseDurationEditor}
+          />
         ) : null}
       </RootSheetPortal>
     </ScreenBackground>
@@ -1268,100 +1177,58 @@ function DurationEditorSheetContent({
   onClose,
 }: DurationEditorSheetContentProps) {
   const { theme, isHighContrast } = useAppTheme();
-  const translateY = useSharedValue(0);
-
-  const topPanGesture = Gesture.Pan()
-    .activeOffsetY(10)
-    .onUpdate((event) => {
-      translateY.value = Math.max(0, event.translationY);
-    })
-    .onEnd((event) => {
-      if (
-        event.translationY >= DRAWER_DISMISS_DISTANCE_PT ||
-        event.velocityY >= DRAWER_DISMISS_VELOCITY
-      ) {
-        runOnJS(onClose)();
-      } else {
-        translateY.value = withTiming(0, { duration: 180 });
-      }
-    })
-    .onFinalize((_, success) => {
-      if (!success) {
-        translateY.value = withTiming(0, { duration: 180 });
-      }
-    });
-
-  const dragStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: translateY.value }],
-  }));
 
   return (
-    <Animated.View style={dragStyle}>
-      <View
+    <View style={[styles.sheetInner, { paddingBottom: bottomPadding }]}>
+      <RootSheetDragHeader
+        onDismiss={onClose}
         style={[
-          styles.drawerSurface,
-          {
-            backgroundColor: theme.overlay.sheetSurface,
-            borderColor: theme.overlay.sheetBorder,
-            borderTopWidth: theme.surface.borderWidth,
-            borderLeftWidth: theme.surface.borderWidth,
-            borderRightWidth: theme.surface.borderWidth,
-            borderBottomWidth: 0,
-          },
+          styles.sheetDragHeader,
+          { backgroundColor: theme.overlay.sheetSurface },
         ]}
       >
-        <View style={[styles.sheetInner, { paddingBottom: bottomPadding }]}>
-          <GestureDetector gesture={topPanGesture}>
-            <View
-              collapsable={false}
-              style={[
-                styles.sheetDragHeader,
-                { backgroundColor: theme.overlay.sheetSurface },
-              ]}
-            >
-              <View style={styles.sheetGrabberWrap}>
-                <View
-                  style={[
-                    styles.sheetGrabber,
-                    {
-                      backgroundColor: isHighContrast
-                        ? 'rgba(0, 0, 0, 0.28)'
-                        : 'rgba(255, 255, 255, 0.36)',
-                    },
-                  ]}
-                />
-              </View>
-              <View
-                style={[
-                  styles.sheetToolbar,
-                  {
-                    borderBottomWidth: theme.surface.borderWidth,
-                    borderBottomColor: theme.surface.border,
-                  },
-                ]}
-              >
-                <Text style={[typography.h2, { color: theme.text.primary }]}>
-                  Modifica durata
-                </Text>
-                <Pressable
-                  onPress={onClose}
-                  accessibilityRole="button"
-                  accessibilityLabel="Chiudi"
-                  style={({ pressed }) => [
-                    styles.sheetCloseButton,
-                    { opacity: pressed ? 0.68 : 1 },
-                  ]}
-                >
-                  <AppSymbol
-                    name="xmark"
-                    size={15}
-                    color={theme.text.secondary}
-                    weight="bold"
-                  />
-                </Pressable>
-              </View>
-            </View>
-          </GestureDetector>
+        <View style={styles.sheetGrabberWrap}>
+          <View
+            style={[
+              styles.sheetGrabber,
+              {
+                backgroundColor: isHighContrast
+                  ? 'rgba(0, 0, 0, 0.28)'
+                  : 'rgba(255, 255, 255, 0.36)',
+              },
+            ]}
+          />
+        </View>
+        <View
+          style={[
+            styles.sheetToolbar,
+            {
+              borderBottomWidth: theme.surface.borderWidth,
+              borderBottomColor: theme.surface.border,
+            },
+          ]}
+        >
+          <Text style={[typography.h2, { color: theme.text.primary }]}>
+            Modifica durata
+          </Text>
+          <Pressable
+            onPress={onClose}
+            accessibilityRole="button"
+            accessibilityLabel="Chiudi"
+            style={({ pressed }) => [
+              styles.sheetCloseButton,
+              { opacity: pressed ? 0.68 : 1 },
+            ]}
+          >
+            <AppSymbol
+              name="xmark"
+              size={15}
+              color={theme.text.secondary}
+              weight="bold"
+            />
+          </Pressable>
+        </View>
+      </RootSheetDragHeader>
 
           <View style={styles.sheetBody}>
             <Text style={[typography.caption, { color: theme.text.secondary }]}>
@@ -1536,8 +1403,6 @@ function DurationEditorSheetContent({
             </View>
           </View>
         </View>
-      </View>
-    </Animated.View>
   );
 }
 
@@ -1775,43 +1640,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-  },
-  overlayRoot: {
-    ...StyleSheet.absoluteFill,
-    zIndex: 70,
-    justifyContent: 'flex-end',
-    paddingHorizontal: 0,
-    paddingBottom: 0,
-  },
-  overlayBackdrop: {
-    ...StyleSheet.absoluteFill,
-  },
-  overlayKeyboardWrap: {
-    flex: 1,
-    width: '100%',
-    justifyContent: 'flex-end',
-  },
-  overlaySheetWrap: {
-    width: '100%',
-    marginHorizontal: 0,
-    marginBottom: 0,
-  },
-  drawerSurface: {
-    width: '100%',
-    marginHorizontal: 0,
-    marginBottom: 0,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    borderBottomLeftRadius: 0,
-    borderBottomRightRadius: 0,
-    borderBottomWidth: 0,
-    ...continuousCurve,
-    overflow: 'hidden',
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: -8 },
-    shadowOpacity: 0.36,
-    shadowRadius: 20,
-    elevation: 16,
   },
   sheetInner: {
     width: '100%',

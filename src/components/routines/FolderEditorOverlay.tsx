@@ -1,10 +1,7 @@
 import * as Haptics from 'expo-haptics';
-import { useEffect, useState } from 'react';
+import { type ComponentRef, memo, useEffect, useRef, useState } from 'react';
 import {
-  AccessibilityInfo,
-  BackHandler,
   Keyboard,
-  KeyboardAvoidingView,
   Platform,
   Pressable,
   StyleSheet,
@@ -12,26 +9,14 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, {
-  FadeIn,
-  FadeOut,
-  runOnJS,
-  SlideInDown,
-  SlideOutDown,
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { LiquidGlassButton } from '@/components/ui/LiquidGlassButton';
 import {
-  DRAWER_DISMISS_DISTANCE_PT,
-  DRAWER_DISMISS_VELOCITY,
-} from '@/components/ui/PickerDrawer';
-import { RootSheetPortal } from '@/components/ui/RootSheetPortal';
+  RootSheetDragHeader,
+  RootSheetPortal,
+} from '@/components/ui/RootSheetPortal';
 import { useAppTheme } from '@/store/themeStore';
 import {
   continuousCurve,
@@ -40,6 +25,8 @@ import {
   touchTargets,
   typography,
 } from '@/theme/tokens';
+
+const FOCUS_DEFER_MS = 140;
 
 export interface FolderEditorOverlayProps {
   visible: boolean;
@@ -67,49 +54,27 @@ function FolderEditorContent({
 }: FolderEditorContentProps) {
   const insets = useSafeAreaInsets();
   const { theme, isHighContrast } = useAppTheme();
-  const [reduceMotion, setReduceMotion] = useState(false);
-  const [keyboardVisible, setKeyboardVisible] = useState(false);
+  const nameInputRef = useRef<ComponentRef<typeof TextInput> | null>(null);
+
   const [name, setName] = useState(initialName);
   const [description, setDescription] = useState(initialDescription ?? '');
   const [errorText, setErrorText] = useState<string | null>(null);
-  const translateY = useSharedValue(0);
 
+  // Defer input focus past the opening slide frames so the sheet enters at 60/120fps
+  // without frame-0 contention with the native iOS keyboard presentation.
   useEffect(() => {
-    let active = true;
-    AccessibilityInfo.isReduceMotionEnabled()
-      .then((enabled) => {
-        if (active) {
-          setReduceMotion(enabled);
-        }
-      })
-      .catch(() => {});
+    let timerId: ReturnType<typeof setTimeout> | null = null;
+    const rafId = requestAnimationFrame(() => {
+      timerId = setTimeout(() => {
+        nameInputRef.current?.focus();
+      }, FOCUS_DEFER_MS);
+    });
 
-    const sub = AccessibilityInfo.addEventListener(
-      'reduceMotionChanged',
-      (enabled) => {
-        setReduceMotion(enabled);
-      },
-    );
     return () => {
-      active = false;
-      sub.remove();
-    };
-  }, []);
-
-  useEffect(() => {
-    const showEvent =
-      Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
-    const hideEvent =
-      Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
-    const showSub = Keyboard.addListener(showEvent, () =>
-      setKeyboardVisible(true),
-    );
-    const hideSub = Keyboard.addListener(hideEvent, () =>
-      setKeyboardVisible(false),
-    );
-    return () => {
-      showSub.remove();
-      hideSub.remove();
+      cancelAnimationFrame(rafId);
+      if (timerId !== null) {
+        clearTimeout(timerId);
+      }
     };
   }, []);
 
@@ -120,17 +85,6 @@ function FolderEditorContent({
     }
     onCancel();
   };
-
-  useEffect(() => {
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      Keyboard.dismiss();
-      onCancel();
-      return true;
-    });
-    return () => {
-      sub.remove();
-    };
-  }, [onCancel]);
 
   const handleConfirm = () => {
     const trimmed = name.trim();
@@ -149,272 +103,184 @@ function FolderEditorContent({
     onSubmit(trimmed, normalizedDesc);
   };
 
-  const topPanGesture = Gesture.Pan()
-    .activeOffsetY(10)
-    .onUpdate((event) => {
-      translateY.value = Math.max(0, event.translationY);
-    })
-    .onEnd((event) => {
-      if (
-        event.translationY >= DRAWER_DISMISS_DISTANCE_PT ||
-        event.velocityY >= DRAWER_DISMISS_VELOCITY
-      ) {
-        runOnJS(handleDismiss)();
-      } else {
-        translateY.value = withTiming(0, { duration: 180 });
-      }
-    })
-    .onFinalize((_, success) => {
-      if (!success) {
-        translateY.value = withTiming(0, { duration: 180 });
-      }
-    });
-
-  const sheetDragStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: translateY.value }],
-  }));
-
   const sheetBg = theme.overlay.sheetSurface;
-  const bottomPadding = keyboardVisible ? 12 : Math.max(insets.bottom, 12);
+  const bottomPadding = Math.max(insets.bottom, 12);
 
   return (
-    <View
-      accessibilityViewIsModal
-      pointerEvents="box-none"
-      style={styles.overlayRoot}
-    >
-      <Animated.View
-        entering={reduceMotion ? undefined : FadeIn.duration(160)}
-        exiting={reduceMotion ? undefined : FadeOut.duration(130)}
-        style={[styles.backdrop, { backgroundColor: theme.overlay.scrim }]}
+    <View style={[styles.sheetInner, { paddingBottom: bottomPadding }]}>
+      <RootSheetDragHeader
+        onDismiss={handleDismiss}
+        style={[styles.dragHeaderArea, { backgroundColor: sheetBg }]}
       >
-        <Pressable
-          style={StyleSheet.absoluteFill}
-          onPress={handleDismiss}
-          accessibilityRole="button"
-          accessibilityLabel="Chiudi finestra scheda"
-        />
-      </Animated.View>
+        <View style={styles.grabberWrap}>
+          <View
+            style={[
+              styles.grabber,
+              {
+                backgroundColor: isHighContrast
+                  ? 'rgba(0, 0, 0, 0.28)'
+                  : 'rgba(255, 255, 255, 0.36)',
+              },
+            ]}
+          />
+        </View>
 
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        pointerEvents="box-none"
-        style={styles.keyboardAvoiding}
-      >
-        <Animated.View
-          entering={
-            reduceMotion
-              ? undefined
-              : SlideInDown.springify().damping(22).stiffness(260).mass(0.85)
-          }
-          exiting={reduceMotion ? undefined : SlideOutDown.duration(180)}
-          style={styles.sheetPositioner}
-        >
-          <Animated.View style={sheetDragStyle}>
-            <View
+        <View style={styles.headerRow}>
+          <View style={styles.titleBlock}>
+            <Text style={[typography.micro, { color: theme.accent.rest }]}>
+              {mode === 'create' ? 'NUOVA SCHEDA' : 'MODIFICA SCHEDA'}
+            </Text>
+            <Text style={[typography.h2, { color: theme.text.primary }]}>
+              {mode === 'create' ? 'Crea una nuova scheda' : 'Rinomina scheda'}
+            </Text>
+          </View>
+
+          <LiquidGlassButton
+            variant="circle"
+            size="md"
+            tone="neutral"
+            icon="xmark"
+            iconSize={15}
+            iconWeight="bold"
+            accessibilityLabel="Annulla"
+            onPress={handleDismiss}
+          />
+        </View>
+      </RootSheetDragHeader>
+
+      <View style={styles.bodyContent}>
+        <View style={styles.fieldsStack}>
+          <View style={styles.fieldGroup}>
+            <Text style={[typography.caption, { color: theme.text.secondary }]}>
+              Nome scheda
+            </Text>
+            <TextInput
+              ref={nameInputRef}
+              value={name}
+              onChangeText={(text) => {
+                setName(text);
+                if (errorText) {
+                  setErrorText(null);
+                }
+              }}
+              placeholder="es. Upper / Lower, Push Pull Legs..."
+              placeholderTextColor={theme.text.muted}
+              maxLength={60}
+              returnKeyType="done"
+              onSubmitEditing={handleConfirm}
+              accessibilityLabel="Nome scheda"
               style={[
-                styles.sheetSurface,
+                typography.body,
+                styles.textInput,
                 {
-                  backgroundColor: sheetBg,
-                  borderColor: theme.overlay.sheetBorder,
-                  borderTopWidth: theme.surface.borderWidth,
-                  borderLeftWidth: theme.surface.borderWidth,
-                  borderRightWidth: theme.surface.borderWidth,
-                  borderBottomWidth: 0,
-                  paddingBottom: bottomPadding,
+                  backgroundColor: theme.surface.cardSubtle,
+                  borderColor: errorText
+                    ? theme.accent.danger
+                    : theme.surface.border,
+                  color: theme.text.primary,
                 },
               ]}
+            />
+            {errorText ? (
+              <Text style={[typography.caption, { color: theme.accent.danger }]}>
+                {errorText}
+              </Text>
+            ) : null}
+          </View>
+
+          <View style={styles.fieldGroup}>
+            <Text style={[typography.caption, { color: theme.text.secondary }]}>
+              Descrizione (opzionale)
+            </Text>
+            <TextInput
+              value={description}
+              onChangeText={setDescription}
+              placeholder="es. 4 giorni · Focus ipertrofia"
+              placeholderTextColor={theme.text.muted}
+              maxLength={120}
+              returnKeyType="done"
+              onSubmitEditing={handleConfirm}
+              accessibilityLabel="Descrizione scheda"
+              style={[
+                typography.body,
+                styles.textInput,
+                {
+                  backgroundColor: theme.surface.cardSubtle,
+                  borderColor: theme.surface.border,
+                  color: theme.text.primary,
+                },
+              ]}
+            />
+          </View>
+        </View>
+
+        <View style={styles.actionsRow}>
+          <Pressable
+            onPress={handleDismiss}
+            accessibilityRole="button"
+            accessibilityLabel="Annulla"
+            style={({ pressed }) => [
+              styles.secondaryButton,
+              {
+                backgroundColor: theme.button.secondaryBg,
+                borderColor: theme.button.secondaryBorder,
+                opacity: pressed ? 0.78 : 1,
+              },
+            ]}
+          >
+            <Text
+              style={[
+                typography.body,
+                styles.buttonLabel,
+                { color: theme.button.secondaryText },
+              ]}
             >
-              <GestureDetector gesture={topPanGesture}>
-                <View
-                  collapsable={false}
-                  style={[styles.dragHeaderArea, { backgroundColor: sheetBg }]}
-                >
-                  <View style={styles.grabberWrap}>
-                    <View
-                      style={[
-                        styles.grabber,
-                        {
-                          backgroundColor: isHighContrast
-                            ? 'rgba(0, 0, 0, 0.28)'
-                            : 'rgba(255, 255, 255, 0.36)',
-                        },
-                      ]}
-                    />
-                  </View>
+              Annulla
+            </Text>
+          </Pressable>
 
-                  <View style={styles.headerRow}>
-                    <View style={styles.titleBlock}>
-                      <Text
-                        style={[typography.micro, { color: theme.accent.rest }]}
-                      >
-                        {mode === 'create' ? 'NUOVA SCHEDA' : 'MODIFICA SCHEDA'}
-                      </Text>
-                      <Text
-                        style={[typography.h2, { color: theme.text.primary }]}
-                      >
-                        {mode === 'create'
-                          ? 'Crea una nuova scheda'
-                          : 'Rinomina scheda'}
-                      </Text>
-                    </View>
-
-                    <LiquidGlassButton
-                      variant="circle"
-                      size="md"
-                      tone="neutral"
-                      icon="xmark"
-                      iconSize={15}
-                      iconWeight="bold"
-                      accessibilityLabel="Annulla"
-                      onPress={handleDismiss}
-                    />
-                  </View>
-                </View>
-              </GestureDetector>
-
-              <View style={styles.bodyContent}>
-
-            <View style={styles.fieldsStack}>
-              <View style={styles.fieldGroup}>
-                <Text
-                  style={[typography.caption, { color: theme.text.secondary }]}
-                >
-                  Nome scheda
-                </Text>
-                <TextInput
-                  value={name}
-                  onChangeText={(text) => {
-                    setName(text);
-                    if (errorText) {
-                      setErrorText(null);
-                    }
-                  }}
-                  placeholder="es. Upper / Lower, Push Pull Legs..."
-                  placeholderTextColor={theme.text.muted}
-                  autoFocus
-                  maxLength={60}
-                  returnKeyType="done"
-                  onSubmitEditing={handleConfirm}
-                  accessibilityLabel="Nome scheda"
-                  style={[
-                    typography.body,
-                    styles.textInput,
-                    {
-                      backgroundColor: theme.surface.cardSubtle,
-                      borderColor: errorText
-                        ? theme.accent.danger
-                        : theme.surface.border,
-                      color: theme.text.primary,
-                    },
-                  ]}
-                />
-                {errorText ? (
-                  <Text
-                    style={[typography.caption, { color: theme.accent.danger }]}
-                  >
-                    {errorText}
-                  </Text>
-                ) : null}
-              </View>
-
-              <View style={styles.fieldGroup}>
-                <Text
-                  style={[typography.caption, { color: theme.text.secondary }]}
-                >
-                  Descrizione (opzionale)
-                </Text>
-                <TextInput
-                  value={description}
-                  onChangeText={setDescription}
-                  placeholder="es. 4 giorni · Focus ipertrofia"
-                  placeholderTextColor={theme.text.muted}
-                  maxLength={120}
-                  returnKeyType="done"
-                  onSubmitEditing={handleConfirm}
-                  accessibilityLabel="Descrizione scheda"
-                  style={[
-                    typography.body,
-                    styles.textInput,
-                    {
-                      backgroundColor: theme.surface.cardSubtle,
-                      borderColor: theme.surface.border,
-                      color: theme.text.primary,
-                    },
-                  ]}
-                />
-              </View>
-            </View>
-
-            <View style={styles.actionsRow}>
-              <Pressable
-                onPress={() => {
-                  Keyboard.dismiss();
-                  onCancel();
-                }}
-                accessibilityRole="button"
-                accessibilityLabel="Annulla"
-                style={({ pressed }) => [
-                  styles.secondaryButton,
-                  {
-                    backgroundColor: theme.button.secondaryBg,
-                    borderColor: theme.button.secondaryBorder,
-                    opacity: pressed ? 0.78 : 1,
-                  },
-                ]}
-              >
-                <Text
-                  style={[
-                    typography.body,
-                    styles.buttonLabel,
-                    { color: theme.button.secondaryText },
-                  ]}
-                >
-                  Annulla
-                </Text>
-              </Pressable>
-
-              <Pressable
-                onPress={handleConfirm}
-                accessibilityRole="button"
-                accessibilityLabel={
-                  mode === 'create' ? 'Crea scheda' : 'Salva nome scheda'
-                }
-                style={({ pressed }) => [
-                  styles.primaryButton,
-                  {
-                    backgroundColor: theme.button.primaryBg,
-                    opacity: pressed ? 0.85 : 1,
-                  },
-                ]}
-              >
-                <AppSymbol
-                  name="checkmark"
-                  size={15}
-                  color={theme.button.primaryText}
-                  weight="bold"
-                />
-                <Text
-                  style={[
-                    typography.body,
-                    styles.buttonLabelStrong,
-                    { color: theme.button.primaryText },
-                  ]}
-                >
-                  {mode === 'create' ? 'Crea' : 'Salva'}
-                </Text>
-              </Pressable>
-            </View>
-              </View>
-            </View>
-          </Animated.View>
-        </Animated.View>
-      </KeyboardAvoidingView>
+          <Pressable
+            onPress={handleConfirm}
+            accessibilityRole="button"
+            accessibilityLabel={
+              mode === 'create' ? 'Crea scheda' : 'Salva nome scheda'
+            }
+            style={({ pressed }) => [
+              styles.primaryButton,
+              {
+                backgroundColor: theme.button.primaryBg,
+                opacity: pressed ? 0.85 : 1,
+              },
+            ]}
+          >
+            <AppSymbol
+              name="checkmark"
+              size={15}
+              color={theme.button.primaryText}
+              weight="bold"
+            />
+            <Text
+              style={[
+                typography.body,
+                styles.buttonLabelStrong,
+                { color: theme.button.primaryText },
+              ]}
+            >
+              {mode === 'create' ? 'Crea' : 'Salva'}
+            </Text>
+          </Pressable>
+        </View>
+      </View>
     </View>
   );
 }
 
-export function FolderEditorOverlay({
+/**
+ * Memoized bottom sheet for creating / renaming a workout folder ("Nuova Scheda").
+ * Form state is isolated inside `FolderEditorContent` so typing never re-renders
+ * the parent `RoutinesScreen` or `RoutineEditorScreen`.
+ */
+export const FolderEditorOverlay = memo(function FolderEditorOverlay({
   visible,
   mode,
   initialName = '',
@@ -422,8 +288,20 @@ export function FolderEditorOverlay({
   onCancel,
   onSubmit,
 }: FolderEditorOverlayProps) {
+  const handleRequestClose = () => {
+    Keyboard.dismiss();
+    onCancel();
+  };
+
   return (
-    <RootSheetPortal visible={visible} onRequestClose={onCancel}>
+    <RootSheetPortal
+      visible={visible}
+      variant="sheet"
+      avoidKeyboard
+      onRequestClose={handleRequestClose}
+      backdropAccessibilityLabel="Chiudi finestra scheda"
+      zIndex={75}
+    >
       {visible ? (
         <FolderEditorContent
           key={`${mode}:${initialName}:${initialDescription ?? ''}`}
@@ -436,44 +314,11 @@ export function FolderEditorOverlay({
       ) : null}
     </RootSheetPortal>
   );
-}
+});
 
 const styles = StyleSheet.create({
-  overlayRoot: {
-    ...StyleSheet.absoluteFill,
-    zIndex: 75,
-    justifyContent: 'flex-end',
-    paddingHorizontal: 0,
-    paddingBottom: 0,
-  },
-  backdrop: {
-    ...StyleSheet.absoluteFill,
-  },
-  keyboardAvoiding: {
-    flex: 1,
-    justifyContent: 'flex-end',
-  },
-  sheetPositioner: {
+  sheetInner: {
     width: '100%',
-    marginHorizontal: 0,
-    marginBottom: 0,
-  },
-  sheetSurface: {
-    width: '100%',
-    marginHorizontal: 0,
-    marginBottom: 0,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    borderBottomLeftRadius: 0,
-    borderBottomRightRadius: 0,
-    borderBottomWidth: 0,
-    ...continuousCurve,
-    overflow: 'hidden',
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: -8 },
-    shadowOpacity: 0.36,
-    shadowRadius: 20,
-    elevation: 20,
   },
   dragHeaderArea: {
     width: '100%',

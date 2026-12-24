@@ -1,7 +1,6 @@
 import * as Haptics from 'expo-haptics';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
-  AccessibilityInfo,
   FlatList,
   Platform,
   Pressable,
@@ -9,27 +8,15 @@ import {
   Text,
   View,
 } from 'react-native';
-import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, {
-  FadeIn,
-  FadeOut,
-  runOnJS,
-  SlideInDown,
-  SlideOutDown,
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { formatCompactSetsNumber } from '@/components/history/historyHelpers';
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { MonoText } from '@/components/ui/MonoText';
 import {
-  DRAWER_DISMISS_DISTANCE_PT,
-  DRAWER_DISMISS_VELOCITY,
-} from '@/components/ui/PickerDrawer';
-import { RootSheetPortal } from '@/components/ui/RootSheetPortal';
+  RootSheetDragHeader,
+  RootSheetPortal,
+} from '@/components/ui/RootSheetPortal';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
 import {
   formatVolumeCompact,
@@ -161,190 +148,101 @@ export function MuscleVolumeDrilldownSheet({
 }: MuscleVolumeDrilldownSheetProps) {
   const { theme, isHighContrast } = useAppTheme();
   const insets = useSafeAreaInsets();
-  const [reduceMotion, setReduceMotion] = useState(false);
-  const translateY = useSharedValue(0);
 
   const visible = item !== null;
-
-  useEffect(() => {
-    translateY.value = 0;
-  }, [visible, translateY]);
-
-  useEffect(() => {
-    let active = true;
-    AccessibilityInfo.isReduceMotionEnabled()
-      .then((enabled) => {
-        if (active) {
-          setReduceMotion(enabled);
-        }
-      })
-      .catch(() => {});
-
-    const sub = AccessibilityInfo.addEventListener(
-      'reduceMotionChanged',
-      (enabled) => {
-        setReduceMotion(enabled);
-      },
-    );
-    return () => {
-      active = false;
-      sub.remove();
-    };
-  }, []);
 
   const handleClose = () => {
     triggerLightHaptic(hapticsEnabled);
     onClose();
   };
 
-  const topPanGesture = Gesture.Pan()
-    .activeOffsetY(10)
-    .onUpdate((event) => {
-      translateY.value = Math.max(0, event.translationY);
-    })
-    .onEnd((event) => {
-      if (
-        event.translationY >= DRAWER_DISMISS_DISTANCE_PT ||
-        event.velocityY >= DRAWER_DISMISS_VELOCITY
-      ) {
-        runOnJS(handleClose)();
-      } else {
-        translateY.value = withTiming(0, { duration: 180 });
-      }
-    })
-    .onFinalize((_, success) => {
-      if (!success) {
-        translateY.value = withTiming(0, { duration: 180 });
-      }
-    });
-
-  const sheetDragStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: translateY.value }],
-  }));
-
   const zoneVisual = item ? getZoneVisuals(item.zone, theme) : null;
   const sheetBg = theme.overlay.sheetSurface;
   const bottomPadding = Math.max(insets.bottom, spacing.lg);
 
   return (
-    <RootSheetPortal visible={visible} onRequestClose={onClose}>
+    <RootSheetPortal
+      visible={visible}
+      variant="sheet"
+      onRequestClose={handleClose}
+      backdropAccessibilityLabel="Chiudi dettaglio esercizi del muscolo"
+      zIndex={70}
+      maxHeight="86%"
+    >
       {item && zoneVisual ? (
-        <View
-          style={styles.overlayRoot}
-          pointerEvents="box-none"
-          accessibilityViewIsModal
-        >
-          <Animated.View
-            entering={reduceMotion ? undefined : FadeIn.duration(160)}
-            exiting={reduceMotion ? undefined : FadeOut.duration(140)}
-            style={[styles.backdrop, { backgroundColor: theme.overlay.scrim }]}
+        <View style={{ paddingBottom: bottomPadding }}>
+          {/* 1 solo grabber + header area con swipe-down */}
+          <RootSheetDragHeader
+            onDismiss={handleClose}
+            style={[styles.sheetDragHeader, { backgroundColor: sheetBg }]}
           >
-            <Pressable
-              style={StyleSheet.absoluteFill}
-              onPress={handleClose}
-              accessibilityRole="button"
-              accessibilityLabel="Chiudi dettaglio esercizi del muscolo"
-            />
-          </Animated.View>
-
-          <Animated.View
-            entering={
-              reduceMotion
-                ? undefined
-                : SlideInDown.springify().damping(22).stiffness(260).mass(0.85)
-            }
-            exiting={reduceMotion ? undefined : SlideOutDown.duration(180)}
-            style={styles.sheetPositioner}
-          >
-            <Animated.View style={sheetDragStyle}>
+            <View style={styles.grabberWrap}>
               <View
                 style={[
-                  styles.sheetSurface,
+                  styles.grabber,
                   {
-                    backgroundColor: sheetBg,
-                    borderColor: theme.overlay.sheetBorder,
-                    borderTopWidth: theme.surface.borderWidth,
-                    borderLeftWidth: theme.surface.borderWidth,
-                    borderRightWidth: theme.surface.borderWidth,
-                    borderBottomWidth: 0,
-                    paddingBottom: bottomPadding,
+                    backgroundColor: isHighContrast
+                      ? 'rgba(0, 0, 0, 0.28)'
+                      : 'rgba(255, 255, 255, 0.36)',
+                  },
+                ]}
+              />
+            </View>
+
+            <View
+              style={[
+                styles.sheetToolbar,
+                {
+                  borderBottomWidth: theme.surface.borderWidth,
+                  borderBottomColor: theme.surface.border,
+                },
+              ]}
+            >
+              <View style={styles.sheetTitleGroup}>
+                <Text
+                  numberOfLines={1}
+                  style={[
+                    typography.h2,
+                    { color: theme.text.primary },
+                  ]}
+                >
+                  {item.label}
+                </Text>
+                <Text
+                  numberOfLines={1}
+                  style={[
+                    typography.caption,
+                    { color: theme.text.secondary },
+                  ]}
+                >
+                  {getPeriodSheetLabel(period)}
+                </Text>
+              </View>
+
+              <Pressable
+                onPress={handleClose}
+                accessibilityRole="button"
+                accessibilityLabel="Chiudi"
+                style={({ pressed }) => [
+                  styles.sheetDoneButton,
+                  {
+                    backgroundColor: theme.brand.primary,
+                    opacity: pressed ? 0.82 : 1,
                   },
                 ]}
               >
-                {/* 1 solo grabber + header area con swipe-down */}
-                <GestureDetector gesture={topPanGesture}>
-                  <View
-                    collapsable={false}
-                    style={[styles.sheetDragHeader, { backgroundColor: sheetBg }]}
-                  >
-                    <View style={styles.grabberWrap}>
-                      <View
-                        style={[
-                          styles.grabber,
-                          {
-                            backgroundColor: isHighContrast
-                              ? 'rgba(0, 0, 0, 0.28)'
-                              : 'rgba(255, 255, 255, 0.36)',
-                          },
-                        ]}
-                      />
-                    </View>
-
-                    <View
-                      style={[
-                        styles.sheetToolbar,
-                        {
-                          borderBottomWidth: theme.surface.borderWidth,
-                          borderBottomColor: theme.surface.border,
-                        },
-                      ]}
-                    >
-                      <View style={styles.sheetTitleGroup}>
-                        <Text
-                          numberOfLines={1}
-                          style={[
-                            typography.h2,
-                            { color: theme.text.primary },
-                          ]}
-                        >
-                          {item.label}
-                        </Text>
-                        <Text
-                          numberOfLines={1}
-                          style={[
-                            typography.caption,
-                            { color: theme.text.secondary },
-                          ]}
-                        >
-                          {getPeriodSheetLabel(period)}
-                        </Text>
-                      </View>
-
-                      <Pressable
-                        onPress={handleClose}
-                        accessibilityRole="button"
-                        accessibilityLabel="Chiudi"
-                        style={({ pressed }) => [
-                          styles.sheetDoneButton,
-                          {
-                            backgroundColor: theme.brand.primary,
-                            opacity: pressed ? 0.82 : 1,
-                          },
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            typography.caption,
-                            styles.sheetDoneLabel,
-                            { color: theme.brand.onPrimary },
-                          ]}
-                        >
-                          Fine
-                        </Text>
-                      </Pressable>
-                    </View>
-                  </View>
-                </GestureDetector>
+                <Text
+                  style={[
+                    typography.caption,
+                    styles.sheetDoneLabel,
+                    { color: theme.brand.onPrimary },
+                  ]}
+                >
+                  Fine
+                </Text>
+              </Pressable>
+            </View>
+          </RootSheetDragHeader>
 
                 {/* Riepilogo compatto muscolo + target MEV/MAV */}
                 <View style={styles.sheetSummaryRow}>
@@ -506,9 +404,6 @@ export function MuscleVolumeDrilldownSheet({
                     </View>
                   </View>
                 )}
-              </View>
-            </Animated.View>
-          </Animated.View>
         </View>
       ) : null}
     </RootSheetPortal>

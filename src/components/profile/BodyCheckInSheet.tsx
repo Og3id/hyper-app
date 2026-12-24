@@ -2,13 +2,11 @@ import * as Haptics from 'expo-haptics';
 import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useState } from 'react';
 import {
-  AccessibilityInfo,
   ActionSheetIOS,
   ActivityIndicator,
   Alert,
   Image,
   Keyboard,
-  KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
@@ -17,27 +15,15 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, {
-  FadeIn,
-  FadeOut,
-  runOnJS,
-  SlideInDown,
-  SlideOutDown,
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ProgressPhotoImage } from '@/components/profile/ProgressPhotoImage';
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { MonoText } from '@/components/ui/MonoText';
 import {
-  DRAWER_DISMISS_DISTANCE_PT,
-  DRAWER_DISMISS_VELOCITY,
-} from '@/components/ui/PickerDrawer';
-import { RootSheetPortal } from '@/components/ui/RootSheetPortal';
+  RootSheetDragHeader,
+  RootSheetPortal,
+} from '@/components/ui/RootSheetPortal';
 import {
   buildCheckInCalendarGrid,
   canNavigateToNextMonth,
@@ -172,9 +158,6 @@ function BodyCheckInSheetContent({
   const initialMeasurement = initialEntry?.measurement ?? null;
   const isEditing = initialEntry !== null;
 
-  const [reduceMotion, setReduceMotion] = useState(false);
-  const [keyboardVisible, setKeyboardVisible] = useState(false);
-
   const [checkInDate, setCheckInDate] = useState<string>(
     () => initialEntry?.date ?? todayIso,
   );
@@ -249,46 +232,14 @@ function BodyCheckInSheetContent({
   const [isSaving, setIsSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const translateY = useSharedValue(0);
-
   useEffect(() => {
     const showEvent =
       Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
-    const hideEvent =
-      Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
     const showSub = Keyboard.addListener(showEvent, () => {
-      setKeyboardVisible(true);
       setCalendarOpen(false);
     });
-    const hideSub = Keyboard.addListener(hideEvent, () =>
-      setKeyboardVisible(false),
-    );
     return () => {
       showSub.remove();
-      hideSub.remove();
-    };
-  }, []);
-
-  useEffect(() => {
-    let active = true;
-    AccessibilityInfo.isReduceMotionEnabled()
-      .then((enabled) => {
-        if (active) {
-          setReduceMotion(enabled);
-        }
-      })
-      .catch(() => {});
-
-    const sub = AccessibilityInfo.addEventListener(
-      'reduceMotionChanged',
-      (enabled) => {
-        setReduceMotion(enabled);
-      },
-    );
-
-    return () => {
-      active = false;
-      sub.remove();
     };
   }, []);
 
@@ -808,34 +759,8 @@ function BodyCheckInSheetContent({
     }
   };
 
-  const topPanGesture = Gesture.Pan()
-    .activeOffsetY(10)
-    .onUpdate((event) => {
-      translateY.value = Math.max(0, event.translationY);
-    })
-    .onEnd((event) => {
-      if (
-        event.translationY >= DRAWER_DISMISS_DISTANCE_PT ||
-        event.velocityY >= DRAWER_DISMISS_VELOCITY
-      ) {
-        runOnJS(handleClose)();
-      } else {
-        translateY.value = withTiming(0, { duration: 180 });
-      }
-    })
-    .onFinalize((_, success) => {
-      if (!success) {
-        translateY.value = withTiming(0, { duration: 180 });
-      }
-    });
-
-  const sheetDragStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: translateY.value }],
-  }));
-
   const sheetBg = theme.overlay.sheetSurface;
-  const bottomPadding =
-    (keyboardVisible ? 12 : Math.max(insets.bottom, 12)) + extraBottomPadding;
+  const bottomPadding = Math.max(insets.bottom, 12) + extraBottomPadding;
   const subtleBoxStyle = {
     backgroundColor: theme.surface.cardSubtle,
     borderColor: theme.surface.border,
@@ -857,91 +782,45 @@ function BodyCheckInSheetContent({
     };
 
   return (
-    <View
-      style={styles.overlayRoot}
-      pointerEvents="box-none"
-      accessibilityViewIsModal
-    >
-      <Animated.View
-        entering={reduceMotion ? undefined : FadeIn.duration(160)}
-        exiting={reduceMotion ? undefined : FadeOut.duration(140)}
-        style={[styles.backdrop, { backgroundColor: theme.overlay.scrim }]}
+    <View style={styles.sheetInner}>
+      {/* 1 solo grabber + fascia drag-to-dismiss dedicata */}
+      <RootSheetDragHeader
+        onDismiss={handleClose}
+        style={[styles.dragHeaderArea, { backgroundColor: sheetBg }]}
       >
-        <Pressable
-          style={StyleSheet.absoluteFill}
-          onPress={handleClose}
-          accessibilityRole="button"
-          accessibilityLabel="Chiudi scheda check-in corporeo"
-        />
-      </Animated.View>
+        <View style={styles.grabberWrap}>
+          <View
+            style={[
+              styles.grabber,
+              {
+                backgroundColor: isHighContrast
+                  ? 'rgba(0, 0, 0, 0.28)'
+                  : 'rgba(255, 255, 255, 0.36)',
+              },
+            ]}
+          />
+        </View>
 
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.keyboardAvoiding}
-        pointerEvents="box-none"
-      >
-        <Animated.View
-          entering={
-            reduceMotion
-              ? undefined
-              : SlideInDown.springify().damping(22).stiffness(260).mass(0.85)
-          }
-          exiting={reduceMotion ? undefined : SlideOutDown.duration(180)}
-          style={styles.sheetPositioner}
+        <View
+          style={[
+            styles.toolbar,
+            {
+              borderBottomWidth: theme.surface.borderWidth,
+              borderBottomColor: theme.surface.border,
+            },
+          ]}
         >
-          <Animated.View style={[styles.sheetAnimatedWrap, sheetDragStyle]}>
-            <View
+          <View style={styles.toolbarTitleStack}>
+            <Text
+              numberOfLines={1}
               style={[
-                styles.sheetSurface,
-                {
-                  backgroundColor: sheetBg,
-                  borderColor: theme.overlay.sheetBorder,
-                  borderTopWidth: theme.surface.borderWidth,
-                  borderLeftWidth: theme.surface.borderWidth,
-                  borderRightWidth: theme.surface.borderWidth,
-                  borderBottomWidth: 0,
-                },
+                typography.h2,
+                styles.toolbarTitle,
+                { color: theme.text.primary },
               ]}
             >
-              {/* 1 solo grabber + fascia drag-to-dismiss dedicata */}
-              <GestureDetector gesture={topPanGesture}>
-                <View
-                  collapsable={false}
-                  style={[styles.dragHeaderArea, { backgroundColor: sheetBg }]}
-                >
-                  <View style={styles.grabberWrap}>
-                    <View
-                      style={[
-                        styles.grabber,
-                        {
-                          backgroundColor: isHighContrast
-                            ? 'rgba(0, 0, 0, 0.28)'
-                            : 'rgba(255, 255, 255, 0.36)',
-                        },
-                      ]}
-                    />
-                  </View>
-
-                  <View
-                    style={[
-                      styles.toolbar,
-                      {
-                        borderBottomWidth: theme.surface.borderWidth,
-                        borderBottomColor: theme.surface.border,
-                      },
-                    ]}
-                  >
-                    <View style={styles.toolbarTitleStack}>
-                      <Text
-                        numberOfLines={1}
-                        style={[
-                          typography.h2,
-                          styles.toolbarTitle,
-                          { color: theme.text.primary },
-                        ]}
-                      >
-                        {isEditing ? 'Modifica Check-in' : 'Nuovo Check-in'}
-                      </Text>
+              {isEditing ? 'Modifica Check-in' : 'Nuovo Check-in'}
+            </Text>
                       <Text
                         numberOfLines={1}
                         style={[
@@ -987,8 +866,7 @@ function BodyCheckInSheetContent({
                       )}
                     </Pressable>
                   </View>
-                </View>
-              </GestureDetector>
+      </RootSheetDragHeader>
 
               <ScrollView
                 bounces={false}
@@ -1754,10 +1632,6 @@ function BodyCheckInSheetContent({
                   </Pressable>
                 ) : null}
               </ScrollView>
-            </View>
-          </Animated.View>
-        </Animated.View>
-      </KeyboardAvoidingView>
     </View>
   );
 }
@@ -1784,7 +1658,18 @@ export function BodyCheckInSheet({
       : 'new';
 
   return (
-    <RootSheetPortal visible={visible} onRequestClose={onClose}>
+    <RootSheetPortal
+      visible={visible}
+      variant="sheet"
+      avoidKeyboard
+      onRequestClose={() => {
+        Keyboard.dismiss();
+        onClose();
+      }}
+      backdropAccessibilityLabel="Chiudi scheda check-in corporeo"
+      zIndex={65}
+      maxHeight="90%"
+    >
       {visible ? (
         <BodyCheckInSheetContent
           key={sheetKey}
@@ -1807,47 +1692,9 @@ export function BodyCheckInSheet({
 }
 
 const styles = StyleSheet.create({
-  overlayRoot: {
-    ...StyleSheet.absoluteFill,
-    zIndex: 65,
-    justifyContent: 'flex-end',
-    paddingHorizontal: 0,
-    paddingBottom: 0,
-  },
-  backdrop: {
-    ...StyleSheet.absoluteFill,
-  },
-  keyboardAvoiding: {
-    flex: 1,
-    justifyContent: 'flex-end',
-  },
-  sheetPositioner: {
-    width: '100%',
-    maxHeight: '90%',
-    marginHorizontal: 0,
-    marginBottom: 0,
-  },
-  sheetAnimatedWrap: {
+  sheetInner: {
     width: '100%',
     maxHeight: '100%',
-  },
-  sheetSurface: {
-    width: '100%',
-    maxHeight: '100%',
-    marginHorizontal: 0,
-    marginBottom: 0,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    borderBottomLeftRadius: 0,
-    borderBottomRightRadius: 0,
-    borderBottomWidth: 0,
-    ...continuousCurve,
-    overflow: 'hidden',
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: -8 },
-    shadowOpacity: 0.36,
-    shadowRadius: 20,
-    elevation: 16,
   },
   dragHeaderArea: {
     minHeight: 76,

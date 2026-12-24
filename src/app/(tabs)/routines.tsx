@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import {
   Alert,
   Platform,
@@ -55,10 +55,13 @@ import {
 } from '@/theme/tokens';
 import {
   getMuscleLabel,
+  type Exercise,
   type RoutineFolder,
   type RoutineSummary,
   type TrainingTypeKey,
 } from '@/types/domain';
+
+const EMPTY_EXERCISES: readonly Exercise[] = [];
 
 type RoutinesSegment = 'routines' | 'catalog';
 
@@ -76,14 +79,23 @@ export default function RoutinesScreen() {
   const insets = useSafeAreaInsets();
   const { theme } = useAppTheme();
 
+  const [segment, setSegment] = useState<RoutinesSegment>('routines');
+  const [mesocycleSheetOpen, setMesocycleSheetOpen] = useState(false);
+  const [folderOverlay, setFolderOverlay] = useState<FolderOverlayState>({
+    visible: false,
+  });
+
   const allExercises = useExerciseStore((state) => state.exercises);
   const recentExerciseIds = useExerciseStore(
     (state) => state.recentExerciseIds,
   );
   const totalCount = useExerciseStore((state) => state.totalCount);
-  const catalogFilters = useExerciseFilters(allExercises, {
-    recentExerciseIds,
-  });
+  // Skip filtering the entire 300+ exercise catalog while on the Schede tab so
+  // opening/closing Nuova Scheda or Mesociclo never stalls frame 0 on the JS thread.
+  const catalogFilters = useExerciseFilters(
+    segment === 'catalog' ? allExercises : EMPTY_EXERCISES,
+    { recentExerciseIds },
+  );
   const [openCatalogFilter, setOpenCatalogFilter] =
     useState<ExerciseFilterCategory | null>(null);
   const folders = useRoutineStore((state) => state.folders);
@@ -103,12 +115,6 @@ export default function RoutinesScreen() {
   const pillVisible = useActiveSessionStore(
     (state) => state.session !== null && !state.isSessionScreenOpen,
   );
-
-  const [segment, setSegment] = useState<RoutinesSegment>('routines');
-  const [mesocycleSheetOpen, setMesocycleSheetOpen] = useState(false);
-  const [folderOverlay, setFolderOverlay] = useState<FolderOverlayState>({
-    visible: false,
-  });
   const navLockRef = useRef(false);
   const pushLockRef = useRef(false);
 
@@ -426,43 +432,47 @@ export default function RoutinesScreen() {
     });
   };
 
-  const handleSubmitFolderOverlay = (
-    name: string,
-    description: string | null,
-  ) => {
-    if (!folderOverlay.visible) {
-      return;
-    }
+  const handleCancelFolderOverlay = useCallback(() => {
+    setFolderOverlay({ visible: false });
+  }, []);
 
-    try {
-      if (folderOverlay.mode === 'create') {
-        const created = createFolder(name, description);
-        showToast({
-          title: 'Scheda creata',
-          subtitle: created.name,
-          symbol: 'folder.fill.badge.plus',
-          tone: 'positive',
-        });
-      } else {
-        const updated = renameFolder(
-          folderOverlay.folder.id,
-          name,
-          description,
-        );
-        showToast({
-          title: 'Scheda aggiornata',
-          subtitle: updated.name,
-          symbol: 'folder.fill',
-          tone: 'positive',
-        });
+  const handleSubmitFolderOverlay = useCallback(
+    (name: string, description: string | null) => {
+      if (!folderOverlay.visible) {
+        return;
       }
-      setFolderOverlay({ visible: false });
-    } catch (error) {
-      const msg =
-        error instanceof Error ? error.message : 'Errore salvataggio scheda.';
-      Alert.alert('Errore', msg);
-    }
-  };
+
+      try {
+        if (folderOverlay.mode === 'create') {
+          const created = createFolder(name, description);
+          showToast({
+            title: 'Scheda creata',
+            subtitle: created.name,
+            symbol: 'folder.fill.badge.plus',
+            tone: 'positive',
+          });
+        } else {
+          const updated = renameFolder(
+            folderOverlay.folder.id,
+            name,
+            description,
+          );
+          showToast({
+            title: 'Scheda aggiornata',
+            subtitle: updated.name,
+            symbol: 'folder.fill',
+            tone: 'positive',
+          });
+        }
+        setFolderOverlay({ visible: false });
+      } catch (error) {
+        const msg =
+          error instanceof Error ? error.message : 'Errore salvataggio scheda.';
+        Alert.alert('Errore', msg);
+      }
+    },
+    [folderOverlay, createFolder, renameFolder, showToast],
+  );
 
   const unassignedRoutines = routines.filter((r) => r.folderId === null);
   const routinesByFolderId = new Map<string, RoutineSummary[]>();
@@ -1205,7 +1215,7 @@ export default function RoutinesScreen() {
             ? folderOverlay.folder.description
             : null
         }
-        onCancel={() => setFolderOverlay({ visible: false })}
+        onCancel={handleCancelFolderOverlay}
         onSubmit={handleSubmitFolderOverlay}
       />
 

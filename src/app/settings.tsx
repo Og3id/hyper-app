@@ -1,45 +1,27 @@
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import {
-  AccessibilityInfo,
   ActivityIndicator,
   Alert,
-  InputAccessoryView,
   Keyboard,
-  KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Switch,
   Text,
-  TextInput,
   View,
 } from 'react-native';
-import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, {
-  FadeIn,
-  FadeOut,
-  runOnJS,
-  SlideInDown,
-  SlideOutDown,
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { SFSymbol } from 'sf-symbols-typescript';
 
+import { BodyWeightEditorSheet } from '@/components/settings/BodyWeightEditorSheet';
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { IconButton } from '@/components/ui/IconButton';
 import type { WheelPickerOption } from '@/components/ui/IOSWheelPicker';
 import { MonoText } from '@/components/ui/MonoText';
-import {
-  DRAWER_DISMISS_DISTANCE_PT,
-  DRAWER_DISMISS_VELOCITY,
-  PickerDrawer,
-} from '@/components/ui/PickerDrawer';
+import { PickerDrawer } from '@/components/ui/PickerDrawer';
 import { RootSheetPortal } from '@/components/ui/RootSheetPortal';
 import { ScreenBackground } from '@/components/ui/ScreenBackground';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
@@ -49,18 +31,13 @@ import {
   getCatalogPlatesForUnit,
   getPlatesForUnit,
 } from '@/domain/plates';
-import {
-  formatRestDurationCompact,
-  formatWeightInputDisplay,
-} from '@/domain/sessionTools';
+import { formatRestDurationCompact } from '@/domain/sessionTools';
 import {
   formatWeight,
   type DistanceUnit,
   type WeightUnit,
 } from '@/domain/units';
 import {
-  sanitizeDecimalInput,
-  validateBodyWeightKg,
   validateMyoRepRestSec,
   validateRestSec,
 } from '@/domain/validation';
@@ -99,7 +76,6 @@ import {
 
 const WEEKLY_GOAL_DAY_OPTIONS: readonly number[] = [1, 2, 3, 4, 5, 6, 7];
 
-const BODYWEIGHT_ACCESSORY_ID = 'hyper-settings-bodyweight-accessory';
 const WORKING_REST_PRESETS_SEC: readonly number[] = [
   30, 45, 60, 75, 90, 105, 120, 150, 180, 210, 240, 300,
 ];
@@ -202,12 +178,8 @@ export default function SettingsScreen() {
   const [activePicker, setActivePicker] = useState<ActivePickerKind>(null);
   const [csvExportSheetOpen, setCsvExportSheetOpen] = useState(false);
   const [bodyWeightEditorOpen, setBodyWeightEditorOpen] = useState(false);
-  const [bodyWeightInput, setBodyWeightInput] = useState('');
-  const [bodyWeightError, setBodyWeightError] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState<BusyDataAction>(null);
   const [testingSound, setTestingSound] = useState(false);
-  const [keyboardVisible, setKeyboardVisible] = useState(false);
-  const [reduceMotion, setReduceMotion] = useState(false);
 
   const dataActionLockRef = useRef(false);
   const soundTestLockRef = useRef(false);
@@ -252,44 +224,6 @@ export default function SettingsScreen() {
       setMyoRepRestSeconds(check.value);
     }
   };
-
-  useEffect(() => {
-    let mounted = true;
-    AccessibilityInfo.isReduceMotionEnabled()
-      .then((enabled) => {
-        if (mounted) {
-          setReduceMotion(enabled);
-        }
-      })
-      .catch(() => {});
-
-    const motionSub = AccessibilityInfo.addEventListener(
-      'reduceMotionChanged',
-      (enabled) => setReduceMotion(enabled),
-    );
-
-    return () => {
-      mounted = false;
-      motionSub.remove();
-    };
-  }, []);
-
-  useEffect(() => {
-    const showEvent =
-      Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
-    const hideEvent =
-      Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
-    const showSub = Keyboard.addListener(showEvent, () =>
-      setKeyboardVisible(true),
-    );
-    const hideSub = Keyboard.addListener(hideEvent, () =>
-      setKeyboardVisible(false),
-    );
-    return () => {
-      showSub.remove();
-      hideSub.remove();
-    };
-  }, []);
 
   const bottomPadding = Math.max(insets.bottom, 12);
 
@@ -348,51 +282,19 @@ export default function SettingsScreen() {
 
   const openBodyWeightEditor = () => {
     triggerHapticIfEnabled(settings.haptics_enabled);
-    const displayStr =
-      settings.user_bodyweight_kg !== null
-        ? formatWeightInputDisplay(settings.user_bodyweight_kg, weightUnit).replace(
-            '.',
-            ',',
-          )
-        : '';
-    setBodyWeightInput(displayStr);
-    setBodyWeightError(null);
     setBodyWeightEditorOpen(true);
   };
 
-  const closeBodyWeightEditor = () => {
-    Keyboard.dismiss();
+  const closeBodyWeightEditor = useCallback(() => {
     setBodyWeightEditorOpen(false);
-    setBodyWeightError(null);
-  };
+  }, []);
 
-  const handleSaveBodyWeight = () => {
-    Keyboard.dismiss();
-    const trimmed = bodyWeightInput.trim();
-    if (trimmed.length === 0) {
-      setUserBodyWeightKg(null);
-      triggerHapticIfEnabled(settings.haptics_enabled);
-      closeBodyWeightEditor();
-      return;
-    }
-
-    const parsed = validateBodyWeightKg(trimmed, weightUnit);
-    if (!parsed.ok) {
-      setBodyWeightError(parsed.error);
-      return;
-    }
-
-    setUserBodyWeightKg(parsed.value);
-    triggerHapticIfEnabled(settings.haptics_enabled);
-    closeBodyWeightEditor();
-  };
-
-  const handleClearBodyWeight = () => {
-    Keyboard.dismiss();
-    setUserBodyWeightKg(null);
-    triggerHapticIfEnabled(settings.haptics_enabled);
-    closeBodyWeightEditor();
-  };
+  const handleSaveBodyWeightKg = useCallback(
+    (nextBodyWeightKg: number | null) => {
+      setUserBodyWeightKg(nextBodyWeightKg);
+    },
+    [setUserBodyWeightKg],
+  );
 
   const handleToggleNotifications = async (nextValue: boolean) => {
     if (!nextValue) {
@@ -1636,124 +1538,41 @@ export default function SettingsScreen() {
         mono
       />
 
-      {/* Compact Bottom Sheet: Export CSV (Workouts or Body Measurements) */}
+      {/* Centered Quick Modal: Export CSV (Workouts or Body Measurements) */}
       <RootSheetPortal
         visible={csvExportSheetOpen}
+        variant="center"
         onRequestClose={handleCloseCsvExportSheet}
+        backdropDismissible={
+          busyAction !== 'exportWorkoutsCsv' && busyAction !== 'exportBodyCsv'
+        }
+        backdropAccessibilityLabel="Chiudi menu esportazione CSV"
+        zIndex={70}
+        maxWidth={400}
       >
         {csvExportSheetOpen ? (
-          <View
-            style={styles.overlayRoot}
-            pointerEvents="box-none"
-            accessibilityViewIsModal
-          >
-            <Animated.View
-              entering={reduceMotion ? undefined : FadeIn.duration(160)}
-              exiting={reduceMotion ? undefined : FadeOut.duration(140)}
-              style={[
-                styles.overlayBackdrop,
-                { backgroundColor: theme.overlay.scrim },
-              ]}
-            >
-              <Pressable
-                style={StyleSheet.absoluteFill}
-                onPress={handleCloseCsvExportSheet}
-                accessibilityRole="button"
-                accessibilityLabel="Chiudi menu esportazione CSV"
-              />
-            </Animated.View>
-
-            <Animated.View
-              entering={
-                reduceMotion
-                  ? undefined
-                  : SlideInDown.springify().damping(22).stiffness(260).mass(0.85)
-              }
-              exiting={reduceMotion ? undefined : SlideOutDown.duration(160)}
-              style={styles.overlaySheetWrap}
-            >
-              <CsvExportSheetContent
-                busyAction={busyAction}
-                bottomPadding={bottomPadding}
-                onExportWorkouts={() => {
-                  void handleExportWorkoutsCsv();
-                }}
-                onExportBody={() => {
-                  void handleExportBodyMeasurementsCsv();
-                }}
-                onClose={handleCloseCsvExportSheet}
-              />
-            </Animated.View>
-          </View>
+          <CsvExportSheetContent
+            busyAction={busyAction}
+            onExportWorkouts={() => {
+              void handleExportWorkoutsCsv();
+            }}
+            onExportBody={() => {
+              void handleExportBodyMeasurementsCsv();
+            }}
+            onClose={handleCloseCsvExportSheet}
+          />
         ) : null}
       </RootSheetPortal>
 
-      {/* Non-Modal Inline Drawer: Body Weight Input (supports Italian decimal comma) */}
-      <RootSheetPortal
+      {/* Isolated Memoized Sheet: Body Weight Input (supports Italian decimal comma) */}
+      <BodyWeightEditorSheet
         visible={bodyWeightEditorOpen}
-        onRequestClose={closeBodyWeightEditor}
-      >
-        {bodyWeightEditorOpen ? (
-          <View
-            style={styles.overlayRoot}
-            pointerEvents="box-none"
-            accessibilityViewIsModal
-          >
-            <Animated.View
-              entering={reduceMotion ? undefined : FadeIn.duration(160)}
-              exiting={reduceMotion ? undefined : FadeOut.duration(140)}
-              style={[
-                styles.overlayBackdrop,
-                { backgroundColor: theme.overlay.scrim },
-              ]}
-            >
-              <Pressable
-                style={StyleSheet.absoluteFill}
-                onPress={closeBodyWeightEditor}
-                accessibilityRole="button"
-                accessibilityLabel="Chiudi inserimento peso corporeo"
-              />
-            </Animated.View>
-
-            <KeyboardAvoidingView
-              behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-              style={styles.overlayKeyboardWrap}
-              pointerEvents="box-none"
-            >
-              <Animated.View
-                entering={
-                  reduceMotion
-                    ? undefined
-                    : SlideInDown.springify().damping(22).stiffness(260).mass(0.85)
-                }
-                exiting={reduceMotion ? undefined : SlideOutDown.duration(160)}
-                style={styles.overlaySheetWrap}
-              >
-                <BodyWeightSheetContent
-                  unit={weightUnit}
-                  value={bodyWeightInput}
-                  error={bodyWeightError}
-                  hasExistingValue={settings.user_bodyweight_kg !== null}
-                  bottomPadding={
-                    keyboardVisible ? 12 : Math.max(insets.bottom, 12)
-                  }
-                  onChangeText={(text) => {
-                    setBodyWeightInput(
-                      sanitizeDecimalInput(text, { maxDecimals: 2 }),
-                    );
-                    if (bodyWeightError) {
-                      setBodyWeightError(null);
-                    }
-                  }}
-                  onSave={handleSaveBodyWeight}
-                  onClear={handleClearBodyWeight}
-                  onClose={closeBodyWeightEditor}
-                />
-              </Animated.View>
-            </KeyboardAvoidingView>
-          </View>
-        ) : null}
-      </RootSheetPortal>
+        initialBodyWeightKg={settings.user_bodyweight_kg}
+        unit={weightUnit}
+        hapticsEnabled={settings.haptics_enabled}
+        onSave={handleSaveBodyWeightKg}
+        onClose={closeBodyWeightEditor}
+      />
     </ScreenBackground>
   );
 }
@@ -1897,7 +1716,6 @@ function DataActionRow({
 
 interface CsvExportSheetContentProps {
   readonly busyAction: BusyDataAction;
-  readonly bottomPadding: number;
   readonly onExportWorkouts: () => void;
   readonly onExportBody: () => void;
   readonly onClose: () => void;
@@ -1905,475 +1723,158 @@ interface CsvExportSheetContentProps {
 
 function CsvExportSheetContent({
   busyAction,
-  bottomPadding,
   onExportWorkouts,
   onExportBody,
   onClose,
 }: CsvExportSheetContentProps) {
-  const { theme, isHighContrast } = useAppTheme();
-  const translateY = useSharedValue(0);
+  const { theme } = useAppTheme();
   const isBusy = busyAction !== null;
 
-  const topPanGesture = Gesture.Pan()
-    .activeOffsetY(10)
-    .onUpdate((event) => {
-      translateY.value = Math.max(0, event.translationY);
-    })
-    .onEnd((event) => {
-      if (
-        event.translationY >= DRAWER_DISMISS_DISTANCE_PT ||
-        event.velocityY >= DRAWER_DISMISS_VELOCITY
-      ) {
-        runOnJS(onClose)();
-      } else {
-        translateY.value = withTiming(0, { duration: 180 });
-      }
-    })
-    .onFinalize((_, success) => {
-      if (!success) {
-        translateY.value = withTiming(0, { duration: 180 });
-      }
-    });
-
-  const dragStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: translateY.value }],
-  }));
-
   return (
-    <Animated.View style={dragStyle}>
+    <View style={styles.csvCardInner}>
       <View
         style={[
-          styles.drawerSurface,
+          styles.csvToolbar,
           {
-            backgroundColor: theme.overlay.sheetSurface,
-            borderColor: theme.overlay.sheetBorder,
-            borderTopWidth: theme.surface.borderWidth,
-            borderLeftWidth: theme.surface.borderWidth,
-            borderRightWidth: theme.surface.borderWidth,
-            borderBottomWidth: 0,
+            borderBottomWidth: theme.surface.borderWidth,
+            borderBottomColor: theme.surface.border,
           },
         ]}
       >
-        <View style={[styles.bwSheetInner, { paddingBottom: bottomPadding }]}>
-          <GestureDetector gesture={topPanGesture}>
-            <View
-              collapsable={false}
-              style={[
-                styles.bwDragHeader,
-                { backgroundColor: theme.overlay.sheetSurface },
-              ]}
-            >
-              <View style={styles.bwGrabberWrap}>
-                <View
-                  style={[
-                    styles.bwGrabber,
-                    {
-                      backgroundColor: isHighContrast
-                        ? 'rgba(0, 0, 0, 0.28)'
-                        : 'rgba(255, 255, 255, 0.36)',
-                    },
-                  ]}
-                />
-              </View>
-              <View
-                style={[
-                  styles.bwToolbar,
-                  {
-                    borderBottomWidth: theme.surface.borderWidth,
-                    borderBottomColor: theme.surface.border,
-                  },
-                ]}
-              >
-                <View style={styles.csvTitleStack}>
-                  <Text style={[typography.h2, { color: theme.text.primary }]}>
-                    Esporta CSV
-                  </Text>
-                  <Text
-                    style={[
-                      typography.caption,
-                      { color: theme.text.secondary },
-                    ]}
-                  >
-                    Formato UTF-8 compatibile Excel e Numbers
-                  </Text>
-                </View>
-                <Pressable
-                  onPress={onClose}
-                  disabled={isBusy}
-                  accessibilityRole="button"
-                  accessibilityLabel="Chiudi esportazione CSV"
-                  style={({ pressed }) => [
-                    styles.bwCloseButton,
-                    { opacity: isBusy ? 0.4 : pressed ? 0.68 : 1 },
-                  ]}
-                >
-                  <AppSymbol
-                    name="xmark"
-                    size={15}
-                    color={theme.text.secondary}
-                    weight="bold"
-                  />
-                </Pressable>
-              </View>
-            </View>
-          </GestureDetector>
-
-          <View style={styles.csvOptionsBody}>
-            <Pressable
-              onPress={onExportWorkouts}
-              disabled={isBusy}
-              accessibilityRole="button"
-              accessibilityLabel="Esporta allenamenti in formato CSV"
-              style={({ pressed }) => [
-                styles.csvOptionRow,
-                {
-                  backgroundColor: theme.surface.cardSubtle,
-                  borderColor: theme.surface.border,
-                  borderWidth: theme.surface.borderWidth,
-                  opacity: isBusy ? 0.6 : pressed ? 0.76 : 1,
-                },
-              ]}
-            >
-              <View
-                style={[
-                  styles.itemIcon,
-                  { backgroundColor: theme.brand.soft },
-                ]}
-              >
-                <AppSymbol
-                  name="dumbbell.fill"
-                  size={16}
-                  color={theme.brand.primary}
-                  weight="semibold"
-                />
-              </View>
-              <View style={styles.rowTextBlock}>
-                <Text style={[typography.body, { color: theme.text.primary }]}>
-                  Allenamenti (.csv)
-                </Text>
-                <Text
-                  style={[typography.caption, { color: theme.text.secondary }]}
-                >
-                  Tutte le serie completate con carico, RIR, volume e note
-                </Text>
-              </View>
-              {busyAction === 'exportWorkoutsCsv' ? (
-                <ActivityIndicator size="small" color={theme.brand.primary} />
-              ) : (
-                <AppSymbol
-                  name="square.and.arrow.up"
-                  size={15}
-                  color={theme.brand.primary}
-                  weight="semibold"
-                />
-              )}
-            </Pressable>
-
-            <Pressable
-              onPress={onExportBody}
-              disabled={isBusy}
-              accessibilityRole="button"
-              accessibilityLabel="Esporta misurazioni corporee in formato CSV"
-              style={({ pressed }) => [
-                styles.csvOptionRow,
-                {
-                  backgroundColor: theme.surface.cardSubtle,
-                  borderColor: theme.surface.border,
-                  borderWidth: theme.surface.borderWidth,
-                  opacity: isBusy ? 0.6 : pressed ? 0.76 : 1,
-                },
-              ]}
-            >
-              <View
-                style={[
-                  styles.itemIcon,
-                  { backgroundColor: theme.brand.soft },
-                ]}
-              >
-                <AppSymbol
-                  name="scalemass"
-                  size={16}
-                  color={theme.brand.primary}
-                  weight="semibold"
-                />
-              </View>
-              <View style={styles.rowTextBlock}>
-                <Text style={[typography.body, { color: theme.text.primary }]}>
-                  Misurazioni Corporee (.csv)
-                </Text>
-                <Text
-                  style={[typography.caption, { color: theme.text.secondary }]}
-                >
-                  Peso, % massa grassa, circonferenze e note giornaliere
-                </Text>
-              </View>
-              {busyAction === 'exportBodyCsv' ? (
-                <ActivityIndicator size="small" color={theme.brand.primary} />
-              ) : (
-                <AppSymbol
-                  name="square.and.arrow.up"
-                  size={15}
-                  color={theme.brand.primary}
-                  weight="semibold"
-                />
-              )}
-            </Pressable>
-          </View>
+        <View style={styles.csvTitleStack}>
+          <Text style={[typography.h2, { color: theme.text.primary }]}>
+            Esporta CSV
+          </Text>
+          <Text
+            style={[
+              typography.caption,
+              { color: theme.text.secondary },
+            ]}
+          >
+            Formato UTF-8 compatibile Excel e Numbers
+          </Text>
         </View>
+        <Pressable
+          onPress={onClose}
+          disabled={isBusy}
+          accessibilityRole="button"
+          accessibilityLabel="Chiudi esportazione CSV"
+          style={({ pressed }) => [
+            styles.csvCloseButton,
+            { opacity: isBusy ? 0.4 : pressed ? 0.68 : 1 },
+          ]}
+        >
+          <AppSymbol
+            name="xmark"
+            size={15}
+            color={theme.text.secondary}
+            weight="bold"
+          />
+        </Pressable>
       </View>
-    </Animated.View>
-  );
-}
 
-interface BodyWeightSheetContentProps {
-  readonly unit: WeightUnit;
-  readonly value: string;
-  readonly error: string | null;
-  readonly hasExistingValue: boolean;
-  readonly bottomPadding: number;
-  readonly onChangeText: (text: string) => void;
-  readonly onSave: () => void;
-  readonly onClear: () => void;
-  readonly onClose: () => void;
-}
-
-function BodyWeightSheetContent({
-  unit,
-  value,
-  error,
-  hasExistingValue,
-  bottomPadding,
-  onChangeText,
-  onSave,
-  onClear,
-  onClose,
-}: BodyWeightSheetContentProps) {
-  const { theme, isHighContrast } = useAppTheme();
-  const translateY = useSharedValue(0);
-
-  const topPanGesture = Gesture.Pan()
-    .activeOffsetY(10)
-    .onUpdate((event) => {
-      translateY.value = Math.max(0, event.translationY);
-    })
-    .onEnd((event) => {
-      if (
-        event.translationY >= DRAWER_DISMISS_DISTANCE_PT ||
-        event.velocityY >= DRAWER_DISMISS_VELOCITY
-      ) {
-        runOnJS(onClose)();
-      } else {
-        translateY.value = withTiming(0, { duration: 180 });
-      }
-    })
-    .onFinalize((_, success) => {
-      if (!success) {
-        translateY.value = withTiming(0, { duration: 180 });
-      }
-    });
-
-  const dragStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: translateY.value }],
-  }));
-
-  return (
-    <Animated.View style={dragStyle}>
-      <View
-        style={[
-          styles.drawerSurface,
-          {
-            backgroundColor: theme.overlay.sheetSurface,
-            borderColor: theme.overlay.sheetBorder,
-            borderTopWidth: theme.surface.borderWidth,
-            borderLeftWidth: theme.surface.borderWidth,
-            borderRightWidth: theme.surface.borderWidth,
-            borderBottomWidth: 0,
-          },
-        ]}
-      >
-        <View style={[styles.bwSheetInner, { paddingBottom: bottomPadding }]}>
-          <GestureDetector gesture={topPanGesture}>
-            <View
-              collapsable={false}
-              style={[
-                styles.bwDragHeader,
-                { backgroundColor: theme.overlay.sheetSurface },
-              ]}
-            >
-              <View style={styles.bwGrabberWrap}>
-                <View
-                  style={[
-                    styles.bwGrabber,
-                    {
-                      backgroundColor: isHighContrast
-                        ? 'rgba(0, 0, 0, 0.28)'
-                        : 'rgba(255, 255, 255, 0.36)',
-                    },
-                  ]}
-                />
-              </View>
-              <View
-                style={[
-                  styles.bwToolbar,
-                  {
-                    borderBottomWidth: theme.surface.borderWidth,
-                    borderBottomColor: theme.surface.border,
-                  },
-                ]}
-              >
-                <Text style={[typography.h2, { color: theme.text.primary }]}>
-                  Peso corporeo
-                </Text>
-                <Pressable
-                  onPress={onClose}
-                  accessibilityRole="button"
-                  accessibilityLabel="Chiudi"
-                  style={({ pressed }) => [
-                    styles.bwCloseButton,
-                    { opacity: pressed ? 0.68 : 1 },
-                  ]}
-                >
-                  <AppSymbol
-                    name="xmark"
-                    size={15}
-                    color={theme.text.secondary}
-                    weight="bold"
-                  />
-                </Pressable>
-              </View>
-            </View>
-          </GestureDetector>
-
-      <View style={styles.bwBody}>
-        <Text style={[typography.caption, { color: theme.text.secondary }]}>
-          Inserito nel calcolo automatico di volume e 1RM per trazioni, dip ed
-          esercizi a corpo libero (anche assistiti).
-        </Text>
-
-        <View
-          style={[
-            styles.bwInputRow,
+      <View style={styles.csvOptionsBody}>
+        <Pressable
+          onPress={onExportWorkouts}
+          disabled={isBusy}
+          accessibilityRole="button"
+          accessibilityLabel="Esporta allenamenti in formato CSV"
+          style={({ pressed }) => [
+            styles.csvOptionRow,
             {
               backgroundColor: theme.surface.cardSubtle,
-              borderColor: error ? theme.accent.danger : theme.surface.border,
-              borderWidth: error ? 1 : theme.surface.borderWidth,
+              borderColor: theme.surface.border,
+              borderWidth: theme.surface.borderWidth,
+              opacity: isBusy ? 0.6 : pressed ? 0.76 : 1,
             },
           ]}
         >
-          <TextInput
-            value={value}
-            onChangeText={onChangeText}
-            placeholder={unit === 'lb' ? 'Es. 170,5' : 'Es. 77,5'}
-            placeholderTextColor={theme.text.muted}
-            keyboardType="decimal-pad"
-            inputAccessoryViewID={
-              Platform.OS === 'ios' ? BODYWEIGHT_ACCESSORY_ID : undefined
-            }
-            autoFocus
-            onSubmitEditing={onSave}
+          <View
             style={[
-              styles.bwTextInput,
-              {
-                color: theme.text.primary,
-                fontVariant: ['tabular-nums'],
-              },
-            ]}
-            accessibilityLabel={`Peso corporeo in ${unit}`}
-          />
-          <MonoText variant="body" color={theme.text.secondary}>
-            {unit}
-          </MonoText>
-        </View>
-
-        {Platform.OS === 'ios' ? (
-          <InputAccessoryView nativeID={BODYWEIGHT_ACCESSORY_ID}>
-            <View
-              style={[
-                styles.keyboardAccessoryBar,
-                {
-                  backgroundColor: theme.overlay.sheetSurface,
-                  borderTopColor: theme.surface.border,
-                },
-              ]}
-            >
-              <Pressable
-                onPress={() => Keyboard.dismiss()}
-                accessibilityRole="button"
-                accessibilityLabel="Chiudi tastiera"
-                style={({ pressed }) => [
-                  styles.keyboardAccessoryDoneBtn,
-                  { opacity: pressed ? 0.65 : 1 },
-                ]}
-              >
-                <Text
-                  style={[
-                    typography.body,
-                    styles.keyboardAccessoryDoneLabel,
-                    { color: theme.text.primary },
-                  ]}
-                >
-                  Fatto
-                </Text>
-              </Pressable>
-            </View>
-          </InputAccessoryView>
-        ) : null}
-
-        {error ? (
-          <Text style={[typography.caption, { color: theme.accent.danger }]}>
-            {error}
-          </Text>
-        ) : null}
-
-        <View style={styles.bwActionsRow}>
-          {hasExistingValue ? (
-            <Pressable
-              onPress={onClear}
-              accessibilityRole="button"
-              accessibilityLabel="Rimuovi peso corporeo salvato"
-              style={({ pressed }) => [
-                styles.bwSecondaryButton,
-                {
-                  backgroundColor: theme.button.secondaryBg,
-                  borderColor: theme.button.secondaryBorder,
-                  borderWidth: theme.surface.borderWidth,
-                  opacity: pressed ? 0.72 : 1,
-                },
-              ]}
-            >
-              <Text style={[typography.body, { color: theme.accent.danger }]}>
-                Rimuovi
-              </Text>
-            </Pressable>
-          ) : null}
-
-          <Pressable
-            onPress={onSave}
-            accessibilityRole="button"
-            accessibilityLabel="Salva peso corporeo"
-            style={({ pressed }) => [
-              styles.bwPrimaryButton,
-              {
-                backgroundColor: theme.button.primaryBg,
-                opacity: pressed ? 0.82 : 1,
-              },
+              styles.itemIcon,
+              { backgroundColor: theme.brand.soft },
             ]}
           >
-            <Text
-              style={[
-                typography.body,
-                styles.bwPrimaryLabel,
-                { color: theme.button.primaryText },
-              ]}
-            >
-              Salva
-            </Text>
-          </Pressable>
+            <AppSymbol
+              name="dumbbell.fill"
+              size={16}
+              color={theme.brand.primary}
+              weight="semibold"
+            />
           </View>
-        </View>
-        </View>
+          <View style={styles.rowTextBlock}>
+            <Text style={[typography.body, { color: theme.text.primary }]}>
+              Allenamenti (.csv)
+            </Text>
+            <Text
+              style={[typography.caption, { color: theme.text.secondary }]}
+            >
+              Tutte le serie completate con carico, RIR, volume e note
+            </Text>
+          </View>
+          {busyAction === 'exportWorkoutsCsv' ? (
+            <ActivityIndicator size="small" color={theme.brand.primary} />
+          ) : (
+            <AppSymbol
+              name="square.and.arrow.up"
+              size={15}
+              color={theme.brand.primary}
+              weight="semibold"
+            />
+          )}
+        </Pressable>
+
+        <Pressable
+          onPress={onExportBody}
+          disabled={isBusy}
+          accessibilityRole="button"
+          accessibilityLabel="Esporta misurazioni corporee in formato CSV"
+          style={({ pressed }) => [
+            styles.csvOptionRow,
+            {
+              backgroundColor: theme.surface.cardSubtle,
+              borderColor: theme.surface.border,
+              borderWidth: theme.surface.borderWidth,
+              opacity: isBusy ? 0.6 : pressed ? 0.76 : 1,
+            },
+          ]}
+        >
+          <View
+            style={[
+              styles.itemIcon,
+              { backgroundColor: theme.brand.soft },
+            ]}
+          >
+            <AppSymbol
+              name="scalemass"
+              size={16}
+              color={theme.brand.primary}
+              weight="semibold"
+            />
+          </View>
+          <View style={styles.rowTextBlock}>
+            <Text style={[typography.body, { color: theme.text.primary }]}>
+              Misurazioni Corporee (.csv)
+            </Text>
+            <Text
+              style={[typography.caption, { color: theme.text.secondary }]}
+            >
+              Peso, % massa grassa, circonferenze e note giornaliere
+            </Text>
+          </View>
+          {busyAction === 'exportBodyCsv' ? (
+            <ActivityIndicator size="small" color={theme.brand.primary} />
+          ) : (
+            <AppSymbol
+              name="square.and.arrow.up"
+              size={15}
+              color={theme.brand.primary}
+              weight="semibold"
+            />
+          )}
+        </Pressable>
       </View>
-    </Animated.View>
+    </View>
   );
 }
 
@@ -2551,80 +2052,25 @@ const styles = StyleSheet.create({
   planFootnote: {
     marginTop: spacing.sm,
   },
-  overlayRoot: {
-    ...StyleSheet.absoluteFill,
-    zIndex: 70,
-    justifyContent: 'flex-end',
-    paddingHorizontal: 0,
-    paddingBottom: 0,
-  },
-  overlayBackdrop: {
-    ...StyleSheet.absoluteFill,
-  },
-  overlayKeyboardWrap: {
-    flex: 1,
+  csvCardInner: {
     width: '100%',
-    justifyContent: 'flex-end',
+    paddingBottom: spacing.lg,
   },
-  overlaySheetWrap: {
-    width: '100%',
-    marginHorizontal: 0,
-    marginBottom: 0,
-  },
-  drawerSurface: {
-    width: '100%',
-    marginHorizontal: 0,
-    marginBottom: 0,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    borderBottomLeftRadius: 0,
-    borderBottomRightRadius: 0,
-    borderBottomWidth: 0,
-    ...continuousCurve,
-    overflow: 'hidden',
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: -8 },
-    shadowOpacity: 0.36,
-    shadowRadius: 20,
-    elevation: 16,
-  },
-  bwSheetInner: {
-    width: '100%',
-  },
-  bwDragHeader: {
-    minHeight: 76,
-    width: '100%',
-  },
-  bwGrabberWrap: {
-    height: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingTop: spacing.xs,
-  },
-  bwGrabber: {
-    width: 36,
-    height: 4,
-    borderRadius: 2,
-  },
-  bwToolbar: {
-    minHeight: 58,
+  csvToolbar: {
+    minHeight: 64,
     paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: spacing.sm,
   },
-  bwCloseButton: {
+  csvCloseButton: {
     width: touchTargets.min,
     height: touchTargets.min,
     borderRadius: touchTargets.min / 2,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  bwBody: {
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md,
-    gap: spacing.md,
   },
   csvTitleStack: {
     flex: 1,
@@ -2645,63 +2091,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: spacing.md,
-  },
-  bwInputRow: {
-    minHeight: 54,
-    borderRadius: radii.input,
-    paddingHorizontal: spacing.lg,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.sm,
-  },
-  bwTextInput: {
-    flex: 1,
-    fontSize: 20,
-    fontWeight: '600',
-    paddingVertical: spacing.sm,
-  },
-  bwActionsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    marginTop: spacing.xs,
-  },
-  bwSecondaryButton: {
-    minHeight: touchTargets.sessionControl,
-    paddingHorizontal: spacing.lg,
-    borderRadius: radii.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  bwPrimaryButton: {
-    flex: 1,
-    minHeight: touchTargets.sessionControl,
-    paddingHorizontal: spacing.xl,
-    borderRadius: radii.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  bwPrimaryLabel: {
-    fontWeight: '700',
-  },
-  keyboardAccessoryBar: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    alignItems: 'center',
-    paddingHorizontal: spacing.lg,
-    minHeight: 44,
-    borderTopWidth: 0.5,
-  },
-  keyboardAccessoryDoneBtn: {
-    minHeight: touchTargets.min,
-    minWidth: touchTargets.min,
-    paddingHorizontal: spacing.sm,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  keyboardAccessoryDoneLabel: {
-    fontWeight: '700',
   },
   goalDaysRow: {
     flexDirection: 'row',

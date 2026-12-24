@@ -1,7 +1,6 @@
 import * as Haptics from 'expo-haptics';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
-  AccessibilityInfo,
   Platform,
   Pressable,
   ScrollView,
@@ -9,27 +8,15 @@ import {
   Text,
   View,
 } from 'react-native';
-import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, {
-  FadeIn,
-  FadeOut,
-  runOnJS,
-  SlideInDown,
-  SlideOutDown,
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ProgressPhotoImage } from '@/components/profile/ProgressPhotoImage';
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { MonoText } from '@/components/ui/MonoText';
 import {
-  DRAWER_DISMISS_DISTANCE_PT,
-  DRAWER_DISMISS_VELOCITY,
-} from '@/components/ui/PickerDrawer';
-import { RootSheetPortal } from '@/components/ui/RootSheetPortal';
+  RootSheetDragHeader,
+  RootSheetPortal,
+} from '@/components/ui/RootSheetPortal';
 import {
   buildComparisonPair,
   filterAndSortProgressPhotos,
@@ -104,7 +91,6 @@ function ProgressPhotoCompareSheetContent({
   const insets = useSafeAreaInsets();
   const { theme, isHighContrast } = useAppTheme();
 
-  const [reduceMotion, setReduceMotion] = useState(false);
   const [selectedPose, setSelectedPose] = useState<ProgressPhotoPose>(() =>
     resolveInitialComparePose(photos, initialPose),
   );
@@ -112,31 +98,6 @@ function ProgressPhotoCompareSheetContent({
   const [rightId, setRightId] = useState<string | null>(null);
   const [activeSlotPicker, setActiveSlotPicker] =
     useState<ActiveSlotPicker>(null);
-
-  const translateY = useSharedValue(0);
-
-  useEffect(() => {
-    let active = true;
-    AccessibilityInfo.isReduceMotionEnabled()
-      .then((enabled) => {
-        if (active) {
-          setReduceMotion(enabled);
-        }
-      })
-      .catch(() => {});
-
-    const sub = AccessibilityInfo.addEventListener(
-      'reduceMotionChanged',
-      (enabled) => {
-        setReduceMotion(enabled);
-      },
-    );
-
-    return () => {
-      active = false;
-      sub.remove();
-    };
-  }, []);
 
   const posePhotos = filterAndSortProgressPhotos(photos, selectedPose);
   const comparison = buildComparisonPair(
@@ -173,31 +134,6 @@ function ProgressPhotoCompareSheetContent({
     setActiveSlotPicker(null);
   };
 
-  const topPanGesture = Gesture.Pan()
-    .activeOffsetY(10)
-    .onUpdate((event) => {
-      translateY.value = Math.max(0, event.translationY);
-    })
-    .onEnd((event) => {
-      if (
-        event.translationY >= DRAWER_DISMISS_DISTANCE_PT ||
-        event.velocityY >= DRAWER_DISMISS_VELOCITY
-      ) {
-        runOnJS(handleClose)();
-      } else {
-        translateY.value = withTiming(0, { duration: 180 });
-      }
-    })
-    .onFinalize((_, success) => {
-      if (!success) {
-        translateY.value = withTiming(0, { duration: 180 });
-      }
-    });
-
-  const sheetDragStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: translateY.value }],
-  }));
-
   const sheetBg = theme.overlay.sheetSurface;
   const subtleBoxStyle = {
     backgroundColor: theme.surface.cardSubtle,
@@ -212,86 +148,45 @@ function ProgressPhotoCompareSheetContent({
   };
 
   return (
-    <View
-      style={styles.overlayRoot}
-      pointerEvents="box-none"
-      accessibilityViewIsModal
-    >
-      <Animated.View
-        entering={reduceMotion ? undefined : FadeIn.duration(160)}
-        exiting={reduceMotion ? undefined : FadeOut.duration(140)}
-        style={[styles.backdrop, { backgroundColor: theme.overlay.scrim }]}
+    <View style={styles.sheetInner}>
+      {/* 1 solo grabber + drag header */}
+      <RootSheetDragHeader
+        onDismiss={handleClose}
+        style={[styles.dragHeaderArea, { backgroundColor: sheetBg }]}
       >
-        <Pressable
-          style={StyleSheet.absoluteFill}
-          onPress={handleClose}
-          accessibilityRole="button"
-          accessibilityLabel="Chiudi confronto Prima e Dopo"
-        />
-      </Animated.View>
-
-      <Animated.View
-        entering={
-          reduceMotion
-            ? undefined
-            : SlideInDown.springify().damping(22).stiffness(260).mass(0.85)
-        }
-        exiting={reduceMotion ? undefined : SlideOutDown.duration(180)}
-        style={styles.sheetPositioner}
-      >
-        <Animated.View style={[styles.sheetAnimatedWrap, sheetDragStyle]}>
+        <View style={styles.grabberWrap}>
           <View
             style={[
-              styles.sheetSurface,
+              styles.grabber,
               {
-                backgroundColor: sheetBg,
-                borderColor: theme.overlay.sheetBorder,
-                borderTopWidth: theme.surface.borderWidth,
-                borderLeftWidth: theme.surface.borderWidth,
-                borderRightWidth: theme.surface.borderWidth,
-                borderBottomWidth: 0,
+                backgroundColor: isHighContrast
+                  ? 'rgba(0, 0, 0, 0.28)'
+                  : 'rgba(255, 255, 255, 0.36)',
               },
             ]}
-          >
-            {/* 1 solo grabber + drag header */}
-            <GestureDetector gesture={topPanGesture}>
-              <View
-                collapsable={false}
-                style={[styles.dragHeaderArea, { backgroundColor: sheetBg }]}
-              >
-                <View style={styles.grabberWrap}>
-                  <View
-                    style={[
-                      styles.grabber,
-                      {
-                        backgroundColor: isHighContrast
-                          ? 'rgba(0, 0, 0, 0.28)'
-                          : 'rgba(255, 255, 255, 0.36)',
-                      },
-                    ]}
-                  />
-                </View>
+          />
+        </View>
 
-                <View
-                  style={[
-                    styles.toolbar,
-                    {
-                      borderBottomWidth: theme.surface.borderWidth,
-                      borderBottomColor: theme.surface.border,
-                    },
-                  ]}
-                >
-                  <View style={styles.toolbarTitleStack}>
-                    <Text
-                      numberOfLines={1}
-                      style={[
-                        typography.h2,
-                        styles.toolbarTitle,
-                        { color: theme.text.primary },
-                      ]}
-                    >
-                      Confronto Prima / Dopo
-                    </Text>
+        <View
+          style={[
+            styles.toolbar,
+            {
+              borderBottomWidth: theme.surface.borderWidth,
+              borderBottomColor: theme.surface.border,
+            },
+          ]}
+        >
+          <View style={styles.toolbarTitleStack}>
+            <Text
+              numberOfLines={1}
+              style={[
+                typography.h2,
+                styles.toolbarTitle,
+                { color: theme.text.primary },
+              ]}
+            >
+              Confronto Prima / Dopo
+            </Text>
                     <Text
                       numberOfLines={1}
                       style={[
@@ -321,8 +216,7 @@ function ProgressPhotoCompareSheetContent({
                     />
                   </Pressable>
                 </View>
-              </View>
-            </GestureDetector>
+      </RootSheetDragHeader>
 
             <ScrollView
               bounces={false}
@@ -733,9 +627,6 @@ function ProgressPhotoCompareSheetContent({
                 </View>
               )}
             </ScrollView>
-          </View>
-        </Animated.View>
-      </Animated.View>
     </View>
   );
 }
@@ -749,19 +640,32 @@ export function ProgressPhotoCompareSheet({
   onClose,
 }: ProgressPhotoCompareSheetProps) {
   return (
-    <RootSheetPortal visible={visible} onRequestClose={onClose}>
-      <ProgressPhotoCompareSheetContent
-        photos={photos}
-        weightUnit={weightUnit}
-        hapticsEnabled={hapticsEnabled}
-        initialPose={initialPose}
-        onClose={onClose}
-      />
+    <RootSheetPortal
+      visible={visible}
+      variant="sheet"
+      onRequestClose={onClose}
+      backdropAccessibilityLabel="Chiudi confronto Prima e Dopo"
+      zIndex={68}
+      maxHeight="90%"
+    >
+      {visible ? (
+        <ProgressPhotoCompareSheetContent
+          photos={photos}
+          weightUnit={weightUnit}
+          hapticsEnabled={hapticsEnabled}
+          initialPose={initialPose}
+          onClose={onClose}
+        />
+      ) : null}
     </RootSheetPortal>
   );
 }
 
 const styles = StyleSheet.create({
+  sheetInner: {
+    width: '100%',
+    maxHeight: '100%',
+  },
   overlayRoot: {
     ...StyleSheet.absoluteFill,
     justifyContent: 'flex-end',

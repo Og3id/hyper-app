@@ -1,5 +1,4 @@
 import * as Haptics from 'expo-haptics';
-import { useEffect } from 'react';
 import {
   Platform,
   Pressable,
@@ -8,23 +7,15 @@ import {
   Text,
   View,
 } from 'react-native';
-import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, {
-  runOnJS,
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { LiquidGlassButton } from '@/components/ui/LiquidGlassButton';
 import { NoteTypeIcon } from '@/components/ui/NoteTypeIcon';
 import {
-  DRAWER_DISMISS_DISTANCE_PT,
-  DRAWER_DISMISS_VELOCITY,
-} from '@/components/ui/PickerDrawer';
-import { RootSheetPortal } from '@/components/ui/RootSheetPortal';
+  RootSheetDragHeader,
+  RootSheetPortal,
+} from '@/components/ui/RootSheetPortal';
 import type { ExerciseNoteScope } from '@/domain/exerciseNotes';
 import { useAppTheme } from '@/store/themeStore';
 import {
@@ -79,8 +70,7 @@ function triggerLightHaptic(): void {
 
 /**
  * In-tree opaque sheet to choose the persistence scope of an exercise note.
- * Zero native <Modal> (prevents Alert->Modal conflicts), swipe-down on header only,
- * `bounces={false}` on internal ScrollView, pixel-identical dimensions across themes.
+ * Zero native <Modal>, swipe-down on header only, smooth open/close via RootSheetPortal.
  */
 export function NoteTypeSheet({
   visible,
@@ -92,134 +82,79 @@ export function NoteTypeSheet({
 }: NoteTypeSheetProps) {
   const { theme, isHighContrast } = useAppTheme();
   const insets = useSafeAreaInsets();
-  const translateY = useSharedValue(0);
 
   const handleDismiss = () => {
     triggerLightHaptic();
     onClose();
   };
 
-  const headerPanGesture = Gesture.Pan()
-    .activeOffsetY(10)
-    .onUpdate((event) => {
-      translateY.value = Math.max(0, event.translationY);
-    })
-    .onEnd((event) => {
-      if (
-        event.translationY >= DRAWER_DISMISS_DISTANCE_PT ||
-        event.velocityY >= DRAWER_DISMISS_VELOCITY
-      ) {
-        runOnJS(handleDismiss)();
-      } else {
-        translateY.value = withTiming(0, { duration: 180 });
-      }
-    })
-    .onFinalize((_, success) => {
-      if (!success) {
-        translateY.value = withTiming(0, { duration: 180 });
-      }
-    });
-
-  useEffect(() => {
-    translateY.value = 0;
-  }, [visible, translateY]);
-
-  const dragStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: translateY.value }],
-  }));
-
   const opaqueSheetBg = theme.overlay.sheetSurface;
   const bottomPadding = Math.max(insets.bottom, 12);
 
   return (
-    <RootSheetPortal visible={visible} onRequestClose={onClose}>
+    <RootSheetPortal
+      visible={visible}
+      variant="sheet"
+      onRequestClose={handleDismiss}
+      backdropAccessibilityLabel="Chiudi selettore tipo nota"
+      zIndex={70}
+      maxHeight="86%"
+    >
       {visible ? (
-        <View
-          style={styles.overlayRoot}
-          pointerEvents="box-none"
-          accessibilityViewIsModal
-        >
-          <Pressable
-            style={[styles.backdrop, { backgroundColor: theme.overlay.scrim }]}
-            onPress={handleDismiss}
-            accessibilityRole="button"
-            accessibilityLabel="Chiudi selettore tipo nota"
-          />
+        <View style={[styles.sheetBody, { paddingBottom: bottomPadding }]}>
+          <RootSheetDragHeader
+            onDismiss={handleDismiss}
+            style={[styles.dragHeader, { backgroundColor: opaqueSheetBg }]}
+          >
+            <View style={styles.grabberWrap}>
+              <View
+                style={[
+                  styles.grabber,
+                  {
+                    backgroundColor: isHighContrast
+                      ? 'rgba(0, 0, 0, 0.28)'
+                      : 'rgba(255, 255, 255, 0.36)',
+                  },
+                ]}
+              />
+            </View>
 
-          <Animated.View style={[styles.sheetPositioner, dragStyle]}>
-            <View
-              style={[
-                styles.sheetSurface,
-                {
-                  backgroundColor: opaqueSheetBg,
-                  borderColor: theme.overlay.sheetBorder,
-                  borderTopWidth: theme.surface.borderWidth,
-                  borderLeftWidth: theme.surface.borderWidth,
-                  borderRightWidth: theme.surface.borderWidth,
-                  borderBottomWidth: 0,
-                  paddingBottom: bottomPadding,
-                },
-              ]}
-            >
-              {/* Header-only swipe-down zone with top grabber */}
-              <GestureDetector gesture={headerPanGesture}>
-                <View
-                  collapsable={false}
-                  style={[styles.dragHeader, { backgroundColor: opaqueSheetBg }]}
+            <View style={styles.headerRow}>
+              <View style={styles.headerTitleCluster}>
+                <Text
+                  style={[typography.micro, { color: theme.text.secondary }]}
                 >
-                  <View style={styles.grabberWrap}>
-                    <View
-                      style={[
-                        styles.grabber,
-                        {
-                          backgroundColor: isHighContrast
-                            ? 'rgba(0, 0, 0, 0.28)'
-                            : 'rgba(255, 255, 255, 0.36)',
-                        },
-                      ]}
-                    />
-                  </View>
+                  TIPO DI NOTA
+                </Text>
+                <Text
+                  numberOfLines={1}
+                  style={[typography.h2, { color: theme.text.primary }]}
+                >
+                  {exerciseName}
+                </Text>
+              </View>
 
-                  <View style={styles.headerRow}>
-                    <View style={styles.headerTitleCluster}>
-                      <Text
-                        style={[
-                          typography.micro,
-                          { color: theme.text.secondary },
-                        ]}
-                      >
-                        TIPO DI NOTA
-                      </Text>
-                      <Text
-                        numberOfLines={1}
-                        style={[typography.h2, { color: theme.text.primary }]}
-                      >
-                        {exerciseName}
-                      </Text>
-                    </View>
+              <LiquidGlassButton
+                variant="circle"
+                size="md"
+                tone="neutral"
+                icon="xmark"
+                iconSize={15}
+                iconWeight="bold"
+                accessibilityLabel="Chiudi selettore tipo nota"
+                onPress={handleDismiss}
+              />
+            </View>
+          </RootSheetDragHeader>
 
-                    <LiquidGlassButton
-                      variant="circle"
-                      size="md"
-                      tone="neutral"
-                      icon="xmark"
-                      iconSize={15}
-                      iconWeight="bold"
-                      accessibilityLabel="Chiudi selettore tipo nota"
-                      onPress={handleDismiss}
-                    />
-                  </View>
-                </View>
-              </GestureDetector>
-
-              <ScrollView
-                bounces={false}
-                alwaysBounceVertical={false}
-                overScrollMode="never"
-                showsVerticalScrollIndicator={false}
-                style={styles.optionsScroll}
-                contentContainerStyle={styles.optionsList}
-              >
+          <ScrollView
+            bounces={false}
+            alwaysBounceVertical={false}
+            overScrollMode="never"
+            showsVerticalScrollIndicator={false}
+            style={styles.optionsScroll}
+            contentContainerStyle={styles.optionsList}
+          >
             {NOTE_TYPE_OPTIONS.map((option) => {
               const isSelected = currentScope === option.scope;
               const isDisabled =
@@ -319,9 +254,7 @@ export function NoteTypeSheet({
                 </Pressable>
               );
             })}
-              </ScrollView>
-            </View>
-          </Animated.View>
+          </ScrollView>
         </View>
       ) : null}
     </RootSheetPortal>
@@ -329,39 +262,8 @@ export function NoteTypeSheet({
 }
 
 const styles = StyleSheet.create({
-  overlayRoot: {
-    ...StyleSheet.absoluteFill,
-    zIndex: 70,
-    justifyContent: 'flex-end',
-    paddingHorizontal: 0,
-    paddingBottom: 0,
-  },
-  backdrop: {
-    ...StyleSheet.absoluteFill,
-  },
-  sheetPositioner: {
+  sheetBody: {
     width: '100%',
-    maxHeight: '86%',
-    marginHorizontal: 0,
-    marginBottom: 0,
-  },
-  sheetSurface: {
-    width: '100%',
-    maxHeight: '100%',
-    marginHorizontal: 0,
-    marginBottom: 0,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    borderBottomLeftRadius: 0,
-    borderBottomRightRadius: 0,
-    borderBottomWidth: 0,
-    ...continuousCurve,
-    overflow: 'hidden',
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: -8 },
-    shadowOpacity: 0.36,
-    shadowRadius: 20,
-    elevation: 18,
   },
   dragHeader: {
     minHeight: 72,

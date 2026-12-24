@@ -222,7 +222,7 @@ export const obsidianTheme: ThemeTokens = {
     scrim: 'rgba(0, 0, 0, 0.90)',
     scrimStrong: 'rgba(0, 0, 0, 0.92)',
     sheetSurface: '#121214',
-    sheetBorder: 'rgba(255, 255, 255, 0.10)',
+    sheetBorder: 'rgba(255, 255, 255, 0.18)',
   },
   button: {
     primaryBg: '#0A84FF',
@@ -309,7 +309,7 @@ export const highContrastTheme: ThemeTokens = {
     scrim: 'rgba(9, 9, 11, 0.88)',
     scrimStrong: 'rgba(9, 9, 11, 0.90)',
     sheetSurface: '#FAFAFC',
-    sheetBorder: 'rgba(0, 0, 0, 0.10)',
+    sheetBorder: 'rgba(0, 0, 0, 0.16)',
   },
   button: {
     primaryBg: '#0066FF',

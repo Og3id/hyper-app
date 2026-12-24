@@ -1,12 +1,8 @@
 import * as Haptics from 'expo-haptics';
 import { useEffect, useState } from 'react';
 import {
-  AccessibilityInfo,
   Alert,
-  BackHandler,
-  Dimensions,
   Keyboard,
-  KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
@@ -16,17 +12,6 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, {
-  FadeIn,
-  FadeOut,
-  runOnJS,
-  SlideInDown,
-  SlideOutDown,
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { MesocycleReportSheet } from '@/components/mesocycle/MesocycleReportSheet';
@@ -34,10 +19,9 @@ import { AppSymbol } from '@/components/ui/AppSymbol';
 import { LiquidGlassButton } from '@/components/ui/LiquidGlassButton';
 import { MonoText } from '@/components/ui/MonoText';
 import {
-  DRAWER_DISMISS_DISTANCE_PT,
-  DRAWER_DISMISS_VELOCITY,
-} from '@/components/ui/PickerDrawer';
-import { RootSheetPortal } from '@/components/ui/RootSheetPortal';
+  RootSheetDragHeader,
+  RootSheetPortal,
+} from '@/components/ui/RootSheetPortal';
 import {
   buildMesocycleSchedule,
   formatIsoDateShort,
@@ -118,8 +102,6 @@ function MesocycleSheetContent({
     (item) => item.status !== 'active',
   );
 
-  const [reduceMotion, setReduceMotion] = useState(false);
-  const [keyboardVisible, setKeyboardVisible] = useState(false);
   const [mode, setMode] = useState<SheetMode>(() =>
     activeMesocycle ? 'overview' : 'create',
   );
@@ -152,88 +134,11 @@ function MesocycleSheetContent({
   );
   const [errorText, setErrorText] = useState<string | null>(null);
 
-  const translateY = useSharedValue(0);
-
-  useEffect(() => {
-    let active = true;
-    AccessibilityInfo.isReduceMotionEnabled()
-      .then((enabled) => {
-        if (active) {
-          setReduceMotion(enabled);
-        }
-      })
-      .catch(() => {});
-
-    const sub = AccessibilityInfo.addEventListener(
-      'reduceMotionChanged',
-      (enabled) => {
-        setReduceMotion(enabled);
-      },
-    );
-    return () => {
-      active = false;
-      sub.remove();
-    };
-  }, []);
-
-  useEffect(() => {
-    const showEvent =
-      Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
-    const hideEvent =
-      Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
-    const showSub = Keyboard.addListener(showEvent, () =>
-      setKeyboardVisible(true),
-    );
-    const hideSub = Keyboard.addListener(hideEvent, () =>
-      setKeyboardVisible(false),
-    );
-    return () => {
-      showSub.remove();
-      hideSub.remove();
-    };
-  }, []);
-
   const handleDismiss = () => {
     Keyboard.dismiss();
     triggerLightHaptic();
     onClose();
   };
-
-  useEffect(() => {
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      Keyboard.dismiss();
-      onClose();
-      return true;
-    });
-    return () => {
-      sub.remove();
-    };
-  }, [onClose]);
-
-  const topPanGesture = Gesture.Pan()
-    .activeOffsetY(10)
-    .onUpdate((event) => {
-      translateY.value = Math.max(0, event.translationY);
-    })
-    .onEnd((event) => {
-      if (
-        event.translationY >= DRAWER_DISMISS_DISTANCE_PT ||
-        event.velocityY >= DRAWER_DISMISS_VELOCITY
-      ) {
-        runOnJS(handleDismiss)();
-      } else {
-        translateY.value = withTiming(0, { duration: 180 });
-      }
-    })
-    .onFinalize((_, success) => {
-      if (!success) {
-        translateY.value = withTiming(0, { duration: 180 });
-      }
-    });
-
-  const sheetDragStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: translateY.value }],
-  }));
 
   const populateFormFromMesocycle = (mesocycle: Mesocycle) => {
     setName(mesocycle.name);
@@ -416,8 +321,7 @@ function MesocycleSheetContent({
     : null;
 
   const sheetBg = theme.overlay.sheetSurface;
-  const maxSheetHeight = Math.round(Dimensions.get('window').height * 0.88);
-  const bottomPadding = keyboardVisible ? 12 : Math.max(insets.bottom, 14);
+  const bottomPadding = Math.max(insets.bottom, 14);
 
   const headerEyebrow =
     effectiveMode === 'create'
@@ -573,74 +477,26 @@ function MesocycleSheetContent({
   };
 
   return (
-    <View
-      accessibilityViewIsModal
-      pointerEvents="box-none"
-      style={styles.overlayRoot}
-    >
-      <Animated.View
-        entering={reduceMotion ? undefined : FadeIn.duration(160)}
-        exiting={reduceMotion ? undefined : FadeOut.duration(130)}
-        style={[styles.backdrop, { backgroundColor: theme.overlay.scrim }]}
+    <View style={[styles.sheetInner, { paddingBottom: bottomPadding }]}>
+      {/* Single grabber + header pan area */}
+      <RootSheetDragHeader
+        onDismiss={handleDismiss}
+        style={[styles.dragHeaderArea, { backgroundColor: sheetBg }]}
       >
-        <Pressable
-          style={StyleSheet.absoluteFill}
-          onPress={handleDismiss}
-          accessibilityRole="button"
-          accessibilityLabel="Chiudi gestione mesociclo"
-        />
-      </Animated.View>
+        <View style={styles.grabberWrap}>
+          <View
+            style={[
+              styles.grabber,
+              {
+                backgroundColor: isHighContrast
+                  ? 'rgba(0, 0, 0, 0.28)'
+                  : 'rgba(255, 255, 255, 0.36)',
+              },
+            ]}
+          />
+        </View>
 
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        pointerEvents="box-none"
-        style={styles.keyboardAvoiding}
-      >
-        <Animated.View
-          entering={
-            reduceMotion
-              ? undefined
-              : SlideInDown.springify().damping(22).stiffness(260).mass(0.85)
-          }
-          exiting={reduceMotion ? undefined : SlideOutDown.duration(180)}
-          style={styles.sheetPositioner}
-        >
-          <Animated.View style={sheetDragStyle}>
-            <View
-              style={[
-                styles.sheetSurface,
-                {
-                  maxHeight: maxSheetHeight,
-                  backgroundColor: sheetBg,
-                  borderColor: theme.overlay.sheetBorder,
-                  borderTopWidth: theme.surface.borderWidth,
-                  borderLeftWidth: theme.surface.borderWidth,
-                  borderRightWidth: theme.surface.borderWidth,
-                  borderBottomWidth: 0,
-                  paddingBottom: bottomPadding,
-                },
-              ]}
-            >
-              {/* Single grabber + header pan area */}
-              <GestureDetector gesture={topPanGesture}>
-                <View
-                  collapsable={false}
-                  style={[styles.dragHeaderArea, { backgroundColor: sheetBg }]}
-                >
-                  <View style={styles.grabberWrap}>
-                    <View
-                      style={[
-                        styles.grabber,
-                        {
-                          backgroundColor: isHighContrast
-                            ? 'rgba(0, 0, 0, 0.28)'
-                            : 'rgba(255, 255, 255, 0.36)',
-                        },
-                      ]}
-                    />
-                  </View>
-
-                  <View style={styles.headerRow}>
+        <View style={styles.headerRow}>
                     <View style={styles.titleBlock}>
                       <Text
                         style={[
@@ -675,8 +531,7 @@ function MesocycleSheetContent({
                       onPress={handleDismiss}
                     />
                   </View>
-                </View>
-              </GestureDetector>
+      </RootSheetDragHeader>
 
               <ScrollView
                 bounces={false}
@@ -1382,10 +1237,6 @@ function MesocycleSheetContent({
                   </View>
                 )}
               </ScrollView>
-            </View>
-          </Animated.View>
-        </Animated.View>
-      </KeyboardAvoidingView>
     </View>
   );
 }
@@ -1403,7 +1254,18 @@ export function MesocycleSheet({ visible, onClose }: MesocycleSheetProps) {
 
   return (
     <>
-      <RootSheetPortal visible={visible} onRequestClose={onClose}>
+      <RootSheetPortal
+        visible={visible}
+        variant="sheet"
+        avoidKeyboard
+        onRequestClose={() => {
+          Keyboard.dismiss();
+          onClose();
+        }}
+        backdropAccessibilityLabel="Chiudi gestione mesociclo"
+        zIndex={75}
+        maxHeight="88%"
+      >
         {visible ? (
           <MesocycleSheetContent
             onClose={onClose}
@@ -1423,41 +1285,9 @@ export function MesocycleSheet({ visible, onClose }: MesocycleSheetProps) {
 }
 
 const styles = StyleSheet.create({
-  overlayRoot: {
-    ...StyleSheet.absoluteFill,
-    zIndex: 75,
-    justifyContent: 'flex-end',
-    paddingHorizontal: 0,
-    paddingBottom: 0,
-  },
-  backdrop: {
-    ...StyleSheet.absoluteFill,
-  },
-  keyboardAvoiding: {
-    flex: 1,
-    justifyContent: 'flex-end',
-  },
-  sheetPositioner: {
+  sheetInner: {
     width: '100%',
-    marginHorizontal: 0,
-    marginBottom: 0,
-  },
-  sheetSurface: {
-    width: '100%',
-    marginHorizontal: 0,
-    marginBottom: 0,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    borderBottomLeftRadius: 0,
-    borderBottomRightRadius: 0,
-    borderBottomWidth: 0,
-    ...continuousCurve,
-    overflow: 'hidden',
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: -8 },
-    shadowOpacity: 0.36,
-    shadowRadius: 20,
-    elevation: 20,
+    maxHeight: '100%',
   },
   dragHeaderArea: {
     width: '100%',

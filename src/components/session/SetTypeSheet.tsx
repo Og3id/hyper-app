@@ -1,5 +1,5 @@
 import * as Haptics from 'expo-haptics';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   Platform,
   Pressable,
@@ -8,22 +8,10 @@ import {
   Text,
   View,
 } from 'react-native';
-import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, {
-  runOnJS,
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-} from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { LiquidGlassButton } from '@/components/ui/LiquidGlassButton';
 import { MonoText } from '@/components/ui/MonoText';
-import {
-  DRAWER_DISMISS_DISTANCE_PT,
-  DRAWER_DISMISS_VELOCITY,
-} from '@/components/ui/PickerDrawer';
 import { RootSheetPortal } from '@/components/ui/RootSheetPortal';
 import { useAppTheme } from '@/store/themeStore';
 import {
@@ -103,140 +91,67 @@ export function SetTypeSheet({
   onAddMyoRep,
   onClose,
 }: SetTypeSheetProps) {
-  const { theme, isHighContrast } = useAppTheme();
-  const insets = useSafeAreaInsets();
-  const [expandedHelpType, setExpandedHelpType] = useState<SetType | null>(null);
-  const translateY = useSharedValue(0);
+  const { theme } = useAppTheme();
+  const [expandedHelpState, setExpandedHelpState] = useState<{
+    readonly contextKey: string;
+    readonly type: SetType | null;
+  }>({ contextKey: '', type: null });
 
-  useEffect(() => {
-    translateY.value = 0;
-    setExpandedHelpType(null);
-  }, [visible, currentSetType, translateY]);
+  const activeContextKey = `${exerciseName}:${currentSetType}`;
+  const expandedHelpType =
+    visible && expandedHelpState.contextKey === activeContextKey
+      ? expandedHelpState.type
+      : null;
 
   const handleDismiss = () => {
     triggerLightHaptic();
     onClose();
   };
 
-  // Swipe-down dismissal attached ONLY to the top header strip
-  const headerPanGesture = Gesture.Pan()
-    .activeOffsetY(10)
-    .onUpdate((event) => {
-      translateY.value = Math.max(0, event.translationY);
-    })
-    .onEnd((event) => {
-      if (
-        event.translationY >= DRAWER_DISMISS_DISTANCE_PT ||
-        event.velocityY >= DRAWER_DISMISS_VELOCITY
-      ) {
-        runOnJS(handleDismiss)();
-      } else {
-        translateY.value = withTiming(0, { duration: 180 });
-      }
-    })
-    .onFinalize((_, success) => {
-      if (!success) {
-        translateY.value = withTiming(0, { duration: 180 });
-      }
-    });
-
-  const animatedSheetStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: translateY.value }],
-  }));
-
-  const backdropColor = theme.overlay.scrim;
-  const sheetBgColor = theme.overlay.sheetSurface;
-  const bottomPadding = Math.max(insets.bottom, 12);
-
   return (
-    <RootSheetPortal visible={visible} onRequestClose={onClose}>
+    <RootSheetPortal
+      visible={visible}
+      variant="center"
+      onRequestClose={handleDismiss}
+      backdropAccessibilityLabel="Chiudi selezione tipo serie"
+      zIndex={70}
+      maxWidth={400}
+    >
       {visible ? (
-        <View
-          style={styles.overlayRoot}
-          pointerEvents="box-none"
-          accessibilityViewIsModal
-        >
-          <Pressable
-            style={[styles.backdrop, { backgroundColor: backdropColor }]}
-            onPress={handleDismiss}
-            accessibilityRole="button"
-            accessibilityLabel="Chiudi selezione tipo serie"
-          />
-
-          <Animated.View style={[styles.sheetPositioner, animatedSheetStyle]}>
-            <View
-              style={[
-                styles.sheetSurface,
-                {
-                  backgroundColor: sheetBgColor,
-                  borderColor: theme.overlay.sheetBorder,
-                  borderTopWidth: theme.surface.borderWidth,
-                  borderLeftWidth: theme.surface.borderWidth,
-                  borderRightWidth: theme.surface.borderWidth,
-                  borderBottomWidth: 0,
-                  paddingBottom: bottomPadding,
-                },
-              ]}
-            >
-              {/* Swipe-down gesture exclusively bound to the top header strip */}
-              <GestureDetector gesture={headerPanGesture}>
-                <View
-                  collapsable={false}
-                  style={[styles.dragHeader, { backgroundColor: sheetBgColor }]}
-                >
-                  <View style={styles.grabberWrap}>
-                    <View
-                      style={[
-                        styles.grabber,
-                        {
-                          backgroundColor: isHighContrast
-                            ? 'rgba(0, 0, 0, 0.28)'
-                            : 'rgba(255, 255, 255, 0.36)',
-                        },
-                      ]}
-                    />
-                  </View>
-
-                  <View style={styles.headerRow}>
-                    <View style={styles.headerTitleWrap}>
-                      <Text
-                        style={[
-                          typography.micro,
-                          { color: theme.text.secondary },
-                        ]}
-                      >
-                        TIPO DI SERIE
-                      </Text>
-                      <Text
-                        numberOfLines={1}
-                        style={[typography.h2, { color: theme.text.primary }]}
-                      >
-                        {exerciseName}
-                      </Text>
-                    </View>
-
-                    <LiquidGlassButton
-                      variant="circle"
-                      size="md"
-                      tone="neutral"
-                      icon="xmark"
-                      iconSize={15}
-                      iconWeight="bold"
-                      accessibilityLabel="Chiudi foglio tipo serie"
-                      onPress={handleDismiss}
-                    />
-                  </View>
-                </View>
-              </GestureDetector>
-
-              <ScrollView
-                style={styles.listScroll}
-                contentContainerStyle={styles.listContent}
-                showsVerticalScrollIndicator={false}
-                bounces={false}
-                alwaysBounceVertical={false}
-                overScrollMode="never"
+        <View style={styles.cardBody}>
+          <View style={styles.headerRow}>
+            <View style={styles.headerTitleWrap}>
+              <Text style={[typography.micro, { color: theme.text.secondary }]}>
+                TIPO DI SERIE
+              </Text>
+              <Text
+                numberOfLines={1}
+                style={[typography.h2, { color: theme.text.primary }]}
               >
+                {exerciseName}
+              </Text>
+            </View>
+
+            <LiquidGlassButton
+              variant="circle"
+              size="md"
+              tone="neutral"
+              icon="xmark"
+              iconSize={15}
+              iconWeight="bold"
+              accessibilityLabel="Chiudi finestra tipo serie"
+              onPress={handleDismiss}
+            />
+          </View>
+
+          <ScrollView
+            style={styles.listScroll}
+            contentContainerStyle={styles.listContent}
+            showsVerticalScrollIndicator={false}
+            bounces={false}
+            alwaysBounceVertical={false}
+            overScrollMode="never"
+          >
             {SET_TYPE_META.map((option) => {
               const isSelected = option.type === currentSetType;
               const isHelpOpen = expandedHelpType === option.type;
@@ -308,9 +223,17 @@ export function SetTypeSheet({
                     <Pressable
                       onPress={() => {
                         triggerLightHaptic();
-                        setExpandedHelpType((prev) =>
-                          prev === option.type ? null : option.type,
-                        );
+                        setExpandedHelpState((prev) => {
+                          const currentType =
+                            prev.contextKey === activeContextKey
+                              ? prev.type
+                              : null;
+                          return {
+                            contextKey: activeContextKey,
+                            type:
+                              currentType === option.type ? null : option.type,
+                          };
+                        });
                       }}
                       accessibilityRole="button"
                       accessibilityState={{ expanded: isHelpOpen }}
@@ -440,9 +363,7 @@ export function SetTypeSheet({
                 ) : null}
               </View>
             ) : null}
-              </ScrollView>
-            </View>
-          </Animated.View>
+          </ScrollView>
         </View>
       ) : null}
     </RootSheetPortal>
@@ -450,63 +371,18 @@ export function SetTypeSheet({
 }
 
 const styles = StyleSheet.create({
-  overlayRoot: {
-    ...StyleSheet.absoluteFill,
-    zIndex: 70,
-    justifyContent: 'flex-end',
-    paddingHorizontal: 0,
-    paddingBottom: 0,
-  },
-  backdrop: {
-    ...StyleSheet.absoluteFill,
-  },
-  sheetPositioner: {
+  cardBody: {
     width: '100%',
-    maxHeight: '86%',
-    marginHorizontal: 0,
-    marginBottom: 0,
-  },
-  sheetSurface: {
-    width: '100%',
-    maxHeight: '100%',
-    marginHorizontal: 0,
-    marginBottom: 0,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    borderBottomLeftRadius: 0,
-    borderBottomRightRadius: 0,
-    borderBottomWidth: 0,
-    ...continuousCurve,
-    overflow: 'hidden',
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: -8 },
-    shadowOpacity: 0.36,
-    shadowRadius: 20,
-    elevation: 18,
-  },
-  dragHeader: {
-    minHeight: 72,
-    width: '100%',
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.md,
-  },
-  grabberWrap: {
-    height: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingTop: spacing.xs,
-  },
-  grabber: {
-    width: 36,
-    height: 4,
-    borderRadius: 2,
+    paddingTop: spacing.lg,
+    paddingBottom: spacing.lg,
+    gap: spacing.md,
   },
   headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: spacing.sm,
-    paddingTop: spacing.xs,
+    paddingHorizontal: spacing.lg,
   },
   headerTitleWrap: {
     flex: 1,

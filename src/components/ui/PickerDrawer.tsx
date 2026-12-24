@@ -1,7 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import { useEffect, useRef, useState } from 'react';
 import {
-  AccessibilityInfo,
   FlatList,
   Platform,
   Pressable,
@@ -9,17 +8,6 @@ import {
   Text,
   View,
 } from 'react-native';
-import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, {
-  FadeIn,
-  FadeOut,
-  runOnJS,
-  SlideInDown,
-  SlideOutDown,
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { SFSymbol } from 'sf-symbols-typescript';
 
@@ -29,7 +17,11 @@ import {
   type WheelPickerOption,
 } from '@/components/ui/IOSWheelPicker';
 import { MonoText } from '@/components/ui/MonoText';
-import { RootSheetPortal } from '@/components/ui/RootSheetPortal';
+import {
+  RootSheetDragHeader,
+  RootSheetPortal,
+  type RootSheetVariant,
+} from '@/components/ui/RootSheetPortal';
 import { useAppTheme } from '@/store/themeStore';
 import {
   continuousCurve,
@@ -49,6 +41,7 @@ interface BasePickerDrawerProps {
   visible: boolean;
   title: string;
   subtitle?: string;
+  variant?: RootSheetVariant;
   onClose: () => void;
   extraBottomPadding?: number;
 }
@@ -95,12 +88,16 @@ function triggerSelectionHaptic(): void {
 export function PickerDrawer<T extends string | number = string>(
   props: PickerDrawerProps<T>,
 ) {
-  const { visible, title, subtitle, onClose, extraBottomPadding = 0 } = props;
+  const {
+    visible,
+    title,
+    subtitle,
+    variant = 'sheet',
+    onClose,
+    extraBottomPadding = 0,
+  } = props;
   const insets = useSafeAreaInsets();
   const { theme, isHighContrast } = useAppTheme();
-
-  const [reduceMotion, setReduceMotion] = useState(false);
-  const translateY = useSharedValue(0);
 
   // Local draft value for wheel mode: initialized ONLY when the drawer opens
   // (visible transitions false -> true) and committed to parent ONLY on "Fine".
@@ -116,10 +113,6 @@ export function PickerDrawer<T extends string | number = string>(
       setDraftWheelValue(props.selectedValue);
     }
   }, [visible, props]);
-
-  useEffect(() => {
-    translateY.value = 0;
-  }, [visible, translateY]);
 
   const handleClose = () => {
     triggerLightHaptic();
@@ -138,307 +131,233 @@ export function PickerDrawer<T extends string | number = string>(
     onClose();
   };
 
-  const topPanGesture = Gesture.Pan()
-    .activeOffsetY(10)
-    .onUpdate((event) => {
-      translateY.value = Math.max(0, event.translationY);
-    })
-    .onEnd((event) => {
-      if (
-        event.translationY >= DRAWER_DISMISS_DISTANCE_PT ||
-        event.velocityY >= DRAWER_DISMISS_VELOCITY
-      ) {
-        runOnJS(handleClose)();
-      } else {
-        translateY.value = withTiming(0, { duration: 180 });
-      }
-    })
-    .onFinalize((_, success) => {
-      if (!success) {
-        translateY.value = withTiming(0, { duration: 180 });
-      }
-    });
-
-  const sheetDragStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: translateY.value }],
-  }));
-
-  useEffect(() => {
-    let active = true;
-
-    AccessibilityInfo.isReduceMotionEnabled()
-      .then((enabled) => {
-        if (active) {
-          setReduceMotion(enabled);
-        }
-      })
-      .catch(() => {});
-
-    const motionSub = AccessibilityInfo.addEventListener(
-      'reduceMotionChanged',
-      (enabled) => {
-        setReduceMotion(enabled);
-      },
-    );
-
-    return () => {
-      active = false;
-      motionSub.remove();
-    };
-  }, []);
-
+  const isCentered = variant === 'center';
   const sheetBg = theme.overlay.sheetSurface;
-  const drawerBottomPadding = Math.max(insets.bottom, 12) + extraBottomPadding;
+  const drawerBottomPadding = isCentered
+    ? spacing.md
+    : Math.max(insets.bottom, 12) + extraBottomPadding;
 
-  const drawerContent = (
+  const toolbarContent = (
     <View
       style={[
-        styles.innerContainer,
+        styles.toolbar,
+        isCentered && styles.toolbarCentered,
         {
-          paddingBottom: drawerBottomPadding,
+          borderBottomWidth: theme.surface.borderWidth,
+          borderBottomColor: theme.surface.border,
         },
       ]}
     >
-      {/* Fascia superiore (grabber + titolo, minHeight >= 56pt, fuori dallo scroll): area di swipe-down */}
-      <GestureDetector gesture={topPanGesture}>
-        <View
-          collapsable={false}
-          style={[styles.dragHeaderArea, { backgroundColor: sheetBg }]}
-        >
-          <View style={styles.grabberWrap}>
-            <View
-              style={[
-                styles.grabber,
-                {
-                  backgroundColor: isHighContrast
-                    ? 'rgba(0, 0, 0, 0.28)'
-                    : 'rgba(255, 255, 255, 0.36)',
-                },
-              ]}
-            />
-          </View>
-          <View
+      <View style={styles.toolbarTitleGroup}>
+        <View style={styles.toolbarTitleStack}>
+          <Text
+            numberOfLines={1}
             style={[
-              styles.toolbar,
-              {
-                borderBottomWidth: theme.surface.borderWidth,
-                borderBottomColor: theme.surface.border,
-              },
+              typography.h2,
+              styles.toolbarTitle,
+              { color: theme.text.primary },
             ]}
           >
-        <View style={styles.toolbarTitleGroup}>
-          <View style={styles.toolbarTitleStack}>
+            {title}
+          </Text>
+          {subtitle ? (
             <Text
               numberOfLines={1}
-              style={[typography.h2, styles.toolbarTitle, { color: theme.text.primary }]}
+              style={[typography.caption, { color: theme.text.secondary }]}
             >
-              {title}
+              {subtitle}
             </Text>
-            {subtitle ? (
-              <Text
-                numberOfLines={1}
-                style={[typography.caption, { color: theme.text.secondary }]}
-              >
-                {subtitle}
-              </Text>
-            ) : null}
-          </View>
-
-          {props.mode === 'multiSelect' && props.selectedValues.length > 0 ? (
-            <View
-              style={[
-                styles.selectedCountPill,
-                { backgroundColor: theme.accent.positiveSoft },
-              ]}
-            >
-              <MonoText variant="micro" color={theme.accent.positive}>
-                {props.selectedValues.length}
-              </MonoText>
-            </View>
           ) : null}
         </View>
 
-        <View style={styles.toolbarActions}>
-          {props.mode === 'multiSelect' && props.selectedValues.length > 0 ? (
-            <Pressable
-              onPress={() => {
-                triggerLightHaptic();
-                props.onClearAll();
-              }}
-              accessibilityRole="button"
-              accessibilityLabel="Azzera selezione"
-              style={({ pressed }) => [
-                styles.clearActionButton,
-                { opacity: pressed ? 0.65 : 1 },
-              ]}
-            >
-              <Text style={[typography.caption, { color: theme.accent.danger }]}>
-                Azzera
-              </Text>
-            </Pressable>
-          ) : null}
-
-          <Pressable
-            onPress={handleConfirm}
-            accessibilityRole="button"
-            accessibilityLabel="Conferma e chiudi selettore"
-            style={({ pressed }) => [
-              styles.doneButton,
-              {
-                backgroundColor: theme.button.primaryBg,
-                opacity: pressed ? 0.82 : 1,
-              },
+        {props.mode === 'multiSelect' && props.selectedValues.length > 0 ? (
+          <View
+            style={[
+              styles.selectedCountPill,
+              { backgroundColor: theme.accent.positiveSoft },
             ]}
           >
-            <Text
-              style={[
-                typography.caption,
-                styles.doneLabel,
-                { color: theme.button.primaryText },
-              ]}
-            >
-              Fine
+            <MonoText variant="micro" color={theme.accent.positive}>
+              {props.selectedValues.length}
+            </MonoText>
+          </View>
+        ) : null}
+      </View>
+
+      <View style={styles.toolbarActions}>
+        {props.mode === 'multiSelect' && props.selectedValues.length > 0 ? (
+          <Pressable
+            onPress={() => {
+              triggerLightHaptic();
+              props.onClearAll();
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Azzera selezione"
+            style={({ pressed }) => [
+              styles.clearActionButton,
+              { opacity: pressed ? 0.65 : 1 },
+            ]}
+          >
+            <Text style={[typography.caption, { color: theme.accent.danger }]}>
+              Azzera
             </Text>
           </Pressable>
-        </View>
-      </View>
-      </View>
-      </GestureDetector>
+        ) : null}
 
-      {/* Body */}
-      {props.mode === 'wheel' ? (
-        <View style={styles.wheelBody}>
-          <IOSWheelPicker
-            options={props.options}
-            selectedValue={draftWheelValue ?? props.selectedValue}
-            onValueChange={setDraftWheelValue}
-            mono={props.mono}
-            fadeBaseColor={sheetBg}
-          />
-        </View>
-      ) : (
-        <FlatList
-          data={props.options}
-          keyExtractor={(item) => item.value}
-          bounces={false}
-          alwaysBounceVertical={false}
-          overScrollMode="never"
-          style={styles.multiList}
-          contentContainerStyle={styles.multiListContent}
-          showsVerticalScrollIndicator={false}
-          nestedScrollEnabled
-          ItemSeparatorComponent={() => (
-            <View
-              style={[
-                styles.rowSeparator,
-                { backgroundColor: theme.surface.border },
-              ]}
-            />
-          )}
-          renderItem={({ item }) => {
-            const isSelected = props.selectedValues.includes(item.value);
-            return (
-              <Pressable
-                onPress={() => {
-                  triggerSelectionHaptic();
-                  props.onToggleValue(item.value);
-                }}
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked: isSelected }}
-                accessibilityLabel={item.label}
-                style={({ pressed }) => [
-                  styles.multiRow,
-                  { opacity: pressed ? 0.72 : 1 },
-                ]}
-              >
-                <View style={styles.multiRowLeft}>
-                  {item.sfSymbol ? (
-                    <AppSymbol
-                      name={item.sfSymbol}
-                      size={16}
-                      color={
-                        isSelected ? theme.accent.positive : theme.text.secondary
-                      }
-                      weight="semibold"
-                    />
-                  ) : null}
-                  <Text
-                    style={[
-                      typography.body,
-                      isSelected && styles.multiRowTextSelected,
-                      {
-                        color: isSelected
-                          ? theme.text.primary
-                          : theme.text.secondary,
-                      },
-                    ]}
-                  >
-                    {item.label}
-                  </Text>
-                </View>
-
-                <AppSymbol
-                  name={isSelected ? 'checkmark.circle.fill' : 'circle'}
-                  size={20}
-                  color={isSelected ? theme.accent.positive : theme.text.muted}
-                  weight="semibold"
-                />
-              </Pressable>
-            );
-          }}
-        />
-      )}
+        <Pressable
+          onPress={handleConfirm}
+          accessibilityRole="button"
+          accessibilityLabel="Conferma e chiudi selettore"
+          style={({ pressed }) => [
+            styles.doneButton,
+            {
+              backgroundColor: theme.button.primaryBg,
+              opacity: pressed ? 0.82 : 1,
+            },
+          ]}
+        >
+          <Text
+            style={[
+              typography.caption,
+              styles.doneLabel,
+              { color: theme.button.primaryText },
+            ]}
+          >
+            Fine
+          </Text>
+        </Pressable>
+      </View>
     </View>
   );
 
   return (
-    <RootSheetPortal visible={visible} onRequestClose={onClose}>
+    <RootSheetPortal
+      visible={visible}
+      variant={variant}
+      onRequestClose={handleClose}
+      backdropAccessibilityLabel="Chiudi pannello di selezione"
+      zIndex={60}
+      maxWidth={380}
+    >
       {visible ? (
         <View
-          style={styles.overlayRoot}
-          pointerEvents="box-none"
-          accessibilityViewIsModal
+          style={[
+            styles.innerContainer,
+            {
+              paddingBottom: drawerBottomPadding,
+            },
+          ]}
         >
-          <Animated.View
-            entering={reduceMotion ? undefined : FadeIn.duration(160)}
-            exiting={reduceMotion ? undefined : FadeOut.duration(140)}
-            style={[styles.backdrop, { backgroundColor: theme.overlay.scrim }]}
-          >
-            <Pressable
-              style={StyleSheet.absoluteFill}
-              onPress={handleClose}
-              accessibilityRole="button"
-              accessibilityLabel="Chiudi pannello di selezione"
-            />
-          </Animated.View>
-
-          <Animated.View
-            entering={
-              reduceMotion
-                ? undefined
-                : SlideInDown.springify().damping(22).stiffness(260).mass(0.85)
-            }
-            exiting={reduceMotion ? undefined : SlideOutDown.duration(180)}
-            style={styles.sheetPositioner}
-          >
-            <Animated.View style={sheetDragStyle}>
-              <View
-                style={[
-                  styles.drawerSurface,
-                  {
-                    backgroundColor: sheetBg,
-                    borderColor: theme.overlay.sheetBorder,
-                    borderTopWidth: theme.surface.borderWidth,
-                    borderLeftWidth: theme.surface.borderWidth,
-                    borderRightWidth: theme.surface.borderWidth,
-                    borderBottomWidth: 0,
-                  },
-                ]}
-              >
-                {drawerContent}
+          {isCentered ? (
+            <View style={{ backgroundColor: sheetBg }}>{toolbarContent}</View>
+          ) : (
+            <RootSheetDragHeader
+              onDismiss={handleClose}
+              style={[styles.dragHeaderArea, { backgroundColor: sheetBg }]}
+            >
+              <View style={styles.grabberWrap}>
+                <View
+                  style={[
+                    styles.grabber,
+                    {
+                      backgroundColor: isHighContrast
+                        ? 'rgba(0, 0, 0, 0.28)'
+                        : 'rgba(255, 255, 255, 0.36)',
+                    },
+                  ]}
+                />
               </View>
-            </Animated.View>
-          </Animated.View>
+              {toolbarContent}
+            </RootSheetDragHeader>
+          )}
+
+          {/* Body */}
+          {props.mode === 'wheel' ? (
+            <View style={styles.wheelBody}>
+              <IOSWheelPicker
+                options={props.options}
+                selectedValue={draftWheelValue ?? props.selectedValue}
+                onValueChange={setDraftWheelValue}
+                mono={props.mono}
+                fadeBaseColor={sheetBg}
+              />
+            </View>
+          ) : (
+            <FlatList
+              data={props.options}
+              keyExtractor={(item) => item.value}
+              bounces={false}
+              alwaysBounceVertical={false}
+              overScrollMode="never"
+              style={styles.multiList}
+              contentContainerStyle={styles.multiListContent}
+              showsVerticalScrollIndicator={false}
+              nestedScrollEnabled
+              ItemSeparatorComponent={() => (
+                <View
+                  style={[
+                    styles.rowSeparator,
+                    { backgroundColor: theme.surface.border },
+                  ]}
+                />
+              )}
+              renderItem={({ item }) => {
+                const isSelected = props.selectedValues.includes(item.value);
+                return (
+                  <Pressable
+                    onPress={() => {
+                      triggerSelectionHaptic();
+                      props.onToggleValue(item.value);
+                    }}
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: isSelected }}
+                    accessibilityLabel={item.label}
+                    style={({ pressed }) => [
+                      styles.multiRow,
+                      { opacity: pressed ? 0.72 : 1 },
+                    ]}
+                  >
+                    <View style={styles.multiRowLeft}>
+                      {item.sfSymbol ? (
+                        <AppSymbol
+                          name={item.sfSymbol}
+                          size={16}
+                          color={
+                            isSelected
+                              ? theme.accent.positive
+                              : theme.text.secondary
+                          }
+                          weight="semibold"
+                        />
+                      ) : null}
+                      <Text
+                        style={[
+                          typography.body,
+                          isSelected && styles.multiRowTextSelected,
+                          {
+                            color: isSelected
+                              ? theme.text.primary
+                              : theme.text.secondary,
+                          },
+                        ]}
+                      >
+                        {item.label}
+                      </Text>
+                    </View>
+
+                    <AppSymbol
+                      name={isSelected ? 'checkmark.circle.fill' : 'circle'}
+                      size={20}
+                      color={
+                        isSelected ? theme.accent.positive : theme.text.muted
+                      }
+                      weight="semibold"
+                    />
+                  </Pressable>
+                );
+              }}
+            />
+          )}
         </View>
       ) : null}
     </RootSheetPortal>
@@ -446,38 +365,6 @@ export function PickerDrawer<T extends string | number = string>(
 }
 
 const styles = StyleSheet.create({
-  overlayRoot: {
-    ...StyleSheet.absoluteFill,
-    zIndex: 60,
-    justifyContent: 'flex-end',
-    paddingHorizontal: 0,
-    paddingBottom: 0,
-  },
-  backdrop: {
-    ...StyleSheet.absoluteFill,
-  },
-  sheetPositioner: {
-    width: '100%',
-    marginHorizontal: 0,
-    marginBottom: 0,
-  },
-  drawerSurface: {
-    width: '100%',
-    marginHorizontal: 0,
-    marginBottom: 0,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    borderBottomLeftRadius: 0,
-    borderBottomRightRadius: 0,
-    borderBottomWidth: 0,
-    ...continuousCurve,
-    overflow: 'hidden',
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: -8 },
-    shadowOpacity: 0.36,
-    shadowRadius: 20,
-    elevation: 16,
-  },
   innerContainer: {
     width: '100%',
   },
@@ -504,6 +391,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: spacing.sm,
+  },
+  toolbarCentered: {
+    minHeight: 62,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.sm,
   },
   toolbarTitleGroup: {
     flex: 1,

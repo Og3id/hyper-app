@@ -18,7 +18,6 @@ import {
   View,
   type KeyboardEvent,
 } from 'react-native';
-import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   cancelAnimation,
   Easing,
@@ -49,11 +48,12 @@ import { LiquidGlassButton } from '@/components/ui/LiquidGlassButton';
 import { LiquidGlassTimerDock } from '@/components/ui/LiquidGlassTimerDock';
 import { MonoText } from '@/components/ui/MonoText';
 import {
-  DRAWER_DISMISS_DISTANCE_PT,
-  DRAWER_DISMISS_VELOCITY,
   PickerDrawer,
 } from '@/components/ui/PickerDrawer';
-import { RootSheetPortal } from '@/components/ui/RootSheetPortal';
+import {
+  RootSheetDragHeader,
+  RootSheetPortal,
+} from '@/components/ui/RootSheetPortal';
 import { ScreenBackground } from '@/components/ui/ScreenBackground';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
 import type { ExerciseNoteScope } from '@/domain/exerciseNotes';
@@ -503,77 +503,15 @@ export default function ActiveSessionScreen() {
 
   const replaceNavLockRef = useRef(0);
 
-  const partnerTranslateY = useSharedValue(0);
-
-  useEffect(() => {
-    partnerTranslateY.value = 0;
-  }, [supersetSourceExerciseId, partnerTranslateY]);
-
   const closePartnerOverlay = () => {
     triggerLightHaptic();
     setSupersetSourceExerciseId(null);
   };
 
-  const partnerPanGesture = Gesture.Pan()
-    .activeOffsetY(10)
-    .onUpdate((event) => {
-      partnerTranslateY.value = Math.max(0, event.translationY);
-    })
-    .onEnd((event) => {
-      if (
-        event.translationY >= DRAWER_DISMISS_DISTANCE_PT ||
-        event.velocityY >= DRAWER_DISMISS_VELOCITY
-      ) {
-        runOnJS(closePartnerOverlay)();
-      } else {
-        partnerTranslateY.value = withTiming(0, { duration: 180 });
-      }
-    })
-    .onFinalize((_, success) => {
-      if (!success) {
-        partnerTranslateY.value = withTiming(0, { duration: 180 });
-      }
-    });
-
-  const partnerDragStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: partnerTranslateY.value }],
-  }));
-
-  const confirmTranslateY = useSharedValue(0);
-
   const closeFinishConfirm = () => {
     triggerLightHaptic();
     setFinishConfirmState(null);
   };
-
-  const confirmPanGesture = Gesture.Pan()
-    .activeOffsetY(10)
-    .onUpdate((event) => {
-      confirmTranslateY.value = Math.max(0, event.translationY);
-    })
-    .onEnd((event) => {
-      if (
-        event.translationY >= DRAWER_DISMISS_DISTANCE_PT ||
-        event.velocityY >= DRAWER_DISMISS_VELOCITY
-      ) {
-        runOnJS(closeFinishConfirm)();
-      } else {
-        confirmTranslateY.value = withTiming(0, { duration: 180 });
-      }
-    })
-    .onFinalize((_, success) => {
-      if (!success) {
-        confirmTranslateY.value = withTiming(0, { duration: 180 });
-      }
-    });
-
-  useEffect(() => {
-    confirmTranslateY.value = 0;
-  }, [finishConfirmState, confirmTranslateY]);
-
-  const confirmDragStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: confirmTranslateY.value }],
-  }));
 
   const syncSeqRef = useRef(0);
   const focusTokenCounterRef = useRef(0);
@@ -1836,9 +1774,10 @@ export default function ActiveSessionScreen() {
         onOpenRirPicker={handleOpenRirPicker}
       />
 
-      {/* Per-Exercise Rest Picker Drawer (IOSWheelPicker) */}
+      {/* Per-Exercise Rest Picker (Centered Quick Modal) */}
       <PickerDrawer
         visible={restPickerExercise !== undefined}
+        variant="center"
         mode="wheel"
         title="Recupero"
         subtitle={restPickerExercise?.exercise.name}
@@ -1856,159 +1795,134 @@ export default function ActiveSessionScreen() {
       {/* In-Tree Superset Partner Picker Overlay (Zero UIKit Modal/Alert Conflict) */}
       <RootSheetPortal
         visible={supersetSourceExercise !== undefined}
-        onRequestClose={() => setSupersetSourceExerciseId(null)}
+        variant="sheet"
+        onRequestClose={closePartnerOverlay}
+        backdropAccessibilityLabel="Chiudi selettore partner superserie"
+        zIndex={65}
+        maxHeight="86%"
       >
         {supersetSourceExercise ? (
           <View
-            style={styles.partnerOverlayRoot}
-            pointerEvents="box-none"
-            accessibilityViewIsModal
+            style={[
+              styles.partnerSheetInner,
+              { paddingBottom: Math.max(insets.bottom, 12) },
+            ]}
           >
-            <Pressable
+            <RootSheetDragHeader
+              onDismiss={closePartnerOverlay}
               style={[
-                styles.partnerBackdrop,
-                { backgroundColor: theme.overlay.scrim },
+                styles.partnerDragHeader,
+                { backgroundColor: theme.overlay.sheetSurface },
               ]}
-              onPress={closePartnerOverlay}
-              accessibilityRole="button"
-              accessibilityLabel="Chiudi selettore partner superserie"
-            />
-            <Animated.View
-              style={[styles.partnerSheetPositioner, partnerDragStyle]}
             >
-              <View
-                style={[
-                  styles.partnerSheetSurface,
-                  {
-                    backgroundColor: theme.overlay.sheetSurface,
-                    borderColor: theme.overlay.sheetBorder,
-                    borderTopWidth: theme.surface.borderWidth,
-                    borderLeftWidth: theme.surface.borderWidth,
-                    borderRightWidth: theme.surface.borderWidth,
-                    borderBottomWidth: 0,
-                    paddingBottom: Math.max(insets.bottom, 12),
-                  },
-                ]}
-              >
-                <GestureDetector gesture={partnerPanGesture}>
-                  <View
-                    collapsable={false}
+              <View style={styles.partnerGrabberWrap}>
+                <View
+                  style={[
+                    styles.partnerGrabber,
+                    {
+                      backgroundColor: theme.isDark
+                        ? 'rgba(255, 255, 255, 0.36)'
+                        : 'rgba(0, 0, 0, 0.28)',
+                    },
+                  ]}
+                />
+              </View>
+              <View style={styles.partnerHeader}>
+                <View style={styles.partnerTitleWrap}>
+                  <Text
                     style={[
-                      styles.partnerDragHeader,
-                      { backgroundColor: theme.overlay.sheetSurface },
+                      typography.micro,
+                      { color: theme.accent.rest },
                     ]}
                   >
-                    <View style={styles.partnerGrabberWrap}>
-                      <View
-                        style={[
-                          styles.partnerGrabber,
-                          {
-                            backgroundColor: theme.isDark
-                              ? 'rgba(255, 255, 255, 0.36)'
-                              : 'rgba(0, 0, 0, 0.28)',
-                          },
-                        ]}
-                      />
-                    </View>
-                    <View style={styles.partnerHeader}>
-                      <View style={styles.partnerTitleWrap}>
-                        <Text
-                          style={[
-                            typography.micro,
-                            { color: theme.accent.rest },
-                          ]}
-                        >
-                          COLLEGA IN SUPERSERIE
-                        </Text>
-                        <Text
-                          numberOfLines={1}
-                          style={[typography.h2, { color: theme.text.primary }]}
-                        >
-                          {supersetSourceExercise.exercise.name}
-                        </Text>
-                      </View>
+                    COLLEGA IN SUPERSERIE
+                  </Text>
+                  <Text
+                    numberOfLines={1}
+                    style={[typography.h2, { color: theme.text.primary }]}
+                  >
+                    {supersetSourceExercise.exercise.name}
+                  </Text>
+                </View>
 
-                      <LiquidGlassButton
-                        variant="circle"
-                        size="md"
-                        tone="neutral"
-                        icon="xmark"
-                        iconSize={15}
-                        iconWeight="bold"
-                        accessibilityLabel="Annulla collegamento superserie"
-                        onPress={closePartnerOverlay}
-                      />
-                    </View>
-                  </View>
-                </GestureDetector>
+                <LiquidGlassButton
+                  variant="circle"
+                  size="md"
+                  tone="neutral"
+                  icon="xmark"
+                  iconSize={15}
+                  iconWeight="bold"
+                  accessibilityLabel="Annulla collegamento superserie"
+                  onPress={closePartnerOverlay}
+                />
+              </View>
+            </RootSheetDragHeader>
 
-                <Text
-                  style={[
-                    typography.caption,
-                    styles.partnerSubtitle,
-                    { color: theme.text.secondary },
+            <Text
+              style={[
+                typography.caption,
+                styles.partnerSubtitle,
+                { color: theme.text.secondary },
+              ]}
+            >
+              Scegli l’esercizio partner da alternare:
+            </Text>
+
+            <ScrollView
+              bounces={false}
+              alwaysBounceVertical={false}
+              overScrollMode="never"
+              style={styles.partnerList}
+              contentContainerStyle={styles.partnerListContent}
+              showsVerticalScrollIndicator={false}
+            >
+              {supersetPartnerCandidates.map((candidate) => (
+                <Pressable
+                  key={candidate.id}
+                  onPress={() => {
+                    linkSuperset(supersetSourceExercise.id, candidate.id);
+                    setSupersetSourceExerciseId(null);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Collega con ${candidate.exercise.name}`}
+                  style={({ pressed }) => [
+                    styles.partnerRow,
+                    {
+                      backgroundColor: theme.surface.cardSubtle,
+                      borderColor: theme.surface.border,
+                      opacity: pressed ? 0.72 : 1,
+                    },
                   ]}
                 >
-                  Scegli l’esercizio partner da alternare:
-                </Text>
-
-                <ScrollView
-                  bounces={false}
-                  alwaysBounceVertical={false}
-                  overScrollMode="never"
-                  style={styles.partnerList}
-                  contentContainerStyle={styles.partnerListContent}
-                  showsVerticalScrollIndicator={false}
-                >
-                {supersetPartnerCandidates.map((candidate) => (
-                  <Pressable
-                    key={candidate.id}
-                    onPress={() => {
-                      linkSuperset(supersetSourceExercise.id, candidate.id);
-                      setSupersetSourceExerciseId(null);
-                    }}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Collega con ${candidate.exercise.name}`}
-                    style={({ pressed }) => [
-                      styles.partnerRow,
-                      {
-                        backgroundColor: theme.surface.cardSubtle,
-                        borderColor: theme.surface.border,
-                        opacity: pressed ? 0.72 : 1,
-                      },
-                    ]}
-                  >
-                    <View style={styles.partnerRowText}>
-                      <Text
-                        numberOfLines={1}
-                        style={[
-                          typography.body,
-                          styles.partnerName,
-                          { color: theme.text.primary },
-                        ]}
-                      >
-                        {candidate.exercise.name}
-                      </Text>
-                      <Text
-                        style={[
-                          typography.caption,
-                          { color: theme.text.secondary },
-                        ]}
-                      >
-                        {getMuscleLabel(candidate.exercise.primaryMuscle)}
-                      </Text>
-                    </View>
-                    <AppSymbol
-                      name="link"
-                      size={16}
-                      color={theme.accent.rest}
-                      weight="semibold"
-                    />
-                  </Pressable>
-                ))}
-                </ScrollView>
-              </View>
-            </Animated.View>
+                  <View style={styles.partnerRowText}>
+                    <Text
+                      numberOfLines={1}
+                      style={[
+                        typography.body,
+                        styles.partnerName,
+                        { color: theme.text.primary },
+                      ]}
+                    >
+                      {candidate.exercise.name}
+                    </Text>
+                    <Text
+                      style={[
+                        typography.caption,
+                        { color: theme.text.secondary },
+                      ]}
+                    >
+                      {getMuscleLabel(candidate.exercise.primaryMuscle)}
+                    </Text>
+                  </View>
+                  <AppSymbol
+                    name="link"
+                    size={16}
+                    color={theme.accent.rest}
+                    weight="semibold"
+                  />
+                </Pressable>
+              ))}
+            </ScrollView>
           </View>
         ) : null}
       </RootSheetPortal>
@@ -2057,206 +1971,178 @@ export default function ActiveSessionScreen() {
         onClose={() => setNoteTypeSheetTarget(null)}
       />
 
-      {/* In-Tree Opaque Finish Confirmation Sheet (Zero Alert->Modal conflict) */}
+      {/* Centered Finish Confirmation Dialog (Zero Alert->Modal conflict) */}
       <RootSheetPortal
         visible={finishConfirmState !== null}
-        onRequestClose={() => setFinishConfirmState(null)}
+        variant="center"
+        onRequestClose={closeFinishConfirm}
+        backdropAccessibilityLabel="Chiudi conferma chiusura sessione"
+        zIndex={75}
+        maxWidth={390}
       >
         {finishConfirmState ? (
-          <View
-            style={styles.confirmOverlayRoot}
-            pointerEvents="box-none"
-            accessibilityViewIsModal
-          >
-            <Pressable
-              style={[
-                styles.partnerBackdrop,
-                { backgroundColor: theme.overlay.scrim },
-              ]}
-              onPress={closeFinishConfirm}
-              accessibilityRole="button"
-              accessibilityLabel="Chiudi conferma chiusura sessione"
-            />
-            <Animated.View style={[styles.confirmSheetPositioner, confirmDragStyle]}>
+          <View style={styles.confirmCardBody}>
+            <View style={styles.confirmHeaderRow}>
               <View
                 style={[
-                  styles.confirmSheetSurface,
+                  styles.confirmIconCircle,
                   {
-                    backgroundColor: theme.overlay.sheetSurface,
-                    borderColor: theme.overlay.sheetBorder,
-                    borderTopWidth: theme.surface.borderWidth,
-                    borderLeftWidth: theme.surface.borderWidth,
-                    borderRightWidth: theme.surface.borderWidth,
-                    borderBottomWidth: 0,
-                    paddingBottom: Math.max(insets.bottom, 12),
+                    backgroundColor:
+                      finishConfirmState.completedCount === 0 ||
+                      finishConfirmState.incompleteCount > 0
+                        ? theme.accent.warningSoft
+                        : theme.accent.positiveSoft,
                   },
                 ]}
               >
-                <GestureDetector gesture={confirmPanGesture}>
-                  <View
-                    collapsable={false}
-                    style={[
-                      styles.confirmDragHeader,
-                      { backgroundColor: theme.overlay.sheetSurface },
-                    ]}
-                  >
-                    <View style={styles.partnerGrabberWrap}>
-                      <View
-                        style={[
-                          styles.partnerGrabber,
-                          {
-                            backgroundColor: theme.isDark
-                              ? 'rgba(255, 255, 255, 0.36)'
-                              : 'rgba(0, 0, 0, 0.28)',
-                          },
-                        ]}
-                      />
-                    </View>
+                <AppSymbol
+                  name={
+                    finishConfirmState.completedCount === 0 ||
+                    finishConfirmState.incompleteCount > 0
+                      ? 'exclamationmark.circle.fill'
+                      : 'checkmark.circle.fill'
+                  }
+                  size={22}
+                  color={
+                    finishConfirmState.completedCount === 0 ||
+                    finishConfirmState.incompleteCount > 0
+                      ? theme.accent.warning
+                      : theme.accent.positive
+                  }
+                  weight="semibold"
+                />
+              </View>
 
-                    <View style={styles.confirmHeaderRow}>
-                      <View
-                        style={[
-                          styles.confirmIconCircle,
-                          {
-                            backgroundColor:
-                              finishConfirmState.completedCount === 0 ||
-                              finishConfirmState.incompleteCount > 0
-                                ? theme.accent.warningSoft
-                                : theme.accent.positiveSoft,
-                          },
-                        ]}
-                      >
-                        <AppSymbol
-                          name={
-                            finishConfirmState.completedCount === 0 ||
-                            finishConfirmState.incompleteCount > 0
-                              ? 'exclamationmark.circle.fill'
-                              : 'checkmark.circle.fill'
-                          }
-                          size={22}
-                          color={
-                            finishConfirmState.completedCount === 0 ||
-                            finishConfirmState.incompleteCount > 0
-                              ? theme.accent.warning
-                              : theme.accent.positive
-                          }
-                          weight="semibold"
-                        />
-                      </View>
+              <Text
+                style={[
+                  typography.h2,
+                  styles.confirmTitle,
+                  { color: theme.text.primary },
+                ]}
+              >
+                {finishConfirmState.completedCount === 0
+                  ? 'Nessuna serie completata'
+                  : "Terminare l'allenamento?"}
+              </Text>
+            </View>
 
-                      <Text
-                        style={[
-                          typography.h2,
-                          styles.confirmTitle,
-                          { color: theme.text.primary },
-                        ]}
-                      >
-                        {finishConfirmState.completedCount === 0
-                          ? 'Nessuna serie completata'
-                          : "Terminare l'allenamento?"}
-                      </Text>
-                    </View>
-                  </View>
-                </GestureDetector>
-
-                <View style={styles.confirmBody}>
-
-              {finishConfirmState.completedCount === 0 ? (
-                <Text
+            {finishConfirmState.completedCount === 0 ? (
+              <Text
+                style={[
+                  typography.body,
+                  styles.confirmDescription,
+                  { color: theme.text.secondary },
+                ]}
+              >
+                Spunta almeno una serie prima di salvare, oppure scarta questa
+                sessione.
+              </Text>
+            ) : (
+              <>
+                <View
                   style={[
-                    typography.body,
-                    styles.confirmDescription,
-                    { color: theme.text.secondary },
+                    styles.confirmSummaryBox,
+                    {
+                      backgroundColor: theme.surface.cardSubtle,
+                      borderColor: theme.surface.border,
+                    },
                   ]}
                 >
-                  Spunta almeno una serie prima di salvare, oppure scarta questa
-                  sessione.
-                </Text>
-              ) : (
-                <>
-                  <View
-                    style={[
-                      styles.confirmSummaryBox,
-                      {
-                        backgroundColor: theme.surface.cardSubtle,
-                        borderColor: theme.surface.border,
-                      },
-                    ]}
-                  >
-                    <View style={styles.confirmSummaryRow}>
+                  <View style={styles.confirmSummaryRow}>
+                    <Text
+                      style={[
+                        typography.caption,
+                        { color: theme.text.secondary },
+                      ]}
+                    >
+                      Serie completate
+                    </Text>
+                    <MonoText
+                      variant="body"
+                      color={theme.accent.positive}
+                      style={styles.confirmSummaryValue}
+                    >
+                      {String(finishConfirmState.completedCount)}
+                    </MonoText>
+                  </View>
+
+                  {finishConfirmState.incompleteCount > 0 ? (
+                    <View
+                      style={[
+                        styles.confirmSummaryRow,
+                        styles.confirmSummaryRowBorder,
+                        { borderTopColor: theme.surface.border },
+                      ]}
+                    >
                       <Text
                         style={[
                           typography.caption,
                           { color: theme.text.secondary },
                         ]}
                       >
-                        Serie completate
+                        Serie non completate
                       </Text>
                       <MonoText
                         variant="body"
-                        color={theme.accent.positive}
+                        color={theme.accent.warning}
                         style={styles.confirmSummaryValue}
                       >
-                        {String(finishConfirmState.completedCount)}
+                        {String(finishConfirmState.incompleteCount)}
                       </MonoText>
                     </View>
+                  ) : null}
+                </View>
 
-                    {finishConfirmState.incompleteCount > 0 ? (
-                      <View
-                        style={[
-                          styles.confirmSummaryRow,
-                          styles.confirmSummaryRowBorder,
-                          { borderTopColor: theme.surface.border },
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            typography.caption,
-                            { color: theme.text.secondary },
-                          ]}
-                        >
-                          Serie non completate
-                        </Text>
-                        <MonoText
-                          variant="body"
-                          color={theme.accent.warning}
-                          style={styles.confirmSummaryValue}
-                        >
-                          {String(finishConfirmState.incompleteCount)}
-                        </MonoText>
-                      </View>
-                    ) : null}
-                  </View>
+                <Text
+                  style={[
+                    typography.caption,
+                    styles.confirmDescription,
+                    { color: theme.text.secondary },
+                  ]}
+                >
+                  {finishConfirmState.incompleteCount > 0
+                    ? 'Le serie non spuntate verranno escluse dal salvataggio.'
+                    : 'Tutte le serie pianificate sono completate e pronte per il salvataggio.'}
+                </Text>
+              </>
+            )}
 
-                  <Text
-                    style={[
-                      typography.caption,
-                      styles.confirmDescription,
-                      { color: theme.text.secondary },
-                    ]}
-                  >
-                    {finishConfirmState.incompleteCount > 0
-                      ? 'Le serie non spuntate verranno escluse dal salvataggio.'
-                      : 'Tutte le serie pianificate sono completate e pronte per il salvataggio.'}
-                  </Text>
-                </>
-              )}
+            <View style={styles.confirmButtonsRow}>
+              <Pressable
+                onPress={closeFinishConfirm}
+                accessibilityRole="button"
+                accessibilityLabel="Continua allenamento"
+                style={({ pressed }) => [
+                  styles.confirmActionButton,
+                  {
+                    backgroundColor: theme.button.secondaryBg,
+                    borderColor: theme.surface.border,
+                    borderWidth: theme.surface.borderWidth,
+                    opacity: pressed ? 0.78 : 1,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    typography.caption,
+                    styles.confirmActionText,
+                    { color: theme.button.secondaryText },
+                  ]}
+                >
+                  Continua
+                </Text>
+              </Pressable>
 
-              <View style={styles.confirmButtonsRow}>
+              {finishConfirmState.completedCount === 0 ? (
                 <Pressable
-                  onPress={() => {
-                    triggerLightHaptic();
-                    setFinishConfirmState(null);
-                  }}
+                  onPress={handleConfirmDiscardFromFinish}
                   accessibilityRole="button"
-                  accessibilityLabel="Continua allenamento"
+                  accessibilityLabel="Scarta allenamento"
                   style={({ pressed }) => [
                     styles.confirmActionButton,
                     {
-                      backgroundColor: theme.button.secondaryBg,
-                      borderColor: theme.surface.border,
-                      borderWidth: theme.surface.borderWidth,
-                      opacity: pressed ? 0.78 : 1,
+                      backgroundColor: theme.accent.danger,
+                      opacity: pressed ? 0.82 : 1,
                     },
                   ]}
                 >
@@ -2264,64 +2150,37 @@ export default function ActiveSessionScreen() {
                     style={[
                       typography.caption,
                       styles.confirmActionText,
-                      { color: theme.button.secondaryText },
+                      { color: '#FFFFFF' },
                     ]}
                   >
-                    Continua
+                    Scarta
                   </Text>
                 </Pressable>
-
-                {finishConfirmState.completedCount === 0 ? (
-                  <Pressable
-                    onPress={handleConfirmDiscardFromFinish}
-                    accessibilityRole="button"
-                    accessibilityLabel="Scarta allenamento"
-                    style={({ pressed }) => [
-                      styles.confirmActionButton,
-                      {
-                        backgroundColor: theme.accent.danger,
-                        opacity: pressed ? 0.82 : 1,
-                      },
+              ) : (
+                <Pressable
+                  onPress={handleConfirmFinishAndSave}
+                  accessibilityRole="button"
+                  accessibilityLabel="Termina e salva allenamento"
+                  style={({ pressed }) => [
+                    styles.confirmActionButton,
+                    {
+                      backgroundColor: theme.button.primaryBg,
+                      opacity: pressed ? 0.85 : 1,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      typography.caption,
+                      styles.confirmActionText,
+                      { color: theme.button.primaryText },
                     ]}
                   >
-                    <Text
-                      style={[
-                        typography.caption,
-                        styles.confirmActionText,
-                        { color: '#FFFFFF' },
-                      ]}
-                    >
-                      Scarta
-                    </Text>
-                  </Pressable>
-                ) : (
-                  <Pressable
-                    onPress={handleConfirmFinishAndSave}
-                    accessibilityRole="button"
-                    accessibilityLabel="Termina e salva allenamento"
-                    style={({ pressed }) => [
-                      styles.confirmActionButton,
-                      {
-                        backgroundColor: theme.button.primaryBg,
-                        opacity: pressed ? 0.85 : 1,
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        typography.caption,
-                        styles.confirmActionText,
-                        { color: theme.button.primaryText },
-                      ]}
-                    >
-                      Termina e salva
-                    </Text>
-                  </Pressable>
-                )}
-              </View>
-                </View>
-              </View>
-            </Animated.View>
+                    Termina e salva
+                  </Text>
+                </Pressable>
+              )}
+            </View>
           </View>
         ) : null}
       </RootSheetPortal>
@@ -2575,39 +2434,8 @@ const styles = StyleSheet.create({
   undoButtonText: {
     fontWeight: '700',
   },
-  partnerOverlayRoot: {
-    ...StyleSheet.absoluteFill,
-    zIndex: 65,
-    justifyContent: 'flex-end',
-    paddingHorizontal: 0,
-    paddingBottom: 0,
-  },
-  partnerBackdrop: {
-    ...StyleSheet.absoluteFill,
-  },
-  partnerSheetPositioner: {
+  partnerSheetInner: {
     width: '100%',
-    maxHeight: '86%',
-    marginHorizontal: 0,
-    marginBottom: 0,
-  },
-  partnerSheetSurface: {
-    width: '100%',
-    maxHeight: '100%',
-    marginHorizontal: 0,
-    marginBottom: 0,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    borderBottomLeftRadius: 0,
-    borderBottomRightRadius: 0,
-    borderBottomWidth: 0,
-    ...continuousCurve,
-    overflow: 'hidden',
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: -8 },
-    shadowOpacity: 0.36,
-    shadowRadius: 20,
-    elevation: 18,
   },
   partnerDragHeader: {
     minHeight: 72,
@@ -2669,49 +2497,15 @@ const styles = StyleSheet.create({
   partnerName: {
     fontWeight: '600',
   },
-  confirmOverlayRoot: {
-    ...StyleSheet.absoluteFill,
-    zIndex: 75,
-    justifyContent: 'flex-end',
-    paddingHorizontal: 0,
-    paddingBottom: 0,
-  },
-  confirmSheetPositioner: {
+  confirmCardBody: {
     width: '100%',
-    marginHorizontal: 0,
-    marginBottom: 0,
-  },
-  confirmSheetSurface: {
-    width: '100%',
-    marginHorizontal: 0,
-    marginBottom: 0,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    borderBottomLeftRadius: 0,
-    borderBottomRightRadius: 0,
-    borderBottomWidth: 0,
-    ...continuousCurve,
-    overflow: 'hidden',
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: -8 },
-    shadowOpacity: 0.36,
-    shadowRadius: 20,
-    elevation: 20,
-  },
-  confirmDragHeader: {
-    width: '100%',
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.md,
-  },
-  confirmBody: {
-    paddingHorizontal: spacing.lg,
+    padding: spacing.xl,
     gap: spacing.md,
   },
   confirmHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm + 2,
-    paddingTop: spacing.xs,
   },
   confirmIconCircle: {
     width: 40,

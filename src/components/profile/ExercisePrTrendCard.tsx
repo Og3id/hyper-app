@@ -1,10 +1,8 @@
 import * as Haptics from 'expo-haptics';
 import { useEffect, useState } from 'react';
 import {
-  AccessibilityInfo,
   FlatList,
   Keyboard,
-  KeyboardAvoidingView,
   Platform,
   Pressable,
   StyleSheet,
@@ -12,27 +10,15 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, {
-  FadeIn,
-  FadeOut,
-  runOnJS,
-  SlideInDown,
-  SlideOutDown,
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { LineChart, type LineChartPoint } from '@/components/ui/LineChart';
 import { MonoText } from '@/components/ui/MonoText';
 import {
-  DRAWER_DISMISS_DISTANCE_PT,
-  DRAWER_DISMISS_VELOCITY,
-} from '@/components/ui/PickerDrawer';
-import { RootSheetPortal } from '@/components/ui/RootSheetPortal';
+  RootSheetDragHeader,
+  RootSheetPortal,
+} from '@/components/ui/RootSheetPortal';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
 import {
   filterPrTrendSeriesByRange,
@@ -154,37 +140,12 @@ export function ExercisePrPickerSheet({
   const { theme, isHighContrast } = useAppTheme();
   const insets = useSafeAreaInsets();
   const [searchQuery, setSearchQuery] = useState('');
-  const [reduceMotion, setReduceMotion] = useState(false);
-  const translateY = useSharedValue(0);
 
   useEffect(() => {
-    translateY.value = 0;
     if (!visible) {
       setSearchQuery('');
     }
-  }, [visible, translateY]);
-
-  useEffect(() => {
-    let active = true;
-    AccessibilityInfo.isReduceMotionEnabled()
-      .then((enabled) => {
-        if (active) {
-          setReduceMotion(enabled);
-        }
-      })
-      .catch(() => {});
-
-    const sub = AccessibilityInfo.addEventListener(
-      'reduceMotionChanged',
-      (enabled) => {
-        setReduceMotion(enabled);
-      },
-    );
-    return () => {
-      active = false;
-      sub.remove();
-    };
-  }, []);
+  }, [visible]);
 
   const handleClose = () => {
     Keyboard.dismiss();
@@ -199,31 +160,6 @@ export function ExercisePrPickerSheet({
     onClose();
   };
 
-  const topPanGesture = Gesture.Pan()
-    .activeOffsetY(10)
-    .onUpdate((event) => {
-      translateY.value = Math.max(0, event.translationY);
-    })
-    .onEnd((event) => {
-      if (
-        event.translationY >= DRAWER_DISMISS_DISTANCE_PT ||
-        event.velocityY >= DRAWER_DISMISS_VELOCITY
-      ) {
-        runOnJS(handleClose)();
-      } else {
-        translateY.value = withTiming(0, { duration: 180 });
-      }
-    })
-    .onFinalize((_, success) => {
-      if (!success) {
-        translateY.value = withTiming(0, { duration: 180 });
-      }
-    });
-
-  const sheetDragStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: translateY.value }],
-  }));
-
   const filteredExercises = searchAndSortPrExercises(
     exercises,
     searchQuery,
@@ -234,115 +170,73 @@ export function ExercisePrPickerSheet({
   const bottomPadding = Math.max(insets.bottom, spacing.md);
 
   return (
-    <RootSheetPortal visible={visible} onRequestClose={onClose}>
+    <RootSheetPortal
+      visible={visible}
+      variant="sheet"
+      avoidKeyboard
+      onRequestClose={handleClose}
+      backdropAccessibilityLabel="Chiudi selettore esercizi"
+      zIndex={70}
+      maxHeight="86%"
+    >
       {visible ? (
-        <View
-          style={styles.overlayRoot}
-          pointerEvents="box-none"
-          accessibilityViewIsModal
-        >
-          <Animated.View
-            entering={reduceMotion ? undefined : FadeIn.duration(160)}
-            exiting={reduceMotion ? undefined : FadeOut.duration(140)}
-            style={[styles.backdrop, { backgroundColor: theme.overlay.scrim }]}
+        <View style={{ paddingBottom: bottomPadding }}>
+          {/* 1 solo grabber + header area swipe-down */}
+          <RootSheetDragHeader
+            onDismiss={handleClose}
+            style={[
+              styles.sheetDragHeader,
+              { backgroundColor: sheetBg },
+            ]}
           >
-            <Pressable
-              style={StyleSheet.absoluteFill}
-              onPress={handleClose}
-              accessibilityRole="button"
-              accessibilityLabel="Chiudi selettore esercizi"
-            />
-          </Animated.View>
+            <View style={styles.grabberWrap}>
+              <View
+                style={[
+                  styles.grabber,
+                  {
+                    backgroundColor: isHighContrast
+                      ? 'rgba(0, 0, 0, 0.28)'
+                      : 'rgba(255, 255, 255, 0.36)',
+                  },
+                ]}
+              />
+            </View>
 
-          <KeyboardAvoidingView
-            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-            style={styles.sheetPositioner}
-            pointerEvents="box-none"
-          >
-            <Animated.View
-              entering={
-                reduceMotion
-                  ? undefined
-                  : SlideInDown.springify()
-                      .damping(22)
-                      .stiffness(260)
-                      .mass(0.85)
-              }
-              exiting={reduceMotion ? undefined : SlideOutDown.duration(180)}
-              style={styles.sheetPositioner}
+            <View
+              style={[
+                styles.sheetToolbar,
+                {
+                  borderBottomWidth: theme.surface.borderWidth,
+                  borderBottomColor: theme.surface.border,
+                },
+              ]}
             >
-              <Animated.View style={sheetDragStyle}>
-                <View
+              <View style={styles.sheetTitleStack}>
+                <Text
+                  numberOfLines={1}
                   style={[
-                    styles.sheetSurface,
-                    {
-                      backgroundColor: sheetBg,
-                      borderColor: theme.overlay.sheetBorder,
-                      borderTopWidth: theme.surface.borderWidth,
-                      borderLeftWidth: theme.surface.borderWidth,
-                      borderRightWidth: theme.surface.borderWidth,
-                      borderBottomWidth: 0,
-                      paddingBottom: bottomPadding,
-                    },
+                    typography.h2,
+                    { color: theme.text.primary },
                   ]}
                 >
-                  {/* 1 solo grabber + header area swipe-down */}
-                  <GestureDetector gesture={topPanGesture}>
-                    <View
-                      collapsable={false}
-                      style={[
-                        styles.sheetDragHeader,
-                        { backgroundColor: sheetBg },
-                      ]}
-                    >
-                      <View style={styles.grabberWrap}>
-                        <View
-                          style={[
-                            styles.grabber,
-                            {
-                              backgroundColor: isHighContrast
-                                ? 'rgba(0, 0, 0, 0.28)'
-                                : 'rgba(255, 255, 255, 0.36)',
-                            },
-                          ]}
-                        />
-                      </View>
+                  Scegli esercizio
+                </Text>
+                <Text
+                  numberOfLines={1}
+                  style={[
+                    typography.caption,
+                    { color: theme.text.secondary },
+                  ]}
+                >
+                  Preferiti e più allenati in cima
+                </Text>
+              </View>
 
-                      <View
-                        style={[
-                          styles.sheetToolbar,
-                          {
-                            borderBottomWidth: theme.surface.borderWidth,
-                            borderBottomColor: theme.surface.border,
-                          },
-                        ]}
-                      >
-                        <View style={styles.sheetTitleStack}>
-                          <Text
-                            numberOfLines={1}
-                            style={[
-                              typography.h2,
-                              { color: theme.text.primary },
-                            ]}
-                          >
-                            Scegli esercizio
-                          </Text>
-                          <Text
-                            numberOfLines={1}
-                            style={[
-                              typography.caption,
-                              { color: theme.text.secondary },
-                            ]}
-                          >
-                            Preferiti e più allenati in cima
-                          </Text>
-                        </View>
-
-                        <Pressable
-                          onPress={handleClose}
-                          accessibilityRole="button"
-                          accessibilityLabel="Chiudi selettore esercizi"
-                          style={({ pressed }) => [
+              <Pressable
+                onPress={handleClose}
+                accessibilityRole="button"
+                accessibilityLabel="Chiudi selettore esercizi"
+                style={({ pressed }) => [
                             styles.sheetDoneButton,
                             {
                               backgroundColor: theme.surface.cardSubtle,
@@ -363,8 +257,7 @@ export function ExercisePrPickerSheet({
                           </Text>
                         </Pressable>
                       </View>
-                    </View>
-                  </GestureDetector>
+          </RootSheetDragHeader>
 
                   {/* Barra di ricerca live */}
                   <View style={styles.searchWrap}>
@@ -533,10 +426,6 @@ export function ExercisePrPickerSheet({
                       );
                     }}
                   />
-                </View>
-              </Animated.View>
-            </Animated.View>
-          </KeyboardAvoidingView>
         </View>
       ) : null}
     </RootSheetPortal>

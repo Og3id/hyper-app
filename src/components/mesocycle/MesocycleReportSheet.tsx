@@ -1,9 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import { useEffect, useState } from 'react';
 import {
-  AccessibilityInfo,
-  BackHandler,
-  Dimensions,
   Platform,
   Pressable,
   ScrollView,
@@ -11,27 +8,15 @@ import {
   Text,
   View,
 } from 'react-native';
-import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, {
-  FadeIn,
-  FadeOut,
-  runOnJS,
-  SlideInDown,
-  SlideOutDown,
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { LiquidGlassButton } from '@/components/ui/LiquidGlassButton';
 import { MonoText } from '@/components/ui/MonoText';
 import {
-  DRAWER_DISMISS_DISTANCE_PT,
-  DRAWER_DISMISS_VELOCITY,
-} from '@/components/ui/PickerDrawer';
-import { RootSheetPortal } from '@/components/ui/RootSheetPortal';
+  RootSheetDragHeader,
+  RootSheetPortal,
+} from '@/components/ui/RootSheetPortal';
 import { getMesocycleReportData } from '@/db/repositories/historyRepository';
 import type { Mesocycle } from '@/domain/mesocycle';
 import {
@@ -87,32 +72,7 @@ function MesocycleReportSheetContent({
   );
   const activeMesocycle = useMesocycleStore((state) => state.activeMesocycle);
 
-  const [reduceMotion, setReduceMotion] = useState(false);
   const [report, setReport] = useState<MesocycleReport | null>(null);
-
-  const translateY = useSharedValue(0);
-
-  useEffect(() => {
-    let active = true;
-    AccessibilityInfo.isReduceMotionEnabled()
-      .then((enabled) => {
-        if (active) {
-          setReduceMotion(enabled);
-        }
-      })
-      .catch(() => {});
-
-    const sub = AccessibilityInfo.addEventListener(
-      'reduceMotionChanged',
-      (enabled) => {
-        setReduceMotion(enabled);
-      },
-    );
-    return () => {
-      active = false;
-      sub.remove();
-    };
-  }, []);
 
   // Load SQLite report data strictly inside effect (zero synchronous reads in render)
   useEffect(() => {
@@ -135,113 +95,34 @@ function MesocycleReportSheetContent({
     onClose();
   };
 
-  useEffect(() => {
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      onClose();
-      return true;
-    });
-    return () => {
-      sub.remove();
-    };
-  }, [onClose]);
-
-  const topPanGesture = Gesture.Pan()
-    .activeOffsetY(10)
-    .onUpdate((event) => {
-      translateY.value = Math.max(0, event.translationY);
-    })
-    .onEnd((event) => {
-      if (
-        event.translationY >= DRAWER_DISMISS_DISTANCE_PT ||
-        event.velocityY >= DRAWER_DISMISS_VELOCITY
-      ) {
-        runOnJS(handleDismiss)();
-      } else {
-        translateY.value = withTiming(0, { duration: 180 });
-      }
-    })
-    .onFinalize((_, success) => {
-      if (!success) {
-        translateY.value = withTiming(0, { duration: 180 });
-      }
-    });
-
-  const sheetDragStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: translateY.value }],
-  }));
-
   const isCompleted = mesocycle.status !== 'active';
   const showNewMesocycleCta =
     isCompleted && !activeMesocycle && onStartNewMesocycle !== undefined;
 
   const sheetBg = theme.overlay.sheetSurface;
-  const maxSheetHeight = Math.round(Dimensions.get('window').height * 0.88);
   const bottomPadding = Math.max(insets.bottom, 14);
 
   return (
-    <View
-      accessibilityViewIsModal
-      pointerEvents="box-none"
-      style={styles.overlayRoot}
-    >
-      <Animated.View
-        entering={reduceMotion ? undefined : FadeIn.duration(160)}
-        exiting={reduceMotion ? undefined : FadeOut.duration(130)}
-        style={[styles.backdrop, { backgroundColor: theme.overlay.scrim }]}
+    <View style={[styles.sheetInner, { paddingBottom: bottomPadding }]}>
+      {/* Single grabber + header pan area */}
+      <RootSheetDragHeader
+        onDismiss={handleDismiss}
+        style={[styles.dragHeaderArea, { backgroundColor: sheetBg }]}
       >
-        <Pressable
-          style={StyleSheet.absoluteFill}
-          onPress={handleDismiss}
-          accessibilityRole="button"
-          accessibilityLabel="Chiudi report mesociclo"
-        />
-      </Animated.View>
-
-      <Animated.View
-        entering={
-          reduceMotion
-            ? undefined
-            : SlideInDown.springify().damping(22).stiffness(260).mass(0.85)
-        }
-        exiting={reduceMotion ? undefined : SlideOutDown.duration(180)}
-        style={styles.sheetPositioner}
-      >
-        <Animated.View style={sheetDragStyle}>
+        <View style={styles.grabberWrap}>
           <View
             style={[
-              styles.sheetSurface,
+              styles.grabber,
               {
-                maxHeight: maxSheetHeight,
-                backgroundColor: sheetBg,
-                borderColor: theme.overlay.sheetBorder,
-                borderTopWidth: theme.surface.borderWidth,
-                borderLeftWidth: theme.surface.borderWidth,
-                borderRightWidth: theme.surface.borderWidth,
-                borderBottomWidth: 0,
-                paddingBottom: bottomPadding,
+                backgroundColor: isHighContrast
+                  ? 'rgba(0, 0, 0, 0.28)'
+                  : 'rgba(255, 255, 255, 0.36)',
               },
             ]}
-          >
-            {/* Single grabber + header pan area */}
-            <GestureDetector gesture={topPanGesture}>
-              <View
-                collapsable={false}
-                style={[styles.dragHeaderArea, { backgroundColor: sheetBg }]}
-              >
-                <View style={styles.grabberWrap}>
-                  <View
-                    style={[
-                      styles.grabber,
-                      {
-                        backgroundColor: isHighContrast
-                          ? 'rgba(0, 0, 0, 0.28)'
-                          : 'rgba(255, 255, 255, 0.36)',
-                      },
-                    ]}
-                  />
-                </View>
+          />
+        </View>
 
-                <View style={styles.headerRow}>
+        <View style={styles.headerRow}>
                   <View style={styles.titleBlock}>
                     <View style={styles.eyebrowRow}>
                       <Text
@@ -307,8 +188,7 @@ function MesocycleReportSheetContent({
                     onPress={handleDismiss}
                   />
                 </View>
-              </View>
-            </GestureDetector>
+      </RootSheetDragHeader>
 
             <ScrollView
               bounces={false}
@@ -686,9 +566,6 @@ function MesocycleReportSheetContent({
                 </View>
               ) : null}
             </ScrollView>
-          </View>
-        </Animated.View>
-      </Animated.View>
     </View>
   );
 }
@@ -702,7 +579,11 @@ export function MesocycleReportSheet({
   return (
     <RootSheetPortal
       visible={visible && mesocycle !== null}
+      variant="sheet"
       onRequestClose={onClose}
+      backdropAccessibilityLabel="Chiudi report mesociclo"
+      zIndex={85}
+      maxHeight="88%"
     >
       {visible && mesocycle ? (
         <MesocycleReportSheetContent
@@ -716,37 +597,9 @@ export function MesocycleReportSheet({
 }
 
 const styles = StyleSheet.create({
-  overlayRoot: {
-    ...StyleSheet.absoluteFill,
-    zIndex: 85,
-    justifyContent: 'flex-end',
-    paddingHorizontal: 0,
-    paddingBottom: 0,
-  },
-  backdrop: {
-    ...StyleSheet.absoluteFill,
-  },
-  sheetPositioner: {
+  sheetInner: {
     width: '100%',
-    marginHorizontal: 0,
-    marginBottom: 0,
-  },
-  sheetSurface: {
-    width: '100%',
-    marginHorizontal: 0,
-    marginBottom: 0,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    borderBottomLeftRadius: 0,
-    borderBottomRightRadius: 0,
-    borderBottomWidth: 0,
-    ...continuousCurve,
-    overflow: 'hidden',
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: -8 },
-    shadowOpacity: 0.36,
-    shadowRadius: 20,
-    elevation: 22,
+    maxHeight: '100%',
   },
   dragHeaderArea: {
     width: '100%',
