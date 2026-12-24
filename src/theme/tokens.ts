@@ -9,6 +9,13 @@ export interface SetBadgeColors {
   readonly bg: string;
 }
 
+export interface SideBadgeColors {
+  readonly text: string;
+  readonly border: string;
+  readonly bgLeft: string;
+  readonly bgRight: string;
+}
+
 export type SemanticTone =
   | 'neutral'
   | 'primary'
@@ -81,6 +88,7 @@ export interface ThemeTokens {
     readonly colors: Record<AmbientState, readonly [string, string]>;
   };
   readonly setBadges: Record<SetType, SetBadgeColors>;
+  readonly sideBadges: SideBadgeColors;
 }
 
 export const spacing = {
@@ -273,6 +281,12 @@ export const obsidianTheme: ThemeTokens = {
     F: { text: '#FF453A', bg: 'rgba(255, 69, 58, 0.16)' },
     M: { text: '#30D158', bg: 'rgba(48, 209, 88, 0.16)' },
   },
+  sideBadges: {
+    text: '#A1A1AA',
+    border: 'rgba(255, 255, 255, 0.10)',
+    bgLeft: '#1C1C1F',
+    bgRight: '#0E0E11',
+  },
 };
 
 export const highContrastTheme: ThemeTokens = {
@@ -359,6 +373,12 @@ export const highContrastTheme: ThemeTokens = {
     D: { text: '#0066FF', bg: 'rgba(0, 102, 255, 0.12)' },
     F: { text: '#DC2626', bg: 'rgba(220, 38, 38, 0.12)' },
     M: { text: '#15803D', bg: 'rgba(21, 128, 61, 0.12)' },
+  },
+  sideBadges: {
+    text: '#52525B',
+    border: 'rgba(0, 0, 0, 0.10)',
+    bgLeft: '#EAEAEE',
+    bgRight: '#D8D8DF',
   },
 };
 

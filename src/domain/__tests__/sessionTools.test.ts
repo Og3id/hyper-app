@@ -7,12 +7,15 @@ import {
   formatRestDurationCompact,
   formatRirBadgeLabel,
   groupAdjacentSupersetExercises,
+  matchPreviousSetsForPrefill,
   parseWeightInputToKg,
   resolveDropClusterPendingState,
+  resolveInitialSessionSetPrefill,
   stepRepsValue,
   stepWeightValue,
   toggleBodyweightSign,
 } from '../sessionTools';
+import { calculateSetVolumeKg } from '../volume';
 
 describe('sessionTools domain helpers', () => {
   describe('parseWeightInputToKg & stepWeightValue', () => {
@@ -260,6 +263,99 @@ describe('sessionTools domain helpers', () => {
       expect(formatRestDurationCompact(0)).toBe('Off');
       expect(formatRestDurationCompact(90)).toBe('1:30');
       expect(formatRestDurationCompact(120)).toBe('2:00');
+    });
+  });
+
+  describe('resolveInitialSessionSetPrefill & matchPreviousSetsForPrefill (R20B)', () => {
+    it('prefills previous kg while leaving reps empty (null / "") so placeholder is never treated as confirmed', () => {
+      const prefill = resolveInitialSessionSetPrefill({
+        trackingMode: 'strength',
+        previousWeightKg: 82.5,
+        previousReps: 10,
+        plannedWeightKg: 80,
+        plannedReps: 8,
+      });
+
+      expect(prefill).toEqual({
+        weightKg: 82.5,
+        reps: null,
+        repsDraftText: '',
+      });
+
+      // Even if someone attempted volume calculation before entering reps, volume must stay 0
+      expect(
+        calculateSetVolumeKg(
+          {
+            setType: 'N',
+            weightKg: prefill.weightKg,
+            reps: prefill.reps,
+            isCompleted: true,
+          },
+          { trackingMode: 'strength' },
+        ),
+      ).toBe(0);
+    });
+
+    it('falls back to planned template kg when no previous history exists, still keeping reps empty', () => {
+      const prefill = resolveInitialSessionSetPrefill({
+        trackingMode: 'dumbbell',
+        previousWeightKg: null,
+        plannedWeightKg: 24,
+        plannedReps: 12,
+      });
+
+      expect(prefill).toEqual({
+        weightKg: 24,
+        reps: null,
+        repsDraftText: '',
+      });
+    });
+
+    it('preserves signed bodyweight loads, rejects negative strength loads, and skips kg on cardio', () => {
+      expect(
+        resolveInitialSessionSetPrefill({
+          trackingMode: 'bodyweight',
+          previousWeightKg: -15,
+          previousReps: 8,
+        }),
+      ).toEqual({ weightKg: -15, reps: null, repsDraftText: '' });
+
+      expect(
+        resolveInitialSessionSetPrefill({
+          trackingMode: 'strength',
+          previousWeightKg: -15,
+          plannedWeightKg: 60,
+          previousReps: 8,
+        }),
+      ).toEqual({ weightKg: 60, reps: null, repsDraftText: '' });
+
+      expect(
+        resolveInitialSessionSetPrefill({
+          trackingMode: 'cardio',
+          previousWeightKg: 50,
+          previousReps: 10,
+        }),
+      ).toEqual({ weightKg: null, reps: null, repsDraftText: '' });
+    });
+
+    it('matches warmups to warmups and working sets to working sets while skipping drop children', () => {
+      const planned = [
+        { setType: 'W' as const, parentSetId: null },
+        { setType: 'N' as const, parentSetId: null },
+        { setType: 'D' as const, parentSetId: 'parent-1' },
+        { setType: 'N' as const, parentSetId: null },
+      ];
+      const previous = [
+        { setType: 'W' as const, weightKg: 40, reps: 12 },
+        { setType: 'N' as const, weightKg: 80, reps: 8 },
+        { setType: 'N' as const, weightKg: 85, reps: 6 },
+      ];
+
+      const matched = matchPreviousSetsForPrefill(planned, previous);
+      expect(matched[0]?.weightKg).toBe(40);
+      expect(matched[1]?.weightKg).toBe(80);
+      expect(matched[2]).toBeUndefined();
+      expect(matched[3]?.weightKg).toBe(85);
     });
   });
 });

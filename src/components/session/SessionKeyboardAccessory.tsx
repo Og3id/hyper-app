@@ -1,4 +1,5 @@
 import * as Haptics from 'expo-haptics';
+import { useEffect } from 'react';
 import {
   Keyboard,
   Platform,
@@ -7,6 +8,13 @@ import {
   Text,
   View,
 } from 'react-native';
+import Animated, {
+  useAnimatedKeyboard,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { MonoText } from '@/components/ui/MonoText';
@@ -138,6 +146,8 @@ export function SessionKeyboardAccessory({
   onOpenRirPicker,
 }: SessionKeyboardAccessoryProps) {
   const { theme } = useAppTheme();
+  const reduceMotion = useReducedMotion();
+  const animatedKeyboard = useAnimatedKeyboard();
   const session = useActiveSessionStore((state) => state.session);
   const globalWeightUnit = useActiveSessionStore(
     (state) => state.globalWeightUnit,
@@ -163,6 +173,30 @@ export function SessionKeyboardAccessory({
       ? exerciseItem.sets.find((s) => s.id === focusedInput.setId)
       : undefined;
 
+  const hasActiveTarget = Boolean(focusedInput && exerciseItem && setItem);
+  const targetActive = useSharedValue(hasActiveTarget ? 1 : 0);
+
+  useEffect(() => {
+    const next = hasActiveTarget ? 1 : 0;
+    if (reduceMotion) {
+      targetActive.value = next;
+    } else if (next === 1) {
+      targetActive.value = 1;
+    } else {
+      targetActive.value = withTiming(0, { duration: 120 });
+    }
+  }, [hasActiveTarget, reduceMotion, targetActive]);
+
+  const iosAnimatedDockStyle = useAnimatedStyle(() => {
+    const h = Math.max(0, animatedKeyboard.height.value);
+    const translateY = -(h + Math.min(h, SESSION_KEYBOARD_BAR_HEIGHT));
+    const heightReveal = h <= 0 ? 0 : Math.min(1, h / 12);
+    return {
+      opacity: targetActive.value * heightReveal,
+      transform: [{ translateY }],
+    };
+  });
+
   const platformKey =
     Platform.OS === 'ios'
       ? 'ios'
@@ -171,26 +205,30 @@ export function SessionKeyboardAccessory({
         : 'web';
   const barLayout = resolveSessionKeyboardBarLayout({
     platform: platformKey,
-    hasActiveTarget: Boolean(focusedInput && exerciseItem && setItem),
+    hasActiveTarget,
     keyboardVisible,
     keyboardHeight,
   });
 
-  if (!barLayout.visible || !focusedInput || !exerciseItem || !setItem) {
+  if (platformKey === 'web') {
     return null;
   }
 
-  const trackingMode = exerciseItem.exercise.trackingMode ?? 'strength';
+  if (platformKey === 'android' && (!barLayout.visible || !hasActiveTarget)) {
+    return null;
+  }
+
+  const trackingMode = exerciseItem?.exercise.trackingMode ?? 'strength';
   const isCardio = trackingMode === 'cardio';
   const allowSignedLoad =
     trackingMode === 'bodyweight' || trackingMode === 'timed';
   const effectiveWeightUnit = resolveExerciseWeightUnit(
-    exerciseItem.weightUnitOverride ?? null,
+    exerciseItem?.weightUnitOverride ?? null,
     globalWeightUnit,
   );
 
   const controls = resolveSessionKeyboardControls({
-    field: focusedInput.field,
+    field: focusedInput?.field ?? 'weight',
     weightUnit: effectiveWeightUnit,
     trackingMode,
   });
@@ -268,9 +306,14 @@ export function SessionKeyboardAccessory({
         effectiveWeightUnit,
         allowSignedLoad,
       );
-      updateSetFields(exerciseItem.id, setItem.id, {
-        weightKg: validation.value,
-      });
+      updateSetFields(
+        exerciseItem.id,
+        setItem.id,
+        {
+          weightKg: validation.value,
+        },
+        { propagateWeightDown: true },
+      );
       onSyncDraft(setItem.id, 'weight', formatted);
       return;
     }
@@ -385,7 +428,7 @@ export function SessionKeyboardAccessory({
   };
 
   const handlePressPlates = () => {
-    if (!controls.showPlatesButton) {
+    if (!controls.showPlatesButton || !focusedInput || !exerciseItem || !setItem) {
       return;
     }
     const targetExerciseId = exerciseItem.id;
@@ -405,9 +448,14 @@ export function SessionKeyboardAccessory({
             userBodyWeightKg,
           });
           if (check.ok) {
-            updateSetFields(targetExerciseId, targetSetId, {
-              weightKg: check.value,
-            });
+            updateSetFields(
+              targetExerciseId,
+              targetSetId,
+              {
+                weightKg: check.value,
+              },
+              { propagateWeightDown: true },
+            );
           }
         }
       }
@@ -418,7 +466,7 @@ export function SessionKeyboardAccessory({
   };
 
   const handlePressRir = () => {
-    if (!controls.showRir) {
+    if (!controls.showRir || !exerciseItem || !setItem) {
       return;
     }
     const targetExerciseId = exerciseItem.id;
@@ -432,21 +480,32 @@ export function SessionKeyboardAccessory({
     Keyboard.dismiss();
   };
 
-  const hasRirValue = setItem.rir !== null && Number.isFinite(setItem.rir);
+  const hasRirValue =
+    setItem !== undefined && setItem.rir !== null && Number.isFinite(setItem.rir);
   const rirLabel = hasRirValue ? `RIR ${setItem.rir}` : 'RIR';
 
   const barBg = theme.overlay.sheetSurface;
   const chipBg = theme.surface.cardSubtle;
   const chipBorder = theme.surface.border;
+  const isInteractive = hasActiveTarget && keyboardVisible;
 
   return (
-    <View
+    <Animated.View
+      pointerEvents={isInteractive ? 'auto' : 'none'}
       style={[
         styles.anchoredDock,
-        {
-          bottom: barLayout.bottomOffset,
-          height: barLayout.barHeight,
-        },
+        platformKey === 'ios'
+          ? [
+              {
+                bottom: -SESSION_KEYBOARD_BAR_HEIGHT,
+                height: SESSION_KEYBOARD_BAR_HEIGHT,
+              },
+              iosAnimatedDockStyle,
+            ]
+          : {
+              bottom: barLayout.bottomOffset,
+              height: barLayout.barHeight,
+            },
       ]}
     >
       <View
@@ -589,7 +648,7 @@ export function SessionKeyboardAccessory({
           </Text>
         </Pressable>
       </View>
-    </View>
+    </Animated.View>
   );
 }
 

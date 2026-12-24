@@ -1024,13 +1024,17 @@ export default function SessionDetailScreen() {
                                       styles.sideBadge,
                                       {
                                         backgroundColor:
-                                          theme.surface.cardSubtle,
+                                          s.side === 'right'
+                                            ? theme.sideBadges.bgRight
+                                            : theme.sideBadges.bgLeft,
+                                        borderColor: theme.sideBadges.border,
+                                        borderWidth: StyleSheet.hairlineWidth,
                                       },
                                     ]}
                                   >
                                     <MonoText
                                       variant="micro"
-                                      color={theme.text.secondary}
+                                      color={theme.sideBadges.text}
                                     >
                                       {sideLabel}
                                     </MonoText>

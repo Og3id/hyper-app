@@ -16,7 +16,9 @@ import Animated, {
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
+  withDelay,
   withRepeat,
+  withSequence,
   withTiming,
   type SharedValue,
 } from 'react-native-reanimated';
@@ -35,20 +37,28 @@ import {
   touchTargets,
   typography,
 } from '@/theme/tokens';
-import type { SessionExerciseItem } from '@/types/domain';
+import type { Exercise } from '@/types/domain';
 
 export const REORDER_ROW_HEIGHT = 64;
 const REORDER_ROW_GAP = 10;
 const REORDER_SLOT_HEIGHT = REORDER_ROW_HEIGHT + REORDER_ROW_GAP;
+const LONG_PRESS_ACTIVATE_MS = 200;
+const WIGGLE_ANGLE_DEG = 0.9;
+
+export interface ReorderableExerciseItem {
+  readonly id: string;
+  readonly exercise: Exercise;
+  readonly supersetGroupId: string | null;
+}
 
 export interface ReorderExercisesListProps {
-  readonly items: readonly SessionExerciseItem[];
+  readonly items: readonly ReorderableExerciseItem[];
   readonly bottomPadding: number;
   readonly onOrderChange: (orderedIds: readonly string[]) => void;
 }
 
 function buildInitialPositions(
-  items: readonly SessionExerciseItem[],
+  items: readonly ReorderableExerciseItem[],
 ): Record<string, number> {
   const map: Record<string, number> = {};
   for (let i = 0; i < items.length; i += 1) {
@@ -82,13 +92,12 @@ function triggerSwapHaptic(): void {
 }
 
 interface ReorderRowProps {
-  readonly item: SessionExerciseItem;
+  readonly item: ReorderableExerciseItem;
   readonly initialIndex: number;
   readonly itemCount: number;
   readonly supersetLabel: string | null;
   readonly positions: SharedValue<Record<string, number>>;
   readonly activeId: SharedValue<string | null>;
-  readonly jigglePhase: SharedValue<number>;
   readonly reducedMotion: boolean;
   readonly onDragStart: () => void;
   readonly onPositionsChanged: (nextPositions: Record<string, number>) => void;
@@ -102,7 +111,6 @@ function ReorderExerciseRow({
   supersetLabel,
   positions,
   activeId,
-  jigglePhase,
   reducedMotion,
   onDragStart,
   onPositionsChanged,
@@ -113,11 +121,54 @@ function ReorderExerciseRow({
 
   const translateY = useSharedValue(initialIndex * REORDER_SLOT_HEIGHT);
   const startTop = useSharedValue(initialIndex * REORDER_SLOT_HEIGHT);
+  const wiggleDeg = useSharedValue(0);
 
   useEffect(() => {
     const slot = positions.value[id] ?? initialIndex;
     translateY.value = slot * REORDER_SLOT_HEIGHT;
   }, [id, initialIndex, positions, translateY]);
+
+  useEffect(() => {
+    if (reducedMotion) {
+      cancelAnimation(wiggleDeg);
+      wiggleDeg.value = 0;
+      return;
+    }
+
+    const direction = initialIndex % 2 === 0 ? 1 : -1;
+    const startDelayMs = (initialIndex % 4) * 38;
+    const halfPeriodMs = 135 + (initialIndex % 3) * 14;
+
+    wiggleDeg.value = 0;
+    wiggleDeg.value = withDelay(
+      startDelayMs,
+      withSequence(
+        withTiming(WIGGLE_ANGLE_DEG * direction, {
+          duration: Math.round(halfPeriodMs * 0.5),
+          easing: Easing.out(Easing.sin),
+        }),
+        withRepeat(
+          withSequence(
+            withTiming(-WIGGLE_ANGLE_DEG * direction, {
+              duration: halfPeriodMs,
+              easing: Easing.inOut(Easing.sin),
+            }),
+            withTiming(WIGGLE_ANGLE_DEG * direction, {
+              duration: halfPeriodMs,
+              easing: Easing.inOut(Easing.sin),
+            }),
+          ),
+          -1,
+          false,
+        ),
+      ),
+    );
+
+    return () => {
+      cancelAnimation(wiggleDeg);
+      wiggleDeg.value = 0;
+    };
+  }, [initialIndex, reducedMotion, wiggleDeg]);
 
   useAnimatedReaction(
     () => positions.value[id],
@@ -219,9 +270,9 @@ function ReorderExerciseRow({
       handleDragFinalizeWorklet();
     });
 
-  // Short-press drag on the rest of the row (quick vertical swipe still scrolls long lists)
+  // Long-press drag (~200ms) anywhere on the card body (quick vertical swipe still scrolls long lists)
   const bodyPanGesture = Gesture.Pan()
-    .activateAfterLongPress(130)
+    .activateAfterLongPress(LONG_PRESS_ACTIVATE_MS)
     .shouldCancelWhenOutside(false)
     .onStart(() => {
       handleDragStartWorklet();
@@ -233,18 +284,15 @@ function ReorderExerciseRow({
       handleDragFinalizeWorklet();
     });
 
-  const jiggleDirection = initialIndex % 2 === 0 ? 1 : -1;
-  const jiggleAmplitude = initialIndex % 3 === 0 ? 0.72 : 0.56;
-  const activeBorderColor = theme.accent.positive;
+  const activeBorderColor = theme.brand.primary;
   const idleBorderColor = theme.surface.border;
+  const idleBorderWidth = theme.surface.borderWidth;
+  const activeShadowOpacity = theme.isDark ? 0.48 : 0.22;
 
   const animatedStyle = useAnimatedStyle(() => {
     const isActive = activeId.value === id;
-    const scale = withTiming(isActive ? 1.025 : 1, { duration: 140 });
-    const rotateDeg =
-      isActive || reducedMotion
-        ? 0
-        : jigglePhase.value * jiggleDirection * jiggleAmplitude;
+    const scale = withTiming(isActive ? 1.02 : 1, { duration: 140 });
+    const rotateDeg = isActive || reducedMotion ? 0 : wiggleDeg.value;
 
     return {
       transform: [
@@ -255,16 +303,16 @@ function ReorderExerciseRow({
       zIndex: isActive ? 100 : 1,
       elevation: isActive ? 12 : 0,
       borderColor: isActive ? activeBorderColor : idleBorderColor,
-      borderWidth: isActive ? 1.25 : 0.75,
-      shadowOpacity: isActive ? 0.42 : 0,
+      borderWidth: isActive ? 1.5 : idleBorderWidth,
+      shadowOpacity: isActive ? activeShadowOpacity : 0,
     };
   }, [
     id,
     reducedMotion,
-    jiggleDirection,
-    jiggleAmplitude,
     activeBorderColor,
     idleBorderColor,
+    idleBorderWidth,
+    activeShadowOpacity,
   ]);
 
   return (
@@ -347,37 +395,17 @@ export function ReorderExercisesList({
     buildInitialPositions(items),
   );
   const activeId = useSharedValue<string | null>(null);
-  const jigglePhase = useSharedValue(0);
 
-  const itemsKey = items.map((item) => item.id).join('|');
+  // Use sorted ID membership signature so live parent order updates never reset active drag state
+  const itemsMembershipKey = [...items.map((item) => item.id)]
+    .sort()
+    .join('|');
 
   useEffect(() => {
     const nextPositions = buildInitialPositions(items);
     positions.value = nextPositions;
     setLiveOrderedIds(items.map((item) => item.id));
-  }, [itemsKey]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => {
-    if (reducedMotion) {
-      cancelAnimation(jigglePhase);
-      jigglePhase.value = 0;
-      return;
-    }
-
-    jigglePhase.value = -1;
-    jigglePhase.value = withRepeat(
-      withTiming(1, {
-        duration: 145,
-        easing: Easing.inOut(Easing.sin),
-      }),
-      -1,
-      true,
-    );
-
-    return () => {
-      cancelAnimation(jigglePhase);
-    };
-  }, [reducedMotion, jigglePhase]);
+  }, [itemsMembershipKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const fallbackIds = items.map((item) => item.id);
 
@@ -429,8 +457,8 @@ export function ReorderExercisesList({
         ]}
       >
         <Text style={[typography.caption, { color: theme.text.secondary }]}>
-          Trascina dalla maniglia a sinistra o tieni premuta una riga per
-          riordinare. Separando due esercizi in superserie il collegamento verrà
+          Tieni premuto su un esercizio o trascina dalla maniglia a sinistra per
+          spostarlo. Separando due esercizi in superserie il collegamento verrà
           scollegato.
         </Text>
       </View>
@@ -457,7 +485,6 @@ export function ReorderExercisesList({
               supersetLabel={supersetBadges[item.id]?.label ?? null}
               positions={positions}
               activeId={activeId}
-              jigglePhase={jigglePhase}
               reducedMotion={reducedMotion}
               onDragStart={handleDragStart}
               onPositionsChanged={handlePositionsChanged}

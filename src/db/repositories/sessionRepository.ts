@@ -22,7 +22,11 @@ import {
   normalizeReorderedExercises,
   sanitizeSetsForExerciseReplacement,
 } from '@/domain/sessionReorder';
-import { calculateDropSetWeightKg } from '@/domain/sessionTools';
+import {
+  calculateDropSetWeightKg,
+  matchPreviousSetsForPrefill,
+  resolveInitialSessionSetPrefill,
+} from '@/domain/sessionTools';
 import { roundClean, type WeightUnit } from '@/domain/units';
 import { normalizeExerciseNotesForStorage } from '@/domain/validation';
 import {
@@ -938,9 +942,19 @@ export function startSessionFromRoutine(
         ],
       );
 
+      const previousSets = getPreviousReferenceForExercise(
+        exerciseMeta.id,
+        sessionId,
+      ).sets;
       const plannedSets = parseTargetSetsJson(exRow.target_sets_json, exRow.id);
       if (plannedSets.length === 0) {
         const initialSide: Side = exerciseMeta.isUnilateral ? 'left' : 'both';
+        const firstPrev = previousSets.find((p) => p.setType !== 'W') ?? previousSets[0];
+        const prefill = resolveInitialSessionSetPrefill({
+          trackingMode: exerciseMeta.trackingMode,
+          previousWeightKg: firstPrev?.weightKg,
+          previousReps: firstPrev?.reps,
+        });
         db.runSync(
           `INSERT INTO session_sets (
             id,
@@ -960,10 +974,14 @@ export function startSessionFromRoutine(
             is_pr_weight,
             is_pr_e1rm,
             is_pr_set_volume
-          ) VALUES (?, ?, NULL, 0, 'N', ?, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL, 0, 0, 0);`,
-          [generateUuidV4(), sessionExerciseId, initialSide],
+          ) VALUES (?, ?, NULL, 0, 'N', ?, ?, NULL, NULL, NULL, NULL, NULL, 0, NULL, 0, 0, 0);`,
+          [generateUuidV4(), sessionExerciseId, initialSide, prefill.weightKg],
         );
       } else {
+        const matchedPrevious = matchPreviousSetsForPrefill(
+          plannedSets,
+          previousSets,
+        );
         const setIdMap = new Map<string, string>();
         plannedSets.forEach((planned, setOrder) => {
           const newSetId = generateUuidV4();
@@ -971,6 +989,14 @@ export function startSessionFromRoutine(
           const mappedParentId = planned.parentSetId
             ? (setIdMap.get(planned.parentSetId) ?? null)
             : null;
+          const prevMatch = matchedPrevious[setOrder];
+          const prefill = resolveInitialSessionSetPrefill({
+            trackingMode: exerciseMeta.trackingMode,
+            previousWeightKg: prevMatch?.weightKg,
+            plannedWeightKg: planned.weightKg,
+            previousReps: prevMatch?.reps,
+            plannedReps: planned.reps,
+          });
 
           db.runSync(
             `INSERT INTO session_sets (
@@ -991,7 +1017,7 @@ export function startSessionFromRoutine(
               is_pr_weight,
               is_pr_e1rm,
               is_pr_set_volume
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 0, NULL, 0, 0, 0);`,
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, NULL, 0, NULL, 0, 0, 0);`,
             [
               newSetId,
               sessionExerciseId,
@@ -999,8 +1025,7 @@ export function startSessionFromRoutine(
               setOrder,
               planned.setType,
               planned.side,
-              planned.weightKg,
-              planned.reps,
+              prefill.weightKg,
               planned.rir,
               planned.durationSec,
               planned.distanceM,
@@ -1229,6 +1254,11 @@ export function startSessionFromPastSession(
           const mappedParentId = pastSet.parent_set_id
             ? (setIdMap.get(pastSet.parent_set_id) ?? null)
             : null;
+          const prefill = resolveInitialSessionSetPrefill({
+            trackingMode: exerciseMeta.trackingMode,
+            previousWeightKg: pastSet.weight_kg,
+            previousReps: pastSet.reps,
+          });
 
           db.runSync(
             `INSERT INTO session_sets (
@@ -1249,7 +1279,7 @@ export function startSessionFromPastSession(
               is_pr_weight,
               is_pr_e1rm,
               is_pr_set_volume
-            ) VALUES (?, ?, ?, ?, ?, ?, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL, 0, 0, 0);`,
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, NULL, NULL, 0, NULL, 0, 0, 0);`,
             [
               newSetId,
               newSessionExerciseId,
@@ -1257,6 +1287,7 @@ export function startSessionFromPastSession(
               setOrder,
               pastSet.set_type,
               pastSet.side,
+              prefill.weightKg,
             ],
           );
         });
@@ -1325,6 +1356,18 @@ export function addExercisesToSession(
         ],
       );
 
+      const previousSets = getPreviousReferenceForExercise(
+        exerciseMeta.id,
+        sessionId,
+      ).sets;
+      const firstPrev =
+        previousSets.find((p) => p.setType !== 'W') ?? previousSets[0];
+      const prefill = resolveInitialSessionSetPrefill({
+        trackingMode: exerciseMeta.trackingMode,
+        previousWeightKg: firstPrev?.weightKg,
+        previousReps: firstPrev?.reps,
+      });
+
       const initialSide: Side = exerciseMeta.isUnilateral ? 'left' : 'both';
       const initialSetId = generateUuidV4();
       db.runSync(
@@ -1346,8 +1389,8 @@ export function addExercisesToSession(
           is_pr_weight,
           is_pr_e1rm,
           is_pr_set_volume
-        ) VALUES (?, ?, NULL, 0, 'N', ?, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL, 0, 0, 0);`,
-        [initialSetId, sessionExerciseId, initialSide],
+        ) VALUES (?, ?, NULL, 0, 'N', ?, ?, NULL, NULL, NULL, NULL, NULL, 0, NULL, 0, 0, 0);`,
+        [initialSetId, sessionExerciseId, initialSide, prefill.weightKg],
       );
 
       nextOrder += 1;

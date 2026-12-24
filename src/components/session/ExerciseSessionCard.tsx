@@ -834,7 +834,7 @@ function SetRowItem({
     setFieldInvalidDraft('weight', null);
     const valueChanged = validation.value !== setItem.weightKg;
     if (wasEdited || valueChanged) {
-      onCommitWeight(validation.value, validation.value !== null);
+      onCommitWeight(validation.value, true);
       weightDirtyRef.current = false;
     }
     return validation;
@@ -866,7 +866,7 @@ function SetRowItem({
     if (cleaned.trim().length === 0) {
       setFieldInvalidDraft('weight', null);
       if (setItem.weightKg !== null) {
-        onCommitWeight(null, false);
+        onCommitWeight(null, true);
       }
       weightDirtyRef.current = false;
       return;
@@ -880,7 +880,7 @@ function SetRowItem({
     const validation = evaluateWeightDraft(cleaned, false);
     if (validation.ok) {
       setFieldInvalidDraft('weight', null);
-      onCommitWeight(validation.value, validation.value !== null);
+      onCommitWeight(validation.value, true);
       weightDirtyRef.current = false;
     } else {
       setFieldInvalidDraft('weight', { text: cleaned, error: validation.error });
@@ -1410,23 +1410,16 @@ function SetRowItem({
                         {
                           backgroundColor:
                             setItem.side === 'right'
-                              ? theme.accent.restSoft
-                              : theme.surface.cardSubtle,
-                          borderColor:
-                            setItem.side === 'right'
-                              ? theme.accent.rest
-                              : theme.surface.border,
+                              ? theme.sideBadges.bgRight
+                              : theme.sideBadges.bgLeft,
+                          borderColor: theme.sideBadges.border,
                           opacity: pressed ? 0.72 : 1,
                         },
                       ]}
                     >
                       <MonoText
                         variant="micro"
-                        color={
-                          setItem.side === 'right'
-                            ? theme.accent.rest
-                            : theme.text.secondary
-                        }
+                        color={theme.sideBadges.text}
                         style={styles.compactSideText}
                       >
                         {getSideBadgeLabel(setItem.side)}

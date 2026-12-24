@@ -5,6 +5,7 @@ import {
   getCompatibleTrackingModes,
   isTrackingEquipmentCompatible,
   parseNumericInput,
+  propagateWeightToFollowingSets,
   sanitizeDecimalInput,
   sanitizeIntegerInput,
   sanitizeNumericText,
@@ -290,6 +291,96 @@ describe('selectWeightCascadeTargetSetIds', () => {
 
   it('restituisce lista vuota per serie inesistente', () => {
     expect(selectWeightCascadeTargetSetIds(sampleSets, 'missing')).toEqual([]);
+  });
+});
+
+describe('propagateWeightToFollowingSets (R20B — inserimento e cancellamento kg)', () => {
+  it('sessione attiva: propaga sia inserimento sia cancellamento (null) verso il basso rispettando serie completate, W, D e personalizzate', () => {
+    const activeSets = [
+      { id: 'w1', setOrder: 0, setType: 'W' as const, weightKg: 40, isCompleted: false },
+      { id: 's1', setOrder: 1, setType: 'N' as const, weightKg: 80, isCompleted: false },
+      { id: 's2', setOrder: 2, setType: 'N' as const, weightKg: 80, isCompleted: true },
+      { id: 's3', setOrder: 3, setType: 'N' as const, weightKg: 80, isCompleted: false },
+      { id: 'd1', setOrder: 4, setType: 'D' as const, weightKg: 60, isCompleted: false },
+      { id: 's4', setOrder: 5, setType: 'M' as const, weightKg: 80, isCompleted: false },
+      { id: 's5', setOrder: 6, setType: 'F' as const, weightKg: 95, isCompleted: false },
+    ];
+
+    // Inserimento 85 kg su s1 -> propaga a s3 e s4 (salta w1 sopra, s2 completata, d1 drop, s5 personalizzata)
+    const afterInsert = propagateWeightToFollowingSets(activeSets, 's1', 85, {
+      manuallyEditedSetIds: ['s5'],
+    });
+    expect(afterInsert.cascadedSetIds).toEqual(['s3', 's4']);
+    expect(afterInsert.sets.map((s) => [s.id, s.weightKg])).toEqual([
+      ['w1', 40],
+      ['s1', 85],
+      ['s2', 80],
+      ['s3', 85],
+      ['d1', 60],
+      ['s4', 85],
+      ['s5', 95],
+    ]);
+
+    // Cancellamento (null) su s1 -> svuota s1, s3 e s4 preservando s2 completata, d1 drop e s5 personalizzata
+    const afterClear = propagateWeightToFollowingSets(
+      afterInsert.sets,
+      's1',
+      null,
+      { manuallyEditedSetIds: ['s5'] },
+    );
+    expect(afterClear.cascadedSetIds).toEqual(['s3', 's4']);
+    expect(afterClear.sets.map((s) => [s.id, s.weightKg])).toEqual([
+      ['w1', 40],
+      ['s1', null],
+      ['s2', 80],
+      ['s3', null],
+      ['d1', 60],
+      ['s4', null],
+      ['s5', 95],
+    ]);
+  });
+
+  it('nuova seduta / editor scheda: propaga inserimento e cancellamento kg a tutte le serie di lavoro sottostanti senza lasciare valori orfani', () => {
+    const routineSets = [
+      { id: 'r1', setOrder: 0, setType: 'N' as const, weightKg: null, isCompleted: false },
+      { id: 'r2', setOrder: 1, setType: 'N' as const, weightKg: null, isCompleted: false },
+      { id: 'r3', setOrder: 2, setType: 'N' as const, weightKg: null, isCompleted: false },
+      { id: 'r4', setOrder: 3, setType: 'F' as const, weightKg: null, isCompleted: false },
+    ];
+
+    const inserted = propagateWeightToFollowingSets(routineSets, 'r1', 60);
+    expect(inserted.cascadedSetIds).toEqual(['r2', 'r3', 'r4']);
+    expect(inserted.sets.map((s) => s.weightKg)).toEqual([60, 60, 60, 60]);
+
+    // Modifica serie intermedia r2 -> aggiorna r2, r3, r4 lasciando intatta r1
+    const midEdited = propagateWeightToFollowingSets(inserted.sets, 'r2', 70);
+    expect(midEdited.sets.map((s) => s.weightKg)).toEqual([60, 70, 70, 70]);
+
+    // Cancellamento su r2 -> svuota r2, r3, r4 lasciando intatta r1
+    const midCleared = propagateWeightToFollowingSets(midEdited.sets, 'r2', null);
+    expect(midCleared.cascadedSetIds).toEqual(['r3', 'r4']);
+    expect(midCleared.sets.map((s) => s.weightKg)).toEqual([60, null, null, null]);
+
+    // Cancellamento su r1 -> svuota tutte le serie sottostanti
+    const allCleared = propagateWeightToFollowingSets(inserted.sets, 'r1', null);
+    expect(allCleared.cascadedSetIds).toEqual(['r2', 'r3', 'r4']);
+    expect(allCleared.sets.map((s) => s.weightKg)).toEqual([null, null, null, null]);
+  });
+
+  it('non muta l’array originale e gestisce serie sorgente inesistente o W/D', () => {
+    const sets = [
+      { id: 'w1', setOrder: 0, setType: 'W' as const, weightKg: 40, isCompleted: false },
+      { id: 'n1', setOrder: 1, setType: 'N' as const, weightKg: 80, isCompleted: false },
+    ];
+
+    const fromWarmup = propagateWeightToFollowingSets(sets, 'w1', null);
+    expect(fromWarmup.cascadedSetIds).toEqual([]);
+    expect(fromWarmup.sets.map((s) => s.weightKg)).toEqual([null, 80]);
+    expect(sets[0].weightKg).toBe(40); // immutabile
+
+    const missing = propagateWeightToFollowingSets(sets, 'unknown', 100);
+    expect(missing.cascadedSetIds).toEqual([]);
+    expect(missing.sets).toEqual(sets);
   });
 });
 

@@ -141,18 +141,17 @@ export function LiquidGlassTimerDock({
     timerSnapshot.isRunning &&
     !timerSnapshot.isWarning;
 
-  const dockTone: SemanticTone = isTimerFinalWindow
-    ? 'warning'
+  // Main session timer accent rule (R20B):
+  // When running, apply green (`theme.accent.positive`) EXCLUSIVELY to the time digits
+  // and the Pause button icon. Keep the container background, border, secondary labels,
+  // progress bar, and all other controls (-15s/+15s/skip) strictly neutral.
+  const timerTimeAndPauseColor = isTimerFinalWindow
+    ? theme.accent.warning
     : isTimerResting
-      ? 'rest'
-      : 'neutral';
+      ? theme.accent.positive
+      : theme.text.primary;
 
-  const dockAccentColor =
-    dockTone === 'warning'
-      ? theme.accent.warning
-      : dockTone === 'rest'
-        ? theme.accent.rest
-        : theme.text.primary;
+  const dockTone: SemanticTone = 'neutral';
 
   const useNativeGlass =
     Platform.OS === 'ios' && isLiquidGlassAvailable() && !reduceTransparency;
@@ -306,12 +305,7 @@ export function LiquidGlassTimerDock({
               style={[
                 typography.micro,
                 {
-                  color:
-                    dockTone === 'warning'
-                      ? theme.accent.warning
-                      : dockTone === 'rest'
-                        ? theme.accent.rest
-                        : theme.text.muted,
+                  color: theme.text.muted,
                 },
               ]}
             >
@@ -341,10 +335,9 @@ export function LiquidGlassTimerDock({
                 styles.progressFill,
                 {
                   width: `${clampedProgressPct}%`,
-                  backgroundColor:
-                    dockTone === 'neutral'
-                      ? theme.text.primary
-                      : dockAccentColor,
+                  backgroundColor: isTimerFinalWindow
+                    ? theme.accent.warning
+                    : theme.text.primary,
                 },
               ]}
             />
@@ -381,10 +374,13 @@ export function LiquidGlassTimerDock({
                     clock.timerStatus === 'running' ? 'pause.fill' : 'play.fill'
                   }
                   size={15}
-                  color={dockAccentColor}
+                  color={timerTimeAndPauseColor}
                   weight="bold"
                 />
-                <MonoText variant="displayTimer" color={dockAccentColor}>
+                <MonoText
+                  variant="displayTimer"
+                  color={timerTimeAndPauseColor}
+                >
                   {formatClockMs(displayTimerMs, true)}
                 </MonoText>
               </View>
@@ -447,12 +443,7 @@ export function LiquidGlassTimerDock({
     </View>
   );
 
-  const fallbackBorder =
-    dockTone === 'warning'
-      ? theme.accent.warning
-      : dockTone === 'rest'
-        ? theme.accent.rest
-        : theme.glass.border;
+  const fallbackBorder = theme.glass.border;
 
   if (useNativeGlass) {
     return (
@@ -483,13 +474,6 @@ export function LiquidGlassTimerDock({
     );
   }
 
-  const fallbackTintOverlay =
-    dockTone === 'warning'
-      ? theme.accent.warningSoft
-      : dockTone === 'rest'
-        ? theme.accent.restSoft
-        : undefined;
-
   return (
     <View
       style={[
@@ -503,15 +487,6 @@ export function LiquidGlassTimerDock({
         style,
       ]}
     >
-      {fallbackTintOverlay ? (
-        <View
-          pointerEvents="none"
-          style={[
-            StyleSheet.absoluteFill,
-            { backgroundColor: fallbackTintOverlay },
-          ]}
-        />
-      ) : null}
       {dockBody}
       <View
         pointerEvents="none"

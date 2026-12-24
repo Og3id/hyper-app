@@ -115,4 +115,12 @@ describe('Theme mathematical dimension parity (obsidian vs highContrast)', () =>
       expect(value).toBeGreaterThan(0);
     }
   });
+
+  it('keeps SX and DX side badges on the exact same text/border color with a distinct darker background for DX', () => {
+    for (const theme of [obsidianTheme, highContrastTheme]) {
+      expect(theme.sideBadges.text).toBe(theme.text.secondary);
+      expect(theme.sideBadges.border).toBe(theme.surface.border);
+      expect(theme.sideBadges.bgRight).not.toBe(theme.sideBadges.bgLeft);
+    }
+  });
 });

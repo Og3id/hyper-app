@@ -33,6 +33,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ExerciseSessionCard } from '@/components/session/ExerciseSessionCard';
 import { NoteTypeSheet } from '@/components/session/NoteTypeSheet';
+import { ReorderExercisesList } from '@/components/session/ReorderExercisesList';
 import {
   SessionKeyboardAccessory,
   type BlurFieldTarget,
@@ -64,10 +65,6 @@ import {
   applyFocusTransition,
   resolveSessionScrollBottomPadding,
 } from '@/domain/sessionKeyboard';
-import {
-  moveArrayItem,
-  normalizeReorderedExercises,
-} from '@/domain/sessionReorder';
 import {
   RIR_QUICK_OPTIONS,
   computeSupersetBadgeMap,
@@ -704,28 +701,6 @@ export default function ActiveSessionScreen() {
     setIsReorderMode(true);
   };
 
-  const handleMoveExerciseInline = (
-    exerciseId: string,
-    direction: 'up' | 'down',
-  ) => {
-    setReorderDraftIds((prev) => {
-      const base =
-        prev ?? (session ? session.exercises.map((ex) => ex.id) : []);
-      const fromIndex = base.indexOf(exerciseId);
-      if (fromIndex < 0) {
-        return base;
-      }
-      const toIndex = direction === 'up' ? fromIndex - 1 : fromIndex + 1;
-      if (toIndex < 0 || toIndex >= base.length) {
-        return base;
-      }
-      if (Platform.OS !== 'web') {
-        Haptics.selectionAsync().catch(() => {});
-      }
-      return moveArrayItem(base, fromIndex, toIndex);
-    });
-  };
-
   const handleFinishReorderMode = () => {
     triggerLightHaptic();
     if (reorderDraftIds && reorderDraftIds.length > 0) {
@@ -1091,47 +1066,10 @@ export default function ActiveSessionScreen() {
   const dockBottomInset = Math.max(insets.bottom, spacing.md);
   const scrollBottomPadding = dockBottomInset + 168;
 
-  const displayedExercises = (() => {
-    if (!session) {
-      return [];
-    }
-    if (!isReorderMode || !reorderDraftIds) {
-      return session.exercises;
-    }
-    const byId = new Map(session.exercises.map((ex) => [ex.id, ex]));
-    const ordered: (typeof session.exercises)[number][] = [];
-    const seen = new Set<string>();
-    for (const id of reorderDraftIds) {
-      const found = byId.get(id);
-      if (found && !seen.has(id)) {
-        seen.add(id);
-        ordered.push(found);
-      }
-    }
-    for (const ex of session.exercises) {
-      if (!seen.has(ex.id)) {
-        ordered.push(ex);
-      }
-    }
-    return ordered;
-  })();
-
-  const supersetBadges = (() => {
-    if (!session) {
-      return {};
-    }
-    if (isReorderMode && reorderDraftIds) {
-      const normalized = normalizeReorderedExercises(
-        session.exercises.map((ex) => ({
-          id: ex.id,
-          supersetGroupId: ex.supersetGroupId,
-        })),
-        reorderDraftIds,
-      );
-      return computeSupersetBadgeMap(normalized.entries);
-    }
-    return computeSupersetBadgeMap(session.exercises);
-  })();
+  const displayedExercises = session ? session.exercises : [];
+  const supersetBadges = session
+    ? computeSupersetBadgeMap(session.exercises)
+    : {};
   const totalExercises = session?.exercises.length ?? 0;
   const activeMesocycleWeekState = activeMesocycle
     ? resolveMesocycleWeekState(activeMesocycle)
@@ -1235,7 +1173,7 @@ export default function ActiveSessionScreen() {
                   numberOfLines={1}
                   style={[typography.micro, { color: theme.text.secondary }]}
                 >
-                  {totalExercises} ESERCIZI · USA LE FRECCE PER SPOSTARE
+                  {totalExercises} ESERCIZI · TIENI PREMUTO E TRASCINA
                 </Text>
               </View>
 
@@ -1337,26 +1275,30 @@ export default function ActiveSessionScreen() {
             </View>
           )}
 
-          {/* Inline Exercise List (stays mounted across normal & inline reorder modes) */}
-          <ScrollView
-            contentInsetAdjustmentBehavior="never"
-            automaticallyAdjustContentInsets={false}
-            contentContainerStyle={[
-              styles.scrollContent,
-              isReorderMode && styles.scrollContentReorder,
-              {
-                paddingBottom: isReorderMode
-                  ? Math.max(insets.bottom, spacing.xl) + spacing.lg
-                  : resolveSessionScrollBottomPadding({
-                      baseBottomPadding: scrollBottomPadding,
-                      keyboardVisible,
-                      keyboardHeight,
-                    }),
-              },
-            ]}
-            keyboardShouldPersistTaps="always"
-            showsVerticalScrollIndicator={false}
-          >
+          {/* Reorder Mode (Apple Wiggle + Long-Press Drag & Drop) vs Normal Exercise List */}
+          {isReorderMode ? (
+            <ReorderExercisesList
+              items={session.exercises}
+              bottomPadding={Math.max(insets.bottom, spacing.xl) + spacing.lg}
+              onOrderChange={setReorderDraftIds}
+            />
+          ) : (
+            <ScrollView
+              contentInsetAdjustmentBehavior="never"
+              automaticallyAdjustContentInsets={false}
+              contentContainerStyle={[
+                styles.scrollContent,
+                {
+                  paddingBottom: resolveSessionScrollBottomPadding({
+                    baseBottomPadding: scrollBottomPadding,
+                    keyboardVisible,
+                    keyboardHeight,
+                  }),
+                },
+              ]}
+              keyboardShouldPersistTaps="always"
+              showsVerticalScrollIndicator={false}
+            >
             {/* Compact Active Mesocycle Live Banner (visible only when a mesocycle is active) */}
             {!isReorderMode && activeMesocycle && activeMesocycleWeekState ? (
               <View
@@ -1615,13 +1557,6 @@ export default function ActiveSessionScreen() {
                         canLinkSuperset={totalExercises >= 2}
                         supersetBadge={badge}
                         progressionHint={progressionHint}
-                        isReorderMode={isReorderMode}
-                        reorderIndex={idx}
-                        reorderTotal={displayedExercises.length}
-                        onMoveUp={() => handleMoveExerciseInline(item.id, 'up')}
-                        onMoveDown={() =>
-                          handleMoveExerciseInline(item.id, 'down')
-                        }
                         globalWeightUnit={globalWeightUnit}
                         globalDistanceUnit={globalDistanceUnit}
                         userBodyWeightKg={userBodyWeightKg}
@@ -1741,7 +1676,8 @@ export default function ActiveSessionScreen() {
                 </Pressable>
               </View>
             ) : null}
-          </ScrollView>
+            </ScrollView>
+          )}
 
           {/* Discrete 3s Bottom Undo Toast for Swipe-to-Delete (animated downward exit) */}
           <UndoDeleteSetBanner
@@ -2247,9 +2183,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: layoutMetrics.screenPaddingHorizontal,
     paddingTop: spacing.md,
     gap: spacing.md,
-  },
-  scrollContentReorder: {
-    gap: spacing.sm,
   },
   mesocycleBanner: {
     borderRadius: radii.cardCompact,

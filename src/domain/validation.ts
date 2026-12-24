@@ -464,7 +464,7 @@ export function isIncompleteWeightDraft(raw: string): boolean {
 
 /**
  * Restituisce gli ID delle serie sottostanti dello stesso esercizio che devono
- * ricevere la copia automatica del carico inserito sulla serie sorgente:
+ * ricevere la copia (o cancellazione) automatica del carico inserito sulla serie sorgente:
  * - Propaga solo se la serie sorgente è una serie di lavoro (`N`, `M`, `F`).
  * - Se la serie sorgente è `W` o `D`, non propaga nulla.
  * - Include solo serie con `setOrder > source.setOrder`, non completate
@@ -499,6 +499,62 @@ export function selectWeightCascadeTargetSetIds<
         !(manualSet && manualSet.has(candidate.id)),
     )
     .map((candidate) => candidate.id);
+}
+
+export interface WeightPropagatableSet extends WeightCascadeCandidateSet {
+  readonly weightKg: number | null;
+}
+
+export interface PropagateWeightResult<T extends WeightPropagatableSet> {
+  readonly sets: T[];
+  readonly cascadedSetIds: string[];
+}
+
+/**
+ * Propaga in modo puro e immutabile una modifica del carico (`number` oppure `null`
+ * per cancellamento/svuotamento) dalla serie `sourceSetId` a tutte le serie sottostanti
+ * eleggibili (`> source.setOrder`, non completate, di tipo lavoro `N`/`M`/`F` e non
+ * personalizzate manualmente se `manuallyEditedSetIds` è passato).
+ *
+ * Funziona sia in sessione attiva (rispettando `isCompleted` e serie personalizzate)
+ * sia nella creazione/modifica di una nuova seduta o scheda (dove nessuna serie è completata).
+ */
+export function propagateWeightToFollowingSets<
+  T extends WeightPropagatableSet,
+>(
+  sets: readonly T[],
+  sourceSetId: string,
+  nextWeightKg: number | null,
+  options?: WeightCascadeOptions,
+): PropagateWeightResult<T> {
+  const sourceExists = sets.some((s) => s.id === sourceSetId);
+  if (!sourceExists) {
+    return {
+      sets: [...sets],
+      cascadedSetIds: [],
+    };
+  }
+
+  const normalizedWeight =
+    nextWeightKg !== null && Number.isFinite(nextWeightKg)
+      ? nextWeightKg
+      : null;
+
+  const cascadedSetIds = selectWeightCascadeTargetSetIds(
+    sets,
+    sourceSetId,
+    options,
+  );
+  const targetSetIdLookup = new Set<string>([sourceSetId, ...cascadedSetIds]);
+
+  const nextSets = sets.map((s) =>
+    targetSetIdLookup.has(s.id) ? { ...s, weightKg: normalizedWeight } : s,
+  );
+
+  return {
+    sets: nextSets,
+    cascadedSetIds,
+  };
 }
 
 // ---------------------------------------------------------------------------

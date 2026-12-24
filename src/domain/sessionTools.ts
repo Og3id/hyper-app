@@ -400,3 +400,103 @@ export function formatRestDurationCompact(restSec: number): string {
   const secs = safe % 60;
   return `${mins}:${String(secs).padStart(2, '0')}`;
 }
+
+export interface InitialSessionSetPrefillInput {
+  readonly trackingMode:
+    | 'strength'
+    | 'dumbbell'
+    | 'bodyweight'
+    | 'timed'
+    | 'cardio';
+  readonly previousWeightKg?: number | null;
+  readonly plannedWeightKg?: number | null;
+  /** Previous or planned reps are intentionally never prefilled as confirmed values. */
+  readonly previousReps?: number | null;
+  readonly plannedReps?: number | null;
+}
+
+export interface InitialSessionSetPrefillResult {
+  readonly weightKg: number | null;
+  readonly reps: null;
+  readonly repsDraftText: '';
+}
+
+/**
+ * Resolves initial prefilled values for a newly created session set:
+ * - Previous kg (or planned template kg fallback when no history exists) IS prefilled
+ *   so the user has the last load ready and editable.
+ * - Previous/planned reps are NEVER prefilled (`reps: null`, `repsDraftText: ''`):
+ *   the previous reps remain a grey placeholder only, ensuring the user always enters
+ *   the actual reps performed and preventing accidental completion/volume calculation.
+ */
+export function resolveInitialSessionSetPrefill(
+  params: InitialSessionSetPrefillInput,
+): InitialSessionSetPrefillResult {
+  const { trackingMode, previousWeightKg, plannedWeightKg } = params;
+
+  if (trackingMode === 'cardio') {
+    return { weightKg: null, reps: null, repsDraftText: '' };
+  }
+
+  const allowNegative =
+    trackingMode === 'bodyweight' || trackingMode === 'timed';
+
+  const pickValidWeight = (raw: number | null | undefined): number | null => {
+    if (typeof raw !== 'number' || !Number.isFinite(raw)) {
+      return null;
+    }
+    if (!allowNegative && raw < 0) {
+      return null;
+    }
+    return roundClean(raw, 2);
+  };
+
+  const resolvedWeight =
+    pickValidWeight(previousWeightKg) ?? pickValidWeight(plannedWeightKg);
+
+  return {
+    weightKg: resolvedWeight,
+    reps: null,
+    repsDraftText: '',
+  };
+}
+
+export interface PreviousSetMatchCandidate {
+  readonly setType: DomainSetType;
+  readonly weightKg: number | null;
+  readonly reps: number | null;
+}
+
+/**
+ * Matches planned/current sets against previous performance sets by bucket
+ * (`W` matched with `W`, working sets matched with working sets, child drop-sets skipped).
+ */
+export function matchPreviousSetsForPrefill<
+  TSet extends {
+    readonly setType: DomainSetType;
+    readonly parentSetId?: string | null;
+  },
+  TPrev extends PreviousSetMatchCandidate,
+>(
+  sets: readonly TSet[],
+  previousSets: readonly TPrev[],
+): (TPrev | undefined)[] {
+  const prevWarmups = previousSets.filter((p) => p.setType === 'W');
+  const prevWorking = previousSets.filter((p) => p.setType !== 'W');
+  let warmupIdx = 0;
+  let workingIdx = 0;
+
+  return sets.map((s) => {
+    if (s.parentSetId !== undefined && s.parentSetId !== null) {
+      return undefined;
+    }
+    if (s.setType === 'W') {
+      const match = prevWarmups[warmupIdx];
+      warmupIdx += 1;
+      return match;
+    }
+    const match = prevWorking[workingIdx];
+    workingIdx += 1;
+    return match;
+  });
+}

@@ -26,6 +26,7 @@ import {
   showNativeActionMenu,
   type ActionSheetOption,
 } from '@/components/routines/routineHelpers';
+import { ReorderExercisesList } from '@/components/session/ReorderExercisesList';
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import type { WheelPickerOption } from '@/components/ui/IOSWheelPicker';
 import { LiquidGlassButton } from '@/components/ui/LiquidGlassButton';
@@ -37,12 +38,17 @@ import {
 import { ScreenBackground } from '@/components/ui/ScreenBackground';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
 import { validateRoutineExercisesForSave } from '@/domain/routines';
+import { normalizeReorderedExercises } from '@/domain/sessionReorder';
 import {
   computeSupersetBadgeMap,
   formatRestDurationCompact,
   groupAdjacentSupersetExercises,
 } from '@/domain/sessionTools';
-import { LIMITS, validateRestSec } from '@/domain/validation';
+import {
+  LIMITS,
+  propagateWeightToFollowingSets,
+  validateRestSec,
+} from '@/domain/validation';
 import { useActiveSessionStore } from '@/store/activeSessionStore';
 import { useRoutineStore } from '@/store/routineStore';
 import { useSettingsStore } from '@/store/settingsStore';
@@ -146,6 +152,10 @@ export default function RoutineEditorScreen() {
     string | null
   >(null);
   const [folderOverlayVisible, setFolderOverlayVisible] = useState(false);
+  const [isReorderMode, setIsReorderMode] = useState(false);
+  const [reorderDraftIds, setReorderDraftIds] = useState<
+    readonly string[] | null
+  >(null);
 
   const closePartnerOverlay = () => {
     if (Platform.OS !== 'web') {
@@ -219,8 +229,72 @@ export default function RoutineEditorScreen() {
     );
   };
 
+  const handleEnterReorderMode = () => {
+    if (exercises.length < 2) {
+      return;
+    }
+    Keyboard.dismiss();
+    setRestPickerExerciseId(null);
+    setSupersetSourceExerciseId(null);
+    setReorderDraftIds(exercises.map((ex) => ex.id));
+    if (Platform.OS !== 'web') {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    }
+    setIsReorderMode(true);
+  };
+
+  const handleFinishReorderMode = () => {
+    if (Platform.OS !== 'web') {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    }
+    if (reorderDraftIds && reorderDraftIds.length > 0) {
+      const targetIds = reorderDraftIds;
+      updateEditorDraft((prev) => {
+        const normalized = normalizeReorderedExercises(
+          prev.exercises.map((ex) => ({
+            id: ex.id,
+            supersetGroupId: ex.supersetGroupId,
+          })),
+          targetIds,
+        );
+        const byId = new Map(prev.exercises.map((ex) => [ex.id, ex]));
+        const nextExercises: RoutineDraftExercise[] = [];
+        for (const entry of normalized.entries) {
+          const found = byId.get(entry.id);
+          if (found) {
+            nextExercises.push({
+              ...found,
+              supersetGroupId: entry.supersetGroupId,
+            });
+          }
+        }
+        const orderChanged =
+          nextExercises.length !== prev.exercises.length ||
+          nextExercises.some(
+            (ex, idx) =>
+              ex.id !== prev.exercises[idx]?.id ||
+              ex.supersetGroupId !== prev.exercises[idx]?.supersetGroupId,
+          );
+        if (!orderChanged) {
+          return prev;
+        }
+        return {
+          ...prev,
+          exercises: nextExercises,
+          isDirty: true,
+        };
+      });
+    }
+    setReorderDraftIds(null);
+    setIsReorderMode(false);
+  };
+
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (isReorderMode) {
+        handleFinishReorderMode();
+        return true;
+      }
       if (folderOverlayVisible) {
         setFolderOverlayVisible(false);
         return true;
@@ -520,6 +594,38 @@ export default function RoutineEditorScreen() {
     }));
   };
 
+  const handlePropagateSetWeight = (
+    draftId: string,
+    setId: string,
+    weightKg: number | null,
+  ) => {
+    updateEditorDraft((prev) => ({
+      ...prev,
+      exercises: prev.exercises.map((ex) => {
+        if (ex.id !== draftId) {
+          return ex;
+        }
+        const indexedSets = ex.targetSets.map((s, idx) => ({
+          ...s,
+          setOrder: idx,
+          isCompleted: false,
+        }));
+        const propagated = propagateWeightToFollowingSets(
+          indexedSets,
+          setId,
+          weightKg,
+        );
+        return {
+          ...ex,
+          targetSets: propagated.sets.map(
+            ({ setOrder: _order, isCompleted: _done, ...rest }) => rest,
+          ),
+        };
+      }),
+      isDirty: true,
+    }));
+  };
+
   const handleFieldErrorChange = (
     draftExerciseId: string,
     setId: string,
@@ -668,65 +774,123 @@ export default function RoutineEditorScreen() {
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        {/* Top Navigation Bar */}
-        <View
-          style={[
-            styles.headerBar,
-            {
-              paddingTop: insets.top + spacing.sm,
-              borderBottomColor: theme.surface.border,
-              borderBottomWidth: theme.surface.borderWidth,
-            },
-          ]}
-        >
-          <LiquidGlassButton
-            variant="circle"
-            size="md"
-            tone="neutral"
-            icon="xmark"
-            iconSize={16}
-            iconWeight="bold"
-            accessibilityLabel="Chiudi editor seduta"
-            onPress={handleRequestExit}
-          />
-
-          <View style={styles.headerTitleBlock}>
-            <Text style={[typography.micro, { color: theme.text.secondary }]}>
-              {editingId ? 'MODIFICA SEDUTA' : 'NUOVA SEDUTA'}
-            </Text>
-            <Text
-              numberOfLines={1}
-              style={[typography.h2, { color: theme.text.primary }]}
-            >
-              {name.trim() || 'Editor Seduta'}
-            </Text>
-          </View>
-
-          <Pressable
-            onPress={handleSave}
-            disabled={!isLoaded}
-            accessibilityRole="button"
-            accessibilityLabel="Salva seduta"
-            style={({ pressed }) => [
-              styles.saveButton,
+        {/* Top Navigation Bar (Normal vs Apple Reorder Mode) */}
+        {isReorderMode ? (
+          <View
+            style={[
+              styles.headerBar,
               {
-                backgroundColor: theme.button.primaryBg,
-                opacity: !isLoaded ? 0.4 : pressed ? 0.85 : 1,
+                paddingTop: insets.top + spacing.sm,
+                borderBottomColor: theme.surface.border,
+                borderBottomWidth: theme.surface.borderWidth,
               },
             ]}
           >
-            <Text
-              style={[
-                typography.caption,
-                styles.saveButtonLabel,
-                { color: theme.button.primaryText },
+            <View style={styles.reorderHeaderTitleBlock}>
+              <Text
+                numberOfLines={1}
+                style={[typography.h2, { color: theme.text.primary }]}
+              >
+                Riordina esercizi
+              </Text>
+              <Text
+                numberOfLines={1}
+                style={[typography.micro, { color: theme.text.secondary }]}
+              >
+                {exercises.length} ESERCIZI · TIENI PREMUTO E TRASCINA
+              </Text>
+            </View>
+
+            <Pressable
+              onPress={handleFinishReorderMode}
+              accessibilityRole="button"
+              accessibilityLabel="Fine riordino esercizi"
+              style={({ pressed }) => [
+                styles.saveButton,
+                {
+                  backgroundColor: theme.button.primaryBg,
+                  opacity: pressed ? 0.85 : 1,
+                },
               ]}
             >
-              Salva
-            </Text>
-          </Pressable>
-        </View>
+              <Text
+                style={[
+                  typography.caption,
+                  styles.saveButtonLabel,
+                  { color: theme.button.primaryText },
+                ]}
+              >
+                Fine riordino
+              </Text>
+            </Pressable>
+          </View>
+        ) : (
+          <View
+            style={[
+              styles.headerBar,
+              {
+                paddingTop: insets.top + spacing.sm,
+                borderBottomColor: theme.surface.border,
+                borderBottomWidth: theme.surface.borderWidth,
+              },
+            ]}
+          >
+            <LiquidGlassButton
+              variant="circle"
+              size="md"
+              tone="neutral"
+              icon="xmark"
+              iconSize={16}
+              iconWeight="bold"
+              accessibilityLabel="Chiudi editor seduta"
+              onPress={handleRequestExit}
+            />
 
+            <View style={styles.headerTitleBlock}>
+              <Text style={[typography.micro, { color: theme.text.secondary }]}>
+                {editingId ? 'MODIFICA SEDUTA' : 'NUOVA SEDUTA'}
+              </Text>
+              <Text
+                numberOfLines={1}
+                style={[typography.h2, { color: theme.text.primary }]}
+              >
+                {name.trim() || 'Editor Seduta'}
+              </Text>
+            </View>
+
+            <Pressable
+              onPress={handleSave}
+              disabled={!isLoaded}
+              accessibilityRole="button"
+              accessibilityLabel="Salva seduta"
+              style={({ pressed }) => [
+                styles.saveButton,
+                {
+                  backgroundColor: theme.button.primaryBg,
+                  opacity: !isLoaded ? 0.4 : pressed ? 0.85 : 1,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  typography.caption,
+                  styles.saveButtonLabel,
+                  { color: theme.button.primaryText },
+                ]}
+              >
+                Salva
+              </Text>
+            </Pressable>
+          </View>
+        )}
+
+        {isReorderMode ? (
+          <ReorderExercisesList
+            items={exercises}
+            bottomPadding={Math.max(insets.bottom, spacing.xl) + spacing.lg}
+            onOrderChange={setReorderDraftIds}
+          />
+        ) : (
         <ScrollView
           bounces={false}
           alwaysBounceVertical={false}
@@ -869,6 +1033,37 @@ export default function RoutineEditorScreen() {
               <Text style={[typography.micro, { color: theme.text.secondary }]}>
                 ESERCIZI IN SEDUTA ({exercises.length})
               </Text>
+              {exercises.length >= 2 ? (
+                <Pressable
+                  onPress={handleEnterReorderMode}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Riordina esercizi della seduta"
+                  style={({ pressed }) => [
+                    styles.reorderTriggerPill,
+                    {
+                      backgroundColor: theme.brand.soft,
+                      borderColor: theme.brand.border,
+                      opacity: pressed ? 0.72 : 1,
+                    },
+                  ]}
+                >
+                  <AppSymbol
+                    name="arrow.up.arrow.down"
+                    size={12}
+                    color={theme.brand.primary}
+                    weight="semibold"
+                  />
+                  <Text
+                    style={[
+                      typography.micro,
+                      { color: theme.brand.primary },
+                    ]}
+                  >
+                    Riordina
+                  </Text>
+                </Pressable>
+              ) : null}
             </View>
 
             {exercises.length === 0 ? (
@@ -925,6 +1120,7 @@ export default function RoutineEditorScreen() {
                         exerciseNumber={globalIndex + 1}
                         isFirst={globalIndex === 0}
                         isLast={globalIndex === exercises.length - 1}
+                        canReorder={exercises.length >= 2}
                         canLinkSuperset={exercises.length >= 2}
                         supersetBadge={supersetBadges[item.id]}
                         globalWeightUnit={globalWeightUnit}
@@ -934,6 +1130,7 @@ export default function RoutineEditorScreen() {
                         onOpenRestPicker={setRestPickerExerciseId}
                         onRequestLinkSuperset={setSupersetSourceExerciseId}
                         onUnlinkSuperset={handleUnlinkSuperset}
+                        onEnterReorderMode={handleEnterReorderMode}
                         onMoveUp={() => handleMoveExercise(item.id, 'up')}
                         onMoveDown={() => handleMoveExercise(item.id, 'down')}
                         onRemoveExercise={() => handleRemoveExercise(item.id)}
@@ -944,6 +1141,9 @@ export default function RoutineEditorScreen() {
                         onRemoveSet={(setId) => handleRemoveSet(item.id, setId)}
                         onUpdateSet={(setId, patch) =>
                           handleUpdateSet(item.id, setId, patch)
+                        }
+                        onPropagateSetWeight={(setId, weightKg) =>
+                          handlePropagateSetWeight(item.id, setId, weightKg)
                         }
                         onFieldErrorChange={(setId, field, error) =>
                           handleFieldErrorChange(item.id, setId, field, error)
@@ -1012,6 +1212,7 @@ export default function RoutineEditorScreen() {
             </Pressable>
           </View>
         </ScrollView>
+        )}
       </KeyboardAvoidingView>
 
       {/* Per-Exercise Rest Picker Drawer */}
@@ -1201,6 +1402,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 2,
   },
+  reorderHeaderTitleBlock: {
+    flex: 1,
+    gap: 2,
+  },
   saveButton: {
     minHeight: touchTargets.min,
     minWidth: 74,
@@ -1261,7 +1466,20 @@ const styles = StyleSheet.create({
     gap: spacing.sm + 2,
   },
   sectionHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     paddingHorizontal: 2,
+  },
+  reorderTriggerPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: radii.pill,
+    ...continuousCurve,
+    borderWidth: 0.75,
   },
   emptyExercisesBox: {
     alignItems: 'center',

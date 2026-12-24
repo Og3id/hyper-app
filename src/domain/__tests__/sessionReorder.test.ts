@@ -5,6 +5,7 @@ import {
   areTrackingModesCompatible,
   moveArrayItem,
   normalizeReorderedExercises,
+  reorderExercises,
   sanitizeSetsForExerciseReplacement,
 } from '../sessionReorder';
 
@@ -134,6 +135,29 @@ describe('sessionReorder domain logic', () => {
     expect(moveArrayItem(['a', 'b', 'c'], 0, 2)).toEqual(['b', 'c', 'a']);
     expect(moveArrayItem(['a', 'b', 'c'], 2, 0)).toEqual(['c', 'a', 'b']);
     expect(moveArrayItem(['a', 'b'], 1, 1)).toEqual(['a', 'b']);
+  });
+
+  it('reorders exercises immutably via reorderExercises and handles all index edge cases', () => {
+    const original = ['ex-1', 'ex-2', 'ex-3', 'ex-4'];
+
+    // Forward & backward moves
+    expect(reorderExercises(original, 0, 3)).toEqual(['ex-2', 'ex-3', 'ex-4', 'ex-1']);
+    expect(reorderExercises(original, 3, 1)).toEqual(['ex-1', 'ex-4', 'ex-2', 'ex-3']);
+    expect(reorderExercises(original, 1, 2)).toEqual(['ex-1', 'ex-3', 'ex-2', 'ex-4']);
+    // Immutability check
+    expect(original).toEqual(['ex-1', 'ex-2', 'ex-3', 'ex-4']);
+
+    // Edge cases: same index, empty, single element, negative, out-of-bounds, NaN, floats
+    expect(reorderExercises(original, 2, 2)).toEqual(original);
+    expect(reorderExercises([], 0, 1)).toEqual([]);
+    expect(reorderExercises(['only'], 0, 0)).toEqual(['only']);
+    expect(reorderExercises(original, -1, 2)).toEqual(original);
+    expect(reorderExercises(original, 1, -2)).toEqual(original);
+    expect(reorderExercises(original, 0, 4)).toEqual(original);
+    expect(reorderExercises(original, 99, 0)).toEqual(original);
+    expect(reorderExercises(original, Number.NaN, 1)).toEqual(original);
+    expect(reorderExercises(original, 0, Number.POSITIVE_INFINITY)).toEqual(original);
+    expect(reorderExercises(original, 0.5, 2)).toEqual(original);
   });
 });
 

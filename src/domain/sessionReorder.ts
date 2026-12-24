@@ -34,6 +34,8 @@ export function moveArrayItem<T>(
 ): T[] {
   if (
     items.length <= 1 ||
+    !Number.isInteger(fromIndex) ||
+    !Number.isInteger(toIndex) ||
     fromIndex === toIndex ||
     fromIndex < 0 ||
     fromIndex >= items.length ||
@@ -46,6 +48,19 @@ export function moveArrayItem<T>(
   const [moved] = next.splice(fromIndex, 1);
   next.splice(toIndex, 0, moved);
   return next;
+}
+
+/**
+ * Pure immutable exercise list reorder helper (`reorderExercises(list, fromIndex, toIndex)`).
+ * Safely handles edge cases (empty list, single item, out-of-bounds, non-integer, or identical indices)
+ * without ever mutating the input array.
+ */
+export function reorderExercises<T>(
+  list: readonly T[],
+  fromIndex: number,
+  toIndex: number,
+): T[] {
+  return moveArrayItem(list, fromIndex, toIndex);
 }
 
 /**

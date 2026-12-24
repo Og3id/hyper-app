@@ -80,7 +80,10 @@ import {
   computeRoutineDiff,
   type RoutineDiffResult,
 } from '@/domain/routineDiff';
-import { resolveDropClusterPendingState } from '@/domain/sessionTools';
+import {
+  resolveDropClusterPendingState,
+  resolveInitialSessionSetPrefill,
+} from '@/domain/sessionTools';
 import {
   resolveExerciseWeightUnit,
   roundClean,
@@ -96,7 +99,7 @@ import {
 } from '@/domain/volume';
 import {
   normalizeExerciseNotesForStorage,
-  selectWeightCascadeTargetSetIds,
+  propagateWeightToFollowingSets,
   validateDistanceM,
   validateDurationSec,
   validateIntensity,
@@ -1342,9 +1345,27 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
         nextSide = lastSet?.side === 'left' ? 'right' : 'left';
       }
 
+      const existingWorkingSets = exItem.sets.filter(
+        (s) => s.setType !== 'W' && s.parentSetId === null,
+      );
+      const prevWorkingSets = exItem.previousSets.filter(
+        (p) => p.setType !== 'W',
+      );
+      const matchedPrev = prevWorkingSets[existingWorkingSets.length];
+      const lastWorkingSet =
+        existingWorkingSets[existingWorkingSets.length - 1];
+      const prefill = resolveInitialSessionSetPrefill({
+        trackingMode: exItem.exercise.trackingMode,
+        previousWeightKg:
+          matchedPrev?.weightKg ?? lastWorkingSet?.weightKg ?? null,
+        previousReps: matchedPrev?.reps,
+      });
+
       const created = addSessionSet(current.id, sessionExerciseId, {
         setType: 'N',
         side: nextSide,
+        weightKg: prefill.weightKg,
+        reps: prefill.reps,
       });
 
       const nextSession: ActiveWorkoutSession = {
@@ -1684,17 +1705,21 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
 
       const shouldPropagateWeight =
         options?.propagateWeightDown === true &&
-        patch.weightKg !== undefined &&
-        patch.weightKg !== null;
+        patch.weightKg !== undefined;
       const cascadeWeightKg = shouldPropagateWeight ? patch.weightKg : undefined;
-      const cascadeTargetIds = shouldPropagateWeight
-        ? selectWeightCascadeTargetSetIds(
-            exItem.sets.map((s) => (s.id === setId ? finalSet : s)),
-            setId,
-            { manuallyEditedSetIds: Object.keys(nextManualMap) },
-          )
-        : [];
-      const cascadeTargetIdSet = new Set(cascadeTargetIds);
+      const baseSetsWithSource = exItem.sets.map((s) =>
+        s.id === setId ? finalSet : s,
+      );
+      const propagationResult =
+        shouldPropagateWeight && cascadeWeightKg !== undefined
+          ? propagateWeightToFollowingSets(
+              baseSetsWithSource,
+              setId,
+              cascadeWeightKg,
+              { manuallyEditedSetIds: Object.keys(nextManualMap) },
+            )
+          : { sets: baseSetsWithSource, cascadedSetIds: [] };
+      const cascadeTargetIds = propagationResult.cascadedSetIds;
       const extraSetUpdates =
         cascadeTargetIds.length > 0 && cascadeWeightKg !== undefined
           ? cascadeTargetIds.map((targetId) => ({
@@ -1711,18 +1736,7 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
           item.id === sessionExerciseId
             ? {
                 ...item,
-                sets: item.sets.map((s) => {
-                  if (s.id === setId) {
-                    return finalSet;
-                  }
-                  if (
-                    cascadeWeightKg !== undefined &&
-                    cascadeTargetIdSet.has(s.id)
-                  ) {
-                    return { ...s, weightKg: cascadeWeightKg };
-                  }
-                  return s;
-                }),
+                sets: propagationResult.sets,
               }
             : item,
         ),

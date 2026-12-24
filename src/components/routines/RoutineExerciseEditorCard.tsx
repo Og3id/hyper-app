@@ -37,6 +37,7 @@ import {
   type WeightUnit,
 } from '@/domain/units';
 import {
+  isIncompleteWeightDraft,
   sanitizeDecimalInput,
   sanitizeIntegerInput,
   selectWeightCascadeTargetSetIds,
@@ -76,6 +77,7 @@ export interface RoutineExerciseEditorCardProps {
   exerciseNumber?: number;
   isFirst: boolean;
   isLast: boolean;
+  canReorder?: boolean;
   canLinkSuperset: boolean;
   supersetBadge?: SupersetBadgeInfo;
   globalWeightUnit: WeightUnit;
@@ -85,6 +87,7 @@ export interface RoutineExerciseEditorCardProps {
   onOpenRestPicker: (draftExerciseId: string) => void;
   onRequestLinkSuperset: (draftExerciseId: string) => void;
   onUnlinkSuperset: (draftExerciseId: string) => void;
+  onEnterReorderMode?: () => void;
   onMoveUp: () => void;
   onMoveDown: () => void;
   onRemoveExercise: () => void;
@@ -92,6 +95,7 @@ export interface RoutineExerciseEditorCardProps {
   onAddSet: () => void;
   onRemoveSet: (setId: string) => void;
   onUpdateSet: (setId: string, patch: Partial<RoutineTargetSet>) => void;
+  onPropagateSetWeight?: (setId: string, weightKg: number | null) => void;
   onFieldErrorChange?: (
     setId: string,
     field: RoutineSetInputField,
@@ -194,6 +198,7 @@ export function RoutineExerciseEditorCard({
   exerciseNumber,
   isFirst,
   isLast,
+  canReorder = false,
   canLinkSuperset,
   supersetBadge,
   globalWeightUnit,
@@ -203,6 +208,7 @@ export function RoutineExerciseEditorCard({
   onOpenRestPicker,
   onRequestLinkSuperset,
   onUnlinkSuperset,
+  onEnterReorderMode,
   onMoveUp,
   onMoveDown,
   onRemoveExercise,
@@ -210,6 +216,7 @@ export function RoutineExerciseEditorCard({
   onAddSet,
   onRemoveSet,
   onUpdateSet,
+  onPropagateSetWeight,
   onFieldErrorChange,
 }: RoutineExerciseEditorCardProps) {
   const { theme } = useAppTheme();
@@ -318,6 +325,35 @@ export function RoutineExerciseEditorCard({
   const hasFieldError = (setId: string, field: SetInputField): boolean =>
     Boolean(fieldErrors[makeDraftKey(setId, field)]);
 
+  const commitAndPropagateWeight = (
+    setItem: RoutineTargetSet,
+    nextWeightKg: number | null,
+  ) => {
+    const cascadeTargetIds = selectWeightCascadeTargetSetIds(
+      item.targetSets.map((s, idx) => ({
+        id: s.id,
+        setOrder: idx,
+        setType: s.setType,
+        isCompleted: false,
+      })),
+      setItem.id,
+    );
+
+    if (onPropagateSetWeight) {
+      onPropagateSetWeight(setItem.id, nextWeightKg);
+    } else {
+      onUpdateSet(setItem.id, { weightKg: nextWeightKg });
+      for (const targetId of cascadeTargetIds) {
+        onUpdateSet(targetId, { weightKg: nextWeightKg });
+      }
+    }
+
+    for (const targetId of cascadeTargetIds) {
+      clearDraftKey(targetId, 'weight');
+      setFieldValidationError(targetId, 'weight', '', null);
+    }
+  };
+
   const handleWeightChange = (
     setItem: RoutineTargetSet,
     badgeLabel: string,
@@ -327,13 +363,24 @@ export function RoutineExerciseEditorCard({
     const key = makeDraftKey(setItem.id, 'weight');
     setDrafts((prev) => ({ ...prev, [key]: cleaned }));
 
+    if (cleaned.trim().length === 0) {
+      setFieldValidationError(setItem.id, 'weight', badgeLabel, null);
+      commitAndPropagateWeight(setItem, null);
+      return;
+    }
+
+    if (isIncompleteWeightDraft(cleaned)) {
+      setFieldValidationError(setItem.id, 'weight', badgeLabel, null);
+      return;
+    }
+
     const result = validateRoutineWeightDraft(cleaned, {
       trackingMode,
       weightUnit: unit,
       userBodyWeightKg,
     });
     if (result.ok) {
-      onUpdateSet(setItem.id, { weightKg: result.value });
+      commitAndPropagateWeight(setItem, result.value);
       setFieldValidationError(setItem.id, 'weight', badgeLabel, null);
     } else {
       setFieldValidationError(setItem.id, 'weight', badgeLabel, result.error);
@@ -348,38 +395,26 @@ export function RoutineExerciseEditorCard({
     const raw = drafts[key];
     const trimmed = raw.trim();
     if (trimmed.length === 0 || trimmed === '+' || trimmed === '-') {
-      onUpdateSet(setItem.id, { weightKg: null });
+      commitAndPropagateWeight(setItem, null);
       clearDraftKey(setItem.id, 'weight');
       setFieldValidationError(setItem.id, 'weight', badgeLabel, null);
       return;
     }
 
-    const result = validateRoutineWeightDraft(raw, {
+    const effectiveRaw =
+      trimmed.endsWith(',') || trimmed.endsWith('.')
+        ? trimmed.slice(0, -1)
+        : raw;
+
+    const result = validateRoutineWeightDraft(effectiveRaw, {
       trackingMode,
       weightUnit: unit,
       userBodyWeightKg,
     });
     if (result.ok) {
-      onUpdateSet(setItem.id, { weightKg: result.value });
+      commitAndPropagateWeight(setItem, result.value);
       clearDraftKey(setItem.id, 'weight');
       setFieldValidationError(setItem.id, 'weight', badgeLabel, null);
-
-      if (result.value !== null) {
-        const cascadeTargetIds = selectWeightCascadeTargetSetIds(
-          item.targetSets.map((s, idx) => ({
-            id: s.id,
-            setOrder: idx,
-            setType: s.setType,
-            isCompleted: false,
-          })),
-          setItem.id,
-        );
-        for (const targetId of cascadeTargetIds) {
-          onUpdateSet(targetId, { weightKg: result.value });
-          clearDraftKey(targetId, 'weight');
-          setFieldValidationError(targetId, 'weight', '', null);
-        }
-      }
     } else {
       setFieldValidationError(setItem.id, 'weight', badgeLabel, result.error);
     }
@@ -543,6 +578,13 @@ export function RoutineExerciseEditorCard({
       label: showNotesField ? 'Nascondi nota esercizio' : 'Aggiungi nota esercizio',
       onPress: () => setShowNotesField((prev) => !prev),
     });
+
+    if (canReorder && onEnterReorderMode) {
+      options.push({
+        label: 'Sposta / Riordina',
+        onPress: onEnterReorderMode,
+      });
+    }
 
     if (!isFirst) {
       options.push({
