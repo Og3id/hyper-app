@@ -1,0 +1,488 @@
+import {
+  validateBodyMeasurementInput,
+  type BodyMeasurement,
+  type BodyMeasurementDraftInput,
+} from '@/domain/bodyMeasurements';
+import { toLocalDateKey } from '@/domain/history';
+import { kgToLb, roundClean, type WeightUnit } from '@/domain/units';
+
+export type BodyWeightPeriod = '1m' | '3m' | '6m' | '1y' | 'all';
+
+export const BODY_WEIGHT_PERIOD_OPTIONS: readonly {
+  readonly value: BodyWeightPeriod;
+  readonly label: string;
+}[] = [
+  { value: '1m', label: '1M' },
+  { value: '3m', label: '3M' },
+  { value: '6m', label: '6M' },
+  { value: '1y', label: '1A' },
+  { value: 'all', label: 'Tutto' },
+] as const;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const PERIOD_WINDOW_DAYS: Readonly<
+  Record<Exclude<BodyWeightPeriod, 'all'>, number>
+> = {
+  '1m': 30,
+  '3m': 90,
+  '6m': 180,
+  '1y': 365,
+};
+
+export interface BodyWeightChartPoint {
+  readonly id: string;
+  readonly dateKey: string;
+  readonly dayNumber: number;
+  readonly recordedAtMs: number;
+  readonly sampleCount: number;
+  readonly windowDayCount: number;
+  readonly rawWeightKg: number;
+  readonly rolling7dKg: number;
+  readonly rawDisplay: number;
+  readonly rolling7dDisplay: number;
+}
+
+export interface BodyWeightChartSeries {
+  readonly period: BodyWeightPeriod;
+  readonly weightUnit: WeightUnit;
+  readonly points: readonly BodyWeightChartPoint[];
+  readonly totalWeightDaysCount: number;
+  readonly latestWeightKg: number | null;
+  readonly latestWeightDisplay: number | null;
+  readonly latestRecordedAtMs: number | null;
+  readonly currentRolling7dKg: number | null;
+  readonly currentRolling7dDisplay: number | null;
+  readonly periodDeltaKg: number | null;
+  readonly periodDeltaDisplay: number | null;
+  readonly periodRollingDeltaKg: number | null;
+  readonly periodRollingDeltaDisplay: number | null;
+}
+
+export type AdaptiveBodyMetricKey =
+  | 'bodyFatPct'
+  | 'waistCm'
+  | 'chestCm'
+  | 'shouldersCm'
+  | 'hipsCm'
+  | 'armCm'
+  | 'thighCm';
+
+export interface AdaptiveBodyMetricSummary {
+  readonly key: AdaptiveBodyMetricKey;
+  readonly label: string;
+  readonly unit: 'cm' | '%';
+  readonly latestValue: number;
+  readonly latestRecordedAtMs: number;
+  readonly previousValue: number | null;
+  readonly previousRecordedAtMs: number | null;
+  readonly delta: number | null;
+}
+
+interface AdaptiveMetricSpec {
+  readonly key: AdaptiveBodyMetricKey;
+  readonly label: string;
+  readonly unit: 'cm' | '%';
+  readonly extract: (item: BodyMeasurement) => number | null | undefined;
+}
+
+export const ADAPTIVE_BODY_METRIC_SPECS: readonly AdaptiveMetricSpec[] = [
+  {
+    key: 'bodyFatPct',
+    label: 'Massa Grassa',
+    unit: '%',
+    extract: (item) => item.bodyFatPct,
+  },
+  {
+    key: 'waistCm',
+    label: 'Vita',
+    unit: 'cm',
+    extract: (item) => item.waistCm,
+  },
+  {
+    key: 'chestCm',
+    label: 'Petto',
+    unit: 'cm',
+    extract: (item) => item.chestCm,
+  },
+  {
+    key: 'shouldersCm',
+    label: 'Spalle',
+    unit: 'cm',
+    extract: (item) => item.shouldersCm,
+  },
+  {
+    key: 'hipsCm',
+    label: 'Fianchi',
+    unit: 'cm',
+    extract: (item) => item.hipsCm,
+  },
+  {
+    key: 'armCm',
+    label: 'Braccio',
+    unit: 'cm',
+    extract: (item) => item.armCm,
+  },
+  {
+    key: 'thighCm',
+    label: 'Coscia',
+    unit: 'cm',
+    extract: (item) => item.thighCm,
+  },
+] as const;
+
+/**
+ * Converts a timestamp into a DST-safe integer local calendar day number.
+ * Two dates 6 calendar days apart always differ by exactly 6.
+ */
+export function toLocalCalendarDayNumber(timestampMs: number): number {
+  const date = new Date(timestampMs);
+  return Math.floor(
+    Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / DAY_MS,
+  );
+}
+
+/**
+ * Checks whether two timestamps fall on the same local calendar day.
+ */
+export function isSameLocalCalendarDay(aMs: number, bMs: number): boolean {
+  return toLocalCalendarDayNumber(aMs) === toLocalCalendarDayNumber(bMs);
+}
+
+/**
+ * Shifts a measurement timestamp by `deltaDays` local calendar days,
+ * clamping to `maxNowMs` so future dates cannot be selected.
+ */
+export function shiftMeasurementDateByDays(
+  currentMs: number,
+  deltaDays: number,
+  maxNowMs: number,
+): number {
+  const cur = new Date(currentMs);
+  const shifted = new Date(
+    cur.getFullYear(),
+    cur.getMonth(),
+    cur.getDate() + Math.trunc(deltaDays),
+    cur.getHours(),
+    cur.getMinutes(),
+    cur.getSeconds(),
+    0,
+  ).getTime();
+
+  return clampMeasurementDateToToday(shifted, maxNowMs);
+}
+
+/**
+ * Ensures a selected measurement timestamp never falls on a future local day
+ * beyond `maxNowMs`.
+ */
+export function clampMeasurementDateToToday(
+  candidateMs: number,
+  maxNowMs: number,
+): number {
+  if (!Number.isFinite(candidateMs) || candidateMs <= 0) {
+    return maxNowMs;
+  }
+  const candidateDay = toLocalCalendarDayNumber(candidateMs);
+  const maxDay = toLocalCalendarDayNumber(maxNowMs);
+  if (candidateDay > maxDay) {
+    return maxNowMs;
+  }
+  if (candidateDay === maxDay && candidateMs > maxNowMs) {
+    return maxNowMs;
+  }
+  return candidateMs;
+}
+
+function convertWeightDisplay(weightKg: number, unit: WeightUnit): number {
+  return unit === 'lb' ? kgToLb(weightKg, 1) : roundClean(weightKg, 1);
+}
+
+interface DailyWeightAggregate {
+  readonly id: string;
+  readonly dateKey: string;
+  readonly dayNumber: number;
+  readonly recordedAtMs: number;
+  readonly sampleCount: number;
+  readonly avgWeightKg: number;
+}
+
+/**
+ * Builds the chronological daily body weight series with true 7-calendar-day
+ * rolling averages, period filtering (`1m | 3m | 6m | 1y | all`), and KPIs:
+ *
+ * - Multiple weigh-ins on the same local calendar day are deterministically
+ *   averaged into a single daily point so multi-weigh days do not skew the 7d mean.
+ * - For each daily point at calendar day `D`, the 7-day rolling average averages
+ *   every daily weigh-in falling inside the 7-calendar-day window `[D - 6, D]`,
+ *   naturally handling skipped days (e.g., 3–4 weigh-ins per week).
+ * - The 7-day moving average is computed on the full history BEFORE slicing to
+ *   the requested period so boundary points retain accurate trailing averages.
+ */
+export function computeBodyWeightChartSeries(params: {
+  readonly measurements: readonly BodyMeasurement[];
+  readonly period: BodyWeightPeriod;
+  readonly weightUnit: WeightUnit;
+  readonly nowMs?: number;
+}): BodyWeightChartSeries {
+  const { measurements, period, weightUnit } = params;
+  const nowMs =
+    params.nowMs !== undefined && Number.isFinite(params.nowMs)
+      ? params.nowMs
+      : Date.now();
+
+  const validWithWeight = measurements
+    .filter(
+      (item): item is BodyMeasurement & { readonly weightKg: number } =>
+        Number.isFinite(item.recordedAtMs) &&
+        item.weightKg !== null &&
+        Number.isFinite(item.weightKg) &&
+        item.weightKg > 0,
+    )
+    .sort((a, b) => {
+      if (a.recordedAtMs !== b.recordedAtMs) {
+        return a.recordedAtMs - b.recordedAtMs;
+      }
+      return a.createdAtMs - b.createdAtMs;
+    });
+
+  if (validWithWeight.length === 0) {
+    return {
+      period,
+      weightUnit,
+      points: [],
+      totalWeightDaysCount: 0,
+      latestWeightKg: null,
+      latestWeightDisplay: null,
+      latestRecordedAtMs: null,
+      currentRolling7dKg: null,
+      currentRolling7dDisplay: null,
+      periodDeltaKg: null,
+      periodDeltaDisplay: null,
+      periodRollingDeltaKg: null,
+      periodRollingDeltaDisplay: null,
+    };
+  }
+
+  // 1. Aggregate multiple weigh-ins on the same local calendar day deterministically (daily mean)
+  const dayBuckets = new Map<
+    number,
+    {
+      id: string;
+      dateKey: string;
+      dayNumber: number;
+      recordedAtMs: number;
+      sumKg: number;
+      count: number;
+    }
+  >();
+
+  for (const item of validWithWeight) {
+    const dayNumber = toLocalCalendarDayNumber(item.recordedAtMs);
+    const existing = dayBuckets.get(dayNumber);
+    if (!existing) {
+      dayBuckets.set(dayNumber, {
+        id: item.id,
+        dateKey: toLocalDateKey(item.recordedAtMs),
+        dayNumber,
+        recordedAtMs: item.recordedAtMs,
+        sumKg: item.weightKg,
+        count: 1,
+      });
+    } else {
+      existing.sumKg += item.weightKg;
+      existing.count += 1;
+      // Keep latest id/timestamp of that day as representative
+      if (item.recordedAtMs >= existing.recordedAtMs) {
+        existing.id = item.id;
+        existing.recordedAtMs = item.recordedAtMs;
+      }
+    }
+  }
+
+  const dailySeries: DailyWeightAggregate[] = Array.from(dayBuckets.values())
+    .sort((a, b) => a.dayNumber - b.dayNumber)
+    .map((bucket) => ({
+      id: bucket.id,
+      dateKey: bucket.dateKey,
+      dayNumber: bucket.dayNumber,
+      recordedAtMs: bucket.recordedAtMs,
+      sampleCount: bucket.count,
+      avgWeightKg: roundClean(bucket.sumKg / bucket.count, 2),
+    }));
+
+  // 2. Compute true 7-calendar-day rolling average [D - 6, D] on full history
+  const enrichedAll: BodyWeightChartPoint[] = [];
+  let windowStartIdx = 0;
+  let windowSumKg = 0;
+
+  for (let i = 0; i < dailySeries.length; i += 1) {
+    const current = dailySeries[i];
+    windowSumKg += current.avgWeightKg;
+
+    const minDayInclusive = current.dayNumber - 6;
+    while (
+      windowStartIdx < i &&
+      dailySeries[windowStartIdx].dayNumber < minDayInclusive
+    ) {
+      windowSumKg -= dailySeries[windowStartIdx].avgWeightKg;
+      windowStartIdx += 1;
+    }
+
+    const windowDayCount = i - windowStartIdx + 1;
+    const rolling7dKg = roundClean(windowSumKg / windowDayCount, 2);
+
+    enrichedAll.push({
+      id: current.id,
+      dateKey: current.dateKey,
+      dayNumber: current.dayNumber,
+      recordedAtMs: current.recordedAtMs,
+      sampleCount: current.sampleCount,
+      windowDayCount,
+      rawWeightKg: current.avgWeightKg,
+      rolling7dKg,
+      rawDisplay: convertWeightDisplay(current.avgWeightKg, weightUnit),
+      rolling7dDisplay: convertWeightDisplay(rolling7dKg, weightUnit),
+    });
+  }
+
+  // 3. Slice to requested period relative to anchor day (nowMs)
+  const anchorDayNumber = toLocalCalendarDayNumber(nowMs);
+  const filteredPoints =
+    period === 'all'
+      ? enrichedAll
+      : enrichedAll.filter(
+          (pt) => pt.dayNumber >= anchorDayNumber - PERIOD_WINDOW_DAYS[period],
+        );
+
+  if (filteredPoints.length === 0) {
+    return {
+      period,
+      weightUnit,
+      points: [],
+      totalWeightDaysCount: enrichedAll.length,
+      latestWeightKg: null,
+      latestWeightDisplay: null,
+      latestRecordedAtMs: null,
+      currentRolling7dKg: null,
+      currentRolling7dDisplay: null,
+      periodDeltaKg: null,
+      periodDeltaDisplay: null,
+      periodRollingDeltaKg: null,
+      periodRollingDeltaDisplay: null,
+    };
+  }
+
+  const firstPoint = filteredPoints[0];
+  const lastPoint = filteredPoints[filteredPoints.length - 1];
+
+  const periodDeltaKg =
+    filteredPoints.length >= 2
+      ? roundClean(lastPoint.rawWeightKg - firstPoint.rawWeightKg, 2)
+      : null;
+  const periodDeltaDisplay =
+    periodDeltaKg !== null
+      ? convertWeightDisplay(periodDeltaKg, weightUnit)
+      : null;
+
+  const periodRollingDeltaKg =
+    filteredPoints.length >= 2
+      ? roundClean(lastPoint.rolling7dKg - firstPoint.rolling7dKg, 2)
+      : null;
+  const periodRollingDeltaDisplay =
+    periodRollingDeltaKg !== null
+      ? convertWeightDisplay(periodRollingDeltaKg, weightUnit)
+      : null;
+
+  return {
+    period,
+    weightUnit,
+    points: filteredPoints,
+    totalWeightDaysCount: enrichedAll.length,
+    latestWeightKg: lastPoint.rawWeightKg,
+    latestWeightDisplay: lastPoint.rawDisplay,
+    latestRecordedAtMs: lastPoint.recordedAtMs,
+    currentRolling7dKg: lastPoint.rolling7dKg,
+    currentRolling7dDisplay: lastPoint.rolling7dDisplay,
+    periodDeltaKg,
+    periodDeltaDisplay,
+    periodRollingDeltaKg,
+    periodRollingDeltaDisplay,
+  };
+}
+
+/**
+ * Returns ONLY body circumferences and body-fat % that have been actually
+ * recorded by the user, along with each metric's latest value and signed delta
+ * against the previous reading of that same district.
+ */
+export function computeAdaptiveBodyMetrics(
+  measurements: readonly BodyMeasurement[],
+): AdaptiveBodyMetricSummary[] {
+  const newestFirst = [...measurements]
+    .filter((item) => Number.isFinite(item.recordedAtMs))
+    .sort((a, b) => {
+      if (b.recordedAtMs !== a.recordedAtMs) {
+        return b.recordedAtMs - a.recordedAtMs;
+      }
+      return b.createdAtMs - a.createdAtMs;
+    });
+
+  if (newestFirst.length === 0) {
+    return [];
+  }
+
+  const summaries: AdaptiveBodyMetricSummary[] = [];
+
+  for (const spec of ADAPTIVE_BODY_METRIC_SPECS) {
+    let latestValue: number | null = null;
+    let latestRecordedAtMs: number | null = null;
+    let previousValue: number | null = null;
+    let previousRecordedAtMs: number | null = null;
+
+    for (const entry of newestFirst) {
+      const raw = spec.extract(entry);
+      if (raw === null || raw === undefined || !Number.isFinite(raw) || raw <= 0) {
+        continue;
+      }
+      const rounded = roundClean(raw, 1);
+      if (latestValue === null) {
+        latestValue = rounded;
+        latestRecordedAtMs = entry.recordedAtMs;
+      } else {
+        previousValue = rounded;
+        previousRecordedAtMs = entry.recordedAtMs;
+        break;
+      }
+    }
+
+    if (latestValue !== null && latestRecordedAtMs !== null) {
+      summaries.push({
+        key: spec.key,
+        label: spec.label,
+        unit: spec.unit,
+        latestValue,
+        latestRecordedAtMs,
+        previousValue,
+        previousRecordedAtMs,
+        delta:
+          previousValue !== null
+            ? roundClean(latestValue - previousValue, 1)
+            : null,
+      });
+    }
+  }
+
+  return summaries;
+}
+
+/**
+ * Returns true if the draft measurement form currently contains at least one
+ * valid numeric metric (weight, body fat %, or any circumference) and no
+ * invalid populated fields.
+ */
+export function hasValidBodyMeasurementDraft(
+  draft: BodyMeasurementDraftInput,
+): boolean {
+  return validateBodyMeasurementInput(draft).ok;
+}

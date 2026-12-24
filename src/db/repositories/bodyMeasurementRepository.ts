@@ -8,8 +8,11 @@ interface BodyMeasurementRow {
   id: string;
   recorded_at_ms: number;
   body_weight_kg: number | null;
+  body_fat_pct: number | null;
   chest_cm: number | null;
   waist_cm: number | null;
+  shoulders_cm: number | null;
+  hips_cm: number | null;
   arm_left_cm: number | null;
   arm_right_cm: number | null;
   thigh_left_cm: number | null;
@@ -29,77 +32,91 @@ function generateMeasurementId(nowMs: number): string {
   return `bm_${nowMs}_${randomSuffix}`;
 }
 
+function toPositiveFiniteOrNull(value: number | null | undefined): number | null {
+  if (value === null || value === undefined || !Number.isFinite(value) || value <= 0) {
+    return null;
+  }
+  return value;
+}
+
 function mapMeasurementRow(row: BodyMeasurementRow): BodyMeasurement | null {
-  if (
-    row.body_weight_kg === null ||
-    !Number.isFinite(row.body_weight_kg) ||
-    row.body_weight_kg <= 0
-  ) {
+  const weightKg = toPositiveFiniteOrNull(row.body_weight_kg);
+  const bodyFatPct = toPositiveFiniteOrNull(row.body_fat_pct);
+  const waistCm = toPositiveFiniteOrNull(row.waist_cm);
+  const chestCm = toPositiveFiniteOrNull(row.chest_cm);
+  const shouldersCm = toPositiveFiniteOrNull(row.shoulders_cm);
+  const hipsCm = toPositiveFiniteOrNull(row.hips_cm);
+  const armCm = toPositiveFiniteOrNull(
+    row.arm_cm ?? row.arm_right_cm ?? row.arm_left_cm,
+  );
+  const thighCm = toPositiveFiniteOrNull(
+    row.thigh_cm ?? row.thigh_right_cm ?? row.thigh_left_cm,
+  );
+
+  const hasAnyMetric =
+    weightKg !== null ||
+    bodyFatPct !== null ||
+    waistCm !== null ||
+    chestCm !== null ||
+    shouldersCm !== null ||
+    hipsCm !== null ||
+    armCm !== null ||
+    thighCm !== null;
+
+  if (!hasAnyMetric) {
     return null;
   }
 
   return {
     id: row.id,
     recordedAtMs: row.recorded_at_ms,
-    weightKg: row.body_weight_kg,
-    waistCm: row.waist_cm,
-    chestCm: row.chest_cm,
-    armCm: row.arm_cm ?? row.arm_right_cm ?? row.arm_left_cm ?? null,
-    thighCm: row.thigh_cm ?? row.thigh_right_cm ?? row.thigh_left_cm ?? null,
+    weightKg,
+    bodyFatPct,
+    waistCm,
+    chestCm,
+    shouldersCm,
+    hipsCm,
+    armCm,
+    thighCm,
     note: row.notes,
     createdAtMs: row.created_at_ms ?? row.recorded_at_ms,
   };
 }
 
 /**
- * Lists body measurements ordered newest-first.
+ * Lists body measurements ordered newest-first (including weightless
+ * circumference-only or body-fat-only measurements).
  */
 export function listMeasurements(limit?: number): BodyMeasurement[] {
   const db = getDatabase();
   const hasLimit =
     limit !== undefined && Number.isFinite(limit) && Math.floor(limit) > 0;
 
+  const baseSelect = `SELECT
+           id,
+           recorded_at_ms,
+           body_weight_kg,
+           body_fat_pct,
+           chest_cm,
+           waist_cm,
+           shoulders_cm,
+           hips_cm,
+           arm_left_cm,
+           arm_right_cm,
+           thigh_left_cm,
+           thigh_right_cm,
+           arm_cm,
+           thigh_cm,
+           notes,
+           created_at_ms
+         FROM body_measurements
+         ORDER BY recorded_at_ms DESC, COALESCE(created_at_ms, recorded_at_ms) DESC`;
+
   const rows = hasLimit
-    ? db.getAllSync<BodyMeasurementRow>(
-        `SELECT
-           id,
-           recorded_at_ms,
-           body_weight_kg,
-           chest_cm,
-           waist_cm,
-           arm_left_cm,
-           arm_right_cm,
-           thigh_left_cm,
-           thigh_right_cm,
-           arm_cm,
-           thigh_cm,
-           notes,
-           created_at_ms
-         FROM body_measurements
-         WHERE body_weight_kg IS NOT NULL AND body_weight_kg > 0
-         ORDER BY recorded_at_ms DESC, COALESCE(created_at_ms, recorded_at_ms) DESC
-         LIMIT ?;`,
-        [Math.min(500, Math.floor(limit))],
-      )
-    : db.getAllSync<BodyMeasurementRow>(
-        `SELECT
-           id,
-           recorded_at_ms,
-           body_weight_kg,
-           chest_cm,
-           waist_cm,
-           arm_left_cm,
-           arm_right_cm,
-           thigh_left_cm,
-           thigh_right_cm,
-           arm_cm,
-           thigh_cm,
-           notes,
-           created_at_ms
-         FROM body_measurements
-         WHERE body_weight_kg IS NOT NULL AND body_weight_kg > 0
-         ORDER BY recorded_at_ms DESC, COALESCE(created_at_ms, recorded_at_ms) DESC;`,
-      );
+    ? db.getAllSync<BodyMeasurementRow>(`${baseSelect} LIMIT ?;`, [
+        Math.min(1000, Math.floor(limit)),
+      ])
+    : db.getAllSync<BodyMeasurementRow>(`${baseSelect};`);
 
   const result: BodyMeasurement[] = [];
   for (const row of rows) {
@@ -132,18 +149,24 @@ export function saveMeasurement(
          id,
          recorded_at_ms,
          body_weight_kg,
+         body_fat_pct,
          chest_cm,
          waist_cm,
+         shoulders_cm,
+         hips_cm,
          arm_cm,
          thigh_cm,
          notes,
          created_at_ms
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET
          recorded_at_ms = excluded.recorded_at_ms,
          body_weight_kg = excluded.body_weight_kg,
+         body_fat_pct = excluded.body_fat_pct,
          chest_cm = excluded.chest_cm,
          waist_cm = excluded.waist_cm,
+         shoulders_cm = excluded.shoulders_cm,
+         hips_cm = excluded.hips_cm,
          arm_cm = excluded.arm_cm,
          thigh_cm = excluded.thigh_cm,
          notes = excluded.notes;`,
@@ -151,8 +174,11 @@ export function saveMeasurement(
         id,
         recordedAtMs,
         params.weightKg,
+        params.bodyFatPct,
         params.chestCm,
         params.waistCm,
+        params.shouldersCm,
+        params.hipsCm,
         params.armCm,
         params.thighCm,
         note,
@@ -165,8 +191,11 @@ export function saveMeasurement(
     id,
     recordedAtMs,
     weightKg: params.weightKg,
+    bodyFatPct: params.bodyFatPct,
     waistCm: params.waistCm,
     chestCm: params.chestCm,
+    shouldersCm: params.shouldersCm,
+    hipsCm: params.hipsCm,
     armCm: params.armCm,
     thighCm: params.thighCm,
     note,

@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   BodyMeasurementsCard,
   BodyMeasurementSheet,
+  type OpenAddMeasurementOptions,
 } from '@/components/profile/BodyMeasurementsCard';
 import {
   ExercisePrPickerSheet,
@@ -157,6 +158,10 @@ export default function ProfileScreen() {
 
   const [measurements, setMeasurements] = useState<BodyMeasurement[]>([]);
   const [measurementSheetOpen, setMeasurementSheetOpen] = useState(false);
+  const [editingMeasurement, setEditingMeasurement] =
+    useState<BodyMeasurement | null>(null);
+  const [expandCircumferencesOnOpen, setExpandCircumferencesOnOpen] =
+    useState(false);
 
   const pushLockRef = useRef(false);
   const selectedExerciseIdRef = useRef<string | null>(null);
@@ -234,7 +239,7 @@ export default function ProfileScreen() {
       }
       refreshAnalysisDatasets(nowMs);
       try {
-        setMeasurements(listMeasurements(30));
+        setMeasurements(listMeasurements());
       } catch {
         setMeasurements([]);
       }
@@ -259,15 +264,36 @@ export default function ProfileScreen() {
     }
   };
 
-  const handleSaveMeasurement = (input: ValidatedBodyMeasurementInput) => {
-    saveMeasurement(input);
-    setMeasurements(listMeasurements(30));
+  const handleOpenAddMeasurement = (options?: OpenAddMeasurementOptions) => {
+    setEditingMeasurement(null);
+    setExpandCircumferencesOnOpen(options?.expandCircumferences === true);
+    setMeasurementSheetOpen(true);
+  };
+
+  const handleOpenEditMeasurement = (measurement: BodyMeasurement) => {
+    setEditingMeasurement(measurement);
+    setExpandCircumferencesOnOpen(false);
+    setMeasurementSheetOpen(true);
+  };
+
+  const handleCloseMeasurementSheet = () => {
+    setMeasurementSheetOpen(false);
+    setEditingMeasurement(null);
+    setExpandCircumferencesOnOpen(false);
+  };
+
+  const handleSaveMeasurement = (
+    input: ValidatedBodyMeasurementInput,
+    existingId?: string,
+  ) => {
+    saveMeasurement(existingId ? { ...input, id: existingId } : input);
+    setMeasurements(listMeasurements());
     refreshAnalysisDatasets(Date.now());
   };
 
   const handleDeleteMeasurement = (id: string) => {
     deleteMeasurement(id);
-    setMeasurements(listMeasurements(30));
+    setMeasurements(listMeasurements());
     refreshAnalysisDatasets(Date.now());
   };
 
@@ -504,7 +530,9 @@ export default function ProfileScreen() {
               measurements={measurements}
               weightUnit={weightUnit}
               hapticsEnabled={hapticsEnabled}
-              onPressAdd={() => setMeasurementSheetOpen(true)}
+              referenceNowMs={referenceNowMs}
+              onPressAdd={handleOpenAddMeasurement}
+              onEditMeasurement={handleOpenEditMeasurement}
               onDeleteMeasurement={handleDeleteMeasurement}
             />
           </View>
@@ -524,7 +552,9 @@ export default function ProfileScreen() {
         visible={measurementSheetOpen}
         weightUnit={weightUnit}
         hapticsEnabled={hapticsEnabled}
-        onClose={() => setMeasurementSheetOpen(false)}
+        initialMeasurement={editingMeasurement}
+        initialCircumferencesExpanded={expandCircumferencesOnOpen}
+        onClose={handleCloseMeasurementSheet}
         onSave={handleSaveMeasurement}
       />
     </ScreenBackground>

@@ -12,7 +12,7 @@ import {
   normalizeTrainingTypeKey,
 } from '@/types/domain';
 
-export const CURRENT_SCHEMA_VERSION = 5;
+export const CURRENT_SCHEMA_VERSION = 6;
 
 const SCHEMA_V1_SQL = `
 CREATE TABLE IF NOT EXISTS exercises (
@@ -537,6 +537,20 @@ export function migratePlatesByUnitV5(db: SQLiteDatabase): void {
   }
 }
 
+export function migrateBodyMeasurementsV6(db: SQLiteDatabase): void {
+  const columns = db.getAllSync<TableColumnInfoRow>(
+    'PRAGMA table_info(body_measurements);',
+  );
+  const existing = new Set(columns.map((col) => col.name));
+
+  if (!existing.has('body_fat_pct')) {
+    db.execSync('ALTER TABLE body_measurements ADD COLUMN body_fat_pct REAL;');
+  }
+  if (!existing.has('shoulders_cm')) {
+    db.execSync('ALTER TABLE body_measurements ADD COLUMN shoulders_cm REAL;');
+  }
+}
+
 export function runMigrations(db: SQLiteDatabase): void {
   const versionRow = db.getFirstSync<UserVersionRow>('PRAGMA user_version;');
   const currentVersion = versionRow?.user_version ?? 0;
@@ -565,6 +579,10 @@ export function runMigrations(db: SQLiteDatabase): void {
     if (currentVersion < 5) {
       migratePlatesByUnitV5(db);
       db.execSync('PRAGMA user_version = 5;');
+    }
+    if (currentVersion < 6) {
+      migrateBodyMeasurementsV6(db);
+      db.execSync('PRAGMA user_version = 6;');
     }
   });
 }

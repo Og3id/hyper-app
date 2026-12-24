@@ -21,6 +21,7 @@ export type ValidationResult<T> =
 
 export const LIMITS = {
   bodyWeightKg: { min: 25, max: 300 },
+  bodyFatPct: { min: 3, max: 60 },
   circumferenceCm: { min: 15, max: 200 },
   loadKg: { min: 0, max: 1000 },
   bodyweightAddedKg: { max: 300 },
@@ -153,6 +154,34 @@ export function validateBodyWeightKg(
     );
   }
   return succeed(kg);
+}
+
+/** Percentuale massa grassa (3–60 %). */
+export function validateBodyFatPct(
+  raw: NumericInput,
+  label = 'Massa grassa',
+): ValidationResult<number> {
+  return validateRange(raw, {
+    label,
+    ...LIMITS.bodyFatPct,
+    unit: '%',
+    integer: false,
+  });
+}
+
+/** Percentuale massa grassa opzionale (vuoto -> null, altrimenti 3–60 %). */
+export function validateOptionalBodyFatPct(
+  raw: NumericInput,
+  label = 'Massa grassa',
+): ValidationResult<number | null> {
+  if (isEmpty(raw)) {
+    return succeed(null);
+  }
+  const result = validateBodyFatPct(raw, label);
+  if (!result.ok) {
+    return result;
+  }
+  return succeed(roundTo(result.value, 1));
 }
 
 /** Circonferenza corporea in cm (15–200 cm). */

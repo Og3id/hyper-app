@@ -27,7 +27,11 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppSymbol } from '@/components/ui/AppSymbol';
-import { LineChart, type LineChartPoint } from '@/components/ui/LineChart';
+import {
+  LineChart,
+  type LineChartPoint,
+  type LineChartSecondaryPoint,
+} from '@/components/ui/LineChart';
 import { MonoText } from '@/components/ui/MonoText';
 import {
   DRAWER_DISMISS_DISTANCE_PT,
@@ -36,12 +40,20 @@ import {
 import { RootSheetPortal } from '@/components/ui/RootSheetPortal';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
 import {
-  computeBodyWeightSevenDayTrend,
   MAX_MEASUREMENT_NOTE_LENGTH,
   validateBodyMeasurementInput,
   type BodyMeasurement,
   type ValidatedBodyMeasurementInput,
 } from '@/domain/bodyMeasurements';
+import {
+  BODY_WEIGHT_PERIOD_OPTIONS,
+  computeAdaptiveBodyMetrics,
+  computeBodyWeightChartSeries,
+  hasValidBodyMeasurementDraft,
+  isSameLocalCalendarDay,
+  shiftMeasurementDateByDays,
+  type BodyWeightPeriod,
+} from '@/domain/bodyMetrics';
 import {
   formatWeight,
   kgToLb,
@@ -58,11 +70,17 @@ import {
   typography,
 } from '@/theme/tokens';
 
+export interface OpenAddMeasurementOptions {
+  readonly expandCircumferences?: boolean;
+}
+
 export interface BodyMeasurementsCardProps {
   readonly measurements: readonly BodyMeasurement[];
   readonly weightUnit: WeightUnit;
   readonly hapticsEnabled: boolean;
-  readonly onPressAdd: () => void;
+  readonly referenceNowMs?: number;
+  readonly onPressAdd: (options?: OpenAddMeasurementOptions) => void;
+  readonly onEditMeasurement: (measurement: BodyMeasurement) => void;
   readonly onDeleteMeasurement: (id: string) => void;
 }
 
@@ -70,9 +88,14 @@ export interface BodyMeasurementSheetProps {
   readonly visible: boolean;
   readonly weightUnit: WeightUnit;
   readonly hapticsEnabled: boolean;
+  readonly initialMeasurement?: BodyMeasurement | null;
+  readonly initialCircumferencesExpanded?: boolean;
   readonly extraBottomPadding?: number;
   readonly onClose: () => void;
-  readonly onSave: (value: ValidatedBodyMeasurementInput) => void;
+  readonly onSave: (
+    value: ValidatedBodyMeasurementInput,
+    existingId?: string,
+  ) => void;
 }
 
 const ITALIAN_MONTHS_SHORT = [
@@ -97,6 +120,13 @@ function triggerLightHaptic(enabled: boolean): void {
   Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
 }
 
+function triggerSelectionHaptic(enabled: boolean): void {
+  if (!enabled || Platform.OS === 'web') {
+    return;
+  }
+  Haptics.selectionAsync().catch(() => {});
+}
+
 function triggerNotificationHaptic(
   enabled: boolean,
   type: Haptics.NotificationFeedbackType,
@@ -107,11 +137,66 @@ function triggerNotificationHaptic(
   Haptics.notificationAsync(type).catch(() => {});
 }
 
-function formatItalianShortDate(timestampMs: number): string {
+function formatItalianNumber(value: number, decimals = 1): string {
+  const rounded = roundClean(value, decimals);
+  return String(rounded).replace('.', ',');
+}
+
+function formatItalianWeight(weightKg: number, unit: WeightUnit): string {
+  const converted =
+    unit === 'lb' ? kgToLb(weightKg, 1) : roundClean(weightKg, 1);
+  return `${String(converted).replace('.', ',')} ${unit}`;
+}
+
+function formatSignedWeightDelta(deltaKg: number, unit: WeightUnit): string {
+  const converted =
+    unit === 'lb' ? kgToLb(deltaKg, 1) : roundClean(deltaKg, 1);
+  if (converted === 0) {
+    return `0 ${unit}`;
+  }
+  const sign = converted > 0 ? '+' : '';
+  return `${sign}${String(converted).replace('.', ',')} ${unit}`;
+}
+
+function formatSignedMetricDelta(delta: number, unit: 'cm' | '%'): string {
+  const rounded = roundClean(delta, 1);
+  if (rounded === 0) {
+    return unit === '%' ? '0%' : '0 cm';
+  }
+  const sign = rounded > 0 ? '+' : '';
+  const formatted = `${sign}${String(rounded).replace('.', ',')}`;
+  return unit === '%' ? `${formatted}%` : `${formatted} cm`;
+}
+
+function formatItalianShortDate(
+  timestampMs: number,
+  referenceNowMs: number,
+): string {
   const date = new Date(timestampMs);
   const day = date.getDate();
   const month = ITALIAN_MONTHS_SHORT[date.getMonth()] ?? '';
+  const refYear = new Date(referenceNowMs).getFullYear();
+  if (date.getFullYear() !== refYear) {
+    return `${day} ${month} ${date.getFullYear()}`;
+  }
   return `${day} ${month}`;
+}
+
+function formatDatePickerLabel(timestampMs: number, nowMs: number): string {
+  const date = new Date(timestampMs);
+  const day = date.getDate();
+  const month = ITALIAN_MONTHS_SHORT[date.getMonth()] ?? '';
+  const year = date.getFullYear();
+  const formatted = `${day} ${month} ${year}`;
+
+  if (isSameLocalCalendarDay(timestampMs, nowMs)) {
+    return `Oggi · ${day} ${month}`;
+  }
+  const yesterdayMs = shiftMeasurementDateByDays(nowMs, -1, nowMs);
+  if (isSameLocalCalendarDay(timestampMs, yesterdayMs)) {
+    return `Ieri · ${day} ${month}`;
+  }
+  return formatted;
 }
 
 function formatNumericDayMonth(timestampMs: number): string {
@@ -121,107 +206,117 @@ function formatNumericDayMonth(timestampMs: number): string {
   return `${day}/${month}`;
 }
 
-function formatSignedWeightDelta(deltaKg: number, unit: WeightUnit): string {
-  const converted = unit === 'lb' ? kgToLb(deltaKg, 1) : roundClean(deltaKg, 1);
-  if (converted === 0) {
-    return 'Stabile';
-  }
-  const sign = converted > 0 ? '+' : '';
-  return `${sign}${String(converted)} ${unit}`;
-}
-
 function formatCircumferenceSummary(item: BodyMeasurement): string | null {
   const parts: string[] = [];
+  if (item.bodyFatPct !== null && item.bodyFatPct !== undefined) {
+    parts.push(`MG ${formatItalianNumber(item.bodyFatPct, 1)}%`);
+  }
   if (item.waistCm !== null) {
-    parts.push(`Vita ${roundClean(item.waistCm, 1)} cm`);
+    parts.push(`Vita ${formatItalianNumber(item.waistCm, 1)} cm`);
   }
   if (item.chestCm !== null) {
-    parts.push(`Petto ${roundClean(item.chestCm, 1)} cm`);
+    parts.push(`Petto ${formatItalianNumber(item.chestCm, 1)} cm`);
+  }
+  if (item.shouldersCm !== null && item.shouldersCm !== undefined) {
+    parts.push(`Spalle ${formatItalianNumber(item.shouldersCm, 1)} cm`);
+  }
+  if (item.hipsCm !== null && item.hipsCm !== undefined) {
+    parts.push(`Fianchi ${formatItalianNumber(item.hipsCm, 1)} cm`);
   }
   if (item.armCm !== null) {
-    parts.push(`Braccio ${roundClean(item.armCm, 1)} cm`);
+    parts.push(`Braccio ${formatItalianNumber(item.armCm, 1)} cm`);
   }
   if (item.thighCm !== null) {
-    parts.push(`Coscia ${roundClean(item.thighCm, 1)} cm`);
+    parts.push(`Coscia ${formatItalianNumber(item.thighCm, 1)} cm`);
   }
   return parts.length > 0 ? parts.join(' · ') : null;
+}
+
+function toEditableDecimalString(value: number | null | undefined): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) {
+    return '';
+  }
+  return String(roundClean(value, 1)).replace('.', ',');
+}
+
+function hasAnyOptionalMetrics(item: BodyMeasurement | null | undefined): boolean {
+  if (!item) {
+    return false;
+  }
+  return (
+    (item.bodyFatPct !== null && item.bodyFatPct !== undefined) ||
+    item.waistCm !== null ||
+    item.chestCm !== null ||
+    (item.shouldersCm !== null && item.shouldersCm !== undefined) ||
+    (item.hipsCm !== null && item.hipsCm !== undefined) ||
+    item.armCm !== null ||
+    item.thighCm !== null
+  );
 }
 
 export function BodyMeasurementsCard({
   measurements,
   weightUnit,
   hapticsEnabled,
+  referenceNowMs,
   onPressAdd,
+  onEditMeasurement,
   onDeleteMeasurement,
 }: BodyMeasurementsCardProps) {
   const { theme } = useAppTheme();
-  const [selectedMeasurementId, setSelectedMeasurementId] = useState<
-    string | null
-  >(null);
-  const trend = computeBodyWeightSevenDayTrend(measurements);
+  const [period, setPeriod] = useState<BodyWeightPeriod>('3m');
+  const [selectedPointId, setSelectedPointId] = useState<string | null>(null);
+  const [fallbackNowMs] = useState<number>(() => Date.now());
 
-  const chronologicalMeasurements = [...measurements]
-    .sort((a, b) => a.recordedAtMs - b.recordedAtMs)
-    .slice(-12);
+  const effectiveNowMs = referenceNowMs ?? fallbackNowMs;
+  const weightSeries = computeBodyWeightChartSeries({
+    measurements,
+    period,
+    weightUnit,
+    nowMs: effectiveNowMs,
+  });
 
-  const weightLinePoints: LineChartPoint[] = chronologicalMeasurements.map(
-    (item) => {
-      const displayValue =
-        weightUnit === 'lb'
-          ? kgToLb(item.weightKg, 1)
-          : roundClean(item.weightKg, 1);
-      const weightLabel = formatWeight(item.weightKg, weightUnit, 1);
-      const shortDate = formatNumericDayMonth(item.recordedAtMs);
-      return {
-        id: item.id,
-        value: displayValue,
-        xLabel: shortDate,
-        valueLabel: weightLabel,
-        accessibilityLabel: `${formatItalianShortDate(item.recordedAtMs)}: ${weightLabel}`,
-      };
-    },
+  const adaptiveMetrics = computeAdaptiveBodyMetrics(measurements);
+  const recentEntries = measurements.slice(0, 6);
+
+  // Primary series: 7-day calendar rolling average (Cobalt Blue curve)
+  const rollingLinePoints: LineChartPoint[] = weightSeries.points.map((pt) => {
+    const rollingLabel = `${formatItalianNumber(pt.rolling7dDisplay, 1)} ${weightUnit}`;
+    const rawLabel = `${formatItalianNumber(pt.rawDisplay, 1)} ${weightUnit}`;
+    return {
+      id: pt.id,
+      value: pt.rolling7dDisplay,
+      xLabel: formatNumericDayMonth(pt.recordedAtMs),
+      valueLabel: rawLabel,
+      accessibilityLabel: `${formatItalianShortDate(pt.recordedAtMs, effectiveNowMs)}: peso ${rawLabel}, media 7 giorni ${rollingLabel}`,
+    };
+  });
+
+  // Secondary series: discrete raw daily weigh-ins
+  const rawSecondaryPoints: LineChartSecondaryPoint[] = weightSeries.points.map(
+    (pt) => ({
+      id: pt.id,
+      value: pt.rawDisplay,
+      xLabel: formatNumericDayMonth(pt.recordedAtMs),
+    }),
   );
 
-  const activeWeightMeasurement =
-    (selectedMeasurementId
-      ? chronologicalMeasurements.find((m) => m.id === selectedMeasurementId)
+  const activePoint =
+    (selectedPointId
+      ? weightSeries.points.find((pt) => pt.id === selectedPointId)
       : undefined) ??
-    chronologicalMeasurements[chronologicalMeasurements.length - 1] ??
+    weightSeries.points[weightSeries.points.length - 1] ??
     null;
-
-  const circumferenceEntries: { label: string; valueCm: number }[] = [];
-  if (trend.latestCircumferences.waistCm !== null) {
-    circumferenceEntries.push({
-      label: 'VITA',
-      valueCm: trend.latestCircumferences.waistCm,
-    });
-  }
-  if (trend.latestCircumferences.chestCm !== null) {
-    circumferenceEntries.push({
-      label: 'PETTO',
-      valueCm: trend.latestCircumferences.chestCm,
-    });
-  }
-  if (trend.latestCircumferences.armCm !== null) {
-    circumferenceEntries.push({
-      label: 'BRACCIO',
-      valueCm: trend.latestCircumferences.armCm,
-    });
-  }
-  if (trend.latestCircumferences.thighCm !== null) {
-    circumferenceEntries.push({
-      label: 'COSCIA',
-      valueCm: trend.latestCircumferences.thighCm,
-    });
-  }
-
-  const recentEntries = measurements.slice(0, 5);
 
   const confirmDelete = (item: BodyMeasurement) => {
     triggerLightHaptic(hapticsEnabled);
+    const valueDesc =
+      item.weightKg !== null
+        ? formatWeight(item.weightKg, weightUnit, 1)
+        : formatCircumferenceSummary(item) ?? 'misurazione';
     Alert.alert(
       'Elimina misurazione',
-      `Vuoi eliminare la registrazione del ${formatItalianShortDate(item.recordedAtMs)} (${formatWeight(item.weightKg, weightUnit, 1)})?`,
+      `Vuoi eliminare la registrazione del ${formatItalianShortDate(item.recordedAtMs, effectiveNowMs)} (${valueDesc})?`,
       [
         { text: 'Annulla', style: 'cancel' },
         {
@@ -239,140 +334,287 @@ export function BodyMeasurementsCard({
     borderWidth: theme.surface.borderWidth,
   };
 
-  const deltaColor =
-    trend.deltaKg === null || trend.deltaKg === 0
+  const periodDeltaColor =
+    weightSeries.periodDeltaKg === null || weightSeries.periodDeltaKg === 0
       ? theme.text.secondary
-      : trend.deltaKg > 0
-        ? theme.accent.pr
-        : theme.accent.positive;
+      : weightSeries.periodDeltaKg < 0
+        ? theme.accent.positive
+        : theme.accent.warning;
 
   return (
-    <SurfaceCard>
-      <View style={styles.headerRow}>
-        <View style={styles.headerTextBlock}>
-          <Text style={[typography.micro, { color: theme.text.secondary }]}>
-            COMPOSIZIONE CORPOREA
-          </Text>
-          <Text style={[typography.h2, { color: theme.text.primary }]}>
-            Misurazioni Corporee
-          </Text>
-        </View>
-
-        <Pressable
-          onPress={() => {
-            triggerLightHaptic(hapticsEnabled);
-            onPressAdd();
-          }}
-          accessibilityRole="button"
-          accessibilityLabel="Registra nuova misurazione corporea"
-          style={({ pressed }) => [
-            styles.addButton,
-            {
-              backgroundColor: theme.button.primaryBg,
-              opacity: pressed ? 0.82 : 1,
-            },
-          ]}
-        >
-          <AppSymbol
-            name="plus"
-            size={14}
-            color={theme.button.primaryText}
-            weight="bold"
-          />
-          <Text
-            style={[
-              typography.caption,
-              styles.addButtonLabel,
-              { color: theme.button.primaryText },
-            ]}
-          >
-            Registra
-          </Text>
-        </Pressable>
-      </View>
-
-      {measurements.length === 0 ? (
-        <View style={[styles.emptyBox, subtleBoxStyle]}>
-          <AppSymbol
-            name="scalemass"
-            size={24}
-            color={theme.text.muted}
-            weight="medium"
-          />
-          <Text
-            style={[
-              typography.body,
-              styles.emptyTitle,
-              { color: theme.text.primary },
-            ]}
-          >
-            Nessuna misurazione registrata
-          </Text>
-          <Text
-            style={[
-              typography.caption,
-              styles.emptySubtitle,
-              { color: theme.text.secondary },
-            ]}
-          >
-            Registra peso corporeo e circonferenze per monitorare la media
-            mobile a 7 giorni.
-          </Text>
-        </View>
-      ) : (
-        <View style={styles.contentStack}>
-          {/* KPI Peso attuale + Media mobile 7 giorni */}
-          <View style={styles.kpiGrid}>
-            <View style={[styles.kpiCell, subtleBoxStyle]}>
-              <Text style={[typography.micro, { color: theme.text.secondary }]}>
-                ULTIMO PESO
-              </Text>
-              <MonoText
-                variant="h2"
-                color={theme.text.primary}
-                numberOfLines={1}
-                adjustsFontSizeToFit
-              >
-                {trend.latestWeightKg !== null
-                  ? formatWeight(trend.latestWeightKg, weightUnit, 1)
-                  : '—'}
-              </MonoText>
-              <Text style={[typography.caption, { color: theme.text.muted }]}>
-                {trend.latestRecordedAtMs !== null
-                  ? formatItalianShortDate(trend.latestRecordedAtMs)
-                  : '—'}
-              </Text>
-            </View>
-
-            <View style={[styles.kpiCell, subtleBoxStyle]}>
-              <Text style={[typography.micro, { color: theme.text.secondary }]}>
-                MEDIA 7 GIORNI
-              </Text>
-              <MonoText
-                variant="h2"
-                color={theme.text.primary}
-                numberOfLines={1}
-                adjustsFontSizeToFit
-              >
-                {trend.rolling7dAvgKg !== null
-                  ? formatWeight(trend.rolling7dAvgKg, weightUnit, 1)
-                  : '—'}
-              </MonoText>
-              <MonoText variant="micro" color={deltaColor} numberOfLines={1}>
-                {trend.deltaKg !== null
-                  ? `${formatSignedWeightDelta(trend.deltaKg, weightUnit)} vs 7g prec.`
-                  : `${trend.currentWindowCount} ${trend.currentWindowCount === 1 ? 'pesata' : 'pesate'} (7g)`}
-              </MonoText>
-            </View>
+    <View style={styles.cardsColumn}>
+      {/* 1. Card Andamento Peso & Media Mobile 7 Giorni */}
+      <SurfaceCard>
+        <View style={styles.headerRow}>
+          <View style={styles.headerTextBlock}>
+            <Text style={[typography.micro, { color: theme.text.secondary }]}>
+              COMPOSIZIONE CORPOREA
+            </Text>
+            <Text style={[typography.h2, { color: theme.text.primary }]}>
+              Peso Corporeo
+            </Text>
           </View>
 
-          {/* Grafico a linee andamento peso corporeo */}
-          <View style={styles.chartSection}>
-            <Text style={[typography.micro, { color: theme.text.secondary }]}>
-              ANDAMENTO PESO CORPOREO
+          <Pressable
+            onPress={() => {
+              triggerLightHaptic(hapticsEnabled);
+              onPressAdd({ expandCircumferences: false });
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Registra nuova misurazione corporea"
+            style={({ pressed }) => [
+              styles.addButton,
+              {
+                backgroundColor: theme.brand.primary,
+                opacity: pressed ? 0.82 : 1,
+              },
+            ]}
+          >
+            <AppSymbol
+              name="plus"
+              size={14}
+              color={theme.brand.onPrimary}
+              weight="bold"
+            />
+            <Text
+              style={[
+                typography.caption,
+                styles.addButtonLabel,
+                { color: theme.brand.onPrimary },
+              ]}
+            >
+              Registra
             </Text>
+          </Pressable>
+        </View>
+
+        {/* Selettore periodo 1M | 3M | 6M | 1A | Tutto */}
+        <View
+          accessibilityRole="tablist"
+          style={[styles.periodTrack, subtleBoxStyle]}
+        >
+          {BODY_WEIGHT_PERIOD_OPTIONS.map((option) => {
+            const selected = period === option.value;
+            return (
+              <Pressable
+                key={option.value}
+                onPress={() => {
+                  if (option.value === period) {
+                    return;
+                  }
+                  triggerSelectionHaptic(hapticsEnabled);
+                  setPeriod(option.value);
+                  setSelectedPointId(null);
+                }}
+                accessibilityRole="tab"
+                accessibilityState={{ selected }}
+                accessibilityLabel={`Periodo ${option.label}`}
+                style={({ pressed }) => [
+                  styles.periodPill,
+                  selected && { backgroundColor: theme.brand.primary },
+                  { opacity: pressed && !selected ? 0.72 : 1 },
+                ]}
+              >
+                <Text
+                  numberOfLines={1}
+                  style={[
+                    typography.micro,
+                    styles.periodLabel,
+                    {
+                      color: selected
+                        ? theme.brand.onPrimary
+                        : theme.text.secondary,
+                    },
+                  ]}
+                >
+                  {option.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        {weightSeries.totalWeightDaysCount === 0 ? (
+          <View style={[styles.emptyBox, subtleBoxStyle]}>
+            <AppSymbol
+              name="scalemass"
+              size={24}
+              color={theme.text.muted}
+              weight="medium"
+            />
+            <Text
+              style={[
+                typography.body,
+                styles.emptyTitle,
+                { color: theme.text.primary },
+              ]}
+            >
+              Nessuna pesata registrata
+            </Text>
+            <Text
+              style={[
+                typography.caption,
+                styles.emptySubtitle,
+                { color: theme.text.secondary },
+              ]}
+            >
+              Registra il peso corporeo per visualizzare le pesate giornaliere e
+              la curva media mobile a 7 giorni.
+            </Text>
+          </View>
+        ) : weightSeries.points.length === 0 ? (
+          <View style={[styles.emptyBox, subtleBoxStyle]}>
+            <AppSymbol
+              name="calendar"
+              size={22}
+              color={theme.text.muted}
+              weight="medium"
+            />
+            <Text
+              style={[
+                typography.body,
+                styles.emptyTitle,
+                { color: theme.text.primary },
+              ]}
+            >
+              Nessuna pesata in questo periodo
+            </Text>
+            <Text
+              style={[
+                typography.caption,
+                styles.emptySubtitle,
+                { color: theme.text.secondary },
+              ]}
+            >
+              Sono presenti rilevazioni in periodi precedenti.
+            </Text>
+            <Pressable
+              onPress={() => {
+                triggerSelectionHaptic(hapticsEnabled);
+                setPeriod('all');
+                setSelectedPointId(null);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Mostra tutto lo storico peso"
+              style={({ pressed }) => [
+                styles.inlineSecondaryPill,
+                {
+                  backgroundColor: theme.brand.soft,
+                  borderColor: theme.brand.border,
+                  borderWidth: theme.surface.borderWidth,
+                  opacity: pressed ? 0.72 : 1,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  typography.caption,
+                  styles.inlinePillLabel,
+                  { color: theme.brand.primary },
+                ]}
+              >
+                Mostra tutto
+              </Text>
+            </Pressable>
+          </View>
+        ) : (
+          <View style={styles.contentStack}>
+            {/* KPI compatti: Ultimo Peso | Media 7g | Variazione periodo */}
+            <View style={styles.kpiRow}>
+              <View style={[styles.kpiCell, subtleBoxStyle]}>
+                <Text
+                  numberOfLines={1}
+                  style={[typography.micro, { color: theme.text.secondary }]}
+                >
+                  ULTIMO PESO
+                </Text>
+                <MonoText
+                  variant="h2"
+                  color={theme.text.primary}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                >
+                  {weightSeries.latestWeightKg !== null
+                    ? formatItalianWeight(
+                        weightSeries.latestWeightKg,
+                        weightUnit,
+                      )
+                    : '—'}
+                </MonoText>
+                <Text
+                  numberOfLines={1}
+                  style={[typography.microSubtle, { color: theme.text.muted }]}
+                >
+                  {weightSeries.latestRecordedAtMs !== null
+                    ? formatItalianShortDate(
+                        weightSeries.latestRecordedAtMs,
+                        effectiveNowMs,
+                      )
+                    : '—'}
+                </Text>
+              </View>
+
+              <View style={[styles.kpiCell, subtleBoxStyle]}>
+                <Text
+                  numberOfLines={1}
+                  style={[typography.micro, { color: theme.text.secondary }]}
+                >
+                  MEDIA 7G
+                </Text>
+                <MonoText
+                  variant="h2"
+                  color={theme.brand.primary}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                >
+                  {weightSeries.currentRolling7dKg !== null
+                    ? formatItalianWeight(
+                        weightSeries.currentRolling7dKg,
+                        weightUnit,
+                      )
+                    : '—'}
+                </MonoText>
+                <Text
+                  numberOfLines={1}
+                  style={[typography.microSubtle, { color: theme.text.muted }]}
+                >
+                  finestra reale
+                </Text>
+              </View>
+
+              <View style={[styles.kpiCell, subtleBoxStyle]}>
+                <Text
+                  numberOfLines={1}
+                  style={[typography.micro, { color: theme.text.secondary }]}
+                >
+                  VARIAZIONE
+                </Text>
+                <MonoText
+                  variant="h2"
+                  color={periodDeltaColor}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                >
+                  {weightSeries.periodDeltaKg !== null
+                    ? formatSignedWeightDelta(
+                        weightSeries.periodDeltaKg,
+                        weightUnit,
+                      )
+                    : '—'}
+                </MonoText>
+                <Text
+                  numberOfLines={1}
+                  style={[typography.microSubtle, { color: theme.text.muted }]}
+                >
+                  {BODY_WEIGHT_PERIOD_OPTIONS.find((o) => o.value === period)
+                    ?.label ?? period}
+                </Text>
+              </View>
+            </View>
+
+            {/* Grafico Punti Reali + Curva Media Mobile 7 Giorni */}
             <View style={[styles.chartContainer, subtleBoxStyle]}>
-              {activeWeightMeasurement ? (
+              {activePoint ? (
                 <View style={styles.chartCaptionRow}>
                   <Text
                     numberOfLines={1}
@@ -382,158 +624,391 @@ export function BodyMeasurementsCard({
                     ]}
                   >
                     {formatItalianShortDate(
-                      activeWeightMeasurement.recordedAtMs,
+                      activePoint.recordedAtMs,
+                      effectiveNowMs,
                     )}
                   </Text>
-                  <MonoText variant="caption" color={theme.text.primary}>
-                    {formatWeight(
-                      activeWeightMeasurement.weightKg,
-                      weightUnit,
-                      1,
-                    )}
-                  </MonoText>
+                  <View style={styles.chartCaptionValues}>
+                    <MonoText variant="caption" color={theme.text.primary}>
+                      {`${formatItalianNumber(activePoint.rawDisplay, 1)} ${weightUnit}`}
+                    </MonoText>
+                    <MonoText variant="micro" color={theme.brand.primary}>
+                      {`7g ${formatItalianNumber(activePoint.rolling7dDisplay, 1)}`}
+                    </MonoText>
+                  </View>
                 </View>
               ) : null}
 
               <LineChart
-                points={weightLinePoints}
-                height={128}
+                points={rollingLinePoints}
+                secondaryPoints={
+                  weightSeries.points.length >= 2
+                    ? rawSecondaryPoints
+                    : undefined
+                }
+                secondaryLineColor={theme.text.muted}
+                secondaryDotColor={theme.text.secondary}
+                height={136}
                 lineColor={theme.brand.primary}
                 formatYLabel={(val) =>
-                  `${String(roundClean(val, 1))} ${weightUnit}`
+                  `${String(roundClean(val, 1)).replace('.', ',')}`
                 }
-                selectedPointId={activeWeightMeasurement?.id ?? null}
+                selectedPointId={activePoint?.id ?? null}
                 onSelectPoint={(pt) => {
                   triggerLightHaptic(hapticsEnabled);
-                  setSelectedMeasurementId(pt.id);
+                  setSelectedPointId(pt.id);
                 }}
               />
-            </View>
-          </View>
 
-          {/* Ultime circonferenze registrate (se presenti) */}
-          {circumferenceEntries.length > 0 ? (
-            <View style={styles.circumferencesSection}>
-              <Text
-                style={[typography.micro, { color: theme.text.secondary }]}
-              >
-                ULTIME CIRCONFERENZE
-              </Text>
-              <View style={styles.circumferenceGrid}>
-                {circumferenceEntries.map((item) => (
+              {/* Legenda minimale */}
+              <View style={styles.legendRow}>
+                <View style={styles.legendItem}>
                   <View
-                    key={item.label}
-                    style={[styles.circumferenceChip, subtleBoxStyle]}
-                  >
-                    <Text
-                      style={[
-                        typography.micro,
-                        { color: theme.text.secondary },
-                      ]}
-                    >
-                      {item.label}
-                    </Text>
-                    <MonoText variant="body" color={theme.text.primary}>
-                      {`${roundClean(item.valueCm, 1)} cm`}
-                    </MonoText>
-                  </View>
-                ))}
-              </View>
-            </View>
-          ) : null}
-
-          {/* Elenco compatto delle ultime voci */}
-          <View style={styles.recentSection}>
-            <Text style={[typography.micro, { color: theme.text.secondary }]}>
-              ULTIME REGISTRAZIONI
-            </Text>
-            <View style={[styles.recentList, subtleBoxStyle]}>
-              {recentEntries.map((item, idx) => {
-                const circSummary = formatCircumferenceSummary(item);
-                return (
-                  <View
-                    key={item.id}
                     style={[
-                      styles.recentRow,
-                      idx < recentEntries.length - 1 && {
-                        borderBottomWidth: theme.surface.borderWidth,
-                        borderBottomColor: theme.surface.border,
-                      },
+                      styles.legendLineSwatch,
+                      { backgroundColor: theme.brand.primary },
+                    ]}
+                  />
+                  <Text
+                    style={[
+                      typography.microSubtle,
+                      { color: theme.text.secondary },
                     ]}
                   >
-                    <View style={styles.recentRowText}>
-                      <View style={styles.recentRowTop}>
+                    Media mobile 7g
+                  </Text>
+                </View>
+
+                <View style={styles.legendItem}>
+                  <View
+                    style={[
+                      styles.legendDotSwatch,
+                      { backgroundColor: theme.text.secondary },
+                    ]}
+                  />
+                  <Text
+                    style={[
+                      typography.microSubtle,
+                      { color: theme.text.secondary },
+                    ]}
+                  >
+                    Pesate reali
+                  </Text>
+                </View>
+              </View>
+
+              {weightSeries.points.length === 1 ? (
+                <Text
+                  style={[
+                    typography.microSubtle,
+                    styles.singlePointHint,
+                    { color: theme.text.muted },
+                  ]}
+                >
+                  Aggiungi una seconda pesata in un altro giorno per tracciare
+                  la curva media mobile a 7 giorni.
+                </Text>
+              ) : null}
+            </View>
+          </View>
+        )}
+      </SurfaceCard>
+
+      {/* 2. Card Circonferenze Adattive */}
+      <SurfaceCard>
+        <View style={styles.sectionHeaderRow}>
+          <View style={styles.headerTextBlock}>
+            <Text style={[typography.micro, { color: theme.text.secondary }]}>
+              DISTRETTI TRACCIATI
+            </Text>
+            <Text style={[typography.h2, { color: theme.text.primary }]}>
+              Circonferenze & Massa Grassa
+            </Text>
+          </View>
+
+          <Pressable
+            onPress={() => {
+              triggerLightHaptic(hapticsEnabled);
+              onPressAdd({ expandCircumferences: true });
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Aggiungi circonferenze corporee"
+            style={({ pressed }) => [
+              styles.compactActionButton,
+              {
+                backgroundColor: theme.brand.soft,
+                borderColor: theme.brand.border,
+                borderWidth: theme.surface.borderWidth,
+                opacity: pressed ? 0.72 : 1,
+              },
+            ]}
+          >
+            <AppSymbol
+              name="plus"
+              size={13}
+              color={theme.brand.primary}
+              weight="bold"
+            />
+            <Text
+              style={[
+                typography.caption,
+                styles.inlinePillLabel,
+                { color: theme.brand.primary },
+              ]}
+            >
+              Aggiungi
+            </Text>
+          </Pressable>
+        </View>
+
+        {adaptiveMetrics.length === 0 ? (
+          <View style={[styles.emptyBoxCompact, subtleBoxStyle]}>
+            <View style={styles.emptyCompactText}>
+              <Text
+                style={[
+                  typography.body,
+                  styles.emptyTitleLeft,
+                  { color: theme.text.primary },
+                ]}
+              >
+                Nessuna circonferenza registrata
+              </Text>
+              <Text
+                style={[typography.caption, { color: theme.text.secondary }]}
+              >
+                Traccia vita, petto, braccia, cosce o % massa grassa per
+                confrontare le variazioni nel tempo.
+              </Text>
+            </View>
+            <Pressable
+              onPress={() => {
+                triggerLightHaptic(hapticsEnabled);
+                onPressAdd({ expandCircumferences: true });
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Aggiungi prima circonferenza"
+              style={({ pressed }) => [
+                styles.inlinePrimaryPill,
+                {
+                  backgroundColor: theme.brand.primary,
+                  opacity: pressed ? 0.82 : 1,
+                },
+              ]}
+            >
+              <AppSymbol
+                name="ruler"
+                size={14}
+                color={theme.brand.onPrimary}
+                weight="semibold"
+              />
+              <Text
+                style={[
+                  typography.caption,
+                  styles.addButtonLabel,
+                  { color: theme.brand.onPrimary },
+                ]}
+              >
+                Aggiungi circonferenze
+              </Text>
+            </Pressable>
+          </View>
+        ) : (
+          <View style={styles.circumferenceGrid}>
+            {adaptiveMetrics.map((metric) => {
+              const deltaColor =
+                metric.delta === null || metric.delta === 0
+                  ? theme.text.muted
+                  : metric.delta > 0
+                    ? theme.accent.positive
+                    : theme.accent.warning;
+
+              return (
+                <View
+                  key={metric.key}
+                  style={[styles.circumferenceChip, subtleBoxStyle]}
+                >
+                  <View style={styles.circumferenceChipTop}>
+                    <Text
+                      numberOfLines={1}
+                      style={[typography.micro, { color: theme.text.secondary }]}
+                    >
+                      {metric.label.toUpperCase()}
+                    </Text>
+                    <Text
+                      numberOfLines={1}
+                      style={[
+                        typography.microSubtle,
+                        { color: theme.text.muted },
+                      ]}
+                    >
+                      {formatItalianShortDate(
+                        metric.latestRecordedAtMs,
+                        effectiveNowMs,
+                      )}
+                    </Text>
+                  </View>
+
+                  <View style={styles.circumferenceChipBottom}>
+                    <MonoText variant="h2" color={theme.text.primary}>
+                      {metric.unit === '%'
+                        ? `${formatItalianNumber(metric.latestValue, 1)}%`
+                        : `${formatItalianNumber(metric.latestValue, 1)} cm`}
+                    </MonoText>
+
+                    {metric.delta !== null ? (
+                      <MonoText variant="micro" color={deltaColor}>
+                        {formatSignedMetricDelta(metric.delta, metric.unit)}
+                      </MonoText>
+                    ) : null}
+                  </View>
+                </View>
+              );
+            })}
+          </View>
+        )}
+      </SurfaceCard>
+
+      {/* 3. Storico Recente con Modifica & Eliminazione */}
+      {recentEntries.length > 0 ? (
+        <SurfaceCard>
+          <View style={styles.recentHeader}>
+            <Text style={[typography.micro, { color: theme.text.secondary }]}>
+              STORICO RECENTE
+            </Text>
+            <MonoText variant="micro" color={theme.text.muted}>
+              {`${measurements.length} ${measurements.length === 1 ? 'voce' : 'voci'}`}
+            </MonoText>
+          </View>
+
+          <View style={[styles.recentList, subtleBoxStyle]}>
+            {recentEntries.map((item, idx) => {
+              const circSummary = formatCircumferenceSummary(item);
+              const dateLabel = formatItalianShortDate(
+                item.recordedAtMs,
+                effectiveNowMs,
+              );
+              return (
+                <View
+                  key={item.id}
+                  style={[
+                    styles.recentRow,
+                    idx < recentEntries.length - 1 && {
+                      borderBottomWidth: theme.surface.borderWidth,
+                      borderBottomColor: theme.surface.border,
+                    },
+                  ]}
+                >
+                  <View style={styles.recentRowText}>
+                    <View style={styles.recentRowTop}>
+                      {item.weightKg !== null ? (
                         <MonoText variant="body" color={theme.text.primary}>
-                          {formatWeight(item.weightKg, weightUnit, 1)}
+                          {formatItalianWeight(item.weightKg, weightUnit)}
                         </MonoText>
+                      ) : (
                         <Text
                           style={[
-                            typography.caption,
-                            { color: theme.text.secondary },
+                            typography.body,
+                            styles.weightlessTitle,
+                            { color: theme.text.primary },
                           ]}
                         >
-                          {formatItalianShortDate(item.recordedAtMs)}
+                          Circonferenze
                         </Text>
-                      </View>
-                      {circSummary ? (
-                        <Text
-                          numberOfLines={1}
-                          style={[
-                            typography.caption,
-                            { color: theme.text.secondary },
-                          ]}
-                        >
-                          {circSummary}
-                        </Text>
-                      ) : null}
-                      {item.note ? (
-                        <Text
-                          numberOfLines={1}
-                          style={[
-                            typography.caption,
-                            { color: theme.text.muted },
-                          ]}
-                        >
-                          {item.note}
-                        </Text>
-                      ) : null}
+                      )}
+                      <Text
+                        style={[
+                          typography.caption,
+                          { color: theme.text.secondary },
+                        ]}
+                      >
+                        {dateLabel}
+                      </Text>
                     </View>
+                    {circSummary ? (
+                      <Text
+                        numberOfLines={2}
+                        style={[
+                          typography.caption,
+                          { color: theme.text.secondary },
+                        ]}
+                      >
+                        {circSummary}
+                      </Text>
+                    ) : null}
+                    {item.note ? (
+                      <Text
+                        numberOfLines={1}
+                        style={[
+                          typography.caption,
+                          { color: theme.text.muted },
+                        ]}
+                      >
+                        {item.note}
+                      </Text>
+                    ) : null}
+                  </View>
+
+                  <View style={styles.recentActions}>
+                    <Pressable
+                      onPress={() => {
+                        triggerLightHaptic(hapticsEnabled);
+                        onEditMeasurement(item);
+                      }}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Modifica misurazione del ${dateLabel}`}
+                      style={({ pressed }) => [
+                        styles.rowIconAction,
+                        { opacity: pressed ? 0.6 : 1 },
+                      ]}
+                    >
+                      <AppSymbol
+                        name="pencil"
+                        size={15}
+                        color={theme.brand.primary}
+                        weight="semibold"
+                      />
+                    </Pressable>
 
                     <Pressable
                       onPress={() => confirmDelete(item)}
                       accessibilityRole="button"
-                      accessibilityLabel={`Elimina misurazione del ${formatItalianShortDate(item.recordedAtMs)}`}
+                      accessibilityLabel={`Elimina misurazione del ${dateLabel}`}
                       style={({ pressed }) => [
-                        styles.deleteButton,
+                        styles.rowIconAction,
                         { opacity: pressed ? 0.6 : 1 },
                       ]}
                     >
                       <AppSymbol
                         name="trash"
-                        size={16}
+                        size={15}
                         color={theme.accent.danger}
                         weight="medium"
                       />
                     </Pressable>
                   </View>
-                );
-              })}
-            </View>
+                </View>
+              );
+            })}
           </View>
-        </View>
-      )}
-    </SurfaceCard>
+        </SurfaceCard>
+      ) : null}
+    </View>
   );
 }
 
 /**
- * In-tree opaque bottom sheet (#121214 in obsidian, #FFFFFF in highContrast)
- * with grabber + header-only swipe-down, sanitized decimal-pad fields,
- * blocking validation, and Italian "Fatto" confirmation action.
+ * Opaque bottom sheet anchored flush to bottom via RootSheetPortal:
+ * - Single grabber + header-only swipe-down
+ * - Retroactive Date selector (default today, clamped to today)
+ * - Optional Weight input (can save circumference-only or body-fat-only)
+ * - Collapsible Circumferences & Body Fat accordion (collapsed by default)
+ * - Cobalt Blue "Salva" button enabled as soon as at least 1 valid numeric field is entered
  */
 function BodyMeasurementSheetContent({
   weightUnit,
   hapticsEnabled,
+  initialMeasurement = null,
+  initialCircumferencesExpanded = false,
   extraBottomPadding = 0,
   onClose,
   onSave,
@@ -541,14 +1016,52 @@ function BodyMeasurementSheetContent({
   const insets = useSafeAreaInsets();
   const { theme, isHighContrast } = useAppTheme();
 
+  const [nowAnchorMs] = useState<number>(() => Date.now());
+  const isEditing = initialMeasurement !== null;
+
   const [reduceMotion, setReduceMotion] = useState(false);
   const [keyboardVisible, setKeyboardVisible] = useState(false);
-  const [weightText, setWeightText] = useState('');
-  const [waistText, setWaistText] = useState('');
-  const [chestText, setChestText] = useState('');
-  const [armText, setArmText] = useState('');
-  const [thighText, setThighText] = useState('');
-  const [noteText, setNoteText] = useState('');
+  const [recordedAtMs, setRecordedAtMs] = useState<number>(
+    () => initialMeasurement?.recordedAtMs ?? nowAnchorMs,
+  );
+  const [weightText, setWeightText] = useState<string>(() => {
+    if (initialMeasurement?.weightKg == null) {
+      return '';
+    }
+    const converted =
+      weightUnit === 'lb'
+        ? kgToLb(initialMeasurement.weightKg, 1)
+        : roundClean(initialMeasurement.weightKg, 1);
+    return String(converted).replace('.', ',');
+  });
+  const [bodyFatText, setBodyFatText] = useState<string>(() =>
+    toEditableDecimalString(initialMeasurement?.bodyFatPct),
+  );
+  const [waistText, setWaistText] = useState<string>(() =>
+    toEditableDecimalString(initialMeasurement?.waistCm),
+  );
+  const [chestText, setChestText] = useState<string>(() =>
+    toEditableDecimalString(initialMeasurement?.chestCm),
+  );
+  const [shouldersText, setShouldersText] = useState<string>(() =>
+    toEditableDecimalString(initialMeasurement?.shouldersCm),
+  );
+  const [hipsText, setHipsText] = useState<string>(() =>
+    toEditableDecimalString(initialMeasurement?.hipsCm),
+  );
+  const [armText, setArmText] = useState<string>(() =>
+    toEditableDecimalString(initialMeasurement?.armCm),
+  );
+  const [thighText, setThighText] = useState<string>(() =>
+    toEditableDecimalString(initialMeasurement?.thighCm),
+  );
+  const [noteText, setNoteText] = useState<string>(
+    () => initialMeasurement?.note ?? '',
+  );
+  const [circumferencesExpanded, setCircumferencesExpanded] = useState<boolean>(
+    () =>
+      initialCircumferencesExpanded || hasAnyOptionalMetrics(initialMeasurement),
+  );
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const translateY = useSharedValue(0);
@@ -593,22 +1106,59 @@ function BodyMeasurementSheetContent({
     };
   }, []);
 
+  const draftInput = {
+    weightInput: weightText,
+    weightUnit,
+    bodyFatPctInput: bodyFatText,
+    waistCmInput: waistText,
+    chestCmInput: chestText,
+    shouldersCmInput: shouldersText,
+    hipsCmInput: hipsText,
+    armCmInput: armText,
+    thighCmInput: thighText,
+    note: noteText,
+    recordedAtMs,
+  };
+
+  const canSave = hasValidBodyMeasurementDraft(draftInput);
+  const isTodaySelected = isSameLocalCalendarDay(recordedAtMs, nowAnchorMs);
+  const yesterdayMs = shiftMeasurementDateByDays(nowAnchorMs, -1, nowAnchorMs);
+  const isYesterdaySelected = isSameLocalCalendarDay(recordedAtMs, yesterdayMs);
+  const sevenDaysAgoMs = shiftMeasurementDateByDays(
+    nowAnchorMs,
+    -7,
+    nowAnchorMs,
+  );
+  const isSevenDaysAgoSelected = isSameLocalCalendarDay(
+    recordedAtMs,
+    sevenDaysAgoMs,
+  );
+
+  const filledOptionalCount = [
+    bodyFatText,
+    waistText,
+    chestText,
+    shouldersText,
+    hipsText,
+    armText,
+    thighText,
+  ].filter((val) => val.trim().length > 0).length;
+
   const handleClose = () => {
     Keyboard.dismiss();
     triggerLightHaptic(hapticsEnabled);
     onClose();
   };
 
+  const handleShiftDate = (deltaDays: number) => {
+    triggerSelectionHaptic(hapticsEnabled);
+    setRecordedAtMs((prev) =>
+      shiftMeasurementDateByDays(prev, deltaDays, nowAnchorMs),
+    );
+  };
+
   const handleConfirm = () => {
-    const validation = validateBodyMeasurementInput({
-      weightInput: weightText,
-      weightUnit,
-      waistCmInput: waistText,
-      chestCmInput: chestText,
-      armCmInput: armText,
-      thighCmInput: thighText,
-      note: noteText,
-    });
+    const validation = validateBodyMeasurementInput(draftInput);
 
     if (!validation.ok) {
       setErrorMessage(validation.error);
@@ -620,11 +1170,12 @@ function BodyMeasurementSheetContent({
     }
 
     setErrorMessage(null);
+    Keyboard.dismiss();
     triggerNotificationHaptic(
       hapticsEnabled,
       Haptics.NotificationFeedbackType.Success,
     );
-    onSave(validation.value);
+    onSave(validation.value, initialMeasurement?.id);
     onClose();
   };
 
@@ -663,6 +1214,14 @@ function BodyMeasurementSheetContent({
     color: theme.text.primary,
   };
 
+  const makeDecimalHandler =
+    (setter: (value: string) => void) => (text: string) => {
+      setter(sanitizeDecimalInput(text, { maxDecimals: 1 }));
+      if (errorMessage) {
+        setErrorMessage(null);
+      }
+    };
+
   return (
     <View
       style={styles.overlayRoot}
@@ -678,7 +1237,7 @@ function BodyMeasurementSheetContent({
           style={StyleSheet.absoluteFill}
           onPress={handleClose}
           accessibilityRole="button"
-          accessibilityLabel="Chiudi scheda nuova misurazione"
+          accessibilityLabel="Chiudi scheda misurazione"
         />
       </Animated.View>
 
@@ -710,7 +1269,7 @@ function BodyMeasurementSheetContent({
                 },
               ]}
             >
-              {/* Fascia superiore (grabber + header): area di swipe-down dedicata */}
+              {/* Fascia superiore (1 solo grabber + header): area di swipe-down dedicata */}
               <GestureDetector gesture={topPanGesture}>
                 <View
                   collapsable={false}
@@ -747,7 +1306,9 @@ function BodyMeasurementSheetContent({
                           { color: theme.text.primary },
                         ]}
                       >
-                        Nuova misurazione
+                        {isEditing
+                          ? 'Modifica misurazione'
+                          : 'Nuova misurazione'}
                       </Text>
                       <Text
                         numberOfLines={1}
@@ -756,19 +1317,21 @@ function BodyMeasurementSheetContent({
                           { color: theme.text.secondary },
                         ]}
                       >
-                        Peso in {weightUnit} · circonferenze opzionali in cm
+                        Inserisci peso, massa grassa o circonferenze
                       </Text>
                     </View>
 
                     <Pressable
                       onPress={handleConfirm}
+                      disabled={!canSave}
                       accessibilityRole="button"
+                      accessibilityState={{ disabled: !canSave }}
                       accessibilityLabel="Salva misurazione corporea"
                       style={({ pressed }) => [
                         styles.doneButton,
                         {
-                          backgroundColor: theme.button.primaryBg,
-                          opacity: pressed ? 0.82 : 1,
+                          backgroundColor: theme.brand.primary,
+                          opacity: !canSave ? 0.38 : pressed ? 0.82 : 1,
                         },
                       ]}
                     >
@@ -776,10 +1339,10 @@ function BodyMeasurementSheetContent({
                         style={[
                           typography.caption,
                           styles.doneLabel,
-                          { color: theme.button.primaryText },
+                          { color: theme.brand.onPrimary },
                         ]}
                       >
-                        Fatto
+                        Salva
                       </Text>
                     </Pressable>
                   </View>
@@ -828,152 +1391,458 @@ function BodyMeasurementSheetContent({
                   </View>
                 ) : null}
 
-                {/* Peso corporeo obbligatorio */}
+                {/* Selettore Data (compatto con stepper giorno e preset rapidi) */}
                 <View style={styles.fieldGroup}>
                   <Text
                     style={[typography.micro, { color: theme.text.secondary }]}
                   >
-                    PESO CORPOREO ({weightUnit.toUpperCase()}) *
+                    DATA RILEVAZIONE
+                  </Text>
+
+                  <View
+                    style={[
+                      styles.dateStepperRow,
+                      {
+                        backgroundColor: theme.surface.cardSubtle,
+                        borderColor: theme.surface.border,
+                        borderWidth: theme.surface.borderWidth,
+                      },
+                    ]}
+                  >
+                    <Pressable
+                      onPress={() => handleShiftDate(-1)}
+                      accessibilityRole="button"
+                      accessibilityLabel="Giorno precedente"
+                      style={({ pressed }) => [
+                        styles.dateStepButton,
+                        { opacity: pressed ? 0.65 : 1 },
+                      ]}
+                    >
+                      <AppSymbol
+                        name="chevron.left"
+                        size={15}
+                        color={theme.text.primary}
+                        weight="semibold"
+                      />
+                    </Pressable>
+
+                    <View style={styles.dateReadout}>
+                      <AppSymbol
+                        name="calendar"
+                        size={14}
+                        color={theme.brand.primary}
+                        weight="semibold"
+                      />
+                      <MonoText variant="body" color={theme.text.primary}>
+                        {formatDatePickerLabel(recordedAtMs, nowAnchorMs)}
+                      </MonoText>
+                    </View>
+
+                    <Pressable
+                      onPress={() => handleShiftDate(1)}
+                      disabled={isTodaySelected}
+                      accessibilityRole="button"
+                      accessibilityState={{ disabled: isTodaySelected }}
+                      accessibilityLabel="Giorno successivo"
+                      style={({ pressed }) => [
+                        styles.dateStepButton,
+                        {
+                          opacity: isTodaySelected
+                            ? 0.28
+                            : pressed
+                              ? 0.65
+                              : 1,
+                        },
+                      ]}
+                    >
+                      <AppSymbol
+                        name="chevron.right"
+                        size={15}
+                        color={theme.text.primary}
+                        weight="semibold"
+                      />
+                    </Pressable>
+                  </View>
+
+                  <View style={styles.datePresetRow}>
+                    <Pressable
+                      onPress={() => {
+                        triggerSelectionHaptic(hapticsEnabled);
+                        setRecordedAtMs(nowAnchorMs);
+                      }}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: isTodaySelected }}
+                      style={({ pressed }) => [
+                        styles.datePresetChip,
+                        {
+                          backgroundColor: isTodaySelected
+                            ? theme.brand.soft
+                            : theme.surface.cardSubtle,
+                          borderColor: isTodaySelected
+                            ? theme.brand.border
+                            : theme.surface.border,
+                          borderWidth: theme.surface.borderWidth,
+                          opacity: pressed ? 0.72 : 1,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          typography.micro,
+                          {
+                            color: isTodaySelected
+                              ? theme.brand.primary
+                              : theme.text.secondary,
+                          },
+                        ]}
+                      >
+                        Oggi
+                      </Text>
+                    </Pressable>
+
+                    <Pressable
+                      onPress={() => {
+                        triggerSelectionHaptic(hapticsEnabled);
+                        setRecordedAtMs(yesterdayMs);
+                      }}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: isYesterdaySelected }}
+                      style={({ pressed }) => [
+                        styles.datePresetChip,
+                        {
+                          backgroundColor: isYesterdaySelected
+                            ? theme.brand.soft
+                            : theme.surface.cardSubtle,
+                          borderColor: isYesterdaySelected
+                            ? theme.brand.border
+                            : theme.surface.border,
+                          borderWidth: theme.surface.borderWidth,
+                          opacity: pressed ? 0.72 : 1,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          typography.micro,
+                          {
+                            color: isYesterdaySelected
+                              ? theme.brand.primary
+                              : theme.text.secondary,
+                          },
+                        ]}
+                      >
+                        Ieri
+                      </Text>
+                    </Pressable>
+
+                    <Pressable
+                      onPress={() => {
+                        triggerSelectionHaptic(hapticsEnabled);
+                        setRecordedAtMs(sevenDaysAgoMs);
+                      }}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: isSevenDaysAgoSelected }}
+                      style={({ pressed }) => [
+                        styles.datePresetChip,
+                        {
+                          backgroundColor: isSevenDaysAgoSelected
+                            ? theme.brand.soft
+                            : theme.surface.cardSubtle,
+                          borderColor: isSevenDaysAgoSelected
+                            ? theme.brand.border
+                            : theme.surface.border,
+                          borderWidth: theme.surface.borderWidth,
+                          opacity: pressed ? 0.72 : 1,
+                        },
+                      ]}
+                    >
+                      <MonoText
+                        variant="micro"
+                        color={
+                          isSevenDaysAgoSelected
+                            ? theme.brand.primary
+                            : theme.text.secondary
+                        }
+                      >
+                        -7g
+                      </MonoText>
+                    </Pressable>
+                  </View>
+                </View>
+
+                {/* Peso corporeo opzionale */}
+                <View style={styles.fieldGroup}>
+                  <Text
+                    style={[typography.micro, { color: theme.text.secondary }]}
+                  >
+                    PESO CORPOREO ({weightUnit.toUpperCase()}) · OPZIONALE
                   </Text>
                   <TextInput
                     value={weightText}
-                    onChangeText={(text) => {
-                      setWeightText(
-                        sanitizeDecimalInput(text, { maxDecimals: 1 }),
-                      );
-                      if (errorMessage) {
-                        setErrorMessage(null);
-                      }
-                    }}
+                    onChangeText={makeDecimalHandler(setWeightText)}
                     keyboardType="decimal-pad"
                     returnKeyType="done"
                     placeholder={weightUnit === 'lb' ? 'Es. 165,0' : 'Es. 75,0'}
                     placeholderTextColor={theme.text.muted}
-                    accessibilityLabel={`Peso corporeo in ${weightUnit}`}
+                    accessibilityLabel={`Peso corporeo in ${weightUnit} opzionale`}
                     style={[styles.numericInput, inputSurfaceStyle]}
                   />
                 </View>
 
-                {/* Circonferenze opzionali in cm */}
-                <View style={styles.fieldGroup}>
-                  <Text
-                    style={[typography.micro, { color: theme.text.secondary }]}
+                {/* Accordion Circonferenze & Massa Grassa (collassato di default) */}
+                <View
+                  style={[
+                    styles.accordionBox,
+                    {
+                      backgroundColor: theme.surface.cardSubtle,
+                      borderColor: theme.surface.border,
+                      borderWidth: theme.surface.borderWidth,
+                    },
+                  ]}
+                >
+                  <Pressable
+                    onPress={() => {
+                      triggerSelectionHaptic(hapticsEnabled);
+                      setCircumferencesExpanded((prev) => !prev);
+                    }}
+                    accessibilityRole="button"
+                    accessibilityState={{ expanded: circumferencesExpanded }}
+                    accessibilityLabel="Mostra o nascondi circonferenze opzionali"
+                    style={({ pressed }) => [
+                      styles.accordionHeader,
+                      { opacity: pressed ? 0.72 : 1 },
+                    ]}
                   >
-                    CIRCONFERENZE OPZIONALI (CM)
-                  </Text>
-                  <View style={styles.twoColGrid}>
-                    <View style={styles.halfField}>
+                    <View style={styles.accordionHeaderLeft}>
+                      <AppSymbol
+                        name="ruler"
+                        size={15}
+                        color={theme.brand.primary}
+                        weight="semibold"
+                      />
                       <Text
                         style={[
-                          typography.caption,
-                          { color: theme.text.secondary },
+                          typography.body,
+                          styles.accordionTitle,
+                          { color: theme.text.primary },
                         ]}
                       >
-                        Vita
+                        Circonferenze (opzionali)
                       </Text>
-                      <TextInput
-                        value={waistText}
-                        onChangeText={(text) => {
-                          setWaistText(
-                            sanitizeDecimalInput(text, { maxDecimals: 1 }),
-                          );
-                          if (errorMessage) {
-                            setErrorMessage(null);
-                          }
-                        }}
-                        keyboardType="decimal-pad"
-                        returnKeyType="done"
-                        placeholder="80,0"
-                        placeholderTextColor={theme.text.muted}
-                        accessibilityLabel="Circonferenza vita in centimetri"
-                        style={[styles.numericInput, inputSurfaceStyle]}
-                      />
                     </View>
 
-                    <View style={styles.halfField}>
-                      <Text
-                        style={[
-                          typography.caption,
-                          { color: theme.text.secondary },
-                        ]}
-                      >
-                        Petto
-                      </Text>
-                      <TextInput
-                        value={chestText}
-                        onChangeText={(text) => {
-                          setChestText(
-                            sanitizeDecimalInput(text, { maxDecimals: 1 }),
-                          );
-                          if (errorMessage) {
-                            setErrorMessage(null);
-                          }
-                        }}
-                        keyboardType="decimal-pad"
-                        returnKeyType="done"
-                        placeholder="100,0"
-                        placeholderTextColor={theme.text.muted}
-                        accessibilityLabel="Circonferenza petto in centimetri"
-                        style={[styles.numericInput, inputSurfaceStyle]}
+                    <View style={styles.accordionHeaderRight}>
+                      {filledOptionalCount > 0 ? (
+                        <View
+                          style={[
+                            styles.filledBadge,
+                            { backgroundColor: theme.brand.soft },
+                          ]}
+                        >
+                          <MonoText variant="micro" color={theme.brand.primary}>
+                            {filledOptionalCount}
+                          </MonoText>
+                        </View>
+                      ) : null}
+                      <AppSymbol
+                        name={
+                          circumferencesExpanded ? 'chevron.up' : 'chevron.down'
+                        }
+                        size={13}
+                        color={theme.text.secondary}
+                        weight="semibold"
                       />
                     </View>
+                  </Pressable>
 
-                    <View style={styles.halfField}>
-                      <Text
-                        style={[
-                          typography.caption,
-                          { color: theme.text.secondary },
-                        ]}
-                      >
-                        Braccio
-                      </Text>
-                      <TextInput
-                        value={armText}
-                        onChangeText={(text) => {
-                          setArmText(
-                            sanitizeDecimalInput(text, { maxDecimals: 1 }),
-                          );
-                          if (errorMessage) {
-                            setErrorMessage(null);
-                          }
-                        }}
-                        keyboardType="decimal-pad"
-                        returnKeyType="done"
-                        placeholder="36,5"
-                        placeholderTextColor={theme.text.muted}
-                        accessibilityLabel="Circonferenza braccio in centimetri"
-                        style={[styles.numericInput, inputSurfaceStyle]}
-                      />
-                    </View>
+                  {circumferencesExpanded ? (
+                    <View
+                      style={[
+                        styles.accordionBody,
+                        {
+                          borderTopWidth: theme.surface.borderWidth,
+                          borderTopColor: theme.surface.border,
+                        },
+                      ]}
+                    >
+                      <View style={styles.twoColGrid}>
+                        <View style={styles.halfField}>
+                          <Text
+                            style={[
+                              typography.caption,
+                              { color: theme.text.secondary },
+                            ]}
+                          >
+                            Massa grassa (%)
+                          </Text>
+                          <TextInput
+                            value={bodyFatText}
+                            onChangeText={makeDecimalHandler(setBodyFatText)}
+                            keyboardType="decimal-pad"
+                            returnKeyType="done"
+                            placeholder="14,5"
+                            placeholderTextColor={theme.text.muted}
+                            accessibilityLabel="Percentuale massa grassa"
+                            style={[
+                              styles.numericInput,
+                              inputSurfaceStyle,
+                              { backgroundColor: theme.overlay.sheetSurface },
+                            ]}
+                          />
+                        </View>
 
-                    <View style={styles.halfField}>
-                      <Text
-                        style={[
-                          typography.caption,
-                          { color: theme.text.secondary },
-                        ]}
-                      >
-                        Coscia
-                      </Text>
-                      <TextInput
-                        value={thighText}
-                        onChangeText={(text) => {
-                          setThighText(
-                            sanitizeDecimalInput(text, { maxDecimals: 1 }),
-                          );
-                          if (errorMessage) {
-                            setErrorMessage(null);
-                          }
-                        }}
-                        keyboardType="decimal-pad"
-                        returnKeyType="done"
-                        placeholder="58,0"
-                        placeholderTextColor={theme.text.muted}
-                        accessibilityLabel="Circonferenza coscia in centimetri"
-                        style={[styles.numericInput, inputSurfaceStyle]}
-                      />
+                        <View style={styles.halfField}>
+                          <Text
+                            style={[
+                              typography.caption,
+                              { color: theme.text.secondary },
+                            ]}
+                          >
+                            Vita (cm)
+                          </Text>
+                          <TextInput
+                            value={waistText}
+                            onChangeText={makeDecimalHandler(setWaistText)}
+                            keyboardType="decimal-pad"
+                            returnKeyType="done"
+                            placeholder="80,0"
+                            placeholderTextColor={theme.text.muted}
+                            accessibilityLabel="Circonferenza vita in centimetri"
+                            style={[
+                              styles.numericInput,
+                              inputSurfaceStyle,
+                              { backgroundColor: theme.overlay.sheetSurface },
+                            ]}
+                          />
+                        </View>
+
+                        <View style={styles.halfField}>
+                          <Text
+                            style={[
+                              typography.caption,
+                              { color: theme.text.secondary },
+                            ]}
+                          >
+                            Petto (cm)
+                          </Text>
+                          <TextInput
+                            value={chestText}
+                            onChangeText={makeDecimalHandler(setChestText)}
+                            keyboardType="decimal-pad"
+                            returnKeyType="done"
+                            placeholder="100,0"
+                            placeholderTextColor={theme.text.muted}
+                            accessibilityLabel="Circonferenza petto in centimetri"
+                            style={[
+                              styles.numericInput,
+                              inputSurfaceStyle,
+                              { backgroundColor: theme.overlay.sheetSurface },
+                            ]}
+                          />
+                        </View>
+
+                        <View style={styles.halfField}>
+                          <Text
+                            style={[
+                              typography.caption,
+                              { color: theme.text.secondary },
+                            ]}
+                          >
+                            Spalle (cm)
+                          </Text>
+                          <TextInput
+                            value={shouldersText}
+                            onChangeText={makeDecimalHandler(setShouldersText)}
+                            keyboardType="decimal-pad"
+                            returnKeyType="done"
+                            placeholder="118,0"
+                            placeholderTextColor={theme.text.muted}
+                            accessibilityLabel="Circonferenza spalle in centimetri"
+                            style={[
+                              styles.numericInput,
+                              inputSurfaceStyle,
+                              { backgroundColor: theme.overlay.sheetSurface },
+                            ]}
+                          />
+                        </View>
+
+                        <View style={styles.halfField}>
+                          <Text
+                            style={[
+                              typography.caption,
+                              { color: theme.text.secondary },
+                            ]}
+                          >
+                            Fianchi (cm)
+                          </Text>
+                          <TextInput
+                            value={hipsText}
+                            onChangeText={makeDecimalHandler(setHipsText)}
+                            keyboardType="decimal-pad"
+                            returnKeyType="done"
+                            placeholder="95,0"
+                            placeholderTextColor={theme.text.muted}
+                            accessibilityLabel="Circonferenza fianchi in centimetri"
+                            style={[
+                              styles.numericInput,
+                              inputSurfaceStyle,
+                              { backgroundColor: theme.overlay.sheetSurface },
+                            ]}
+                          />
+                        </View>
+
+                        <View style={styles.halfField}>
+                          <Text
+                            style={[
+                              typography.caption,
+                              { color: theme.text.secondary },
+                            ]}
+                          >
+                            Braccio (cm)
+                          </Text>
+                          <TextInput
+                            value={armText}
+                            onChangeText={makeDecimalHandler(setArmText)}
+                            keyboardType="decimal-pad"
+                            returnKeyType="done"
+                            placeholder="36,5"
+                            placeholderTextColor={theme.text.muted}
+                            accessibilityLabel="Circonferenza braccio in centimetri"
+                            style={[
+                              styles.numericInput,
+                              inputSurfaceStyle,
+                              { backgroundColor: theme.overlay.sheetSurface },
+                            ]}
+                          />
+                        </View>
+
+                        <View style={styles.halfField}>
+                          <Text
+                            style={[
+                              typography.caption,
+                              { color: theme.text.secondary },
+                            ]}
+                          >
+                            Coscia (cm)
+                          </Text>
+                          <TextInput
+                            value={thighText}
+                            onChangeText={makeDecimalHandler(setThighText)}
+                            keyboardType="decimal-pad"
+                            returnKeyType="done"
+                            placeholder="58,0"
+                            placeholderTextColor={theme.text.muted}
+                            accessibilityLabel="Circonferenza coscia in centimetri"
+                            style={[
+                              styles.numericInput,
+                              inputSurfaceStyle,
+                              { backgroundColor: theme.overlay.sheetSurface },
+                            ]}
+                          />
+                        </View>
+                      </View>
                     </View>
-                  </View>
+                  ) : null}
                 </View>
 
                 {/* Nota breve */}
@@ -1012,6 +1881,8 @@ export function BodyMeasurementSheet({
   visible,
   weightUnit,
   hapticsEnabled,
+  initialMeasurement = null,
+  initialCircumferencesExpanded = false,
   extraBottomPadding = 0,
   onClose,
   onSave,
@@ -1020,8 +1891,11 @@ export function BodyMeasurementSheet({
     <RootSheetPortal visible={visible} onRequestClose={onClose}>
       {visible ? (
         <BodyMeasurementSheetContent
+          key={initialMeasurement?.id ?? (initialCircumferencesExpanded ? 'new-circ' : 'new')}
           weightUnit={weightUnit}
           hapticsEnabled={hapticsEnabled}
+          initialMeasurement={initialMeasurement}
+          initialCircumferencesExpanded={initialCircumferencesExpanded}
           extraBottomPadding={extraBottomPadding}
           onClose={onClose}
           onSave={onSave}
@@ -1032,11 +1906,21 @@ export function BodyMeasurementSheet({
 }
 
 const styles = StyleSheet.create({
+  cardsColumn: {
+    gap: spacing.lg,
+  },
   headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: spacing.md,
+    marginBottom: spacing.md,
+  },
+  sectionHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
     marginBottom: spacing.md,
   },
   headerTextBlock: {
@@ -1057,6 +1941,60 @@ const styles = StyleSheet.create({
   addButtonLabel: {
     fontWeight: '700',
   },
+  compactActionButton: {
+    minHeight: touchTargets.min,
+    paddingHorizontal: spacing.md,
+    borderRadius: radii.pill,
+    ...continuousCurve,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+  },
+  inlineSecondaryPill: {
+    marginTop: spacing.xs,
+    minHeight: touchTargets.min,
+    paddingHorizontal: spacing.lg,
+    borderRadius: radii.pill,
+    ...continuousCurve,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  inlinePrimaryPill: {
+    alignSelf: 'flex-start',
+    minHeight: touchTargets.min,
+    paddingHorizontal: spacing.md,
+    borderRadius: radii.pill,
+    ...continuousCurve,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  inlinePillLabel: {
+    fontWeight: '700',
+  },
+  periodTrack: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 3,
+    borderRadius: radii.pill,
+    ...continuousCurve,
+    gap: 3,
+    marginBottom: spacing.md,
+  },
+  periodPill: {
+    flex: 1,
+    minHeight: touchTargets.min,
+    borderRadius: radii.pill,
+    ...continuousCurve,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 6,
+  },
+  periodLabel: {
+    fontWeight: '700',
+  },
   contentStack: {
     gap: spacing.md,
   },
@@ -1068,27 +2006,38 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.xs,
   },
+  emptyBoxCompact: {
+    borderRadius: radii.cardCompact,
+    ...continuousCurve,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.md,
+    gap: spacing.md,
+  },
+  emptyCompactText: {
+    gap: 4,
+  },
   emptyTitle: {
     fontWeight: '600',
     marginTop: 2,
+    textAlign: 'center',
+  },
+  emptyTitleLeft: {
+    fontWeight: '600',
   },
   emptySubtitle: {
     textAlign: 'center',
   },
-  kpiGrid: {
+  kpiRow: {
     flexDirection: 'row',
-    gap: spacing.sm,
+    gap: spacing.xs,
   },
   kpiCell: {
     flex: 1,
     borderRadius: radii.cardCompact,
     ...continuousCurve,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.md,
-    gap: 4,
-  },
-  chartSection: {
-    gap: spacing.xs,
+    paddingHorizontal: spacing.sm + 2,
+    paddingVertical: spacing.sm + 2,
+    gap: 3,
   },
   chartContainer: {
     borderRadius: radii.cardCompact,
@@ -1103,8 +2052,35 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: spacing.sm,
   },
-  circumferencesSection: {
-    gap: spacing.xs,
+  chartCaptionValues: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  legendRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-start',
+    gap: spacing.lg,
+    paddingTop: 2,
+  },
+  legendItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  legendLineSwatch: {
+    width: 14,
+    height: 2.5,
+    borderRadius: 2,
+  },
+  legendDotSwatch: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+  },
+  singlePointHint: {
+    textAlign: 'left',
   },
   circumferenceGrid: {
     flexDirection: 'row',
@@ -1117,11 +2093,26 @@ const styles = StyleSheet.create({
     borderRadius: radii.cardCompact,
     ...continuousCurve,
     paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    gap: 2,
+    paddingVertical: spacing.sm + 2,
+    gap: 4,
   },
-  recentSection: {
+  circumferenceChipTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     gap: spacing.xs,
+  },
+  circumferenceChipBottom: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    gap: spacing.xs,
+  },
+  recentHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: spacing.sm,
   },
   recentList: {
     borderRadius: radii.cardCompact,
@@ -1129,14 +2120,14 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   recentRow: {
-    minHeight: touchTargets.sessionControl + 6,
+    minHeight: touchTargets.sessionControl + 8,
     paddingLeft: spacing.md,
     paddingRight: spacing.xs,
     paddingVertical: spacing.sm,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: spacing.sm,
+    gap: spacing.xs,
   },
   recentRowText: {
     flex: 1,
@@ -1147,7 +2138,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.sm,
   },
-  deleteButton: {
+  weightlessTitle: {
+    fontWeight: '600',
+  },
+  recentActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  rowIconAction: {
     width: touchTargets.min,
     height: touchTargets.min,
     alignItems: 'center',
@@ -1230,7 +2228,7 @@ const styles = StyleSheet.create({
   },
   doneButton: {
     minHeight: touchTargets.min,
-    minWidth: 68,
+    minWidth: 74,
     paddingHorizontal: 16,
     borderRadius: radii.pill,
     ...continuousCurve,
@@ -1243,7 +2241,7 @@ const styles = StyleSheet.create({
   formScroll: {
     flexGrow: 0,
     flexShrink: 1,
-    maxHeight: 420,
+    maxHeight: 460,
   },
   formContent: {
     paddingHorizontal: spacing.lg,
@@ -1266,6 +2264,81 @@ const styles = StyleSheet.create({
   },
   fieldGroup: {
     gap: spacing.xs,
+  },
+  dateStepperRow: {
+    minHeight: touchTargets.sessionControl,
+    borderRadius: radii.cardCompact,
+    ...continuousCurve,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: spacing.xs,
+  },
+  dateStepButton: {
+    width: touchTargets.min,
+    height: touchTargets.min,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dateReadout: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xs + 2,
+  },
+  datePresetRow: {
+    flexDirection: 'row',
+    gap: spacing.xs,
+    marginTop: 2,
+  },
+  datePresetChip: {
+    minHeight: touchTargets.min,
+    paddingHorizontal: spacing.md,
+    borderRadius: radii.pill,
+    ...continuousCurve,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  accordionBox: {
+    borderRadius: radii.cardCompact,
+    ...continuousCurve,
+    overflow: 'hidden',
+  },
+  accordionHeader: {
+    minHeight: touchTargets.sessionControl,
+    paddingHorizontal: spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  accordionHeaderLeft: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  accordionTitle: {
+    fontWeight: '600',
+  },
+  accordionHeaderRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs + 2,
+  },
+  filledBadge: {
+    minWidth: 22,
+    height: 22,
+    paddingHorizontal: 6,
+    borderRadius: radii.pill,
+    ...continuousCurve,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  accordionBody: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.md,
   },
   twoColGrid: {
     flexDirection: 'row',

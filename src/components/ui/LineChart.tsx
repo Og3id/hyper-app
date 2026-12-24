@@ -30,8 +30,18 @@ export interface LineChartPoint {
   readonly isPeak?: boolean;
 }
 
+export interface LineChartSecondaryPoint {
+  readonly id: string;
+  readonly value: number;
+  readonly xLabel?: string;
+}
+
 export interface LineChartProps {
   readonly points: readonly LineChartPoint[];
+  readonly secondaryPoints?: readonly LineChartSecondaryPoint[];
+  readonly secondaryLineColor?: string;
+  readonly secondaryDotColor?: string;
+  readonly showSecondarySegments?: boolean;
   readonly height?: number;
   readonly lineColor?: string;
   readonly formatYLabel?: (value: number) => string;
@@ -45,7 +55,10 @@ const DEFAULT_PLOT_HEIGHT = 132;
 const PLOT_PAD_X = 12;
 const PLOT_PAD_Y = 14;
 const STROKE_WIDTH = 2.5;
+const SECONDARY_STROKE_WIDTH = 1.25;
+const SECONDARY_DOT_DIAMETER = 6;
 const NODE_DIAMETER = 10;
+const NODE_DENSE_DIAMETER = 7;
 const NODE_SELECTED_DIAMETER = 14;
 const NODE_HIT_SIZE = touchTargets.min;
 const Y_AXIS_WIDTH = 44;
@@ -57,6 +70,10 @@ function defaultFormatYLabel(value: number): string {
 
 export function LineChart({
   points,
+  secondaryPoints,
+  secondaryLineColor,
+  secondaryDotColor,
+  showSecondarySegments = true,
   height = DEFAULT_PLOT_HEIGHT,
   lineColor,
   formatYLabel = defaultFormatYLabel,
@@ -69,6 +86,8 @@ export function LineChart({
   const [plotWidth, setPlotWidth] = useState(0);
 
   const resolvedLineColor = lineColor ?? theme.brand.primary;
+  const resolvedSecondaryLineColor = secondaryLineColor ?? theme.text.muted;
+  const resolvedSecondaryDotColor = secondaryDotColor ?? theme.text.secondary;
 
   const handlePlotLayout = (event: LayoutChangeEvent) => {
     const nextWidth = Math.round(event.nativeEvent.layout.width);
@@ -109,6 +128,26 @@ export function LineChart({
   }
 
   const maxXTicks = plotWidth > 0 && plotWidth < 210 ? 3 : 4;
+  const hasSecondary =
+    secondaryPoints !== undefined && secondaryPoints.length > 0;
+
+  let sharedMin: number | undefined;
+  let sharedMax: number | undefined;
+  if (hasSecondary) {
+    let minVal = points[0].value;
+    let maxVal = points[0].value;
+    for (const pt of points) {
+      if (pt.value < minVal) minVal = pt.value;
+      if (pt.value > maxVal) maxVal = pt.value;
+    }
+    for (const spt of secondaryPoints) {
+      if (spt.value < minVal) minVal = spt.value;
+      if (spt.value > maxVal) maxVal = spt.value;
+    }
+    sharedMin = minVal;
+    sharedMax = maxVal;
+  }
+
   const geometry = computeLineChartGeometry(points, {
     width: plotWidth,
     height,
@@ -116,7 +155,32 @@ export function LineChart({
     padY: PLOT_PAD_Y,
     strokeWidth: STROKE_WIDTH,
     maxXTicks,
+    minValueOverride: sharedMin,
+    maxValueOverride: sharedMax,
   });
+
+  const secondaryGeometry = hasSecondary
+    ? computeLineChartGeometry(
+        secondaryPoints.map((pt, idx) => ({
+          id: pt.id,
+          value: pt.value,
+          xLabel: pt.xLabel ?? points[idx]?.xLabel ?? '',
+        })),
+        {
+          width: plotWidth,
+          height,
+          padX: PLOT_PAD_X,
+          padY: PLOT_PAD_Y,
+          strokeWidth: SECONDARY_STROKE_WIDTH,
+          maxXTicks,
+          minValueOverride: geometry.minValue,
+          maxValueOverride: geometry.maxValue,
+        },
+      )
+    : null;
+
+  const baseNodeDiameter =
+    points.length > 14 ? NODE_DENSE_DIAMETER : NODE_DIAMETER;
 
   const pointById = new Map<string, LineChartPoint>();
   for (const point of points) {
@@ -238,6 +302,49 @@ export function LineChart({
             </>
           ) : null}
 
+          {/* Optional Secondary Series (raw weigh-ins: subtle segments + discrete dots) */}
+          {secondaryGeometry && showSecondarySegments
+            ? secondaryGeometry.segments.map((segment) => (
+                <View
+                  key={`sec-${segment.key}`}
+                  pointerEvents="none"
+                  style={[
+                    styles.segment,
+                    styles.secondarySegment,
+                    {
+                      left: segment.left,
+                      top: segment.top,
+                      width: segment.length,
+                      height: SECONDARY_STROKE_WIDTH,
+                      borderRadius: SECONDARY_STROKE_WIDTH / 2,
+                      backgroundColor: resolvedSecondaryLineColor,
+                      transform: [{ rotate: `${segment.angleRad}rad` }],
+                    },
+                  ]}
+                />
+              ))
+            : null}
+
+          {secondaryGeometry
+            ? secondaryGeometry.nodes.map((node) => (
+                <View
+                  key={`sec-node-${node.id}`}
+                  pointerEvents="none"
+                  style={[
+                    styles.secondaryDot,
+                    {
+                      left: node.x - SECONDARY_DOT_DIAMETER / 2,
+                      top: node.y - SECONDARY_DOT_DIAMETER / 2,
+                      width: SECONDARY_DOT_DIAMETER,
+                      height: SECONDARY_DOT_DIAMETER,
+                      borderRadius: SECONDARY_DOT_DIAMETER / 2,
+                      backgroundColor: resolvedSecondaryDotColor,
+                    },
+                  ]}
+                />
+              ))
+            : null}
+
           {/* Polyline Segments (pure RN geometric atan2/hypot) */}
           {geometry.segments.map((segment) => (
             <View
@@ -267,7 +374,7 @@ export function LineChart({
             const isSelected = selectedPointId === point.id;
             const diameter = isSelected
               ? NODE_SELECTED_DIAMETER
-              : NODE_DIAMETER;
+              : baseNodeDiameter;
             const nodeColor =
               point.accentColor ??
               (point.isPeak ? theme.accent.pr : resolvedLineColor);
@@ -442,6 +549,13 @@ const styles = StyleSheet.create({
   },
   segment: {
     position: 'absolute',
+  },
+  secondarySegment: {
+    opacity: 0.35,
+  },
+  secondaryDot: {
+    position: 'absolute',
+    opacity: 0.78,
   },
   nodeTouchTarget: {
     position: 'absolute',

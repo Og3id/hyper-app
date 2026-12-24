@@ -143,8 +143,10 @@ export interface BackupBodyMeasurementRow {
   readonly id: string;
   readonly recorded_at_ms: number;
   readonly body_weight_kg: number | null;
+  readonly body_fat_pct?: number | null;
   readonly chest_cm: number | null;
   readonly waist_cm: number | null;
+  readonly shoulders_cm?: number | null;
   readonly hips_cm: number | null;
   readonly arm_left_cm: number | null;
   readonly arm_right_cm: number | null;
@@ -1000,7 +1002,7 @@ export function validateBackupPayload(raw: unknown): BackupValidationResult {
     }
   }
 
-  // Validate body_measurements (backward-compatible with v1 backups lacking arm_cm/thigh_cm/created_at_ms)
+  // Validate body_measurements (backward-compatible with v1/v2 backups lacking newer columns)
   const bodyMeasurements: BackupBodyMeasurementRow[] = [];
   for (const item of bodyMeasurementsRaw as unknown[]) {
     if (
@@ -1008,8 +1010,10 @@ export function validateBackupPayload(raw: unknown): BackupValidationResult {
       !isNonEmptyString(item.id) ||
       !isFiniteNumber(item.recorded_at_ms) ||
       !isNullableFiniteNumber(item.body_weight_kg) ||
+      !isOptionalNullableFiniteNumber(item.body_fat_pct) ||
       !isOptionalNullableFiniteNumber(item.chest_cm) ||
       !isOptionalNullableFiniteNumber(item.waist_cm) ||
+      !isOptionalNullableFiniteNumber(item.shoulders_cm) ||
       !isOptionalNullableFiniteNumber(item.hips_cm) ||
       !isOptionalNullableFiniteNumber(item.arm_left_cm) ||
       !isOptionalNullableFiniteNumber(item.arm_right_cm) ||
@@ -1026,8 +1030,14 @@ export function validateBackupPayload(raw: unknown): BackupValidationResult {
       id: item.id,
       recorded_at_ms: item.recorded_at_ms,
       body_weight_kg: item.body_weight_kg,
+      ...(item.body_fat_pct !== undefined
+        ? { body_fat_pct: item.body_fat_pct }
+        : {}),
       chest_cm: item.chest_cm ?? null,
       waist_cm: item.waist_cm ?? null,
+      ...(item.shoulders_cm !== undefined
+        ? { shoulders_cm: item.shoulders_cm }
+        : {}),
       hips_cm: item.hips_cm ?? null,
       arm_left_cm: item.arm_left_cm ?? null,
       arm_right_cm: item.arm_right_cm ?? null,

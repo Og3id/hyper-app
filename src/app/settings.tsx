@@ -65,8 +65,9 @@ import {
   validateRestSec,
 } from '@/domain/validation';
 import {
+  exportBodyMeasurementsCsv,
   exportFullBackupJson,
-  exportHistoryCsv,
+  exportWorkoutsCsv,
   pickAndValidateBackupFile,
   restoreBackupPayload,
 } from '@/services/backupService';
@@ -118,7 +119,12 @@ const WARNING_OPTIONS: readonly {
 ];
 
 type ActivePickerKind = 'defaultRest' | 'warmupRest' | 'myoRest' | null;
-type BusyDataAction = 'exportJson' | 'exportCsv' | 'importJson' | null;
+type BusyDataAction =
+  | 'exportJson'
+  | 'exportWorkoutsCsv'
+  | 'exportBodyCsv'
+  | 'importJson'
+  | null;
 
 function buildRestOptions(
   presets: readonly number[],
@@ -194,6 +200,7 @@ export default function SettingsScreen() {
   const showToast = useUiPreviewStore((state) => state.showToast);
 
   const [activePicker, setActivePicker] = useState<ActivePickerKind>(null);
+  const [csvExportSheetOpen, setCsvExportSheetOpen] = useState(false);
   const [bodyWeightEditorOpen, setBodyWeightEditorOpen] = useState(false);
   const [bodyWeightInput, setBodyWeightInput] = useState('');
   const [bodyWeightError, setBodyWeightError] = useState<string | null>(null);
@@ -461,19 +468,35 @@ export default function SettingsScreen() {
     }
   };
 
-  const handleExportCsv = async () => {
+  const handleOpenCsvExportSheet = () => {
+    if (busyAction !== null) {
+      return;
+    }
+    triggerHapticIfEnabled(settings.haptics_enabled);
+    setCsvExportSheetOpen(true);
+  };
+
+  const handleCloseCsvExportSheet = () => {
+    if (busyAction === 'exportWorkoutsCsv' || busyAction === 'exportBodyCsv') {
+      return;
+    }
+    setCsvExportSheetOpen(false);
+  };
+
+  const handleExportWorkoutsCsv = async () => {
     if (dataActionLockRef.current) {
       return;
     }
     dataActionLockRef.current = true;
-    setBusyAction('exportCsv');
+    setBusyAction('exportWorkoutsCsv');
     triggerHapticIfEnabled(settings.haptics_enabled);
 
     try {
-      const result = await exportHistoryCsv(weightUnit);
+      const result = await exportWorkoutsCsv(weightUnit);
+      setCsvExportSheetOpen(false);
       showToast({
-        title: 'Storico CSV pronto',
-        subtitle: `${result.rowCount} serie esportate`,
+        title: 'Allenamenti CSV pronti',
+        subtitle: `${result.fileName} · ${result.rowCount} serie`,
         symbol: 'tablecells',
         tone: 'positive',
       });
@@ -481,7 +504,36 @@ export default function SettingsScreen() {
       const message =
         error instanceof Error
           ? error.message
-          : 'Impossibile esportare lo storico in CSV.';
+          : 'Impossibile esportare gli allenamenti in CSV.';
+      Alert.alert('Errore esportazione CSV', message);
+    } finally {
+      dataActionLockRef.current = false;
+      setBusyAction(null);
+    }
+  };
+
+  const handleExportBodyMeasurementsCsv = async () => {
+    if (dataActionLockRef.current) {
+      return;
+    }
+    dataActionLockRef.current = true;
+    setBusyAction('exportBodyCsv');
+    triggerHapticIfEnabled(settings.haptics_enabled);
+
+    try {
+      const result = await exportBodyMeasurementsCsv(weightUnit);
+      setCsvExportSheetOpen(false);
+      showToast({
+        title: 'Misurazioni CSV pronte',
+        subtitle: `${result.fileName} · ${result.rowCount} rilevazioni`,
+        symbol: 'scalemass',
+        tone: 'positive',
+      });
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : 'Impossibile esportare le misurazioni corporee in CSV.';
       Alert.alert('Errore esportazione CSV', message);
     } finally {
       dataActionLockRef.current = false;
@@ -1436,11 +1488,14 @@ export default function SettingsScreen() {
 
               <DataActionRow
                 icon="tablecells"
-                title="Esporta Storico (CSV)"
-                subtitle="Foglio compatibile Excel / Numbers con tutte le serie completate"
-                busy={busyAction === 'exportCsv'}
+                title="Esporta CSV"
+                subtitle="Allenamenti o misurazioni corporee per Excel / Numbers"
+                busy={
+                  busyAction === 'exportWorkoutsCsv' ||
+                  busyAction === 'exportBodyCsv'
+                }
                 disabled={busyAction !== null}
-                onPress={handleExportCsv}
+                onPress={handleOpenCsvExportSheet}
                 secondaryTextColor={secondaryTextColor}
                 mutedTextColor={mutedTextColor}
                 subtleBg={subtleSurfaceBg}
@@ -1580,6 +1635,58 @@ export default function SettingsScreen() {
         onClose={() => setActivePicker(null)}
         mono
       />
+
+      {/* Compact Bottom Sheet: Export CSV (Workouts or Body Measurements) */}
+      <RootSheetPortal
+        visible={csvExportSheetOpen}
+        onRequestClose={handleCloseCsvExportSheet}
+      >
+        {csvExportSheetOpen ? (
+          <View
+            style={styles.overlayRoot}
+            pointerEvents="box-none"
+            accessibilityViewIsModal
+          >
+            <Animated.View
+              entering={reduceMotion ? undefined : FadeIn.duration(160)}
+              exiting={reduceMotion ? undefined : FadeOut.duration(140)}
+              style={[
+                styles.overlayBackdrop,
+                { backgroundColor: theme.overlay.scrim },
+              ]}
+            >
+              <Pressable
+                style={StyleSheet.absoluteFill}
+                onPress={handleCloseCsvExportSheet}
+                accessibilityRole="button"
+                accessibilityLabel="Chiudi menu esportazione CSV"
+              />
+            </Animated.View>
+
+            <Animated.View
+              entering={
+                reduceMotion
+                  ? undefined
+                  : SlideInDown.springify().damping(22).stiffness(260).mass(0.85)
+              }
+              exiting={reduceMotion ? undefined : SlideOutDown.duration(160)}
+              style={styles.overlaySheetWrap}
+            >
+              <CsvExportSheetContent
+                busyAction={busyAction}
+                bottomPadding={bottomPadding}
+                onExportWorkouts={() => {
+                  void handleExportWorkoutsCsv();
+                }}
+                onExportBody={() => {
+                  void handleExportBodyMeasurementsCsv();
+                }}
+                onClose={handleCloseCsvExportSheet}
+              />
+            </Animated.View>
+          </View>
+        ) : null}
+      </RootSheetPortal>
 
       {/* Non-Modal Inline Drawer: Body Weight Input (supports Italian decimal comma) */}
       <RootSheetPortal
@@ -1785,6 +1892,236 @@ function DataActionRow({
         />
       )}
     </Pressable>
+  );
+}
+
+interface CsvExportSheetContentProps {
+  readonly busyAction: BusyDataAction;
+  readonly bottomPadding: number;
+  readonly onExportWorkouts: () => void;
+  readonly onExportBody: () => void;
+  readonly onClose: () => void;
+}
+
+function CsvExportSheetContent({
+  busyAction,
+  bottomPadding,
+  onExportWorkouts,
+  onExportBody,
+  onClose,
+}: CsvExportSheetContentProps) {
+  const { theme, isHighContrast } = useAppTheme();
+  const translateY = useSharedValue(0);
+  const isBusy = busyAction !== null;
+
+  const topPanGesture = Gesture.Pan()
+    .activeOffsetY(10)
+    .onUpdate((event) => {
+      translateY.value = Math.max(0, event.translationY);
+    })
+    .onEnd((event) => {
+      if (
+        event.translationY >= DRAWER_DISMISS_DISTANCE_PT ||
+        event.velocityY >= DRAWER_DISMISS_VELOCITY
+      ) {
+        runOnJS(onClose)();
+      } else {
+        translateY.value = withTiming(0, { duration: 180 });
+      }
+    })
+    .onFinalize((_, success) => {
+      if (!success) {
+        translateY.value = withTiming(0, { duration: 180 });
+      }
+    });
+
+  const dragStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: translateY.value }],
+  }));
+
+  return (
+    <Animated.View style={dragStyle}>
+      <View
+        style={[
+          styles.drawerSurface,
+          {
+            backgroundColor: theme.overlay.sheetSurface,
+            borderColor: theme.overlay.sheetBorder,
+            borderTopWidth: theme.surface.borderWidth,
+            borderLeftWidth: theme.surface.borderWidth,
+            borderRightWidth: theme.surface.borderWidth,
+            borderBottomWidth: 0,
+          },
+        ]}
+      >
+        <View style={[styles.bwSheetInner, { paddingBottom: bottomPadding }]}>
+          <GestureDetector gesture={topPanGesture}>
+            <View
+              collapsable={false}
+              style={[
+                styles.bwDragHeader,
+                { backgroundColor: theme.overlay.sheetSurface },
+              ]}
+            >
+              <View style={styles.bwGrabberWrap}>
+                <View
+                  style={[
+                    styles.bwGrabber,
+                    {
+                      backgroundColor: isHighContrast
+                        ? 'rgba(0, 0, 0, 0.28)'
+                        : 'rgba(255, 255, 255, 0.36)',
+                    },
+                  ]}
+                />
+              </View>
+              <View
+                style={[
+                  styles.bwToolbar,
+                  {
+                    borderBottomWidth: theme.surface.borderWidth,
+                    borderBottomColor: theme.surface.border,
+                  },
+                ]}
+              >
+                <View style={styles.csvTitleStack}>
+                  <Text style={[typography.h2, { color: theme.text.primary }]}>
+                    Esporta CSV
+                  </Text>
+                  <Text
+                    style={[
+                      typography.caption,
+                      { color: theme.text.secondary },
+                    ]}
+                  >
+                    Formato UTF-8 compatibile Excel e Numbers
+                  </Text>
+                </View>
+                <Pressable
+                  onPress={onClose}
+                  disabled={isBusy}
+                  accessibilityRole="button"
+                  accessibilityLabel="Chiudi esportazione CSV"
+                  style={({ pressed }) => [
+                    styles.bwCloseButton,
+                    { opacity: isBusy ? 0.4 : pressed ? 0.68 : 1 },
+                  ]}
+                >
+                  <AppSymbol
+                    name="xmark"
+                    size={15}
+                    color={theme.text.secondary}
+                    weight="bold"
+                  />
+                </Pressable>
+              </View>
+            </View>
+          </GestureDetector>
+
+          <View style={styles.csvOptionsBody}>
+            <Pressable
+              onPress={onExportWorkouts}
+              disabled={isBusy}
+              accessibilityRole="button"
+              accessibilityLabel="Esporta allenamenti in formato CSV"
+              style={({ pressed }) => [
+                styles.csvOptionRow,
+                {
+                  backgroundColor: theme.surface.cardSubtle,
+                  borderColor: theme.surface.border,
+                  borderWidth: theme.surface.borderWidth,
+                  opacity: isBusy ? 0.6 : pressed ? 0.76 : 1,
+                },
+              ]}
+            >
+              <View
+                style={[
+                  styles.itemIcon,
+                  { backgroundColor: theme.brand.soft },
+                ]}
+              >
+                <AppSymbol
+                  name="dumbbell.fill"
+                  size={16}
+                  color={theme.brand.primary}
+                  weight="semibold"
+                />
+              </View>
+              <View style={styles.rowTextBlock}>
+                <Text style={[typography.body, { color: theme.text.primary }]}>
+                  Allenamenti (.csv)
+                </Text>
+                <Text
+                  style={[typography.caption, { color: theme.text.secondary }]}
+                >
+                  Tutte le serie completate con carico, RIR, volume e note
+                </Text>
+              </View>
+              {busyAction === 'exportWorkoutsCsv' ? (
+                <ActivityIndicator size="small" color={theme.brand.primary} />
+              ) : (
+                <AppSymbol
+                  name="square.and.arrow.up"
+                  size={15}
+                  color={theme.brand.primary}
+                  weight="semibold"
+                />
+              )}
+            </Pressable>
+
+            <Pressable
+              onPress={onExportBody}
+              disabled={isBusy}
+              accessibilityRole="button"
+              accessibilityLabel="Esporta misurazioni corporee in formato CSV"
+              style={({ pressed }) => [
+                styles.csvOptionRow,
+                {
+                  backgroundColor: theme.surface.cardSubtle,
+                  borderColor: theme.surface.border,
+                  borderWidth: theme.surface.borderWidth,
+                  opacity: isBusy ? 0.6 : pressed ? 0.76 : 1,
+                },
+              ]}
+            >
+              <View
+                style={[
+                  styles.itemIcon,
+                  { backgroundColor: theme.brand.soft },
+                ]}
+              >
+                <AppSymbol
+                  name="scalemass"
+                  size={16}
+                  color={theme.brand.primary}
+                  weight="semibold"
+                />
+              </View>
+              <View style={styles.rowTextBlock}>
+                <Text style={[typography.body, { color: theme.text.primary }]}>
+                  Misurazioni Corporee (.csv)
+                </Text>
+                <Text
+                  style={[typography.caption, { color: theme.text.secondary }]}
+                >
+                  Peso, % massa grassa, circonferenze e note giornaliere
+                </Text>
+              </View>
+              {busyAction === 'exportBodyCsv' ? (
+                <ActivityIndicator size="small" color={theme.brand.primary} />
+              ) : (
+                <AppSymbol
+                  name="square.and.arrow.up"
+                  size={15}
+                  color={theme.brand.primary}
+                  weight="semibold"
+                />
+              )}
+            </Pressable>
+          </View>
+        </View>
+      </View>
+    </Animated.View>
   );
 }
 
@@ -2287,6 +2624,26 @@ const styles = StyleSheet.create({
   bwBody: {
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.md,
+    gap: spacing.md,
+  },
+  csvTitleStack: {
+    flex: 1,
+    gap: 1,
+  },
+  csvOptionsBody: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.md,
+    gap: spacing.sm,
+  },
+  csvOptionRow: {
+    minHeight: touchTargets.sessionControl + 14,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm + 2,
+    borderRadius: radii.cardCompact,
+    ...continuousCurve,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     gap: spacing.md,
   },
   bwInputRow: {

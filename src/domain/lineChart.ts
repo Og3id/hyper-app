@@ -50,6 +50,8 @@ export interface ComputeLineChartGeometryOptions {
   readonly padY?: number;
   readonly strokeWidth?: number;
   readonly maxXTicks?: number;
+  readonly minValueOverride?: number;
+  readonly maxValueOverride?: number;
 }
 
 const DEFAULT_PAD_X = 12;
@@ -104,6 +106,19 @@ export function computeLineChartGeometry(
     if (val > maxValue) {
       maxValue = val;
     }
+  }
+
+  if (
+    options.minValueOverride !== undefined &&
+    Number.isFinite(options.minValueOverride)
+  ) {
+    minValue = Math.min(minValue, options.minValueOverride);
+  }
+  if (
+    options.maxValueOverride !== undefined &&
+    Number.isFinite(options.maxValueOverride)
+  ) {
+    maxValue = Math.max(maxValue, options.maxValueOverride);
   }
 
   const span = maxValue - minValue;

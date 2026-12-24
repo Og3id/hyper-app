@@ -9,7 +9,6 @@ import {
   BACKUP_SCHEMA_VERSION,
   ensurePlateSettingsInBackupRows,
   ensureTrainingGoalSettingsInBackupRows,
-  generateHistoryCsv,
   normalizeBackupExerciseRow,
   validateBackupPayload,
   type BackupAppSettingRow,
@@ -23,9 +22,14 @@ import {
   type BackupTemplateExerciseRow,
   type BackupWorkoutSessionRow,
   type BackupWorkoutTemplateRow,
-  type HistoryCsvRow,
   type HyperBackupPayload,
 } from '@/domain/backup';
+import {
+  buildBodyMeasurementsCsv,
+  buildWorkoutsCsv,
+  type BodyMeasurementCsvRow,
+  type WorkoutCsvRow,
+} from '@/domain/csvExport';
 import { toLocalDateKey } from '@/domain/history';
 import {
   kgToLb,
@@ -33,6 +37,14 @@ import {
   roundClean,
   type WeightUnit,
 } from '@/domain/units';
+import { parseExerciseNotes } from '@/domain/validation';
+import {
+  calculateSetVolumeKg,
+  type DomainDumbbellWeightMode,
+  type DomainSetSide,
+  type DomainSetType,
+  type DomainTrackingMode,
+} from '@/domain/volume';
 import { cancelRestTimerNotification } from '@/services/timerFeedback';
 import { useActiveSessionStore } from '@/store/activeSessionStore';
 import { useExerciseStore } from '@/store/exerciseStore';
@@ -152,8 +164,10 @@ export async function exportFullBackupJson(): Promise<ExportResult> {
        id,
        recorded_at_ms,
        body_weight_kg,
+       body_fat_pct,
        chest_cm,
        waist_cm,
+       shoulders_cm,
        hips_cm,
        arm_left_cm,
        arm_right_cm,
@@ -204,45 +218,131 @@ export async function exportFullBackupJson(): Promise<ExportResult> {
   };
 }
 
-interface HistoryCsvQueryRow {
+interface WorkoutCsvQueryRow {
   started_at_ms: number;
+  ended_at_ms: number | null;
+  manual_duration_sec: number | null;
   session_title: string;
   session_notes: string | null;
   exercise_name: string;
+  tracking_mode: string;
+  dumbbell_weight_mode: string | null;
   exercise_notes: string | null;
   weight_unit_override: string | null;
+  set_order: number;
   set_type: string;
+  side: string;
+  parent_set_id: string | null;
   weight_kg: number | null;
   reps: number | null;
-  duration_sec: number | null;
-  distance_m: number | null;
   rir: number | null;
 }
 
+interface BodyMeasurementCsvQueryRow {
+  recorded_at_ms: number;
+  body_weight_kg: number | null;
+  body_fat_pct: number | null;
+  chest_cm: number | null;
+  waist_cm: number | null;
+  shoulders_cm: number | null;
+  hips_cm: number | null;
+  arm_left_cm: number | null;
+  arm_right_cm: number | null;
+  thigh_left_cm: number | null;
+  thigh_right_cm: number | null;
+  arm_cm: number | null;
+  thigh_cm: number | null;
+  notes: string | null;
+}
+
+function resolveSessionDurationMinutes(
+  startedAtMs: number,
+  endedAtMs: number | null,
+  manualDurationSec: number | null,
+): number | null {
+  if (
+    manualDurationSec !== null &&
+    Number.isFinite(manualDurationSec) &&
+    manualDurationSec > 0
+  ) {
+    return Math.max(1, Math.round(manualDurationSec / 60));
+  }
+  if (endedAtMs !== null && Number.isFinite(endedAtMs) && endedAtMs > startedAtMs) {
+    return Math.max(1, Math.round((endedAtMs - startedAtMs) / 60_000));
+  }
+  return null;
+}
+
+function normalizeTrackingModeForCsv(raw: string): DomainTrackingMode {
+  if (
+    raw === 'strength' ||
+    raw === 'dumbbell' ||
+    raw === 'bodyweight' ||
+    raw === 'timed' ||
+    raw === 'cardio'
+  ) {
+    return raw;
+  }
+  return 'strength';
+}
+
+function normalizeSetTypeForCsv(raw: string): DomainSetType {
+  if (raw === 'N' || raw === 'W' || raw === 'D' || raw === 'F' || raw === 'M') {
+    return raw;
+  }
+  return 'N';
+}
+
+function normalizeSideForCsv(raw: string): DomainSetSide {
+  if (raw === 'left' || raw === 'right') {
+    return raw;
+  }
+  return 'both';
+}
+
 /**
- * Exports all completed sets across completed sessions as a properly escaped CSV file
- * and opens the native Share Sheet.
+ * Exports all completed sets across completed sessions as an RFC-4180 UTF-8 (BOM)
+ * CSV file and opens the native Share Sheet.
  */
-export async function exportHistoryCsv(
+export async function exportWorkoutsCsv(
   globalWeightUnit: WeightUnit,
 ): Promise<ExportResult> {
   const db = getDatabase();
   const dateTag = toLocalDateKey(Date.now());
-  const fileName = `hyper-storico-${dateTag}.csv`;
+  const fileName = `hyper-allenamenti-${dateTag}.csv`;
 
-  const rows = db.getAllSync<HistoryCsvQueryRow>(
+  const settingsBodyWeightKg =
+    useSettingsStore.getState().settings.user_bodyweight_kg;
+  let effectiveUserBodyWeightKg = settingsBodyWeightKg;
+  if (effectiveUserBodyWeightKg === null) {
+    const latestBwRow = db.getFirstSync<{ body_weight_kg: number }>(
+      `SELECT body_weight_kg
+       FROM body_measurements
+       WHERE body_weight_kg IS NOT NULL AND body_weight_kg > 0
+       ORDER BY recorded_at_ms DESC
+       LIMIT 1;`,
+    );
+    effectiveUserBodyWeightKg = latestBwRow?.body_weight_kg ?? null;
+  }
+
+  const rows = db.getAllSync<WorkoutCsvQueryRow>(
     `SELECT
        ws.started_at_ms,
+       ws.ended_at_ms,
+       ws.manual_duration_sec,
        ws.title AS session_title,
        ws.notes AS session_notes,
        e.name AS exercise_name,
+       e.tracking_mode,
+       e.dumbbell_weight_mode,
        se.notes AS exercise_notes,
        se.weight_unit_override,
+       ss.set_order,
        ss.set_type,
+       ss.side,
+       ss.parent_set_id,
        ss.weight_kg,
        ss.reps,
-       ss.duration_sec,
-       ss.distance_m,
        ss.rir
      FROM session_sets ss
      INNER JOIN session_exercises se ON se.id = ss.session_exercise_id
@@ -254,7 +354,7 @@ export async function exportHistoryCsv(
      ORDER BY ws.started_at_ms DESC, se.sort_order ASC, ss.set_order ASC;`,
   );
 
-  const csvRows: HistoryCsvRow[] = rows.map((row) => {
+  const csvRows: WorkoutCsvRow[] = rows.map((row) => {
     const unitOverride =
       row.weight_unit_override === 'kg' || row.weight_unit_override === 'lb'
         ? row.weight_unit_override
@@ -263,43 +363,177 @@ export async function exportHistoryCsv(
       unitOverride,
       globalWeightUnit,
     );
-    const displayWeight =
+    const displayLoad =
       row.weight_kg !== null && Number.isFinite(row.weight_kg)
         ? effectiveUnit === 'lb'
           ? roundClean(kgToLb(row.weight_kg), 2)
           : roundClean(row.weight_kg, 2)
         : null;
 
-    const noteParts: string[] = [];
-    if (row.exercise_notes && row.exercise_notes.trim().length > 0) {
-      noteParts.push(row.exercise_notes.trim());
-    }
+    const dumbbellMode: DomainDumbbellWeightMode =
+      row.dumbbell_weight_mode === 'per_hand' ||
+      row.dumbbell_weight_mode === 'total_pair'
+        ? row.dumbbell_weight_mode
+        : null;
+
+    const setVolumeKg = calculateSetVolumeKg(
+      {
+        setType: normalizeSetTypeForCsv(row.set_type),
+        weightKg: row.weight_kg,
+        reps: row.reps,
+        isCompleted: true,
+        parentSetId: row.parent_set_id,
+        side: normalizeSideForCsv(row.side),
+      },
+      {
+        trackingMode: normalizeTrackingModeForCsv(row.tracking_mode),
+        dumbbellWeightMode: dumbbellMode,
+      },
+      effectiveUserBodyWeightKg,
+    );
+
+    const displayVolume =
+      setVolumeKg > 0
+        ? effectiveUnit === 'lb'
+          ? roundClean(kgToLb(setVolumeKg), 2)
+          : roundClean(setVolumeKg, 2)
+        : null;
+
+    const noteParts: string[] = [...parseExerciseNotes(row.exercise_notes)];
     if (row.session_notes && row.session_notes.trim().length > 0) {
       noteParts.push(row.session_notes.trim());
     }
 
     return {
       date: formatLocalDateTime(row.started_at_ms),
-      sessionName: row.session_title,
+      sessionTitle: row.session_title,
+      durationMin: resolveSessionDurationMinutes(
+        row.started_at_ms,
+        row.ended_at_ms,
+        row.manual_duration_sec,
+      ),
       exerciseName: row.exercise_name,
+      setNumber: row.set_order,
       setType: row.set_type,
-      weight: displayWeight,
+      load: displayLoad,
       unit: effectiveUnit,
       reps: row.reps,
-      durationSec: row.duration_sec,
-      distanceM: row.distance_m,
       rir: row.rir,
+      volume: displayVolume,
       notes: noteParts.length > 0 ? noteParts.join(' | ') : null,
     };
   });
 
-  const csvContent = generateHistoryCsv(csvRows);
+  const csvContent = buildWorkoutsCsv(csvRows);
 
   await writeCacheFileAndShare({
     fileName,
     content: csvContent,
     mimeType: 'text/csv',
-    dialogTitle: 'Esporta Storico HYPER (CSV)',
+    dialogTitle: 'Esporta Allenamenti HYPER (CSV)',
+    uti: 'public.comma-separated-values-text',
+  });
+
+  return {
+    fileName,
+    rowCount: csvRows.length,
+  };
+}
+
+/**
+ * Backward-compatible alias for exporting completed workouts CSV.
+ */
+export async function exportHistoryCsv(
+  globalWeightUnit: WeightUnit,
+): Promise<ExportResult> {
+  return exportWorkoutsCsv(globalWeightUnit);
+}
+
+/**
+ * Exports all recorded body measurements (weight, body fat %, circumferences)
+ * as an RFC-4180 UTF-8 (BOM) CSV file and opens the native Share Sheet.
+ */
+export async function exportBodyMeasurementsCsv(
+  globalWeightUnit: WeightUnit,
+): Promise<ExportResult> {
+  const db = getDatabase();
+  const dateTag = toLocalDateKey(Date.now());
+  const fileName = `hyper-misurazioni-${dateTag}.csv`;
+
+  const rows = db.getAllSync<BodyMeasurementCsvQueryRow>(
+    `SELECT
+       recorded_at_ms,
+       body_weight_kg,
+       body_fat_pct,
+       chest_cm,
+       waist_cm,
+       shoulders_cm,
+       hips_cm,
+       arm_left_cm,
+       arm_right_cm,
+       thigh_left_cm,
+       thigh_right_cm,
+       arm_cm,
+       thigh_cm,
+       notes
+     FROM body_measurements
+     ORDER BY recorded_at_ms DESC, COALESCE(created_at_ms, recorded_at_ms) DESC;`,
+  );
+
+  const csvRows: BodyMeasurementCsvRow[] = rows.map((row) => {
+    const displayWeight =
+      row.body_weight_kg !== null &&
+      Number.isFinite(row.body_weight_kg) &&
+      row.body_weight_kg > 0
+        ? globalWeightUnit === 'lb'
+          ? kgToLb(row.body_weight_kg, 1)
+          : roundClean(row.body_weight_kg, 1)
+        : null;
+
+    const armCm = row.arm_cm ?? row.arm_right_cm ?? row.arm_left_cm ?? null;
+    const thighCm =
+      row.thigh_cm ?? row.thigh_right_cm ?? row.thigh_left_cm ?? null;
+
+    return {
+      date: toLocalDateKey(row.recorded_at_ms),
+      weight: displayWeight,
+      weightUnit: globalWeightUnit,
+      bodyFatPct:
+        row.body_fat_pct !== null && Number.isFinite(row.body_fat_pct)
+          ? roundClean(row.body_fat_pct, 1)
+          : null,
+      waistCm:
+        row.waist_cm !== null && Number.isFinite(row.waist_cm)
+          ? roundClean(row.waist_cm, 1)
+          : null,
+      chestCm:
+        row.chest_cm !== null && Number.isFinite(row.chest_cm)
+          ? roundClean(row.chest_cm, 1)
+          : null,
+      shouldersCm:
+        row.shoulders_cm !== null && Number.isFinite(row.shoulders_cm)
+          ? roundClean(row.shoulders_cm, 1)
+          : null,
+      hipsCm:
+        row.hips_cm !== null && Number.isFinite(row.hips_cm)
+          ? roundClean(row.hips_cm, 1)
+          : null,
+      armCm: armCm !== null && Number.isFinite(armCm) ? roundClean(armCm, 1) : null,
+      thighCm:
+        thighCm !== null && Number.isFinite(thighCm)
+          ? roundClean(thighCm, 1)
+          : null,
+      notes: row.notes && row.notes.trim().length > 0 ? row.notes.trim() : null,
+    };
+  });
+
+  const csvContent = buildBodyMeasurementsCsv(csvRows);
+
+  await writeCacheFileAndShare({
+    fileName,
+    content: csvContent,
+    mimeType: 'text/csv',
+    dialogTitle: 'Esporta Misurazioni Corporee HYPER (CSV)',
     uti: 'public.comma-separated-values-text',
   });
 
@@ -639,16 +873,18 @@ export function restoreBackupPayload(payload: HyperBackupPayload): void {
     for (const bm of payload.data.body_measurements) {
       db.runSync(
         `INSERT INTO body_measurements (
-          id, recorded_at_ms, body_weight_kg, chest_cm, waist_cm, hips_cm,
-          arm_left_cm, arm_right_cm, thigh_left_cm, thigh_right_cm,
-          arm_cm, thigh_cm, notes, created_at_ms
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
+          id, recorded_at_ms, body_weight_kg, body_fat_pct, chest_cm, waist_cm,
+          shoulders_cm, hips_cm, arm_left_cm, arm_right_cm, thigh_left_cm,
+          thigh_right_cm, arm_cm, thigh_cm, notes, created_at_ms
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
         [
           bm.id,
           bm.recorded_at_ms,
           bm.body_weight_kg,
+          bm.body_fat_pct ?? null,
           bm.chest_cm,
           bm.waist_cm,
+          bm.shoulders_cm ?? null,
           bm.hips_cm,
           bm.arm_left_cm,
           bm.arm_right_cm,
