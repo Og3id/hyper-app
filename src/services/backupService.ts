@@ -8,6 +8,7 @@ import {
   BACKUP_FORMAT,
   BACKUP_SCHEMA_VERSION,
   ensurePlateSettingsInBackupRows,
+  ensureTrainingGoalSettingsInBackupRows,
   generateHistoryCsv,
   normalizeBackupExerciseRow,
   validateBackupPayload,
@@ -102,8 +103,8 @@ export async function exportFullBackupJson(): Promise<ExportResult> {
   const rawAppSettings = db.getAllSync<BackupAppSettingRow>(
     'SELECT key, value_json, updated_at_ms FROM app_settings ORDER BY key ASC;',
   );
-  const appSettings = ensurePlateSettingsInBackupRows(
-    rawAppSettings,
+  const appSettings = ensureTrainingGoalSettingsInBackupRows(
+    ensurePlateSettingsInBackupRows(rawAppSettings, now.getTime()),
     now.getTime(),
   );
   const customExercises = db.getAllSync<BackupExerciseRow>(

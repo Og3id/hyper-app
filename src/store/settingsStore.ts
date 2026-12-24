@@ -17,6 +17,7 @@ import {
   DEFAULT_APP_SETTINGS,
   type AppSettingKey,
   type AppSettingsMap,
+  type TrainingFocus,
 } from '@/types/domain';
 
 export type RestWarningThresholdSec = 0 | 3 | 5;
@@ -38,6 +39,8 @@ interface SettingsStoreState {
   setWeightUnit: (unit: WeightUnit) => void;
   setDistanceUnit: (unit: DistanceUnit) => void;
   setUserBodyWeightKg: (kg: number | null) => void;
+  setWeeklyWorkoutGoal: (daysPerWeek: number) => void;
+  setTrainingFocus: (focus: TrainingFocus) => void;
   setBarbellTareKg: (tareKg: number) => void;
   setBarbellTareForUnit: (unit: WeightUnit, tareValue: number) => void;
   setAvailablePlatesKg: (platesKg: readonly number[]) => void;
@@ -168,6 +171,31 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => {
         return;
       }
       persistAndSet('user_bodyweight_kg', normalized);
+    },
+
+    setWeeklyWorkoutGoal: (daysPerWeek) => {
+      const normalized =
+        Number.isFinite(daysPerWeek)
+          ? Math.max(1, Math.min(7, Math.round(daysPerWeek)))
+          : DEFAULT_APP_SETTINGS.weekly_workout_goal;
+      if (get().settings.weekly_workout_goal === normalized) {
+        return;
+      }
+      persistAndSet('weekly_workout_goal', normalized);
+    },
+
+    setTrainingFocus: (focus) => {
+      const normalized: TrainingFocus =
+        focus === 'hypertrophy' ||
+        focus === 'strength' ||
+        focus === 'conditioning' ||
+        focus === 'general'
+          ? focus
+          : DEFAULT_APP_SETTINGS.training_focus;
+      if (get().settings.training_focus === normalized) {
+        return;
+      }
+      persistAndSet('training_focus', normalized);
     },
 
     setBarbellTareKg: (tareKg) => {

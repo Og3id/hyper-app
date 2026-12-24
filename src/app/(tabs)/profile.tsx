@@ -10,36 +10,38 @@ import {
   BodyMeasurementSheet,
 } from '@/components/profile/BodyMeasurementsCard';
 import { ExercisePrTrendCard } from '@/components/profile/ExercisePrTrendCard';
+import { ProfileOverviewSection } from '@/components/profile/ProfileOverviewSection';
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { IconButton } from '@/components/ui/IconButton';
-import { MonoText } from '@/components/ui/MonoText';
 import { PickerDrawer } from '@/components/ui/PickerDrawer';
 import { ScreenBackground } from '@/components/ui/ScreenBackground';
-import { SurfaceCard } from '@/components/ui/SurfaceCard';
 import {
   deleteMeasurement,
   listMeasurements,
   saveMeasurement,
 } from '@/db/repositories/bodyMeasurementRepository';
 import {
+  getCompletedSessionSnapshots,
   getExercisePrTrend,
-  getLifetimeProfileStats,
   getPerformedExercisesForPrTrend,
+  getRecentPersonalRecords,
 } from '@/db/repositories/historyRepository';
 import type {
   BodyMeasurement,
   ValidatedBodyMeasurementInput,
 } from '@/domain/bodyMeasurements';
 import {
-  EMPTY_LIFETIME_PROFILE_STATS,
-  type LifetimeProfileStats,
+  computeCurrentWeekOverview,
+  computeProfilePeriodStats,
+  type ProfileSessionSnapshot,
+  type ProfileSummaryPeriod,
+  type RecentPrItem,
 } from '@/domain/profileStats';
 import {
   EMPTY_PR_TREND_SERIES,
   type ExercisePrTrendSeries,
   type PerformedExerciseSummary,
 } from '@/domain/prTrends';
-import { formatWeight } from '@/domain/units';
 import { useActiveSessionStore } from '@/store/activeSessionStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useAppTheme } from '@/store/themeStore';
@@ -51,12 +53,31 @@ import {
   touchTargets,
   typography,
 } from '@/theme/tokens';
+import { getTrainingFocusLabel } from '@/types/domain';
+
+type ProfileSegment = 'overview' | 'analysis' | 'body';
+
+const PROFILE_SEGMENTS: readonly {
+  readonly key: ProfileSegment;
+  readonly label: string;
+}[] = [
+  { key: 'overview', label: 'Panoramica' },
+  { key: 'analysis', label: 'Analisi' },
+  { key: 'body', label: 'Corpo' },
+] as const;
 
 function triggerHapticIfEnabled(enabled: boolean): void {
   if (!enabled || Platform.OS === 'web') {
     return;
   }
   Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+}
+
+function triggerSelectionHaptic(enabled: boolean): void {
+  if (!enabled || Platform.OS === 'web') {
+    return;
+  }
+  Haptics.selectionAsync().catch(() => {});
 }
 
 export default function ProfileScreen() {
@@ -68,6 +89,12 @@ export default function ProfileScreen() {
     (state) => state.settings.haptics_enabled,
   );
   const weightUnit = useSettingsStore((state) => state.settings.weight_unit);
+  const weeklyWorkoutGoal = useSettingsStore(
+    (state) => state.settings.weekly_workout_goal,
+  );
+  const trainingFocus = useSettingsStore(
+    (state) => state.settings.training_focus,
+  );
   const pillVisible = useActiveSessionStore(
     (state) => state.session !== null && !state.isSessionScreenOpen,
   );
@@ -78,9 +105,18 @@ export default function ProfileScreen() {
     (state) => state.refreshHistorySummary,
   );
 
-  const [lifetimeStats, setLifetimeStats] = useState<LifetimeProfileStats>(
-    EMPTY_LIFETIME_PROFILE_STATS,
+  const [activeSegment, setActiveSegment] =
+    useState<ProfileSegment>('overview');
+  const [summaryPeriod, setSummaryPeriod] =
+    useState<ProfileSummaryPeriod>('30d');
+  const [sessionSnapshots, setSessionSnapshots] = useState<
+    ProfileSessionSnapshot[]
+  >([]);
+  const [recentPrs, setRecentPrs] = useState<RecentPrItem[]>([]);
+  const [referenceNowMs, setReferenceNowMs] = useState<number>(() =>
+    Date.now(),
   );
+
   const [performedExercises, setPerformedExercises] = useState<
     PerformedExerciseSummary[]
   >([]);
@@ -97,6 +133,7 @@ export default function ProfileScreen() {
 
   const pushLockRef = useRef(false);
   const selectedExerciseIdRef = useRef<string | null>(null);
+  const scrollRef = useRef<ScrollView>(null);
 
   const loadPrTrendForExercise = (exerciseId: string | null) => {
     if (!exerciseId) {
@@ -113,11 +150,17 @@ export default function ProfileScreen() {
   useFocusEffect(
     useCallback(() => {
       pushLockRef.current = false;
+      setReferenceNowMs(Date.now());
       refreshHistorySummary();
       try {
-        setLifetimeStats(getLifetimeProfileStats());
+        setSessionSnapshots(getCompletedSessionSnapshots());
       } catch {
-        setLifetimeStats(EMPTY_LIFETIME_PROFILE_STATS);
+        setSessionSnapshots([]);
+      }
+      try {
+        setRecentPrs(getRecentPersonalRecords(3));
+      } catch {
+        setRecentPrs([]);
       }
       try {
         const nextExercises = getPerformedExercisesForPrTrend();
@@ -171,12 +214,23 @@ export default function ProfileScreen() {
     performedExercises.find((item) => item.exerciseId === selectedExerciseId) ??
     null;
 
+  const weekOverview = computeCurrentWeekOverview(
+    sessionSnapshots,
+    weeklyWorkoutGoal,
+    referenceNowMs,
+  );
+  const periodStats = computeProfilePeriodStats(
+    sessionSnapshots,
+    summaryPeriod,
+    referenceNowMs,
+  );
+
   const bottomPadding =
     insets.bottom +
     layoutMetrics.nativeTabBarClearance +
     (pillVisible ? layoutMetrics.accessoryClearance : spacing.xl);
 
-  const pushOnce = (path: '/settings' | '/history') => {
+  const pushOnce = (action: () => void) => {
     if (pushLockRef.current) {
       return;
     }
@@ -185,23 +239,24 @@ export default function ProfileScreen() {
       pushLockRef.current = false;
     }, 700);
     triggerHapticIfEnabled(hapticsEnabled);
-    router.push(path);
+    action();
   };
 
-  const streakLabel = `${lifetimeStats.weeklyStreakWeeks} sett.`;
+  const handleSwitchSegment = (segment: ProfileSegment) => {
+    if (segment === activeSegment) {
+      return;
+    }
+    triggerSelectionHaptic(hapticsEnabled);
+    setActiveSegment(segment);
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+  };
 
-  const cellStyle = [
-    styles.lifetimeCell,
-    {
-      backgroundColor: theme.surface.cardSubtle,
-      borderColor: theme.surface.border,
-      borderWidth: theme.surface.borderWidth,
-    },
-  ];
+  const dynamicSubtitle = `${weeklyWorkoutGoal} gg/sett · ${getTrainingFocusLabel(trainingFocus)}`;
 
   return (
     <ScreenBackground glowPlacement="none">
       <ScrollView
+        ref={scrollRef}
         contentContainerStyle={[
           styles.scrollContent,
           {
@@ -211,6 +266,7 @@ export default function ProfileScreen() {
         ]}
         showsVerticalScrollIndicator={false}
       >
+        {/* Compact Profile Header */}
         <View style={styles.headerRow}>
           <View style={styles.headerTextBlock}>
             <Text style={[typography.micro, { color: theme.text.secondary }]}>
@@ -219,141 +275,144 @@ export default function ProfileScreen() {
             <Text style={[typography.h1, { color: theme.text.primary }]}>
               Profilo
             </Text>
+            <Pressable
+              onPress={() => pushOnce(() => router.push('/settings'))}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={`Obiettivo attuale: ${dynamicSubtitle}. Tocca per modificare nelle impostazioni`}
+              style={({ pressed }) => [
+                styles.subtitleButton,
+                { opacity: pressed ? 0.68 : 1 },
+              ]}
+            >
+              <Text
+                numberOfLines={1}
+                style={[
+                  typography.caption,
+                  styles.subtitleText,
+                  { color: theme.text.secondary },
+                ]}
+              >
+                {dynamicSubtitle}
+              </Text>
+              <AppSymbol
+                name="chevron.right"
+                size={10}
+                color={theme.text.muted}
+                weight="semibold"
+              />
+            </Pressable>
           </View>
 
           <IconButton
-            icon="gearshape.fill"
+            icon="gearshape"
             accessibilityLabel="Apri impostazioni"
-            onPress={() => pushOnce('/settings')}
+            onPress={() => pushOnce(() => router.push('/settings'))}
             variant="glass"
             size="md"
           />
         </View>
 
-        <SurfaceCard>
-          <Text style={[typography.micro, styles.cardTitle, { color: theme.text.secondary }]}>
-            RIEPILOGO LIFETIME
-          </Text>
-
-          <View style={styles.lifetimeGrid}>
-            <View style={cellStyle}>
-              <Text style={[typography.micro, { color: theme.text.secondary }]}>
-                ALLENAMENTI
-              </Text>
-              <MonoText variant="h1" color={theme.text.primary}>
-                {lifetimeStats.completedSessionsCount}
-              </MonoText>
-            </View>
-
-            <View style={cellStyle}>
-              <Text style={[typography.micro, { color: theme.text.secondary }]}>
-                STREAK
-              </Text>
-              <MonoText
-                variant="h1"
-                color={
-                  lifetimeStats.weeklyStreakWeeks > 0
-                    ? theme.accent.positive
-                    : theme.text.primary
-                }
-              >
-                {streakLabel}
-              </MonoText>
-            </View>
-
-            <View style={cellStyle}>
-              <Text style={[typography.micro, { color: theme.text.secondary }]}>
-                VOLUME TOTALE
-              </Text>
-              <MonoText
-                variant="h2"
-                color={theme.text.primary}
-                numberOfLines={1}
-                adjustsFontSizeToFit
-              >
-                {formatWeight(lifetimeStats.totalVolumeKg, weightUnit, 0)}
-              </MonoText>
-            </View>
-
-            <View style={cellStyle}>
-              <Text style={[typography.micro, { color: theme.text.secondary }]}>
-                RECORD PERSONALI
-              </Text>
-              <MonoText
-                variant="h2"
-                color={
-                  lifetimeStats.totalPrCount > 0
-                    ? theme.accent.pr
-                    : theme.text.primary
-                }
-              >
-                {lifetimeStats.totalPrCount}
-              </MonoText>
-            </View>
-          </View>
-        </SurfaceCard>
-
-        <WeeklyMuscleVolumeCard items={weeklyMuscleVolume} />
-
-        <Pressable
-          onPress={() => pushOnce('/history')}
-          accessibilityRole="button"
-          accessibilityLabel="Apri storico completo e calendario"
-          style={({ pressed }) => [
-            styles.historyLink,
+        {/* 3-Way Segmented Control: Panoramica | Analisi | Corpo */}
+        <View
+          accessibilityRole="tablist"
+          style={[
+            styles.segmentedTrack,
             {
               backgroundColor: theme.surface.card,
               borderColor: theme.surface.border,
               borderWidth: theme.surface.borderWidth,
-              opacity: pressed ? 0.76 : 1,
             },
           ]}
         >
-          <View
-            style={[
-              styles.historyIcon,
-              { backgroundColor: theme.surface.cardSubtle },
-            ]}
-          >
-            <AppSymbol
-              name="calendar"
-              size={18}
-              color={theme.text.primary}
-              weight="semibold"
+          {PROFILE_SEGMENTS.map((segment) => {
+            const selected = activeSegment === segment.key;
+            return (
+              <Pressable
+                key={segment.key}
+                onPress={() => handleSwitchSegment(segment.key)}
+                accessibilityRole="tab"
+                accessibilityState={{ selected }}
+                accessibilityLabel={segment.label}
+                style={({ pressed }) => [
+                  styles.segmentedButton,
+                  selected && {
+                    backgroundColor: theme.brand.primary,
+                  },
+                  { opacity: pressed && !selected ? 0.72 : 1 },
+                ]}
+              >
+                <Text
+                  numberOfLines={1}
+                  style={[
+                    typography.caption,
+                    styles.segmentedLabel,
+                    {
+                      color: selected
+                        ? theme.brand.onPrimary
+                        : theme.text.secondary,
+                    },
+                  ]}
+                >
+                  {segment.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        {/* Active Segment View */}
+        {activeSegment === 'overview' ? (
+          <ProfileOverviewSection
+            weekOverview={weekOverview}
+            period={summaryPeriod}
+            periodStats={periodStats}
+            recentPrs={recentPrs}
+            weightUnit={weightUnit}
+            hapticsEnabled={hapticsEnabled}
+            onSelectPeriod={setSummaryPeriod}
+            onOpenCurrentWeekHistory={() =>
+              pushOnce(() =>
+                router.push({
+                  pathname: '/history',
+                  params: { scope: 'week' },
+                }),
+              )
+            }
+            onOpenHistory={() => pushOnce(() => router.push('/history'))}
+            onOpenAnalysis={() => handleSwitchSegment('analysis')}
+            onOpenSessionDetail={(sessionId) =>
+              pushOnce(() =>
+                router.push({
+                  pathname: '/session-detail',
+                  params: { id: sessionId },
+                }),
+              )
+            }
+          />
+        ) : activeSegment === 'analysis' ? (
+          <View style={styles.segmentSection}>
+            <WeeklyMuscleVolumeCard items={weeklyMuscleVolume} />
+            <ExercisePrTrendCard
+              exercises={performedExercises}
+              selectedExercise={selectedExercise}
+              series={prTrendSeries}
+              globalWeightUnit={weightUnit}
+              hapticsEnabled={hapticsEnabled}
+              onOpenExercisePicker={() => setExercisePickerOpen(true)}
             />
           </View>
-          <View style={styles.historyTextBlock}>
-            <Text style={[typography.body, { color: theme.text.primary }]}>
-              Storico completo e Calendario
-            </Text>
-            <Text style={[typography.caption, { color: theme.text.secondary }]}>
-              Tutti gli allenamenti, giorno per giorno
-            </Text>
+        ) : (
+          <View style={styles.segmentSection}>
+            <BodyMeasurementsCard
+              measurements={measurements}
+              weightUnit={weightUnit}
+              hapticsEnabled={hapticsEnabled}
+              onPressAdd={() => setMeasurementSheetOpen(true)}
+              onDeleteMeasurement={handleDeleteMeasurement}
+            />
           </View>
-          <AppSymbol
-            name="chevron.right"
-            size={13}
-            color={theme.text.muted}
-            weight="semibold"
-          />
-        </Pressable>
-
-        <ExercisePrTrendCard
-          exercises={performedExercises}
-          selectedExercise={selectedExercise}
-          series={prTrendSeries}
-          globalWeightUnit={weightUnit}
-          hapticsEnabled={hapticsEnabled}
-          onOpenExercisePicker={() => setExercisePickerOpen(true)}
-        />
-
-        <BodyMeasurementsCard
-          measurements={measurements}
-          weightUnit={weightUnit}
-          hapticsEnabled={hapticsEnabled}
-          onPressAdd={() => setMeasurementSheetOpen(true)}
-          onDeleteMeasurement={handleDeleteMeasurement}
-        />
+        )}
       </ScrollView>
 
       <PickerDrawer
@@ -393,47 +452,42 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: spacing.md,
-    marginBottom: spacing.xs,
   },
   headerTextBlock: {
-    gap: 2,
-  },
-  cardTitle: {
-    marginBottom: spacing.md,
-  },
-  lifetimeGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
-  },
-  lifetimeCell: {
-    width: '48.5%',
-    flexGrow: 1,
-    borderRadius: radii.cardCompact,
-    ...continuousCurve,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.md,
-    gap: 6,
-  },
-  historyLink: {
-    minHeight: touchTargets.min + 20,
-    borderRadius: radii.cardCompact,
-    ...continuousCurve,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-  },
-  historyIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  historyTextBlock: {
     flex: 1,
     gap: 2,
+  },
+  subtitleButton: {
+    marginTop: 2,
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingVertical: 2,
+  },
+  subtitleText: {
+    fontVariant: ['tabular-nums'],
+  },
+  segmentedTrack: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 4,
+    borderRadius: radii.pill,
+    ...continuousCurve,
+    gap: 4,
+  },
+  segmentedButton: {
+    flex: 1,
+    minHeight: touchTargets.min,
+    borderRadius: radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: spacing.sm,
+  },
+  segmentedLabel: {
+    fontWeight: '700',
+  },
+  segmentSection: {
+    gap: spacing.lg,
   },
 });

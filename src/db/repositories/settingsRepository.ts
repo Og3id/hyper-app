@@ -32,6 +32,24 @@ function sanitizeSettingValue<K extends AppSettingKey>(
           ? Math.round(raw * 100) / 100
           : null
       ) as AppSettingsMap[K];
+    case 'weekly_workout_goal':
+      return (
+        typeof raw === 'number' &&
+        Number.isFinite(raw) &&
+        raw >= 1 &&
+        raw <= 7
+          ? Math.round(raw)
+          : DEFAULT_APP_SETTINGS.weekly_workout_goal
+      ) as AppSettingsMap[K];
+    case 'training_focus':
+      return (
+        raw === 'hypertrophy' ||
+        raw === 'strength' ||
+        raw === 'conditioning' ||
+        raw === 'general'
+          ? raw
+          : DEFAULT_APP_SETTINGS.training_focus
+      ) as AppSettingsMap[K];
     case 'default_rest_sec':
       return (
         typeof raw === 'number' && Number.isFinite(raw) && raw >= 5

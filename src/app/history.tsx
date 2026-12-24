@@ -1,12 +1,14 @@
 import * as Haptics from 'expo-haptics';
-import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Keyboard,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -30,13 +32,19 @@ import {
 } from '@/db/repositories/historyRepository';
 import {
   buildCalendarMonthGrid,
+  computeMonthlyHistorySummary,
+  filterHistorySessions,
   formatYearMonth,
+  getLocalWeekBounds,
+  isAnomalousSessionDuration,
   shiftYearMonth,
+  toLocalDateKey,
 } from '@/domain/history';
-import { formatWeight } from '@/domain/units';
+import { formatVolumeCompact } from '@/domain/profileStats';
 import { useActiveSessionStore } from '@/store/activeSessionStore';
 import { useAppTheme } from '@/store/themeStore';
 import {
+  continuousCurve,
   layoutMetrics,
   radii,
   spacing,
@@ -49,6 +57,8 @@ export default function HistoryScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { theme } = useAppTheme();
+  const params = useLocalSearchParams<{ scope?: string }>();
+  const initialWeekScope = params.scope === 'week';
 
   const globalWeightUnit = useActiveSessionStore(
     (state) => state.globalWeightUnit,
@@ -63,33 +73,69 @@ export default function HistoryScreen() {
     month: initialDate.getMonth() + 1,
   }));
   const [selectedDateKey, setSelectedDateKey] = useState<string | null>(null);
+  const [weekFilterActive, setWeekFilterActive] =
+    useState<boolean>(initialWeekScope);
+  const [searchOpen, setSearchOpen] = useState<boolean>(false);
+  const [searchQuery, setSearchQuery] = useState<string>('');
+
   const [monthSessions, setMonthSessions] = useState<
     CompletedSessionListItem[]
   >([]);
+  const [currentWeekSessions, setCurrentWeekSessions] = useState<
+    CompletedSessionListItem[]
+  >([]);
+  const [allCompletedSessions, setAllCompletedSessions] = useState<
+    CompletedSessionListItem[]
+  >([]);
   const [workoutDays, setWorkoutDays] = useState<string[]>([]);
-  const [totalCompletedCount, setTotalCompletedCount] = useState<number>(0);
+  const [referenceNowMs, setReferenceNowMs] = useState<number>(() =>
+    Date.now(),
+  );
+
   const pushLockRef = useRef(false);
   const isLeavingRef = useRef(false);
+  const searchInputRef = useRef<TextInput>(null);
 
-  const loadMonthData = useCallback((year: number, month: number) => {
+  useEffect(() => {
+    if (params.scope === 'week') {
+      const current = new Date();
+      setViewMonth({
+        year: current.getFullYear(),
+        month: current.getMonth() + 1,
+      });
+      setSelectedDateKey(null);
+      setWeekFilterActive(true);
+    }
+  }, [params.scope]);
+
+  const loadHistoryData = useCallback((year: number, month: number) => {
+    const nowMs = Date.now();
     const yearMonth = formatYearMonth(year, month);
+    const weekBounds = getLocalWeekBounds(nowMs);
     const sessions = getCompletedSessions({ yearMonth });
     const days = getCompletedSessionDaysByMonth(year, month);
-    const anyRecent = getCompletedSessions({ limit: 1 });
+    const weekSessions = getCompletedSessions({
+      startMs: weekBounds.startMs,
+      endExclusiveMs: weekBounds.endExclusiveMs,
+    });
+    const allSessions = getCompletedSessions({ limit: 200 });
+
+    setReferenceNowMs(nowMs);
     setMonthSessions(sessions);
     setWorkoutDays(days);
-    setTotalCompletedCount(anyRecent.length);
+    setCurrentWeekSessions(weekSessions);
+    setAllCompletedSessions(allSessions);
   }, []);
 
   useFocusEffect(
     useCallback(() => {
       isLeavingRef.current = false;
       pushLockRef.current = false;
-      loadMonthData(viewMonth.year, viewMonth.month);
-    }, [loadMonthData, viewMonth.month, viewMonth.year]),
+      loadHistoryData(viewMonth.year, viewMonth.month);
+    }, [loadHistoryData, viewMonth.month, viewMonth.year]),
   );
 
-  const now = new Date();
+  const now = new Date(referenceNowMs);
   const isCurrentCalendarMonth =
     viewMonth.year === now.getFullYear() &&
     viewMonth.month === now.getMonth() + 1;
@@ -97,18 +143,55 @@ export default function HistoryScreen() {
   const calendarCells = buildCalendarMonthGrid(
     viewMonth.year,
     viewMonth.month,
-    now.getTime(),
+    referenceNowMs,
   );
   const workoutDaySet = new Set(workoutDays);
+
+  const weekBounds = getLocalWeekBounds(referenceNowMs);
+  const weekStartKey = toLocalDateKey(weekBounds.startMs);
+  const weekEndKey = toLocalDateKey(weekBounds.endExclusiveMs - 1);
 
   const calendarRows: (typeof calendarCells)[] = [];
   for (let i = 0; i < calendarCells.length; i += 7) {
     calendarRows.push(calendarCells.slice(i, i + 7));
   }
 
-  const visibleSessions = selectedDateKey
-    ? monthSessions.filter((item) => item.localDateKey === selectedDateKey)
-    : monthSessions;
+  const monthSummary = computeMonthlyHistorySummary(monthSessions);
+  const trimmedQuery = searchQuery.trim();
+  const isSearching = trimmedQuery.length > 0;
+  const totalCompletedCount = allCompletedSessions.length;
+
+  const visibleSessions = isSearching
+    ? filterHistorySessions(allCompletedSessions, trimmedQuery)
+    : selectedDateKey
+      ? monthSessions.filter((item) => item.localDateKey === selectedDateKey)
+      : weekFilterActive
+        ? currentWeekSessions
+        : monthSessions;
+
+  const handleToggleSearch = () => {
+    if (Platform.OS !== 'web') {
+      Haptics.selectionAsync().catch(() => {});
+    }
+    if (searchOpen) {
+      Keyboard.dismiss();
+      setSearchQuery('');
+      setSearchOpen(false);
+    } else {
+      setSearchOpen(true);
+      setTimeout(() => {
+        searchInputRef.current?.focus();
+      }, 60);
+    }
+  };
+
+  const handleClearSearch = () => {
+    if (Platform.OS !== 'web') {
+      Haptics.selectionAsync().catch(() => {});
+    }
+    setSearchQuery('');
+    searchInputRef.current?.focus();
+  };
 
   const handleShiftMonth = (delta: number) => {
     if (Platform.OS !== 'web') {
@@ -117,6 +200,7 @@ export default function HistoryScreen() {
     const next = shiftYearMonth(viewMonth.year, viewMonth.month, delta);
     setViewMonth(next);
     setSelectedDateKey(null);
+    setWeekFilterActive(false);
   };
 
   const handleJumpToday = () => {
@@ -129,6 +213,7 @@ export default function HistoryScreen() {
       month: current.getMonth() + 1,
     });
     setSelectedDateKey(null);
+    setWeekFilterActive(false);
   };
 
   const handleSelectDay = (dateKey: string, hasWorkout: boolean) => {
@@ -138,10 +223,12 @@ export default function HistoryScreen() {
     if (Platform.OS !== 'web') {
       Haptics.selectionAsync().catch(() => {});
     }
+    setWeekFilterActive(false);
     setSelectedDateKey((prev) => (prev === dateKey ? null : dateKey));
   };
 
   const handleGoBack = () => {
+    Keyboard.dismiss();
     if (isLeavingRef.current) {
       return;
     }
@@ -154,6 +241,7 @@ export default function HistoryScreen() {
   };
 
   const handleOpenSession = (sessionId: string) => {
+    Keyboard.dismiss();
     if (isLeavingRef.current || pushLockRef.current) {
       return;
     }
@@ -169,6 +257,20 @@ export default function HistoryScreen() {
       params: { id: sessionId },
     });
   };
+
+  const monthSummarySessionsLabel =
+    monthSummary.sessionsCount === 1
+      ? '1 seduta'
+      : `${monthSummary.sessionsCount} sedute`;
+  const monthSummaryVolumeLabel = formatVolumeCompact(
+    monthSummary.totalVolumeKg,
+    globalWeightUnit,
+  );
+  const monthSummaryAvgLabel =
+    monthSummary.averageDurationSec !== null &&
+    monthSummary.averageDurationSec > 0
+      ? `Media ${formatDurationCompact(monthSummary.averageDurationSec)}`
+      : null;
 
   return (
     <ScreenBackground ambientState="idle" glowPlacement="hero">
@@ -194,26 +296,87 @@ export default function HistoryScreen() {
           <Text style={[typography.micro, { color: theme.text.secondary }]}>
             ALLENAMENTI COMPLETATI
           </Text>
-          <Text style={[typography.h1, styles.headerTitle, { color: theme.text.primary }]}>
+          <Text
+            style={[
+              typography.h1,
+              styles.headerTitle,
+              { color: theme.text.primary },
+            ]}
+          >
             Storico
           </Text>
         </View>
 
-        <View
-          style={[
-            styles.monthCountBadge,
-            {
-              backgroundColor: theme.surface.cardSubtle,
-              borderColor: theme.surface.border,
-              borderWidth: theme.surface.borderWidth,
-            },
-          ]}
-        >
-          <MonoText variant="caption" color={theme.text.primary}>
-            {monthSessions.length}
-          </MonoText>
-        </View>
+        <LiquidGlassButton
+          variant="circle"
+          tone={searchOpen || isSearching ? 'primary' : 'neutral'}
+          icon={searchOpen ? 'xmark' : 'magnifyingglass'}
+          iconSize={17}
+          iconWeight="semibold"
+          accessibilityLabel={
+            searchOpen ? 'Chiudi ricerca storico' : 'Cerca nello storico'
+          }
+          onPress={handleToggleSearch}
+        />
       </View>
+
+      {searchOpen ? (
+        <View style={styles.searchBarContainer}>
+          <View
+            style={[
+              styles.searchBarSurface,
+              {
+                backgroundColor: theme.surface.card,
+                borderColor: isSearching
+                  ? theme.brand.border
+                  : theme.surface.border,
+                borderWidth: theme.surface.borderWidth,
+              },
+            ]}
+          >
+            <AppSymbol
+              name="magnifyingglass"
+              size={15}
+              color={isSearching ? theme.brand.primary : theme.text.muted}
+              weight="semibold"
+            />
+            <TextInput
+              ref={searchInputRef}
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+              placeholder="Cerca scheda, sessione o esercizio..."
+              placeholderTextColor={theme.text.muted}
+              returnKeyType="search"
+              autoCorrect={false}
+              clearButtonMode="never"
+              accessibilityLabel="Cerca allenamenti per scheda o esercizio"
+              style={[
+                typography.body,
+                styles.searchInput,
+                { color: theme.text.primary },
+              ]}
+            />
+            {isSearching ? (
+              <Pressable
+                onPress={handleClearSearch}
+                accessibilityRole="button"
+                accessibilityLabel="Pulisci ricerca"
+                style={({ pressed }) => [
+                  styles.searchClearBtn,
+                  { opacity: pressed ? 0.65 : 1 },
+                ]}
+              >
+                <AppSymbol
+                  name="xmark.circle.fill"
+                  size={17}
+                  color={theme.text.muted}
+                  weight="semibold"
+                />
+              </Pressable>
+            ) : null}
+          </View>
+        </View>
+      ) : null}
 
       <ScrollView
         contentContainerStyle={[
@@ -223,6 +386,7 @@ export default function HistoryScreen() {
           },
         ]}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
       >
         {/* Monthly Calendar Card */}
         <SurfaceCard>
@@ -270,7 +434,7 @@ export default function HistoryScreen() {
                   <Text
                     style={[
                       typography.micro,
-                      { color: theme.accent.positive },
+                      { color: theme.brand.primary },
                     ]}
                   >
                     TORNA A OGGI
@@ -325,6 +489,11 @@ export default function HistoryScreen() {
                   const hasWorkout =
                     cell.inCurrentMonth && workoutDaySet.has(cell.dateKey);
                   const isSelected = selectedDateKey === cell.dateKey;
+                  const isInActiveWeek =
+                    weekFilterActive &&
+                    !selectedDateKey &&
+                    cell.dateKey >= weekStartKey &&
+                    cell.dateKey <= weekEndKey;
 
                   return (
                     <Pressable
@@ -339,6 +508,10 @@ export default function HistoryScreen() {
                       }
                       style={({ pressed }) => [
                         styles.dayCell,
+                        isInActiveWeek && {
+                          backgroundColor: theme.brand.soft,
+                          borderRadius: radii.badge,
+                        },
                         { opacity: pressed && hasWorkout ? 0.75 : 1 },
                       ]}
                     >
@@ -346,7 +519,7 @@ export default function HistoryScreen() {
                         style={[
                           styles.dayCircle,
                           isSelected && {
-                            backgroundColor: theme.button.primaryBg,
+                            backgroundColor: theme.brand.primary,
                           },
                           !isSelected &&
                             hasWorkout && {
@@ -355,7 +528,7 @@ export default function HistoryScreen() {
                           !isSelected &&
                             cell.isToday &&
                             cell.inCurrentMonth && {
-                              borderColor: theme.surface.borderHighlight,
+                              borderColor: theme.brand.primary,
                               borderWidth: 1,
                             },
                         ]}
@@ -364,7 +537,7 @@ export default function HistoryScreen() {
                           variant="caption"
                           color={
                             isSelected
-                              ? theme.button.primaryText
+                              ? theme.brand.onPrimary
                               : !cell.inCurrentMonth
                                 ? theme.text.muted
                                 : hasWorkout
@@ -385,7 +558,7 @@ export default function HistoryScreen() {
                           {
                             backgroundColor: hasWorkout
                               ? isSelected
-                                ? theme.button.primaryBg
+                                ? theme.brand.primary
                                 : theme.accent.positive
                               : 'transparent',
                           },
@@ -398,7 +571,7 @@ export default function HistoryScreen() {
             ))}
           </View>
 
-          {selectedDateKey ? (
+          {selectedDateKey || weekFilterActive ? (
             <View
               style={[
                 styles.filterBanner,
@@ -416,10 +589,15 @@ export default function HistoryScreen() {
                   { color: theme.text.secondary },
                 ]}
               >
-                Filtro giorno: {formatLocalDateKeyLabel(selectedDateKey)}
+                {selectedDateKey
+                  ? `Filtro giorno: ${formatLocalDateKeyLabel(selectedDateKey)}`
+                  : 'Filtro: Questa settimana (Lun–Dom)'}
               </Text>
               <Pressable
-                onPress={() => setSelectedDateKey(null)}
+                onPress={() => {
+                  setSelectedDateKey(null);
+                  setWeekFilterActive(false);
+                }}
                 accessibilityRole="button"
                 accessibilityLabel="Mostra tutto il mese"
                 style={({ pressed }) => [
@@ -445,12 +623,68 @@ export default function HistoryScreen() {
           ) : null}
         </SurfaceCard>
 
+        {/* Striscia riepilogo del mese visualizzato */}
+        <View
+          style={[
+            styles.monthSummaryStrip,
+            {
+              backgroundColor: theme.surface.card,
+              borderColor: theme.surface.border,
+              borderWidth: theme.surface.borderWidth,
+            },
+          ]}
+        >
+          <MonoText variant="caption" color={theme.text.primary}>
+            {monthSummarySessionsLabel}
+          </MonoText>
+          <Text style={[typography.caption, { color: theme.text.muted }]}>
+            ·
+          </Text>
+          <MonoText variant="caption" color={theme.text.primary}>
+            {monthSummaryVolumeLabel}
+          </MonoText>
+          <Text style={[typography.caption, { color: theme.text.muted }]}>
+            ·
+          </Text>
+          <MonoText
+            variant="caption"
+            color={
+              monthSummary.totalPrCount > 0
+                ? theme.accent.pr
+                : theme.text.secondary
+            }
+          >
+            {`${monthSummary.totalPrCount} PR`}
+          </MonoText>
+          {monthSummaryAvgLabel ? (
+            <>
+              <Text style={[typography.caption, { color: theme.text.muted }]}>
+                ·
+              </Text>
+              <MonoText variant="caption" color={theme.text.secondary}>
+                {monthSummaryAvgLabel}
+              </MonoText>
+            </>
+          ) : null}
+        </View>
+
         {/* Session List Header */}
         <View style={styles.listHeaderRow}>
-          <Text style={[typography.micro, { color: theme.text.secondary }]}>
-            {selectedDateKey
-              ? `SESSIONI DEL ${formatLocalDateKeyLabel(selectedDateKey).toUpperCase()}`
-              : `SESSIONI DI ${formatItalianMonthYear(viewMonth.year, viewMonth.month).toUpperCase()}`}
+          <Text
+            numberOfLines={1}
+            style={[
+              typography.micro,
+              styles.listHeaderTitle,
+              { color: theme.text.secondary },
+            ]}
+          >
+            {isSearching
+              ? `RISULTATI PER "${trimmedQuery.toUpperCase()}"`
+              : selectedDateKey
+                ? `SESSIONI DEL ${formatLocalDateKeyLabel(selectedDateKey).toUpperCase()}`
+                : weekFilterActive
+                  ? 'SESSIONI DI QUESTA SETTIMANA'
+                  : `SESSIONI DI ${formatItalianMonthYear(viewMonth.year, viewMonth.month).toUpperCase()}`}
           </Text>
           <MonoText variant="caption" color={theme.text.muted}>
             {visibleSessions.length}{' '}
@@ -461,155 +695,182 @@ export default function HistoryScreen() {
         {/* Session List or Empty State */}
         {visibleSessions.length > 0 ? (
           <View style={styles.sessionsList}>
-            {visibleSessions.map((item) => (
-              <Pressable
-                key={item.id}
-                onPress={() => handleOpenSession(item.id)}
-                accessibilityRole="button"
-                accessibilityLabel={`Apri dettaglio ${item.title}`}
-                style={({ pressed }) => [
-                  {
-                    opacity: pressed ? 0.84 : 1,
-                    transform: [{ scale: pressed ? 0.99 : 1 }],
-                  },
-                ]}
-              >
-                <SurfaceCard>
-                  <View style={styles.sessionTopRow}>
-                    <MonoText variant="caption" color={theme.text.secondary}>
-                      {formatFullSessionDateTime(item.startedAtMs)}
-                    </MonoText>
+            {visibleSessions.map((item) => {
+              const durationAnomalous = isAnomalousSessionDuration(
+                item.durationSec,
+              );
+              return (
+                <Pressable
+                  key={item.id}
+                  onPress={() => handleOpenSession(item.id)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Apri dettaglio ${item.title}`}
+                  style={({ pressed }) => [
+                    {
+                      opacity: pressed ? 0.84 : 1,
+                      transform: [{ scale: pressed ? 0.99 : 1 }],
+                    },
+                  ]}
+                >
+                  <SurfaceCard>
+                    <View style={styles.sessionTopRow}>
+                      <MonoText variant="caption" color={theme.text.secondary}>
+                        {formatFullSessionDateTime(item.startedAtMs)}
+                      </MonoText>
 
-                    <View style={styles.sessionTopRight}>
-                      {item.prCount > 0 ? (
-                        <View
-                          style={[
-                            styles.prBadge,
-                            { backgroundColor: theme.accent.prSoft },
-                          ]}
-                        >
-                          <AppSymbol
-                            name="trophy.fill"
-                            size={11}
-                            color={theme.accent.pr}
-                            weight="semibold"
-                          />
-                          <MonoText variant="micro" color={theme.accent.pr}>
-                            {item.prCount} PR
-                          </MonoText>
-                        </View>
-                      ) : null}
-                      <AppSymbol
-                        name="chevron.right"
-                        size={13}
-                        color={theme.text.muted}
-                        weight="semibold"
-                      />
-                    </View>
-                  </View>
-
-                  <View style={styles.sessionTitleBlock}>
-                    <View style={styles.sessionTitleLine}>
-                      <Text
-                        numberOfLines={1}
-                        style={[
-                          typography.h2,
-                          styles.sessionTitle,
-                          { color: theme.text.primary },
-                        ]}
-                      >
-                        {item.title}
-                      </Text>
-                      {item.routineName &&
-                      item.routineName.trim().toLowerCase() !==
-                        item.title.trim().toLowerCase() ? (
-                        <View
-                          style={[
-                            styles.routineTag,
-                            { backgroundColor: theme.surface.cardSubtle },
-                          ]}
-                        >
-                          <Text
-                            numberOfLines={1}
+                      <View style={styles.sessionTopRight}>
+                        {item.prCount > 0 ? (
+                          <View
                             style={[
-                              typography.micro,
-                              { color: theme.text.secondary },
+                              styles.prBadge,
+                              { backgroundColor: theme.accent.prSoft },
                             ]}
                           >
-                            {item.routineName}
-                          </Text>
-                        </View>
+                            <AppSymbol
+                              name="trophy.fill"
+                              size={11}
+                              color={theme.accent.pr}
+                              weight="semibold"
+                            />
+                            <MonoText variant="micro" color={theme.accent.pr}>
+                              {item.prCount} PR
+                            </MonoText>
+                          </View>
+                        ) : null}
+                        <AppSymbol
+                          name="chevron.right"
+                          size={13}
+                          color={theme.text.muted}
+                          weight="semibold"
+                        />
+                      </View>
+                    </View>
+
+                    <View style={styles.sessionTitleBlock}>
+                      <View style={styles.sessionTitleLine}>
+                        <Text
+                          numberOfLines={1}
+                          style={[
+                            typography.h2,
+                            styles.sessionTitle,
+                            { color: theme.text.primary },
+                          ]}
+                        >
+                          {item.title}
+                        </Text>
+                        {item.routineName &&
+                        item.routineName.trim().toLowerCase() !==
+                          item.title.trim().toLowerCase() ? (
+                          <View
+                            style={[
+                              styles.routineTag,
+                              { backgroundColor: theme.surface.cardSubtle },
+                            ]}
+                          >
+                            <Text
+                              numberOfLines={1}
+                              style={[
+                                typography.micro,
+                                { color: theme.text.secondary },
+                              ]}
+                            >
+                              {item.routineName}
+                            </Text>
+                          </View>
+                        ) : null}
+                      </View>
+
+                      {item.exercisePreviewNames.length > 0 ? (
+                        <Text
+                          numberOfLines={2}
+                          style={[
+                            typography.caption,
+                            { color: theme.text.secondary },
+                          ]}
+                        >
+                          {item.exercisePreviewNames.join(' · ')}
+                        </Text>
                       ) : null}
                     </View>
 
-                    {item.exercisePreviewNames.length > 0 ? (
-                      <Text
-                        numberOfLines={2}
+                    <View style={styles.metricsChipsRow}>
+                      <View
                         style={[
-                          typography.caption,
-                          { color: theme.text.secondary },
+                          styles.metricChip,
+                          {
+                            backgroundColor: durationAnomalous
+                              ? theme.accent.warningSoft
+                              : theme.surface.cardSubtle,
+                          },
                         ]}
                       >
-                        {item.exercisePreviewNames.join(' · ')}
-                      </Text>
-                    ) : null}
-                  </View>
+                        <AppSymbol
+                          name={
+                            durationAnomalous
+                              ? 'exclamationmark.triangle.fill'
+                              : 'clock'
+                          }
+                          size={12}
+                          color={
+                            durationAnomalous
+                              ? theme.accent.warning
+                              : theme.accent.rest
+                          }
+                          weight="semibold"
+                        />
+                        <MonoText
+                          variant="caption"
+                          color={
+                            durationAnomalous
+                              ? theme.accent.warning
+                              : theme.text.primary
+                          }
+                        >
+                          {formatDurationCompact(item.durationSec)}
+                        </MonoText>
+                      </View>
 
-                  <View style={styles.metricsChipsRow}>
-                    <View
-                      style={[
-                        styles.metricChip,
-                        { backgroundColor: theme.surface.cardSubtle },
-                      ]}
-                    >
-                      <AppSymbol
-                        name="clock"
-                        size={12}
-                        color={theme.accent.rest}
-                        weight="semibold"
-                      />
-                      <MonoText variant="caption" color={theme.text.primary}>
-                        {formatDurationCompact(item.durationSec)}
-                      </MonoText>
-                    </View>
+                      <View
+                        style={[
+                          styles.metricChip,
+                          { backgroundColor: theme.surface.cardSubtle },
+                        ]}
+                      >
+                        <AppSymbol
+                          name="scalemass"
+                          size={12}
+                          color={theme.text.secondary}
+                          weight="semibold"
+                        />
+                        <MonoText variant="caption" color={theme.text.primary}>
+                          {formatVolumeCompact(
+                            item.totalVolumeKg,
+                            globalWeightUnit,
+                          )}
+                        </MonoText>
+                      </View>
 
-                    <View
-                      style={[
-                        styles.metricChip,
-                        { backgroundColor: theme.surface.cardSubtle },
-                      ]}
-                    >
-                      <AppSymbol
-                        name="scalemass"
-                        size={12}
-                        color={theme.text.secondary}
-                        weight="semibold"
-                      />
-                      <MonoText variant="caption" color={theme.text.primary}>
-                        {formatWeight(item.totalVolumeKg, globalWeightUnit, 0)}
-                      </MonoText>
+                      <View
+                        style={[
+                          styles.metricChip,
+                          { backgroundColor: theme.surface.cardSubtle },
+                        ]}
+                      >
+                        <AppSymbol
+                          name="flame"
+                          size={12}
+                          color={theme.accent.positive}
+                          weight="semibold"
+                        />
+                        <MonoText variant="caption" color={theme.text.primary}>
+                          {formatCompactSetsNumber(item.workingSetsCount)} serie
+                        </MonoText>
+                      </View>
                     </View>
-
-                    <View
-                      style={[
-                        styles.metricChip,
-                        { backgroundColor: theme.surface.cardSubtle },
-                      ]}
-                    >
-                      <AppSymbol
-                        name="flame"
-                        size={12}
-                        color={theme.accent.positive}
-                        weight="semibold"
-                      />
-                      <MonoText variant="caption" color={theme.text.primary}>
-                        {formatCompactSetsNumber(item.workingSetsCount)} serie
-                      </MonoText>
-                    </View>
-                  </View>
-                </SurfaceCard>
-              </Pressable>
-            ))}
+                  </SurfaceCard>
+                </Pressable>
+              );
+            })}
           </View>
         ) : (
           <SurfaceCard>
@@ -621,7 +882,7 @@ export default function HistoryScreen() {
                 ]}
               >
                 <AppSymbol
-                  name="calendar.badge.clock"
+                  name={isSearching ? 'magnifyingglass' : 'calendar.badge.clock'}
                   size={24}
                   color={theme.text.muted}
                   weight="semibold"
@@ -634,9 +895,13 @@ export default function HistoryScreen() {
                   { color: theme.text.primary },
                 ]}
               >
-                {totalCompletedCount === 0
-                  ? 'Nessun allenamento nello storico'
-                  : 'Nessuna sessione in questo mese'}
+                {isSearching
+                  ? 'Nessun allenamento trovato'
+                  : totalCompletedCount === 0
+                    ? 'Nessun allenamento nello storico'
+                    : weekFilterActive
+                      ? 'Nessuna sessione questa settimana'
+                      : 'Nessuna sessione in questo mese'}
               </Text>
               <Text
                 style={[
@@ -645,10 +910,40 @@ export default function HistoryScreen() {
                   { color: theme.text.secondary },
                 ]}
               >
-                {totalCompletedCount === 0
-                  ? 'Completa la tua prima sessione dalla tab Allenamento per vedere il calendario, i volumi e i PR sbloccati.'
-                  : 'Usa le frecce del calendario per esplorare altri mesi oppure avvia un nuovo allenamento.'}
+                {isSearching
+                  ? `Nessuna seduta o esercizio corrisponde a "${trimmedQuery}".`
+                  : totalCompletedCount === 0
+                    ? 'Completa la tua prima sessione dalla tab Allenamento per vedere il calendario, i volumi e i PR sbloccati.'
+                    : weekFilterActive
+                      ? 'Avvia un allenamento per iniziare la settimana oppure visualizza tutto il mese.'
+                      : 'Usa le frecce del calendario per esplorare altri mesi oppure avvia un nuovo allenamento.'}
               </Text>
+              {isSearching ? (
+                <Pressable
+                  onPress={handleClearSearch}
+                  accessibilityRole="button"
+                  accessibilityLabel="Pulisci ricerca"
+                  style={({ pressed }) => [
+                    styles.clearFilterPill,
+                    {
+                      backgroundColor: theme.button.secondaryBg,
+                      borderColor: theme.button.secondaryBorder,
+                      marginTop: spacing.xs,
+                      opacity: pressed ? 0.75 : 1,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      typography.caption,
+                      styles.clearFilterLabel,
+                      { color: theme.text.primary },
+                    ]}
+                  >
+                    Pulisci ricerca
+                  </Text>
+                </Pressable>
+              ) : null}
             </View>
           </SurfaceCard>
         )}
@@ -674,11 +969,27 @@ const styles = StyleSheet.create({
     fontSize: 26,
     lineHeight: 32,
   },
-  monthCountBadge: {
-    minWidth: 38,
-    height: 34,
-    paddingHorizontal: spacing.sm + 2,
+  searchBarContainer: {
+    paddingHorizontal: layoutMetrics.screenPaddingHorizontal,
+    paddingBottom: spacing.md,
+  },
+  searchBarSurface: {
+    minHeight: touchTargets.min,
     borderRadius: radii.pill,
+    ...continuousCurve,
+    paddingLeft: spacing.md + 2,
+    paddingRight: spacing.xs,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  searchInput: {
+    flex: 1,
+    paddingVertical: spacing.sm,
+  },
+  searchClearBtn: {
+    width: touchTargets.min,
+    height: touchTargets.min,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -772,12 +1083,23 @@ const styles = StyleSheet.create({
     minHeight: touchTargets.min,
     paddingHorizontal: spacing.md,
     borderRadius: radii.pill,
-    borderWidth: 0.75,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
   clearFilterLabel: {
     fontWeight: '600',
+  },
+  monthSummaryStrip: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.md,
+    borderRadius: radii.cardCompact,
+    ...continuousCurve,
   },
   listHeaderRow: {
     flexDirection: 'row',
@@ -785,6 +1107,9 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: spacing.sm,
     paddingHorizontal: 2,
+  },
+  listHeaderTitle: {
+    flex: 1,
   },
   sessionsList: {
     gap: spacing.md,

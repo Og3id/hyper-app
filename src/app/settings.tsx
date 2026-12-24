@@ -91,6 +91,12 @@ import {
   touchTargets,
   typography,
 } from '@/theme/tokens';
+import {
+  getTrainingFocusLabel,
+  TRAINING_FOCUS_OPTIONS,
+} from '@/types/domain';
+
+const WEEKLY_GOAL_DAY_OPTIONS: readonly number[] = [1, 2, 3, 4, 5, 6, 7];
 
 const BODYWEIGHT_ACCESSORY_ID = 'hyper-settings-bodyweight-accessory';
 const WORKING_REST_PRESETS_SEC: readonly number[] = [
@@ -148,6 +154,12 @@ export default function SettingsScreen() {
   const setDistanceUnit = useSettingsStore((state) => state.setDistanceUnit);
   const setUserBodyWeightKg = useSettingsStore(
     (state) => state.setUserBodyWeightKg,
+  );
+  const setWeeklyWorkoutGoal = useSettingsStore(
+    (state) => state.setWeeklyWorkoutGoal,
+  );
+  const setTrainingFocus = useSettingsStore(
+    (state) => state.setTrainingFocus,
   );
   const setBarbellTareForUnit = useSettingsStore(
     (state) => state.setBarbellTareForUnit,
@@ -610,6 +622,125 @@ export default function SettingsScreen() {
             </Text>
 
             <View style={styles.sectionBody}>
+              {/* Obiettivo settimanale (1-7 giorni) */}
+              <View style={styles.stackedBlock}>
+                <View style={styles.stackedHeader}>
+                  <Text style={[typography.body, { color: theme.text.primary }]}>
+                    Obiettivo settimanale
+                  </Text>
+                  <MonoText variant="caption" color={secondaryTextColor}>
+                    {`${settings.weekly_workout_goal} gg/sett`}
+                  </MonoText>
+                </View>
+                <View style={styles.goalDaysRow}>
+                  {WEEKLY_GOAL_DAY_OPTIONS.map((days) => {
+                    const selected = settings.weekly_workout_goal === days;
+                    return (
+                      <Pressable
+                        key={`goal-${days}`}
+                        onPress={() => {
+                          triggerHapticIfEnabled(settings.haptics_enabled);
+                          setWeeklyWorkoutGoal(days);
+                        }}
+                        accessibilityRole="radio"
+                        accessibilityState={{ selected }}
+                        accessibilityLabel={`${days} giorni a settimana`}
+                        style={({ pressed }) => [
+                          styles.goalDayChip,
+                          {
+                            backgroundColor: selected
+                              ? theme.brand.primary
+                              : subtleSurfaceBg,
+                            borderColor: selected
+                              ? theme.brand.primary
+                              : subtleSurfaceBorder,
+                            borderWidth: theme.surface.borderWidth,
+                            opacity: pressed && !selected ? 0.72 : 1,
+                          },
+                        ]}
+                      >
+                        <MonoText
+                          variant="caption"
+                          color={
+                            selected
+                              ? theme.brand.onPrimary
+                              : secondaryTextColor
+                          }
+                          style={styles.segmentLabelWeight}
+                        >
+                          {days}
+                        </MonoText>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+
+              <View
+                style={[styles.divider, { backgroundColor: dividerColor }]}
+              />
+
+              {/* Focus allenamento */}
+              <View style={styles.stackedBlock}>
+                <View style={styles.stackedHeader}>
+                  <Text style={[typography.body, { color: theme.text.primary }]}>
+                    Focus allenamento
+                  </Text>
+                  <Text style={[typography.caption, { color: secondaryTextColor }]}>
+                    {getTrainingFocusLabel(settings.training_focus)}
+                  </Text>
+                </View>
+                <View style={styles.focusOptionsGrid}>
+                  {TRAINING_FOCUS_OPTIONS.map((opt) => {
+                    const selected = settings.training_focus === opt.key;
+                    return (
+                      <Pressable
+                        key={opt.key}
+                        onPress={() => {
+                          triggerHapticIfEnabled(settings.haptics_enabled);
+                          setTrainingFocus(opt.key);
+                        }}
+                        accessibilityRole="radio"
+                        accessibilityState={{ selected }}
+                        accessibilityLabel={`Focus ${opt.label}`}
+                        style={({ pressed }) => [
+                          styles.focusOptionPill,
+                          {
+                            backgroundColor: selected
+                              ? theme.brand.primary
+                              : subtleSurfaceBg,
+                            borderColor: selected
+                              ? theme.brand.primary
+                              : subtleSurfaceBorder,
+                            borderWidth: theme.surface.borderWidth,
+                            opacity: pressed && !selected ? 0.72 : 1,
+                          },
+                        ]}
+                      >
+                        <Text
+                          numberOfLines={1}
+                          style={[
+                            typography.caption,
+                            styles.segmentLabelWeight,
+                            {
+                              color: selected
+                                ? theme.brand.onPrimary
+                                : secondaryTextColor,
+                            },
+                          ]}
+                        >
+                          {opt.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+
+              <View
+                style={[styles.divider, { backgroundColor: dividerColor }]}
+              />
+
               {/* Peso corporeo */}
               <Pressable
                 onPress={openBodyWeightEditor}
@@ -2214,5 +2345,31 @@ const styles = StyleSheet.create({
   },
   keyboardAccessoryDoneLabel: {
     fontWeight: '700',
+  },
+  goalDaysRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  goalDayChip: {
+    flex: 1,
+    minHeight: touchTargets.min,
+    borderRadius: radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  focusOptionsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+  },
+  focusOptionPill: {
+    width: '48.5%',
+    flexGrow: 1,
+    minHeight: touchTargets.min,
+    borderRadius: radii.pill,
+    paddingHorizontal: spacing.md,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

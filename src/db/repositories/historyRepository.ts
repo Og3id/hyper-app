@@ -18,6 +18,9 @@ import {
 import {
   calculateWeeklyStreak,
   type LifetimeProfileStats,
+  type ProfileSessionSnapshot,
+  type RecentPrItem,
+  type RecentPrKind,
 } from '@/domain/profileStats';
 import {
   buildExercisePrTrendSeries,
@@ -26,10 +29,12 @@ import {
   type ExerciseTrendSetRow,
   type PerformedExerciseSummary,
 } from '@/domain/prTrends';
-import type { WeightUnit } from '@/domain/units';
-import { evaluateSetPRs } from '@/domain/prs';
+import { estimateE1RM, evaluateSetPRs } from '@/domain/prs';
+import { roundClean, type WeightUnit } from '@/domain/units';
 import {
   calculateSessionMetrics,
+  calculateSetVolumeKg,
+  getEffectiveLoadKg,
   type ExerciseWithSetsInput,
   type VolumeExerciseInput,
 } from '@/domain/volume';
@@ -147,6 +152,10 @@ export interface GetCompletedSessionsOptions {
   readonly offset?: number;
   /** Optional local month filter in 'YYYY-MM' format. */
   readonly yearMonth?: string;
+  /** Optional inclusive start timestamp filter (ms). */
+  readonly startMs?: number;
+  /** Optional exclusive end timestamp filter (ms). */
+  readonly endExclusiveMs?: number;
 }
 
 export interface ExerciseHistoryAndProgress extends ComputedExerciseProgress {
@@ -219,6 +228,16 @@ export function getCompletedSessions(
     params.push(startMs, endExclusiveMs);
   }
 
+  if (
+    options?.startMs !== undefined &&
+    Number.isFinite(options.startMs) &&
+    options?.endExclusiveMs !== undefined &&
+    Number.isFinite(options.endExclusiveMs)
+  ) {
+    whereClauses.push('ws.started_at_ms >= ? AND ws.started_at_ms < ?');
+    params.push(options.startMs, options.endExclusiveMs);
+  }
+
   let limitClause = '';
   if (options?.limit !== undefined && Number.isFinite(options.limit)) {
     const safeLimit = Math.max(1, Math.min(200, Math.floor(options.limit)));
@@ -287,15 +306,23 @@ export function getCompletedSessions(
   );
 
   const previewsBySessionId = new Map<string, string[]>();
+  const allExercisesBySessionId = new Map<string, string[]>();
   for (const preview of previewRows) {
-    const existing = previewsBySessionId.get(preview.session_id);
-    if (!existing) {
+    const existingPreview = previewsBySessionId.get(preview.session_id);
+    if (!existingPreview) {
       previewsBySessionId.set(preview.session_id, [preview.exercise_name]);
     } else if (
-      existing.length < 4 &&
-      !existing.includes(preview.exercise_name)
+      existingPreview.length < 4 &&
+      !existingPreview.includes(preview.exercise_name)
     ) {
-      existing.push(preview.exercise_name);
+      existingPreview.push(preview.exercise_name);
+    }
+
+    const existingAll = allExercisesBySessionId.get(preview.session_id);
+    if (!existingAll) {
+      allExercisesBySessionId.set(preview.session_id, [preview.exercise_name]);
+    } else if (!existingAll.includes(preview.exercise_name)) {
+      existingAll.push(preview.exercise_name);
     }
   }
 
@@ -322,6 +349,7 @@ export function getCompletedSessions(
       prCount: row.pr_count ?? 0,
       notes: row.notes,
       exercisePreviewNames: previewsBySessionId.get(row.id) ?? [],
+      exerciseNames: allExercisesBySessionId.get(row.id) ?? [],
       localDateKey: toLocalDateKey(row.started_at_ms),
     };
   });
@@ -555,6 +583,41 @@ export function updateCompletedSessionNotes(
        WHERE id = ?
          AND status = 'completed';`,
       [normalized, nowMs, sessionId],
+    );
+  });
+}
+
+/**
+ * Updates the manual duration (and coherent ended_at_ms) for a completed session inside a transaction.
+ */
+export function updateCompletedSessionDuration(
+  sessionId: string,
+  durationSec: number,
+): void {
+  const db = getDatabase();
+  const safeDurationSec = Math.max(60, Math.round(durationSec));
+  const nowMs = Date.now();
+
+  db.withTransactionSync(() => {
+    const row = db.getFirstSync<{ started_at_ms: number }>(
+      `SELECT started_at_ms
+       FROM workout_sessions
+       WHERE id = ?
+         AND status = 'completed';`,
+      [sessionId],
+    );
+    if (!row) {
+      return;
+    }
+    const nextEndedAtMs = row.started_at_ms + safeDurationSec * 1000;
+    db.runSync(
+      `UPDATE workout_sessions
+       SET manual_duration_sec = ?,
+           ended_at_ms = ?,
+           updated_at_ms = ?
+       WHERE id = ?
+         AND status = 'completed';`,
+      [safeDurationSec, nextEndedAtMs, nowMs, sessionId],
     );
   });
 }
@@ -1070,6 +1133,188 @@ export function getLifetimeProfileStats(
     totalPrCount: prRow?.pr_count ?? 0,
     weeklyStreakWeeks,
   };
+}
+
+interface CompletedSessionSnapshotRow {
+  id: string;
+  started_at_ms: number;
+  ended_at_ms: number | null;
+  manual_duration_sec: number | null;
+  total_volume_kg: number;
+  working_sets_count: number;
+  pr_count: number;
+}
+
+/**
+ * Loads lightweight completed session snapshots for Profile Overview period filtering
+ * and Mon-Sun weekly goal calculations (called inside focus effects, never in render).
+ */
+export function getCompletedSessionSnapshots(): ProfileSessionSnapshot[] {
+  const db = getDatabase();
+  const rows = db.getAllSync<CompletedSessionSnapshotRow>(
+    `SELECT
+       ws.id,
+       ws.started_at_ms,
+       ws.ended_at_ms,
+       ws.manual_duration_sec,
+       ws.total_volume_kg,
+       ws.working_sets_count,
+       (
+         SELECT COUNT(*)
+         FROM session_sets ss
+         INNER JOIN session_exercises se ON se.id = ss.session_exercise_id
+         WHERE se.session_id = ws.id
+           AND se.is_skipped = 0
+           AND ss.is_completed = 1
+           AND ss.set_type != 'W'
+           AND (ss.is_pr_weight = 1 OR ss.is_pr_e1rm = 1 OR ss.is_pr_set_volume = 1)
+       ) AS pr_count
+     FROM workout_sessions ws
+     WHERE ws.status = 'completed'
+     ORDER BY ws.started_at_ms DESC;`,
+  );
+
+  return rows.map((row) => ({
+    id: row.id,
+    startedAtMs: row.started_at_ms,
+    durationSec: resolveSessionDurationSec(
+      row.started_at_ms,
+      row.ended_at_ms,
+      row.manual_duration_sec,
+    ),
+    totalVolumeKg: row.total_volume_kg,
+    workingSetsCount: row.working_sets_count,
+    prCount: row.pr_count ?? 0,
+  }));
+}
+
+interface RecentPrQueryRow {
+  set_id: string;
+  session_id: string;
+  exercise_id: string;
+  exercise_name: string;
+  tracking_mode: string;
+  dumbbell_weight_mode: string | null;
+  primary_muscle: string;
+  weight_unit_override: string | null;
+  started_at_ms: number;
+  completed_at_ms: number | null;
+  set_type: string;
+  side: string;
+  parent_set_id: string | null;
+  weight_kg: number | null;
+  reps: number | null;
+  is_pr_weight: number;
+  is_pr_e1rm: number;
+  is_pr_set_volume: number;
+}
+
+/**
+ * Loads the most recent Personal Records across completed sessions (excluding warmups).
+ */
+export function getRecentPersonalRecords(limit = 3): RecentPrItem[] {
+  const db = getDatabase();
+  const safeLimit = Math.max(1, Math.min(20, Math.floor(limit)));
+  const userBodyWeightKg = getLatestBodyWeightKg();
+
+  const rows = db.getAllSync<RecentPrQueryRow>(
+    `SELECT
+       ss.id AS set_id,
+       ws.id AS session_id,
+       e.id AS exercise_id,
+       e.name AS exercise_name,
+       e.tracking_mode,
+       e.dumbbell_weight_mode,
+       e.primary_muscle,
+       se.weight_unit_override,
+       ws.started_at_ms,
+       ss.completed_at_ms,
+       ss.set_type,
+       ss.side,
+       ss.parent_set_id,
+       ss.weight_kg,
+       ss.reps,
+       ss.is_pr_weight,
+       ss.is_pr_e1rm,
+       ss.is_pr_set_volume
+     FROM session_sets ss
+     INNER JOIN session_exercises se ON se.id = ss.session_exercise_id
+     INNER JOIN workout_sessions ws ON ws.id = se.session_id
+     INNER JOIN exercises e ON e.id = se.exercise_id
+     WHERE ws.status = 'completed'
+       AND se.is_skipped = 0
+       AND ss.is_completed = 1
+       AND ss.set_type != 'W'
+       AND (ss.is_pr_weight = 1 OR ss.is_pr_e1rm = 1 OR ss.is_pr_set_volume = 1)
+     ORDER BY
+       ws.started_at_ms DESC,
+       COALESCE(ss.completed_at_ms, ws.started_at_ms) DESC,
+       se.sort_order DESC,
+       ss.set_order DESC
+     LIMIT ?;`,
+    [safeLimit],
+  );
+
+  const items: RecentPrItem[] = [];
+  for (const row of rows) {
+    const exerciseMeta: VolumeExerciseInput = {
+      trackingMode: row.tracking_mode as TrackingMode,
+      dumbbellWeightMode: normalizeDumbbellMode(row.dumbbell_weight_mode),
+      primaryMuscle: row.primary_muscle,
+    };
+    const reps = row.reps !== null && Number.isFinite(row.reps) ? row.reps : 0;
+    const effectiveLoadKg = roundClean(
+      getEffectiveLoadKg(
+        { weightKg: row.weight_kg, side: row.side as Side },
+        exerciseMeta,
+        userBodyWeightKg,
+      ),
+      2,
+    );
+    const e1rmKg =
+      reps > 0 ? estimateE1RM(effectiveLoadKg, reps) : null;
+    const setVolumeKg = roundClean(
+      calculateSetVolumeKg(
+        {
+          setType: row.set_type as SetType,
+          weightKg: row.weight_kg,
+          reps: row.reps,
+          isCompleted: true,
+          parentSetId: row.parent_set_id,
+          side: row.side as Side,
+        },
+        exerciseMeta,
+        userBodyWeightKg,
+      ),
+      2,
+    );
+
+    let prKind: RecentPrKind = 'weight';
+    let valueKg = effectiveLoadKg;
+    if (row.is_pr_e1rm === 1 && e1rmKg !== null && e1rmKg > 0) {
+      prKind = 'e1rm';
+      valueKg = e1rmKg;
+    } else if (row.is_pr_weight === 1 && effectiveLoadKg > 0) {
+      prKind = 'weight';
+      valueKg = effectiveLoadKg;
+    } else if (row.is_pr_set_volume === 1 && setVolumeKg > 0) {
+      prKind = 'set_volume';
+      valueKg = setVolumeKg;
+    }
+
+    items.push({
+      setId: row.set_id,
+      sessionId: row.session_id,
+      exerciseId: row.exercise_id,
+      exerciseName: row.exercise_name,
+      achievedAtMs: row.started_at_ms,
+      prKind,
+      valueKg,
+      weightUnitOverride: normalizeUnitOverride(row.weight_unit_override),
+    });
+  }
+
+  return items;
 }
 
 interface PerformedExerciseQueryRow {

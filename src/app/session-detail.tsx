@@ -1,8 +1,11 @@
 import * as Haptics from 'expo-haptics';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  AccessibilityInfo,
   Alert,
+  InputAccessoryView,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -12,6 +15,17 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import Animated, {
+  FadeIn,
+  FadeOut,
+  runOnJS,
+  SlideInDown,
+  SlideOutDown,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
@@ -29,16 +43,29 @@ import {
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { LiquidGlassButton } from '@/components/ui/LiquidGlassButton';
 import { MonoText } from '@/components/ui/MonoText';
+import {
+  DRAWER_DISMISS_DISTANCE_PT,
+  DRAWER_DISMISS_VELOCITY,
+} from '@/components/ui/PickerDrawer';
+import { RootSheetPortal } from '@/components/ui/RootSheetPortal';
 import { ScreenBackground } from '@/components/ui/ScreenBackground';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
 import { getCompletedSessionDetail } from '@/db/repositories/historyRepository';
 import { createRoutineFromSession } from '@/db/repositories/routineRepository';
-import { formatWeight, resolveExerciseWeightUnit } from '@/domain/units';
+import {
+  isAnomalousSessionDuration,
+  MAX_EDITABLE_SESSION_DURATION_MIN,
+  MIN_EDITABLE_SESSION_DURATION_MIN,
+  validateEditableSessionDurationMinutes,
+} from '@/domain/history';
+import { formatVolumeCompact } from '@/domain/profileStats';
+import { resolveExerciseWeightUnit } from '@/domain/units';
 import { useActiveSessionStore } from '@/store/activeSessionStore';
 import { useRoutineStore } from '@/store/routineStore';
 import { useAppTheme } from '@/store/themeStore';
 import { useUiPreviewStore } from '@/store/uiPreviewStore';
 import {
+  continuousCurve,
   layoutMetrics,
   radii,
   spacing,
@@ -50,6 +77,9 @@ import {
   type CompletedSessionDetail,
   type SessionSet,
 } from '@/types/domain';
+
+const DURATION_EDITOR_ACCESSORY_ID = 'hyper-session-duration-accessory';
+const DURATION_QUICK_PRESETS_MIN: readonly number[] = [45, 60, 75, 90];
 
 function buildSupersetLabelMap(
   exercises: CompletedSessionDetail['exercises'],
@@ -111,6 +141,9 @@ export default function SessionDetailScreen() {
   const saveCompletedSessionNotes = useActiveSessionStore(
     (state) => state.saveCompletedSessionNotes,
   );
+  const saveCompletedSessionDuration = useActiveSessionStore(
+    (state) => state.saveCompletedSessionDuration,
+  );
   const deleteCompletedSession = useActiveSessionStore(
     (state) => state.deleteCompletedSession,
   );
@@ -121,10 +154,52 @@ export default function SessionDetailScreen() {
   const [hasLoaded, setHasLoaded] = useState(false);
   const [isEditingNotes, setIsEditingNotes] = useState(false);
   const [notesDraft, setNotesDraft] = useState('');
+  const [durationSheetOpen, setDurationSheetOpen] = useState(false);
+  const [durationMinutesInput, setDurationMinutesInput] = useState('');
+  const [durationError, setDurationError] = useState<string | null>(null);
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
+  const [reduceMotion, setReduceMotion] = useState(false);
   const navLockRef = useRef(false);
   const pushLockRef = useRef(false);
   const isSavingRoutineRef = useRef(false);
   const isLeavingRef = useRef(false);
+
+  useEffect(() => {
+    let mounted = true;
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then((enabled) => {
+        if (mounted) {
+          setReduceMotion(enabled);
+        }
+      })
+      .catch(() => {});
+
+    const motionSub = AccessibilityInfo.addEventListener(
+      'reduceMotionChanged',
+      (enabled) => setReduceMotion(enabled),
+    );
+    return () => {
+      mounted = false;
+      motionSub.remove();
+    };
+  }, []);
+
+  useEffect(() => {
+    const showEvent =
+      Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent =
+      Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const showSub = Keyboard.addListener(showEvent, () =>
+      setKeyboardVisible(true),
+    );
+    const hideSub = Keyboard.addListener(hideEvent, () =>
+      setKeyboardVisible(false),
+    );
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
 
   const loadDetail = useCallback(() => {
     if (!sessionId) {
@@ -251,6 +326,69 @@ export default function SessionDetailScreen() {
     );
   };
 
+  const handleOpenDurationEditor = () => {
+    if (!detail) {
+      return;
+    }
+    if (Platform.OS !== 'web') {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    }
+    const currentMin = Math.round(detail.durationSec / 60);
+    const suggested = isAnomalousSessionDuration(detail.durationSec)
+      ? '60'
+      : String(
+          Math.max(
+            MIN_EDITABLE_SESSION_DURATION_MIN,
+            Math.min(MAX_EDITABLE_SESSION_DURATION_MIN, currentMin || 1),
+          ),
+        );
+    setDurationMinutesInput(suggested);
+    setDurationError(null);
+    setDurationSheetOpen(true);
+  };
+
+  const handleCloseDurationEditor = () => {
+    Keyboard.dismiss();
+    setDurationSheetOpen(false);
+    setDurationError(null);
+  };
+
+  const handleSaveDuration = () => {
+    if (!detail) {
+      return;
+    }
+    const validation =
+      validateEditableSessionDurationMinutes(durationMinutesInput);
+    if (!validation.ok) {
+      setDurationError(validation.error);
+      return;
+    }
+    saveCompletedSessionDuration(detail.id, validation.durationSec);
+    setDetail((prev) =>
+      prev
+        ? {
+            ...prev,
+            durationSec: validation.durationSec,
+            endedAtMs: prev.startedAtMs + validation.durationSec * 1000,
+          }
+        : prev,
+    );
+    Keyboard.dismiss();
+    setDurationSheetOpen(false);
+    setDurationError(null);
+    if (Platform.OS !== 'web') {
+      Haptics.notificationAsync(
+        Haptics.NotificationFeedbackType.Success,
+      ).catch(() => {});
+    }
+    showToast({
+      title: 'Durata aggiornata',
+      subtitle: formatDurationCompact(validation.durationSec),
+      symbol: 'checkmark.circle.fill',
+      tone: 'positive',
+    });
+  };
+
   const handleOpenMenu = () => {
     if (!detail) {
       return;
@@ -258,6 +396,10 @@ export default function SessionDetailScreen() {
     showNativeActionMenu({
       title: detail.title,
       options: [
+        {
+          label: 'Modifica durata',
+          onPress: handleOpenDurationEditor,
+        },
         {
           label: 'Ripeti allenamento',
           onPress: handleRepeatWorkout,
@@ -353,6 +495,9 @@ export default function SessionDetailScreen() {
   const supersetLabels = detail
     ? buildSupersetLabelMap(detail.exercises)
     : new Map<string, string>();
+  const hasAnomalousDuration = detail
+    ? isAnomalousSessionDuration(detail.durationSec)
+    : false;
 
   return (
     <ScreenBackground ambientState="idle" glowPlacement="hero">
@@ -423,19 +568,111 @@ export default function SessionDetailScreen() {
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
           >
+            {/* Anomalous Duration Warning Banner */}
+            {hasAnomalousDuration ? (
+              <View
+                style={[
+                  styles.anomalousBanner,
+                  {
+                    backgroundColor: theme.accent.warningSoft,
+                    borderColor: theme.accent.warning,
+                    borderWidth: theme.surface.borderWidth,
+                  },
+                ]}
+              >
+                <View style={styles.anomalousTextGroup}>
+                  <AppSymbol
+                    name="exclamationmark.triangle.fill"
+                    size={16}
+                    color={theme.accent.warning}
+                    weight="semibold"
+                  />
+                  <View style={styles.flex}>
+                    <Text
+                      style={[
+                        typography.caption,
+                        styles.anomalousTitle,
+                        { color: theme.accent.warning },
+                      ]}
+                    >
+                      Durata anomala ({formatDurationCompact(detail.durationSec)})
+                    </Text>
+                    <Text
+                      style={[
+                        typography.microSubtle,
+                        { color: theme.text.secondary },
+                      ]}
+                    >
+                      Timer dimenticato aperto? Correggi la durata reale.
+                    </Text>
+                  </View>
+                </View>
+
+                <Pressable
+                  onPress={handleOpenDurationEditor}
+                  accessibilityRole="button"
+                  accessibilityLabel="Modifica durata sessione"
+                  style={({ pressed }) => [
+                    styles.anomalousActionPill,
+                    {
+                      backgroundColor: theme.accent.warning,
+                      opacity: pressed ? 0.82 : 1,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      typography.caption,
+                      styles.anomalousActionLabel,
+                      { color: '#FFFFFF' },
+                    ]}
+                  >
+                    Modifica durata
+                  </Text>
+                </Pressable>
+              </View>
+            ) : null}
+
             {/* Compact KPI Grid */}
             <SurfaceCard>
               <View style={styles.kpiGrid}>
-                <View style={styles.kpiCell}>
-                  <Text
-                    style={[typography.micro, { color: theme.text.secondary }]}
+                <Pressable
+                  onPress={handleOpenDurationEditor}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Durata ${formatDurationCompact(detail.durationSec)}. Tocca per modificare`}
+                  style={({ pressed }) => [
+                    styles.kpiCell,
+                    { opacity: pressed ? 0.72 : 1 },
+                  ]}
+                >
+                  <View style={styles.kpiEditableLabelRow}>
+                    <Text
+                      style={[typography.micro, { color: theme.text.secondary }]}
+                    >
+                      DURATA
+                    </Text>
+                    <AppSymbol
+                      name="pencil"
+                      size={11}
+                      color={
+                        hasAnomalousDuration
+                          ? theme.accent.warning
+                          : theme.text.muted
+                      }
+                      weight="semibold"
+                    />
+                  </View>
+                  <MonoText
+                    variant="h2"
+                    color={
+                      hasAnomalousDuration
+                        ? theme.accent.warning
+                        : theme.accent.rest
+                    }
                   >
-                    DURATA
-                  </Text>
-                  <MonoText variant="h2" color={theme.accent.rest}>
                     {formatDurationCompact(detail.durationSec)}
                   </MonoText>
-                </View>
+                </Pressable>
 
                 <View
                   style={[
@@ -454,8 +691,9 @@ export default function SessionDetailScreen() {
                     variant="h2"
                     color={theme.text.primary}
                     numberOfLines={1}
+                    adjustsFontSizeToFit
                   >
-                    {formatWeight(detail.totalVolumeKg, globalWeightUnit, 0)}
+                    {formatVolumeCompact(detail.totalVolumeKg, globalWeightUnit)}
                   </MonoText>
                 </View>
               </View>
@@ -932,7 +1170,375 @@ export default function SessionDetailScreen() {
           </ScrollView>
         </KeyboardAvoidingView>
       ) : null}
+
+      {/* Bottom Sheet: Edit Session Duration via RootSheetPortal */}
+      <RootSheetPortal
+        visible={durationSheetOpen}
+        onRequestClose={handleCloseDurationEditor}
+      >
+        {durationSheetOpen ? (
+          <View
+            style={styles.overlayRoot}
+            pointerEvents="box-none"
+            accessibilityViewIsModal
+          >
+            <Animated.View
+              entering={reduceMotion ? undefined : FadeIn.duration(160)}
+              exiting={reduceMotion ? undefined : FadeOut.duration(140)}
+              style={[
+                styles.overlayBackdrop,
+                { backgroundColor: theme.overlay.scrim },
+              ]}
+            >
+              <Pressable
+                style={StyleSheet.absoluteFill}
+                onPress={handleCloseDurationEditor}
+                accessibilityRole="button"
+                accessibilityLabel="Chiudi modifica durata"
+              />
+            </Animated.View>
+
+            <KeyboardAvoidingView
+              behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+              style={styles.overlayKeyboardWrap}
+              pointerEvents="box-none"
+            >
+              <Animated.View
+                entering={
+                  reduceMotion
+                    ? undefined
+                    : SlideInDown.springify()
+                        .damping(22)
+                        .stiffness(260)
+                        .mass(0.85)
+                }
+                exiting={reduceMotion ? undefined : SlideOutDown.duration(160)}
+                style={styles.overlaySheetWrap}
+              >
+                <DurationEditorSheetContent
+                  value={durationMinutesInput}
+                  error={durationError}
+                  bottomPadding={
+                    keyboardVisible ? 12 : Math.max(insets.bottom, 12)
+                  }
+                  onChangeText={(text) => {
+                    const digitsOnly = text.replace(/[^0-9]/g, '').slice(0, 3);
+                    setDurationMinutesInput(digitsOnly);
+                    if (durationError) {
+                      setDurationError(null);
+                    }
+                  }}
+                  onSelectPreset={(minutes) => {
+                    if (Platform.OS !== 'web') {
+                      Haptics.selectionAsync().catch(() => {});
+                    }
+                    setDurationMinutesInput(String(minutes));
+                    if (durationError) {
+                      setDurationError(null);
+                    }
+                  }}
+                  onSave={handleSaveDuration}
+                  onClose={handleCloseDurationEditor}
+                />
+              </Animated.View>
+            </KeyboardAvoidingView>
+          </View>
+        ) : null}
+      </RootSheetPortal>
     </ScreenBackground>
+  );
+}
+
+interface DurationEditorSheetContentProps {
+  readonly value: string;
+  readonly error: string | null;
+  readonly bottomPadding: number;
+  readonly onChangeText: (text: string) => void;
+  readonly onSelectPreset: (minutes: number) => void;
+  readonly onSave: () => void;
+  readonly onClose: () => void;
+}
+
+function DurationEditorSheetContent({
+  value,
+  error,
+  bottomPadding,
+  onChangeText,
+  onSelectPreset,
+  onSave,
+  onClose,
+}: DurationEditorSheetContentProps) {
+  const { theme, isHighContrast } = useAppTheme();
+  const translateY = useSharedValue(0);
+
+  const topPanGesture = Gesture.Pan()
+    .activeOffsetY(10)
+    .onUpdate((event) => {
+      translateY.value = Math.max(0, event.translationY);
+    })
+    .onEnd((event) => {
+      if (
+        event.translationY >= DRAWER_DISMISS_DISTANCE_PT ||
+        event.velocityY >= DRAWER_DISMISS_VELOCITY
+      ) {
+        runOnJS(onClose)();
+      } else {
+        translateY.value = withTiming(0, { duration: 180 });
+      }
+    })
+    .onFinalize((_, success) => {
+      if (!success) {
+        translateY.value = withTiming(0, { duration: 180 });
+      }
+    });
+
+  const dragStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: translateY.value }],
+  }));
+
+  return (
+    <Animated.View style={dragStyle}>
+      <View
+        style={[
+          styles.drawerSurface,
+          {
+            backgroundColor: theme.overlay.sheetSurface,
+            borderColor: theme.overlay.sheetBorder,
+            borderTopWidth: theme.surface.borderWidth,
+            borderLeftWidth: theme.surface.borderWidth,
+            borderRightWidth: theme.surface.borderWidth,
+            borderBottomWidth: 0,
+          },
+        ]}
+      >
+        <View style={[styles.sheetInner, { paddingBottom: bottomPadding }]}>
+          <GestureDetector gesture={topPanGesture}>
+            <View
+              collapsable={false}
+              style={[
+                styles.sheetDragHeader,
+                { backgroundColor: theme.overlay.sheetSurface },
+              ]}
+            >
+              <View style={styles.sheetGrabberWrap}>
+                <View
+                  style={[
+                    styles.sheetGrabber,
+                    {
+                      backgroundColor: isHighContrast
+                        ? 'rgba(0, 0, 0, 0.28)'
+                        : 'rgba(255, 255, 255, 0.36)',
+                    },
+                  ]}
+                />
+              </View>
+              <View
+                style={[
+                  styles.sheetToolbar,
+                  {
+                    borderBottomWidth: theme.surface.borderWidth,
+                    borderBottomColor: theme.surface.border,
+                  },
+                ]}
+              >
+                <Text style={[typography.h2, { color: theme.text.primary }]}>
+                  Modifica durata
+                </Text>
+                <Pressable
+                  onPress={onClose}
+                  accessibilityRole="button"
+                  accessibilityLabel="Chiudi"
+                  style={({ pressed }) => [
+                    styles.sheetCloseButton,
+                    { opacity: pressed ? 0.68 : 1 },
+                  ]}
+                >
+                  <AppSymbol
+                    name="xmark"
+                    size={15}
+                    color={theme.text.secondary}
+                    weight="bold"
+                  />
+                </Pressable>
+              </View>
+            </View>
+          </GestureDetector>
+
+          <View style={styles.sheetBody}>
+            <Text style={[typography.caption, { color: theme.text.secondary }]}>
+              Imposta la durata effettiva della seduta ({MIN_EDITABLE_SESSION_DURATION_MIN}–{MAX_EDITABLE_SESSION_DURATION_MIN} min).
+              Media seduta e storico verranno ricalcolati subito.
+            </Text>
+
+            <View
+              style={[
+                styles.durationInputRow,
+                {
+                  backgroundColor: theme.surface.cardSubtle,
+                  borderColor: error
+                    ? theme.accent.danger
+                    : theme.surface.border,
+                  borderWidth: theme.surface.borderWidth,
+                },
+              ]}
+            >
+              <TextInput
+                value={value}
+                onChangeText={onChangeText}
+                placeholder="Es. 60"
+                placeholderTextColor={theme.text.muted}
+                keyboardType="number-pad"
+                inputAccessoryViewID={
+                  Platform.OS === 'ios'
+                    ? DURATION_EDITOR_ACCESSORY_ID
+                    : undefined
+                }
+                autoFocus
+                onSubmitEditing={onSave}
+                style={[
+                  styles.durationTextInput,
+                  {
+                    color: theme.text.primary,
+                    fontVariant: ['tabular-nums'],
+                  },
+                ]}
+                accessibilityLabel="Durata sessione in minuti"
+              />
+              <MonoText variant="body" color={theme.text.secondary}>
+                min
+              </MonoText>
+            </View>
+
+            <View style={styles.presetRow}>
+              {DURATION_QUICK_PRESETS_MIN.map((presetMin) => {
+                const selected = value === String(presetMin);
+                return (
+                  <Pressable
+                    key={`preset-${presetMin}`}
+                    onPress={() => onSelectPreset(presetMin)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Imposta ${presetMin} minuti`}
+                    style={({ pressed }) => [
+                      styles.presetPill,
+                      {
+                        backgroundColor: selected
+                          ? theme.brand.primary
+                          : theme.surface.cardSubtle,
+                        borderColor: selected
+                          ? theme.brand.primary
+                          : theme.surface.border,
+                        borderWidth: theme.surface.borderWidth,
+                        opacity: pressed && !selected ? 0.72 : 1,
+                      },
+                    ]}
+                  >
+                    <MonoText
+                      variant="caption"
+                      color={
+                        selected ? theme.brand.onPrimary : theme.text.secondary
+                      }
+                    >
+                      {presetMin}m
+                    </MonoText>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            {Platform.OS === 'ios' ? (
+              <InputAccessoryView nativeID={DURATION_EDITOR_ACCESSORY_ID}>
+                <View
+                  style={[
+                    styles.keyboardAccessoryBar,
+                    {
+                      backgroundColor: theme.overlay.sheetSurface,
+                      borderTopColor: theme.surface.border,
+                    },
+                  ]}
+                >
+                  <Pressable
+                    onPress={() => Keyboard.dismiss()}
+                    accessibilityRole="button"
+                    accessibilityLabel="Chiudi tastiera"
+                    style={({ pressed }) => [
+                      styles.keyboardAccessoryDoneBtn,
+                      { opacity: pressed ? 0.65 : 1 },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        typography.body,
+                        styles.keyboardAccessoryDoneLabel,
+                        { color: theme.text.primary },
+                      ]}
+                    >
+                      Fatto
+                    </Text>
+                  </Pressable>
+                </View>
+              </InputAccessoryView>
+            ) : null}
+
+            {error ? (
+              <Text
+                style={[typography.caption, { color: theme.accent.danger }]}
+              >
+                {error}
+              </Text>
+            ) : null}
+
+            <View style={styles.sheetActionsRow}>
+              <Pressable
+                onPress={onClose}
+                accessibilityRole="button"
+                accessibilityLabel="Annulla modifica durata"
+                style={({ pressed }) => [
+                  styles.sheetSecondaryButton,
+                  {
+                    backgroundColor: theme.button.secondaryBg,
+                    borderColor: theme.button.secondaryBorder,
+                    borderWidth: theme.surface.borderWidth,
+                    opacity: pressed ? 0.75 : 1,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    typography.body,
+                    { color: theme.button.secondaryText },
+                  ]}
+                >
+                  Annulla
+                </Text>
+              </Pressable>
+
+              <Pressable
+                onPress={onSave}
+                accessibilityRole="button"
+                accessibilityLabel="Salva durata sessione"
+                style={({ pressed }) => [
+                  styles.sheetPrimaryButton,
+                  {
+                    backgroundColor: theme.button.primaryBg,
+                    opacity: pressed ? 0.84 : 1,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    typography.body,
+                    styles.sheetPrimaryLabel,
+                    { color: theme.button.primaryText },
+                  ]}
+                >
+                  Salva durata
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </View>
+    </Animated.View>
   );
 }
 
@@ -1139,5 +1745,181 @@ const styles = StyleSheet.create({
   },
   noSetsLabel: {
     marginTop: spacing.sm,
+  },
+  anomalousBanner: {
+    borderRadius: radii.cardCompact,
+    ...continuousCurve,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.md,
+    gap: spacing.md,
+  },
+  anomalousTextGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm + 2,
+  },
+  anomalousTitle: {
+    fontWeight: '700',
+  },
+  anomalousActionPill: {
+    alignSelf: 'flex-start',
+    minHeight: touchTargets.min,
+    paddingHorizontal: spacing.lg,
+    borderRadius: radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  anomalousActionLabel: {
+    fontWeight: '700',
+  },
+  kpiEditableLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  overlayRoot: {
+    ...StyleSheet.absoluteFill,
+    zIndex: 70,
+    justifyContent: 'flex-end',
+    paddingHorizontal: 0,
+    paddingBottom: 0,
+  },
+  overlayBackdrop: {
+    ...StyleSheet.absoluteFill,
+  },
+  overlayKeyboardWrap: {
+    flex: 1,
+    width: '100%',
+    justifyContent: 'flex-end',
+  },
+  overlaySheetWrap: {
+    width: '100%',
+    marginHorizontal: 0,
+    marginBottom: 0,
+  },
+  drawerSurface: {
+    width: '100%',
+    marginHorizontal: 0,
+    marginBottom: 0,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
+    borderBottomWidth: 0,
+    ...continuousCurve,
+    overflow: 'hidden',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: -8 },
+    shadowOpacity: 0.36,
+    shadowRadius: 20,
+    elevation: 16,
+  },
+  sheetInner: {
+    width: '100%',
+  },
+  sheetDragHeader: {
+    minHeight: 76,
+    width: '100%',
+  },
+  sheetGrabberWrap: {
+    height: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingTop: spacing.xs,
+  },
+  sheetGrabber: {
+    width: 36,
+    height: 4,
+    borderRadius: 2,
+  },
+  sheetToolbar: {
+    minHeight: 58,
+    paddingHorizontal: spacing.lg,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  sheetCloseButton: {
+    width: touchTargets.min,
+    height: touchTargets.min,
+    borderRadius: touchTargets.min / 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sheetBody: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.md,
+    gap: spacing.md,
+  },
+  durationInputRow: {
+    minHeight: 54,
+    borderRadius: radii.input,
+    ...continuousCurve,
+    paddingHorizontal: spacing.lg,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  durationTextInput: {
+    flex: 1,
+    fontSize: 20,
+    fontWeight: '600',
+    paddingVertical: spacing.sm,
+  },
+  presetRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  presetPill: {
+    flex: 1,
+    minHeight: touchTargets.min,
+    borderRadius: radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sheetActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    marginTop: spacing.xs,
+  },
+  sheetSecondaryButton: {
+    minHeight: touchTargets.sessionControl,
+    paddingHorizontal: spacing.lg,
+    borderRadius: radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sheetPrimaryButton: {
+    flex: 1,
+    minHeight: touchTargets.sessionControl,
+    paddingHorizontal: spacing.xl,
+    borderRadius: radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sheetPrimaryLabel: {
+    fontWeight: '700',
+  },
+  keyboardAccessoryBar: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+    paddingHorizontal: spacing.lg,
+    minHeight: 44,
+    borderTopWidth: 1,
+  },
+  keyboardAccessoryDoneBtn: {
+    minHeight: touchTargets.min,
+    minWidth: touchTargets.min,
+    paddingHorizontal: spacing.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  keyboardAccessoryDoneLabel: {
+    fontWeight: '700',
   },
 });

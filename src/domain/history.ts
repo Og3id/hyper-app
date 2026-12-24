@@ -531,3 +531,154 @@ export function computeExerciseProgress(params: {
     totalSessionsCount: chronological.length,
   };
 }
+
+export const ANOMALOUS_SESSION_DURATION_SEC = 14_400; // 4 hours
+export const MIN_EDITABLE_SESSION_DURATION_MIN = 1;
+export const MAX_EDITABLE_SESSION_DURATION_MIN = 300;
+
+export interface MonthlyHistorySummary {
+  readonly sessionsCount: number;
+  readonly totalVolumeKg: number;
+  readonly totalPrCount: number;
+  readonly averageDurationSec: number | null;
+}
+
+export interface SearchableHistorySession {
+  readonly title: string;
+  readonly routineName?: string | null;
+  readonly exercisePreviewNames: readonly string[];
+  readonly exerciseNames?: readonly string[];
+}
+
+export type SessionDurationValidationResult =
+  | {
+      readonly ok: true;
+      readonly minutes: number;
+      readonly durationSec: number;
+    }
+  | {
+      readonly ok: false;
+      readonly error: string;
+    };
+
+/**
+ * Flags completed sessions with duration strictly greater than 4 hours (14.400 s),
+ * typically caused by a timer left open.
+ */
+export function isAnomalousSessionDuration(durationSec: number): boolean {
+  return Number.isFinite(durationSec) && durationSec > ANOMALOUS_SESSION_DURATION_SEC;
+}
+
+/**
+ * Validates user-edited session duration in whole minutes (`1..300`).
+ */
+export function validateEditableSessionDurationMinutes(
+  raw: string | number,
+): SessionDurationValidationResult {
+  const numeric =
+    typeof raw === 'number'
+      ? raw
+      : (() => {
+          const trimmed = raw.trim();
+          if (!/^\d+$/.test(trimmed)) {
+            return Number.NaN;
+          }
+          return Number.parseInt(trimmed, 10);
+        })();
+
+  if (
+    !Number.isFinite(numeric) ||
+    !Number.isInteger(numeric) ||
+    numeric < MIN_EDITABLE_SESSION_DURATION_MIN ||
+    numeric > MAX_EDITABLE_SESSION_DURATION_MIN
+  ) {
+    return {
+      ok: false,
+      error: `Inserisci una durata tra ${MIN_EDITABLE_SESSION_DURATION_MIN} e ${MAX_EDITABLE_SESSION_DURATION_MIN} minuti.`,
+    };
+  }
+
+  return {
+    ok: true,
+    minutes: numeric,
+    durationSec: numeric * 60,
+  };
+}
+
+/**
+ * Aggregates KPI metrics for the sessions of the currently viewed calendar month.
+ */
+export function computeMonthlyHistorySummary(
+  sessions: readonly {
+    readonly totalVolumeKg: number;
+    readonly prCount: number;
+    readonly durationSec: number;
+  }[],
+): MonthlyHistorySummary {
+  let sessionsCount = 0;
+  let totalVolumeKg = 0;
+  let totalPrCount = 0;
+  let totalDurationSec = 0;
+
+  for (const session of sessions) {
+    sessionsCount += 1;
+    totalVolumeKg += Number.isFinite(session.totalVolumeKg)
+      ? Math.max(0, session.totalVolumeKg)
+      : 0;
+    totalPrCount += Number.isFinite(session.prCount)
+      ? Math.max(0, Math.round(session.prCount))
+      : 0;
+    totalDurationSec += Number.isFinite(session.durationSec)
+      ? Math.max(0, session.durationSec)
+      : 0;
+  }
+
+  return {
+    sessionsCount,
+    totalVolumeKg: roundClean(totalVolumeKg, 2),
+    totalPrCount,
+    averageDurationSec:
+      sessionsCount > 0 ? Math.round(totalDurationSec / sessionsCount) : null,
+  };
+}
+
+function normalizeSearchToken(value: string): string {
+  return value
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+}
+
+/**
+ * Filters history sessions by session title, routine name, or any performed exercise name
+ * (case- and accent-insensitive).
+ */
+export function filterHistorySessions<T extends SearchableHistorySession>(
+  sessions: readonly T[],
+  query: string,
+): T[] {
+  const normalizedQuery = normalizeSearchToken(query);
+  if (normalizedQuery.length === 0) {
+    return [...sessions];
+  }
+
+  return sessions.filter((session) => {
+    if (normalizeSearchToken(session.title).includes(normalizedQuery)) {
+      return true;
+    }
+    if (
+      session.routineName &&
+      normalizeSearchToken(session.routineName).includes(normalizedQuery)
+    ) {
+      return true;
+    }
+    const exercisePool =
+      session.exerciseNames && session.exerciseNames.length > 0
+        ? session.exerciseNames
+        : session.exercisePreviewNames;
+    return exercisePool.some((name) =>
+      normalizeSearchToken(name).includes(normalizedQuery),
+    );
+  });
+}

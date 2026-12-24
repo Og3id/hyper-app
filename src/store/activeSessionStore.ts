@@ -6,6 +6,7 @@ import {
   deleteCompletedSession as deleteCompletedSessionDb,
   getCompletedSessionDetail,
   getWeeklyMuscleVolume,
+  updateCompletedSessionDuration as updateCompletedSessionDurationDb,
   updateCompletedSessionNotes as updateCompletedSessionNotesDb,
 } from '@/db/repositories/historyRepository';
 import { getRoutineById } from '@/db/repositories/routineRepository';
@@ -266,6 +267,7 @@ interface ActiveSessionState {
     removeIncompleteSets?: boolean;
   }) => CompletedSessionSummary | null;
   saveCompletedSessionNotes: (sessionId: string, notes: string | null) => void;
+  saveCompletedSessionDuration: (sessionId: string, durationSec: number) => void;
   deleteCompletedSession: (sessionId: string) => void;
   clearLastFinishedSummary: () => void;
   discardActiveSession: () => void;
@@ -2331,6 +2333,26 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
       set({
         lastFinishedSummary: nextSummary,
         recentSessions: getRecentCompletedSessions(5),
+      });
+    },
+
+    saveCompletedSessionDuration: (sessionId, durationSec) => {
+      const safeDurationSec = Math.max(60, Math.round(durationSec));
+      updateCompletedSessionDurationDb(sessionId, safeDurationSec);
+      const currentSummary = get().lastFinishedSummary;
+      const nextSummary =
+        currentSummary && currentSummary.id === sessionId
+          ? {
+              ...currentSummary,
+              durationSec: safeDurationSec,
+              endedAtMs: currentSummary.startedAtMs + safeDurationSec * 1000,
+            }
+          : currentSummary;
+
+      set({
+        lastFinishedSummary: nextSummary,
+        recentSessions: getRecentCompletedSessions(5),
+        weeklySummary: getWeeklyCompletedSummary(),
       });
     },
 

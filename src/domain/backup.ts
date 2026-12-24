@@ -6,6 +6,7 @@ import {
   migrateLegacyPlateSettings,
 } from '@/domain/plates';
 import {
+  DEFAULT_APP_SETTINGS,
   extractSubMusclesFromLegacy,
   normalizeEquipmentKey,
   normalizeMuscleKey,
@@ -302,6 +303,35 @@ export function ensurePlateSettingsInBackupRows(
 }
 
 /**
+ * Ensures exported `app_settings` rows always include profile training goal settings
+ * (`weekly_workout_goal` and `training_focus`), falling back to defaults if never written.
+ */
+export function ensureTrainingGoalSettingsInBackupRows(
+  rows: readonly BackupAppSettingRow[],
+  fallbackTimestampMs: number,
+): BackupAppSettingRow[] {
+  const result = [...rows];
+  const existingKeys = new Set(rows.map((r) => r.key));
+
+  const requiredDefaults: readonly [string, unknown][] = [
+    ['weekly_workout_goal', DEFAULT_APP_SETTINGS.weekly_workout_goal],
+    ['training_focus', DEFAULT_APP_SETTINGS.training_focus],
+  ];
+
+  for (const [key, defaultValue] of requiredDefaults) {
+    if (!existingKeys.has(key)) {
+      result.push({
+        key,
+        value_json: JSON.stringify(defaultValue),
+        updated_at_ms: fallbackTimestampMs,
+      });
+    }
+  }
+
+  return result.sort((a, b) => a.key.localeCompare(b.key));
+}
+
+/**
  * Retrocompatibly normalizes `app_settings` rows from imported backups so legacy
  * single-key backups (`available_plates_kg` / `barbell_tare_kg` only) are upgraded
  * cleanly into separate `kg` and `lb` profiles without losing user customizations,
@@ -319,6 +349,42 @@ export function normalizeBackupAppSettings(
     byKey.set(row.key, row);
   }
 
+  // Retrocompatibly sanitize training goal settings if present in imported backup
+  const goalRow = byKey.get('weekly_workout_goal');
+  if (goalRow) {
+    const parsedGoal = parseNumberSetting(goalRow.value_json);
+    const sanitizedGoal =
+      parsedGoal !== undefined && parsedGoal >= 1 && parsedGoal <= 7
+        ? Math.round(parsedGoal)
+        : DEFAULT_APP_SETTINGS.weekly_workout_goal;
+    byKey.set('weekly_workout_goal', {
+      ...goalRow,
+      value_json: JSON.stringify(sanitizedGoal),
+    });
+  }
+
+  const focusRow = byKey.get('training_focus');
+  if (focusRow) {
+    let sanitizedFocus = DEFAULT_APP_SETTINGS.training_focus;
+    try {
+      const parsedFocus: unknown = JSON.parse(focusRow.value_json);
+      if (
+        parsedFocus === 'hypertrophy' ||
+        parsedFocus === 'strength' ||
+        parsedFocus === 'conditioning' ||
+        parsedFocus === 'general'
+      ) {
+        sanitizedFocus = parsedFocus;
+      }
+    } catch {
+      sanitizedFocus = DEFAULT_APP_SETTINGS.training_focus;
+    }
+    byKey.set('training_focus', {
+      ...focusRow,
+      value_json: JSON.stringify(sanitizedFocus),
+    });
+  }
+
   const hasAnyPlateOrUnitKey =
     byKey.has('weight_unit') ||
     byKey.has('available_plates_kg') ||
@@ -327,7 +393,7 @@ export function normalizeBackupAppSettings(
     byKey.has('barbell_tare_lb');
 
   if (!hasAnyPlateOrUnitKey) {
-    return [...rows];
+    return Array.from(byKey.values());
   }
 
   const unitRow = byKey.get('weight_unit');

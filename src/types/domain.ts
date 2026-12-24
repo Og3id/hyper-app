@@ -597,11 +597,47 @@ export interface CustomExerciseInput {
   tips: readonly string[];
 }
 
+export type TrainingFocus =
+  | 'hypertrophy'
+  | 'strength'
+  | 'conditioning'
+  | 'general';
+
+export const TRAINING_FOCUS_OPTIONS: readonly {
+  readonly key: TrainingFocus;
+  readonly label: string;
+}[] = [
+  { key: 'hypertrophy', label: 'Ipertrofia' },
+  { key: 'strength', label: 'Forza' },
+  { key: 'conditioning', label: 'Condizionamento' },
+  { key: 'general', label: 'Generale' },
+] as const;
+
+export const TRAINING_FOCUS_LABELS: Readonly<Record<TrainingFocus, string>> = {
+  hypertrophy: 'Ipertrofia',
+  strength: 'Forza',
+  conditioning: 'Condizionamento',
+  general: 'Generale',
+};
+
+export function getTrainingFocusLabel(focus: TrainingFocus): string {
+  return TRAINING_FOCUS_LABELS[focus] ?? 'Ipertrofia';
+}
+
+export function clampWeeklyWorkoutGoal(goal: number): number {
+  if (!Number.isFinite(goal)) {
+    return 4;
+  }
+  return Math.max(1, Math.min(7, Math.round(goal)));
+}
+
 export interface AppSettingsMap {
   theme_mode: ThemeMode;
   weight_unit: 'kg' | 'lb';
   distance_unit: 'km' | 'mi';
   user_bodyweight_kg: number | null;
+  weekly_workout_goal: number;
+  training_focus: TrainingFocus;
   default_rest_sec: number;
   default_warmup_rest_sec: number;
   myo_rep_rest_sec: number;
@@ -632,6 +668,8 @@ export const DEFAULT_APP_SETTINGS: AppSettingsMap = {
   weight_unit: 'kg',
   distance_unit: 'km',
   user_bodyweight_kg: null,
+  weekly_workout_goal: 4,
+  training_focus: 'hypertrophy',
   default_rest_sec: 120,
   default_warmup_rest_sec: 60,
   myo_rep_rest_sec: 15,
@@ -759,6 +797,7 @@ export interface WeeklySummaryStats {
 export interface CompletedSessionListItem extends CompletedSessionSummary {
   readonly routineName: string | null;
   readonly exercisePreviewNames: readonly string[];
+  readonly exerciseNames?: readonly string[];
   readonly localDateKey: string;
 }
 
