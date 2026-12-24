@@ -22,6 +22,7 @@ export interface LiquidGlassSurfaceProps {
   children: ReactNode;
   glassEffectStyle?: GlassStyle;
   isInteractive?: boolean;
+  alwaysShowBorder?: boolean;
   tintColor?: ColorValue;
   radius?: number;
   style?: StyleProp<ViewStyle>;
@@ -32,6 +33,7 @@ export function LiquidGlassSurface({
   children,
   glassEffectStyle = 'regular',
   isInteractive = false,
+  alwaysShowBorder = false,
   tintColor,
   radius = radii.pill,
   style,
@@ -83,7 +85,7 @@ export function LiquidGlassSurface({
         ]}
       >
         <View style={contentStyle}>{children}</View>
-        {!theme.isDark ? (
+        {!theme.isDark || alwaysShowBorder ? (
           <View
             pointerEvents="none"
             style={[

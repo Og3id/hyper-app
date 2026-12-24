@@ -52,6 +52,8 @@ export interface ThemeTokens {
     readonly scrimStrong: string;
     readonly sheetSurface: string;
     readonly sheetBorder: string;
+    readonly keyboardAccessorySurface: string;
+    readonly keyboardAccessoryBorder: string;
   };
   readonly button: {
     readonly primaryBg: string;
@@ -231,6 +233,8 @@ export const obsidianTheme: ThemeTokens = {
     scrimStrong: 'rgba(0, 0, 0, 0.92)',
     sheetSurface: '#121214',
     sheetBorder: 'rgba(255, 255, 255, 0.18)',
+    keyboardAccessorySurface: '#262629',
+    keyboardAccessoryBorder: 'rgba(255, 255, 255, 0.16)',
   },
   button: {
     primaryBg: '#0A84FF',
@@ -324,6 +328,8 @@ export const highContrastTheme: ThemeTokens = {
     scrimStrong: 'rgba(9, 9, 11, 0.90)',
     sheetSurface: '#FAFAFC',
     sheetBorder: 'rgba(0, 0, 0, 0.16)',
+    keyboardAccessorySurface: '#F2F2F7',
+    keyboardAccessoryBorder: 'rgba(0, 0, 0, 0.14)',
   },
   button: {
     primaryBg: '#0066FF',

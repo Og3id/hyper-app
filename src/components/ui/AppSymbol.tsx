@@ -117,6 +117,7 @@ const NON_IOS_FALLBACK_MAP: Partial<Record<SFSymbol, FallbackGlyph>> = {
   trash: 'trash-outline',
   'trash.fill': 'trash',
   checkmark: 'checkmark',
+  'keyboard.chevron.compact.down': 'chevron-down',
   link: 'link-outline',
   'note.text': 'document-text-outline',
 };

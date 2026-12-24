@@ -24,6 +24,16 @@ export interface BlurFieldTarget extends FocusedFieldIdentity {
 }
 
 export const SESSION_KEYBOARD_BAR_HEIGHT = 48;
+export const SESSION_KEYBOARD_BAR_GAP = 8;
+export const SESSION_KEYBOARD_BAR_HORIZONTAL_MARGIN = 12;
+export const SESSION_KEYBOARD_DOCK_CLEARANCE =
+  SESSION_KEYBOARD_BAR_HEIGHT + SESSION_KEYBOARD_BAR_GAP;
+
+export interface SessionKeyboardStepOption {
+  readonly delta: number;
+  readonly label: string;
+  readonly accessibilityLabel: string;
+}
 
 export interface SessionKeyboardControls {
   readonly field: SessionInputField;
@@ -32,6 +42,7 @@ export interface SessionKeyboardControls {
   readonly minusLabel: string;
   readonly plusLabel: string;
   readonly stepDelta: number;
+  readonly stepOptions: readonly SessionKeyboardStepOption[];
   readonly showPlatesButton: boolean;
   readonly showRir: boolean;
 }
@@ -40,6 +51,7 @@ export interface SessionKeyboardBarLayout {
   readonly visible: boolean;
   readonly bottomOffset: number;
   readonly barHeight: number;
+  readonly gap: number;
 }
 
 export function isSameFocusedField(
@@ -72,6 +84,7 @@ export function resolveSessionKeyboardControls(params: {
 
   if (field === 'weight') {
     const stepDelta = weightUnit === 'lb' ? 5 : 2.5;
+    const largeDelta = weightUnit === 'lb' ? 10 : 5;
     return {
       field,
       showWeightTools: true,
@@ -79,6 +92,28 @@ export function resolveSessionKeyboardControls(params: {
       minusLabel: `-${stepDelta}`,
       plusLabel: `+${stepDelta}`,
       stepDelta,
+      stepOptions: [
+        {
+          delta: -largeDelta,
+          label: `-${largeDelta}`,
+          accessibilityLabel: `Riduci di ${largeDelta} ${weightUnit}`,
+        },
+        {
+          delta: -stepDelta,
+          label: `-${stepDelta}`,
+          accessibilityLabel: `Riduci di ${stepDelta} ${weightUnit}`,
+        },
+        {
+          delta: stepDelta,
+          label: `+${stepDelta}`,
+          accessibilityLabel: `Aumenta di ${stepDelta} ${weightUnit}`,
+        },
+        {
+          delta: largeDelta,
+          label: `+${largeDelta}`,
+          accessibilityLabel: `Aumenta di ${largeDelta} ${weightUnit}`,
+        },
+      ],
       showPlatesButton: true,
       showRir: false,
     };
@@ -92,6 +127,28 @@ export function resolveSessionKeyboardControls(params: {
       minusLabel: '-1',
       plusLabel: '+1',
       stepDelta: 1,
+      stepOptions: [
+        {
+          delta: -2,
+          label: '-2',
+          accessibilityLabel: 'Riduci di 2 ripetizioni',
+        },
+        {
+          delta: -1,
+          label: '-1',
+          accessibilityLabel: 'Riduci di 1 ripetizione',
+        },
+        {
+          delta: 1,
+          label: '+1',
+          accessibilityLabel: 'Aumenta di 1 ripetizione',
+        },
+        {
+          delta: 2,
+          label: '+2',
+          accessibilityLabel: 'Aumenta di 2 ripetizioni',
+        },
+      ],
       showPlatesButton: false,
       showRir: true,
     };
@@ -105,6 +162,28 @@ export function resolveSessionKeyboardControls(params: {
       minusLabel: '-5s',
       plusLabel: '+5s',
       stepDelta: 5,
+      stepOptions: [
+        {
+          delta: -15,
+          label: '-15s',
+          accessibilityLabel: 'Riduci di 15 secondi',
+        },
+        {
+          delta: -5,
+          label: '-5s',
+          accessibilityLabel: 'Riduci di 5 secondi',
+        },
+        {
+          delta: 5,
+          label: '+5s',
+          accessibilityLabel: 'Aumenta di 5 secondi',
+        },
+        {
+          delta: 15,
+          label: '+15s',
+          accessibilityLabel: 'Aumenta di 15 secondi',
+        },
+      ],
       showPlatesButton: false,
       showRir: false,
     };
@@ -118,6 +197,28 @@ export function resolveSessionKeyboardControls(params: {
       minusLabel: '-0.5',
       plusLabel: '+0.5',
       stepDelta: 0.5,
+      stepOptions: [
+        {
+          delta: -1,
+          label: '-1',
+          accessibilityLabel: 'Riduci distanza di 1',
+        },
+        {
+          delta: -0.5,
+          label: '-0.5',
+          accessibilityLabel: 'Riduci distanza di 0.5',
+        },
+        {
+          delta: 0.5,
+          label: '+0.5',
+          accessibilityLabel: 'Aumenta distanza di 0.5',
+        },
+        {
+          delta: 1,
+          label: '+1',
+          accessibilityLabel: 'Aumenta distanza di 1',
+        },
+      ],
       showPlatesButton: false,
       showRir: false,
     };
@@ -130,6 +231,28 @@ export function resolveSessionKeyboardControls(params: {
     minusLabel: '-1',
     plusLabel: '+1',
     stepDelta: 1,
+    stepOptions: [
+      {
+        delta: -2,
+        label: '-2',
+        accessibilityLabel: 'Riduci intensità di 2',
+      },
+      {
+        delta: -1,
+        label: '-1',
+        accessibilityLabel: 'Riduci intensità di 1',
+      },
+      {
+        delta: 1,
+        label: '+1',
+        accessibilityLabel: 'Aumenta intensità di 1',
+      },
+      {
+        delta: 2,
+        label: '+2',
+        accessibilityLabel: 'Aumenta intensità di 2',
+      },
+    ],
     showPlatesButton: false,
     showRir: false,
   };
@@ -203,9 +326,9 @@ export function applyDraftChangeTransition(
 }
 
 /**
- * Pure resolver for the anchored keyboard accessory bar visibility and vertical offset.
- * - iOS: sits flush above the keyboard at `bottom = keyboardHeight` (0pt gap on full-screen root).
- * - Android: sits at `bottom = 0` above the resized window.
+ * Pure resolver for the floating Liquid Glass keyboard capsule visibility and vertical offset.
+ * - iOS: floats `SESSION_KEYBOARD_BAR_GAP` (8pt) above the keyboard at `bottom = keyboardHeight + 8`.
+ * - Android: floats `SESSION_KEYBOARD_BAR_GAP` (8pt) above the resized window bottom.
  * - Web: hidden.
  */
 export function resolveSessionKeyboardBarLayout(params: {
@@ -224,22 +347,26 @@ export function resolveSessionKeyboardBarLayout(params: {
       visible: false,
       bottomOffset: 0,
       barHeight: SESSION_KEYBOARD_BAR_HEIGHT,
+      gap: SESSION_KEYBOARD_BAR_GAP,
     };
   }
 
   if (platform === 'ios') {
+    const visible = keyboardVisible && normalizedHeight > 0;
     return {
-      visible: keyboardVisible && normalizedHeight > 0,
-      bottomOffset: normalizedHeight,
+      visible,
+      bottomOffset: visible ? normalizedHeight + SESSION_KEYBOARD_BAR_GAP : 0,
       barHeight: SESSION_KEYBOARD_BAR_HEIGHT,
+      gap: SESSION_KEYBOARD_BAR_GAP,
     };
   }
 
   if (platform === 'android') {
     return {
       visible: keyboardVisible,
-      bottomOffset: 0,
+      bottomOffset: keyboardVisible ? SESSION_KEYBOARD_BAR_GAP : 0,
       barHeight: SESSION_KEYBOARD_BAR_HEIGHT,
+      gap: SESSION_KEYBOARD_BAR_GAP,
     };
   }
 
@@ -247,12 +374,13 @@ export function resolveSessionKeyboardBarLayout(params: {
     visible: false,
     bottomOffset: 0,
     barHeight: SESSION_KEYBOARD_BAR_HEIGHT,
+    gap: SESSION_KEYBOARD_BAR_GAP,
   };
 }
 
 /**
  * Pure resolver for ScrollView bottom padding so the last set of the last exercise
- * always remains scrollable above the keyboard + 48pt toolbar.
+ * always remains scrollable above the keyboard + floating capsule (48pt + 8pt gap).
  */
 export function resolveSessionScrollBottomPadding(params: {
   readonly baseBottomPadding: number;
@@ -266,6 +394,8 @@ export function resolveSessionScrollBottomPadding(params: {
     return params.baseBottomPadding;
   }
   return (
-    params.baseBottomPadding + normalizedHeight + SESSION_KEYBOARD_BAR_HEIGHT
+    params.baseBottomPadding +
+    normalizedHeight +
+    SESSION_KEYBOARD_DOCK_CLEARANCE
   );
 }

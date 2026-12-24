@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  SESSION_KEYBOARD_BAR_GAP,
   SESSION_KEYBOARD_BAR_HEIGHT,
+  SESSION_KEYBOARD_BAR_HORIZONTAL_MARGIN,
+  SESSION_KEYBOARD_DOCK_CLEARANCE,
   applyBlurTransition,
   applyDraftChangeTransition,
   applyFocusTransition,
@@ -23,6 +26,12 @@ describe('sessionKeyboard — contextual toolbar resolution (KG vs RIP)', () => 
     expect(controls.minusLabel).toBe('-2.5');
     expect(controls.plusLabel).toBe('+2.5');
     expect(controls.stepDelta).toBe(2.5);
+    expect(controls.stepOptions.map((o) => o.label)).toEqual([
+      '-5',
+      '-2.5',
+      '+2.5',
+      '+5',
+    ]);
     expect(controls.showPlatesButton).toBe(true);
     expect(controls.showRir).toBe(false);
   });
@@ -38,6 +47,12 @@ describe('sessionKeyboard — contextual toolbar resolution (KG vs RIP)', () => 
     expect(controls.minusLabel).toBe('-5');
     expect(controls.plusLabel).toBe('+5');
     expect(controls.stepDelta).toBe(5);
+    expect(controls.stepOptions.map((o) => o.label)).toEqual([
+      '-10',
+      '-5',
+      '+5',
+      '+10',
+    ]);
     expect(controls.showPlatesButton).toBe(true);
     expect(controls.showRir).toBe(false);
   });
@@ -54,6 +69,12 @@ describe('sessionKeyboard — contextual toolbar resolution (KG vs RIP)', () => 
     expect(controls.showPlatesButton).toBe(false);
     expect(controls.minusLabel).toBe('-1');
     expect(controls.plusLabel).toBe('+1');
+    expect(controls.stepOptions.map((o) => o.label)).toEqual([
+      '-2',
+      '-1',
+      '+1',
+      '+2',
+    ]);
   });
 
   it('hides weight/plate tools and RIR for cardio/timed non-load fields', () => {
@@ -173,8 +194,8 @@ describe('sessionKeyboard — onBlur race-condition guard', () => {
   });
 });
 
-describe('sessionKeyboard — anchored bar layout & scroll bottom padding (R13.1)', () => {
-  it('anchors flush at bottom=keyboardHeight with fixed 48pt height on iOS when open', () => {
+describe('sessionKeyboard — floating Liquid Glass capsule layout & scroll padding (R20D)', () => {
+  it('floats 8pt above the keyboard with fixed 48pt height and 12pt side margins on iOS when open', () => {
     const layout = resolveSessionKeyboardBarLayout({
       platform: 'ios',
       hasActiveTarget: true,
@@ -184,10 +205,14 @@ describe('sessionKeyboard — anchored bar layout & scroll bottom padding (R13.1
 
     expect(layout).toEqual({
       visible: true,
-      bottomOffset: 291,
+      bottomOffset: 291 + SESSION_KEYBOARD_BAR_GAP,
       barHeight: SESSION_KEYBOARD_BAR_HEIGHT,
+      gap: SESSION_KEYBOARD_BAR_GAP,
     });
     expect(SESSION_KEYBOARD_BAR_HEIGHT).toBe(48);
+    expect(SESSION_KEYBOARD_BAR_GAP).toBe(8);
+    expect(SESSION_KEYBOARD_BAR_HORIZONTAL_MARGIN).toBe(12);
+    expect(SESSION_KEYBOARD_DOCK_CLEARANCE).toBe(56);
   });
 
   it('hides immediately on iOS when keyboardHeight drops to 0 (keyboardWillHide)', () => {
@@ -201,6 +226,7 @@ describe('sessionKeyboard — anchored bar layout & scroll bottom padding (R13.1
     expect(layout.visible).toBe(false);
     expect(layout.bottomOffset).toBe(0);
     expect(layout.barHeight).toBe(48);
+    expect(layout.gap).toBe(8);
   });
 
   it('hides when no active set input is focused even if keyboard is open (e.g. notes)', () => {
@@ -214,7 +240,7 @@ describe('sessionKeyboard — anchored bar layout & scroll bottom padding (R13.1
     expect(layout.visible).toBe(false);
   });
 
-  it('anchors at bottom=0 on Android when keyboard is visible', () => {
+  it('floats 8pt above the resized window bottom on Android when keyboard is visible', () => {
     const layout = resolveSessionKeyboardBarLayout({
       platform: 'android',
       hasActiveTarget: true,
@@ -224,12 +250,13 @@ describe('sessionKeyboard — anchored bar layout & scroll bottom padding (R13.1
 
     expect(layout).toEqual({
       visible: true,
-      bottomOffset: 0,
+      bottomOffset: 8,
       barHeight: 48,
+      gap: 8,
     });
   });
 
-  it('adds keyboardHeight + 48 to ScrollView paddingBottom while keyboard is open', () => {
+  it('adds keyboardHeight + 48 + 8 (capsule + gap) to ScrollView paddingBottom while keyboard is open', () => {
     expect(
       resolveSessionScrollBottomPadding({
         baseBottomPadding: 202,
@@ -244,6 +271,6 @@ describe('sessionKeyboard — anchored bar layout & scroll bottom padding (R13.1
         keyboardVisible: true,
         keyboardHeight: 291,
       }),
-    ).toBe(202 + 291 + 48);
+    ).toBe(202 + 291 + 48 + 8);
   });
 });

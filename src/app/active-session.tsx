@@ -1700,7 +1700,7 @@ export default function ActiveSessionScreen() {
         </View>
       ) : null}
 
-      {/* Anchored Single Keyboard Toolbar (direct child of full-screen root, 0pt gap above iOS keyboard) */}
+      {/* Floating Liquid Glass Keyboard Capsule (direct child of full-screen root, 8pt gap above keyboard) */}
       <SessionKeyboardAccessory
         focusedInput={isReorderMode ? null : focusedInput}
         keyboardVisible={!isReorderMode && keyboardVisible}

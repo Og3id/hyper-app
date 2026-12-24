@@ -1,14 +1,16 @@
 import * as Haptics from 'expo-haptics';
-import { useEffect } from 'react';
+import { useEffect, useRef, type ComponentRef } from 'react';
 import {
   Keyboard,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
 import Animated, {
+  Easing,
   useAnimatedKeyboard,
   useAnimatedStyle,
   useReducedMotion,
@@ -20,6 +22,8 @@ import { AppSymbol } from '@/components/ui/AppSymbol';
 import { MonoText } from '@/components/ui/MonoText';
 import {
   SESSION_KEYBOARD_BAR_HEIGHT,
+  SESSION_KEYBOARD_BAR_HORIZONTAL_MARGIN,
+  SESSION_KEYBOARD_DOCK_CLEARANCE,
   resolveSessionKeyboardBarLayout,
   resolveSessionKeyboardControls,
   type BlurFieldTarget,
@@ -51,12 +55,13 @@ import { useActiveSessionStore } from '@/store/activeSessionStore';
 import { useAppTheme } from '@/store/themeStore';
 import { useUiPreviewStore } from '@/store/uiPreviewStore';
 import {
+  borderWidths,
   continuousCurve,
-  radii,
-  spacing,
   touchTargets,
   typography,
 } from '@/theme/tokens';
+
+const CAPSULE_RADIUS = 9999;
 
 export type { BlurFieldTarget, FocusedSessionInput, SessionInputField };
 
@@ -175,25 +180,54 @@ export function SessionKeyboardAccessory({
 
   const hasActiveTarget = Boolean(focusedInput && exerciseItem && setItem);
   const targetActive = useSharedValue(hasActiveTarget ? 1 : 0);
+  const toolsScrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const activeField = focusedInput?.field ?? null;
 
   useEffect(() => {
     const next = hasActiveTarget ? 1 : 0;
     if (reduceMotion) {
       targetActive.value = next;
     } else if (next === 1) {
-      targetActive.value = 1;
+      targetActive.value = withTiming(1, {
+        duration: 150,
+        easing: Easing.out(Easing.cubic),
+      });
     } else {
-      targetActive.value = withTiming(0, { duration: 120 });
+      targetActive.value = withTiming(0, {
+        duration: 120,
+        easing: Easing.in(Easing.cubic),
+      });
     }
   }, [hasActiveTarget, reduceMotion, targetActive]);
 
+  useEffect(() => {
+    if (activeField !== null) {
+      toolsScrollRef.current?.scrollTo({ x: 0, animated: false });
+    }
+  }, [activeField]);
+
   const iosAnimatedDockStyle = useAnimatedStyle(() => {
     const h = Math.max(0, animatedKeyboard.height.value);
-    const translateY = -(h + Math.min(h, SESSION_KEYBOARD_BAR_HEIGHT));
-    const heightReveal = h <= 0 ? 0 : Math.min(1, h / 12);
+    const translateY = -(h + Math.min(h, SESSION_KEYBOARD_DOCK_CLEARANCE));
+    const heightOpacity = h <= 0 ? 0 : Math.min(1, h / 48);
+    const openProgress = h <= 0 ? 0 : Math.min(1, h / 180);
+    const visibility = targetActive.value * heightOpacity;
+    const scaleProgress = targetActive.value * openProgress;
+    const scale = reduceMotion ? 1 : 0.97 + 0.03 * scaleProgress;
+
     return {
-      opacity: targetActive.value * heightReveal,
-      transform: [{ translateY }],
+      opacity: visibility,
+      transform: [{ translateY }, { scale }],
+    };
+  });
+
+  const androidAnimatedDockStyle = useAnimatedStyle(() => {
+    const v = targetActive.value;
+    const scale = reduceMotion ? 1 : 0.97 + 0.03 * v;
+
+    return {
+      opacity: v,
+      transform: [{ scale }],
     };
   });
 
@@ -232,9 +266,6 @@ export function SessionKeyboardAccessory({
     weightUnit: effectiveWeightUnit,
     trackingMode,
   });
-  const weightStep = controls.stepDelta;
-  const minusLabel = controls.minusLabel;
-  const plusLabel = controls.plusLabel;
 
   const showValidationToast = (message: string) => {
     triggerErrorHaptic();
@@ -246,7 +277,7 @@ export function SessionKeyboardAccessory({
     });
   };
 
-  const handleStep = (direction: -1 | 1) => {
+  const handleStep = (delta: number) => {
     if (!focusedInput || !exerciseItem || !setItem) {
       return;
     }
@@ -277,7 +308,7 @@ export function SessionKeyboardAccessory({
         baseDisplay = Number.isFinite(parsedStored) ? parsedStored : 0;
       }
 
-      const rawNextDisplay = roundClean(baseDisplay + direction * weightStep, 2);
+      const rawNextDisplay = roundClean(baseDisplay + delta, 2);
       const clampedNextDisplay = allowSignedLoad
         ? rawNextDisplay
         : Math.max(0, rawNextDisplay);
@@ -324,7 +355,7 @@ export function SessionKeyboardAccessory({
         cleanedDraft.length > 0
           ? Number.parseInt(cleanedDraft, 10)
           : (setItem.reps ?? 0);
-      const candidate = Math.max(0, baseReps + direction);
+      const candidate = Math.max(0, baseReps + delta);
       const validation = validateReps(candidate);
       if (!validation.ok) {
         showValidationToast(validation.error);
@@ -351,7 +382,7 @@ export function SessionKeyboardAccessory({
         }
       }
 
-      const candidateSec = Math.max(0, baseSec + direction * 5);
+      const candidateSec = Math.max(0, baseSec + delta);
       const validation = validateDurationSec(candidateSec);
       if (!validation.ok) {
         showValidationToast(validation.error);
@@ -382,7 +413,7 @@ export function SessionKeyboardAccessory({
             : metersToKm(setItem.distanceM, 2);
       }
 
-      const nextDisplay = roundClean(Math.max(0, baseDisplay + direction * 0.5), 2);
+      const nextDisplay = roundClean(Math.max(0, baseDisplay + delta), 2);
       const nextMeters =
         globalDistanceUnit === 'mi'
           ? miToMeters(nextDisplay, 1)
@@ -412,7 +443,7 @@ export function SessionKeyboardAccessory({
         cleanedDraft.length > 0 && Number.isFinite(numericDraft)
           ? numericDraft
           : (setItem.intensityValue ?? 0);
-      const candidate = roundClean(Math.max(0, baseIntensity + direction), 2);
+      const candidate = roundClean(Math.max(0, baseIntensity + delta), 2);
       const validation = validateIntensity(candidate);
       if (!validation.ok) {
         showValidationToast(validation.error);
@@ -484,16 +515,18 @@ export function SessionKeyboardAccessory({
     setItem !== undefined && setItem.rir !== null && Number.isFinite(setItem.rir);
   const rirLabel = hasRirValue ? `RIR ${setItem.rir}` : 'RIR';
 
-  const barBg = theme.overlay.sheetSurface;
-  const chipBg = theme.surface.cardSubtle;
-  const chipBorder = theme.surface.border;
+  const pressedFill = theme.isDark
+    ? 'rgba(255, 255, 255, 0.14)'
+    : 'rgba(0, 0, 0, 0.10)';
   const isInteractive = hasActiveTarget && keyboardVisible;
+  const showInnerDivider =
+    controls.showStepButtons && (controls.showPlatesButton || controls.showRir);
 
   return (
     <Animated.View
       pointerEvents={isInteractive ? 'auto' : 'none'}
       style={[
-        styles.anchoredDock,
+        styles.floatingDock,
         platformKey === 'ios'
           ? [
               {
@@ -502,227 +535,268 @@ export function SessionKeyboardAccessory({
               },
               iosAnimatedDockStyle,
             ]
-          : {
-              bottom: barLayout.bottomOffset,
-              height: barLayout.barHeight,
-            },
+          : [
+              {
+                bottom: barLayout.bottomOffset,
+                height: barLayout.barHeight,
+              },
+              androidAnimatedDockStyle,
+            ],
       ]}
     >
       <View
         style={[
-          styles.barContainer,
+          styles.capsuleShadow,
           {
-            backgroundColor: barBg,
-            borderTopColor: theme.surface.border,
+            backgroundColor: theme.overlay.keyboardAccessorySurface,
+            shadowOpacity: theme.isDark ? 0.36 : 0.14,
           },
         ]}
       >
-        {controls.showStepButtons ? (
-          <>
-            <Pressable
-              onPress={() => handleStep(-1)}
-              accessibilityRole="button"
-              accessibilityLabel={`Riduci di ${minusLabel.replace('-', '')}`}
-              style={({ pressed }) => [
-                styles.stepButton,
-                {
-                  backgroundColor: chipBg,
-                  borderColor: chipBorder,
-                  opacity: pressed ? 0.72 : 1,
-                },
-              ]}
-            >
-              <MonoText
-                variant="caption"
-                color={theme.text.primary}
-                style={styles.boldLabel}
-              >
-                {minusLabel}
-              </MonoText>
-            </Pressable>
-
-            <Pressable
-              onPress={() => handleStep(1)}
-              accessibilityRole="button"
-              accessibilityLabel={`Aumenta di ${plusLabel.replace('+', '')}`}
-              style={({ pressed }) => [
-                styles.stepButton,
-                {
-                  backgroundColor: chipBg,
-                  borderColor: chipBorder,
-                  opacity: pressed ? 0.72 : 1,
-                },
-              ]}
-            >
-              <MonoText
-                variant="caption"
-                color={theme.text.primary}
-                style={styles.boldLabel}
-              >
-                {plusLabel}
-              </MonoText>
-            </Pressable>
-          </>
-        ) : null}
-
-        {controls.showPlatesButton ? (
-          <Pressable
-            onPress={handlePressPlates}
-            accessibilityRole="button"
-            accessibilityLabel="Apri calcolatore dischi"
-            style={({ pressed }) => [
-              styles.utilityButton,
-              {
-                backgroundColor: chipBg,
-                borderColor: chipBorder,
-                opacity: pressed ? 0.72 : 1,
-              },
-            ]}
-          >
-            <AppSymbol
-              name="scalemass.fill"
-              size={13}
-              color={theme.text.secondary}
-              weight="semibold"
-            />
-            <Text
-              numberOfLines={1}
-              style={[
-                typography.caption,
-                styles.utilityLabel,
-                { color: theme.text.primary },
-              ]}
-            >
-              Dischi
-            </Text>
-          </Pressable>
-        ) : null}
-
-        {controls.showRir ? (
-          <Pressable
-            onPress={handlePressRir}
-            accessibilityRole="button"
-            accessibilityLabel="Imposta ripetizioni in riserva RIR"
-            style={({ pressed }) => [
-              styles.rirButton,
-              {
-                backgroundColor: hasRirValue ? theme.brand.soft : chipBg,
-                borderColor: hasRirValue ? theme.brand.border : chipBorder,
-                opacity: pressed ? 0.72 : 1,
-              },
-            ]}
-          >
-            <MonoText
-              variant="caption"
-              color={hasRirValue ? theme.brand.primary : theme.text.primary}
-              style={styles.boldLabel}
-            >
-              {rirLabel}
-            </MonoText>
-          </Pressable>
-        ) : null}
-
-        {!controls.showPlatesButton ? <View style={styles.barSpacer} /> : null}
-
-        <Pressable
-          onPress={handlePressDone}
-          accessibilityRole="button"
-          accessibilityLabel="Conferma valore e chiudi tastiera"
-          style={({ pressed }) => [
-            styles.doneButton,
+        <View
+          style={[
+            styles.capsuleSurface,
             {
-              backgroundColor: theme.button.primaryBg,
-              opacity: pressed ? 0.82 : 1,
+              backgroundColor: theme.overlay.keyboardAccessorySurface,
+              borderColor: theme.overlay.keyboardAccessoryBorder,
             },
           ]}
         >
-          <Text
-            numberOfLines={1}
+          <ScrollView
+            ref={toolsScrollRef}
+            horizontal
+            bounces
+            alwaysBounceHorizontal
+            overScrollMode="never"
+            showsHorizontalScrollIndicator={false}
+            keyboardShouldPersistTaps="always"
+            style={styles.toolsScroll}
+            contentContainerStyle={styles.toolsScrollContent}
+          >
+            {controls.showStepButtons
+              ? controls.stepOptions.map((option) => (
+                  <Pressable
+                    key={option.label}
+                    onPress={() => handleStep(option.delta)}
+                    accessibilityRole="button"
+                    accessibilityLabel={option.accessibilityLabel}
+                    style={({ pressed }) => [
+                      styles.stepButton,
+                      pressed
+                        ? { backgroundColor: pressedFill, opacity: 0.88 }
+                        : null,
+                    ]}
+                  >
+                    <MonoText
+                      variant="body"
+                      color={theme.text.primary}
+                      style={styles.stepLabel}
+                    >
+                      {option.label}
+                    </MonoText>
+                  </Pressable>
+                ))
+              : null}
+
+            {showInnerDivider ? (
+              <View
+                style={[
+                  styles.innerDivider,
+                  { backgroundColor: theme.surface.borderHighlight },
+                ]}
+              />
+            ) : null}
+
+            {controls.showPlatesButton ? (
+              <Pressable
+                onPress={handlePressPlates}
+                accessibilityRole="button"
+                accessibilityLabel="Apri calcolatore dischi"
+                style={({ pressed }) => [
+                  styles.utilityButton,
+                  pressed
+                    ? { backgroundColor: pressedFill, opacity: 0.88 }
+                    : null,
+                ]}
+              >
+                <AppSymbol
+                  name="scalemass.fill"
+                  size={15}
+                  color={theme.brand.primary}
+                  weight="semibold"
+                />
+                <Text
+                  numberOfLines={1}
+                  style={[
+                    typography.caption,
+                    styles.utilityLabel,
+                    { color: theme.text.primary },
+                  ]}
+                >
+                  Dischi
+                </Text>
+              </Pressable>
+            ) : null}
+
+            {controls.showRir ? (
+              <Pressable
+                onPress={handlePressRir}
+                accessibilityRole="button"
+                accessibilityLabel="Imposta ripetizioni in riserva RIR"
+                style={({ pressed }) => [
+                  styles.rirButton,
+                  pressed
+                    ? {
+                        backgroundColor: hasRirValue
+                          ? theme.brand.soft
+                          : pressedFill,
+                        opacity: 0.88,
+                      }
+                    : null,
+                ]}
+              >
+                <MonoText
+                  variant="caption"
+                  color={hasRirValue ? theme.brand.primary : theme.text.primary}
+                  style={styles.rirLabel}
+                >
+                  {rirLabel}
+                </MonoText>
+              </Pressable>
+            ) : null}
+          </ScrollView>
+
+          <View
             style={[
-              typography.caption,
-              styles.doneLabel,
-              { color: theme.button.primaryText },
+              styles.trailingDivider,
+              { backgroundColor: theme.surface.borderHighlight },
+            ]}
+          />
+
+          <Pressable
+            onPress={handlePressDone}
+            accessibilityRole="button"
+            accessibilityLabel="Conferma valore e chiudi tastiera"
+            style={({ pressed }) => [
+              styles.dismissButton,
+              pressed
+                ? { backgroundColor: theme.brand.soft, opacity: 0.85 }
+                : null,
             ]}
           >
-            Fine
-          </Text>
-        </Pressable>
+            <AppSymbol
+              name="keyboard.chevron.compact.down"
+              size={19}
+              color={theme.brand.primary}
+              weight="semibold"
+            />
+          </Pressable>
+        </View>
       </View>
     </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
-  anchoredDock: {
+  floatingDock: {
     position: 'absolute',
-    left: 0,
-    right: 0,
+    left: SESSION_KEYBOARD_BAR_HORIZONTAL_MARGIN,
+    right: SESSION_KEYBOARD_BAR_HORIZONTAL_MARGIN,
     zIndex: 90,
     elevation: 20,
   },
-  barContainer: {
+  capsuleShadow: {
     width: '100%',
     height: SESSION_KEYBOARD_BAR_HEIGHT,
+    borderRadius: CAPSULE_RADIUS,
+    ...continuousCurve,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowRadius: 14,
+    elevation: 8,
+  },
+  capsuleSurface: {
+    width: '100%',
+    height: SESSION_KEYBOARD_BAR_HEIGHT,
+    borderRadius: CAPSULE_RADIUS,
+    ...continuousCurve,
+    borderWidth: borderWidths.sheet,
+    overflow: 'hidden',
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 6,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 2,
-    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  toolsScroll: {
+    flex: 1,
+    height: SESSION_KEYBOARD_BAR_HEIGHT,
+  },
+  toolsScrollContent: {
+    flexGrow: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 8,
+    gap: 2,
   },
   stepButton: {
     height: touchTargets.min,
-    minWidth: 48,
-    paddingHorizontal: 8,
-    borderRadius: radii.input,
+    minWidth: touchTargets.min,
+    paddingHorizontal: 10,
+    borderRadius: CAPSULE_RADIUS,
     ...continuousCurve,
-    borderWidth: 0.75,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  stepLabel: {
+    fontWeight: '600',
+  },
+  innerDivider: {
+    width: 1,
+    height: 18,
+    marginHorizontal: 4,
+    opacity: 0.7,
+  },
   utilityButton: {
-    flex: 1,
     height: touchTargets.min,
     minWidth: touchTargets.min,
-    paddingHorizontal: 8,
-    borderRadius: radii.input,
+    paddingHorizontal: 12,
+    borderRadius: CAPSULE_RADIUS,
     ...continuousCurve,
-    borderWidth: 0.75,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 5,
   },
   utilityLabel: {
+    fontSize: 14,
+    lineHeight: 18,
     fontWeight: '600',
   },
   rirButton: {
     height: touchTargets.min,
-    minWidth: 58,
-    paddingHorizontal: 14,
-    borderRadius: radii.input,
+    minWidth: 52,
+    paddingHorizontal: 12,
+    borderRadius: CAPSULE_RADIUS,
     ...continuousCurve,
-    borderWidth: 0.75,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  barSpacer: {
-    flex: 1,
+  rirLabel: {
+    fontSize: 14,
+    lineHeight: 18,
+    fontWeight: '600',
   },
-  doneButton: {
+  trailingDivider: {
+    width: 1,
+    height: 22,
+    opacity: 0.85,
+  },
+  dismissButton: {
+    width: 48,
     height: touchTargets.min,
-    minWidth: 66,
-    paddingHorizontal: 14,
-    borderRadius: radii.pill,
+    marginHorizontal: 2,
+    borderRadius: CAPSULE_RADIUS,
     ...continuousCurve,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  boldLabel: {
-    fontWeight: '700',
-  },
-  doneLabel: {
-    fontWeight: '700',
   },
 });
