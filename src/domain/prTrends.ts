@@ -22,6 +22,8 @@ export interface PerformedExerciseSummary {
   readonly weightUnitOverride: WeightUnit | null;
   readonly sessionsCount: number;
   readonly lastPerformedAtMs: number;
+  readonly isFavorite?: boolean;
+  readonly prCount?: number;
 }
 
 export interface ExerciseTrendSetRow {

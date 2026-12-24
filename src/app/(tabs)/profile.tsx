@@ -1,19 +1,29 @@
 import * as Haptics from 'expo-haptics';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { type ComponentRef, useCallback, useRef, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { WeeklyMuscleVolumeCard } from '@/components/history/WeeklyMuscleVolumeCard';
 import {
   BodyMeasurementsCard,
   BodyMeasurementSheet,
 } from '@/components/profile/BodyMeasurementsCard';
-import { ExercisePrTrendCard } from '@/components/profile/ExercisePrTrendCard';
+import {
+  ExercisePrPickerSheet,
+  ExercisePrTrendCard,
+} from '@/components/profile/ExercisePrTrendCard';
+import { MuscleVolumeAnalysisCard } from '@/components/profile/MuscleVolumeAnalysisCard';
+import { PrBoardCard } from '@/components/profile/PrBoardCard';
 import { ProfileOverviewSection } from '@/components/profile/ProfileOverviewSection';
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { IconButton } from '@/components/ui/IconButton';
-import { PickerDrawer } from '@/components/ui/PickerDrawer';
 import { ScreenBackground } from '@/components/ui/ScreenBackground';
 import {
   deleteMeasurement,
@@ -23,7 +33,9 @@ import {
 import {
   getCompletedSessionSnapshots,
   getExercisePrTrend,
+  getMuscleVolumeAnalysisSource,
   getPerformedExercisesForPrTrend,
+  getPrBoardCandidates,
   getRecentPersonalRecords,
 } from '@/db/repositories/historyRepository';
 import type {
@@ -32,7 +44,12 @@ import type {
 } from '@/domain/bodyMeasurements';
 import {
   computeCurrentWeekOverview,
+  computeMuscleVolumeAnalysis,
   computeProfilePeriodStats,
+  selectPrBoardEntries,
+  type MuscleVolumePeriod,
+  type MuscleVolumeSessionExerciseInput,
+  type PrBoardCandidate,
   type ProfileSessionSnapshot,
   type ProfileSummaryPeriod,
   type RecentPrItem,
@@ -53,7 +70,7 @@ import {
   touchTargets,
   typography,
 } from '@/theme/tokens';
-import { getTrainingFocusLabel } from '@/types/domain';
+import { getMuscleLabel, getTrainingFocusLabel } from '@/types/domain';
 
 type ProfileSegment = 'overview' | 'analysis' | 'body';
 
@@ -98,9 +115,6 @@ export default function ProfileScreen() {
   const pillVisible = useActiveSessionStore(
     (state) => state.session !== null && !state.isSessionScreenOpen,
   );
-  const weeklyMuscleVolume = useActiveSessionStore(
-    (state) => state.weeklyMuscleVolume,
-  );
   const refreshHistorySummary = useActiveSessionStore(
     (state) => state.refreshHistorySummary,
   );
@@ -109,12 +123,21 @@ export default function ProfileScreen() {
     useState<ProfileSegment>('overview');
   const [summaryPeriod, setSummaryPeriod] =
     useState<ProfileSummaryPeriod>('30d');
+  const [volumePeriod, setVolumePeriod] =
+    useState<MuscleVolumePeriod>('week');
   const [sessionSnapshots, setSessionSnapshots] = useState<
     ProfileSessionSnapshot[]
   >([]);
   const [recentPrs, setRecentPrs] = useState<RecentPrItem[]>([]);
   const [referenceNowMs, setReferenceNowMs] = useState<number>(() =>
     Date.now(),
+  );
+
+  const [muscleVolumeEntries, setMuscleVolumeEntries] = useState<
+    MuscleVolumeSessionExerciseInput[]
+  >([]);
+  const [latestBodyWeightKg, setLatestBodyWeightKg] = useState<number | null>(
+    null,
   );
 
   const [performedExercises, setPerformedExercises] = useState<
@@ -128,12 +151,18 @@ export default function ProfileScreen() {
   );
   const [exercisePickerOpen, setExercisePickerOpen] = useState(false);
 
+  const [prBoardCandidates, setPrBoardCandidates] = useState<
+    PrBoardCandidate[]
+  >([]);
+
   const [measurements, setMeasurements] = useState<BodyMeasurement[]>([]);
   const [measurementSheetOpen, setMeasurementSheetOpen] = useState(false);
 
   const pushLockRef = useRef(false);
   const selectedExerciseIdRef = useRef<string | null>(null);
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const analysisSectionOffsetYRef = useRef(0);
+  const prTrendOffsetYRef = useRef(0);
 
   const loadPrTrendForExercise = (exerciseId: string | null) => {
     if (!exerciseId) {
@@ -141,16 +170,57 @@ export default function ProfileScreen() {
       return;
     }
     try {
-      setPrTrendSeries(getExercisePrTrend(exerciseId, 8));
+      setPrTrendSeries(getExercisePrTrend(exerciseId));
     } catch {
       setPrTrendSeries(EMPTY_PR_TREND_SERIES);
     }
   };
 
+  const refreshAnalysisDatasets = useCallback((nowMs: number) => {
+    try {
+      const volumeSource = getMuscleVolumeAnalysisSource(35, nowMs);
+      setMuscleVolumeEntries(volumeSource.entries);
+      setLatestBodyWeightKg(volumeSource.userBodyWeightKg);
+    } catch {
+      setMuscleVolumeEntries([]);
+      setLatestBodyWeightKg(null);
+    }
+
+    try {
+      const nextExercises = getPerformedExercisesForPrTrend();
+      setPerformedExercises(nextExercises);
+      const currentSelected = selectedExerciseIdRef.current;
+      const resolvedId =
+        currentSelected &&
+        nextExercises.some((item) => item.exerciseId === currentSelected)
+          ? currentSelected
+          : (nextExercises[0]?.exerciseId ?? null);
+      selectedExerciseIdRef.current = resolvedId;
+      setSelectedExerciseId(resolvedId);
+      if (resolvedId) {
+        setPrTrendSeries(getExercisePrTrend(resolvedId));
+      } else {
+        setPrTrendSeries(EMPTY_PR_TREND_SERIES);
+      }
+    } catch {
+      setPerformedExercises([]);
+      selectedExerciseIdRef.current = null;
+      setSelectedExerciseId(null);
+      setPrTrendSeries(EMPTY_PR_TREND_SERIES);
+    }
+
+    try {
+      setPrBoardCandidates(getPrBoardCandidates());
+    } catch {
+      setPrBoardCandidates([]);
+    }
+  }, []);
+
   useFocusEffect(
     useCallback(() => {
       pushLockRef.current = false;
-      setReferenceNowMs(Date.now());
+      const nowMs = Date.now();
+      setReferenceNowMs(nowMs);
       refreshHistorySummary();
       try {
         setSessionSnapshots(getCompletedSessionSnapshots());
@@ -162,34 +232,13 @@ export default function ProfileScreen() {
       } catch {
         setRecentPrs([]);
       }
-      try {
-        const nextExercises = getPerformedExercisesForPrTrend();
-        setPerformedExercises(nextExercises);
-        const currentSelected = selectedExerciseIdRef.current;
-        const resolvedId =
-          currentSelected &&
-          nextExercises.some((item) => item.exerciseId === currentSelected)
-            ? currentSelected
-            : (nextExercises[0]?.exerciseId ?? null);
-        selectedExerciseIdRef.current = resolvedId;
-        setSelectedExerciseId(resolvedId);
-        if (resolvedId) {
-          setPrTrendSeries(getExercisePrTrend(resolvedId, 8));
-        } else {
-          setPrTrendSeries(EMPTY_PR_TREND_SERIES);
-        }
-      } catch {
-        setPerformedExercises([]);
-        selectedExerciseIdRef.current = null;
-        setSelectedExerciseId(null);
-        setPrTrendSeries(EMPTY_PR_TREND_SERIES);
-      }
+      refreshAnalysisDatasets(nowMs);
       try {
         setMeasurements(listMeasurements(30));
       } catch {
         setMeasurements([]);
       }
-    }, [refreshHistorySummary]),
+    }, [refreshHistorySummary, refreshAnalysisDatasets]),
   );
 
   const handleSelectExercise = (exerciseId: string) => {
@@ -198,16 +247,28 @@ export default function ProfileScreen() {
     loadPrTrendForExercise(exerciseId);
   };
 
+  const handleSelectExerciseFromBoard = (exerciseId: string) => {
+    handleSelectExercise(exerciseId);
+    const targetY =
+      analysisSectionOffsetYRef.current + prTrendOffsetYRef.current;
+    if (targetY > 0) {
+      scrollRef.current?.scrollTo({
+        y: Math.max(0, targetY - spacing.md),
+        animated: true,
+      });
+    }
+  };
+
   const handleSaveMeasurement = (input: ValidatedBodyMeasurementInput) => {
     saveMeasurement(input);
     setMeasurements(listMeasurements(30));
-    loadPrTrendForExercise(selectedExerciseId);
+    refreshAnalysisDatasets(Date.now());
   };
 
   const handleDeleteMeasurement = (id: string) => {
     deleteMeasurement(id);
     setMeasurements(listMeasurements(30));
-    loadPrTrendForExercise(selectedExerciseId);
+    refreshAnalysisDatasets(Date.now());
   };
 
   const selectedExercise =
@@ -224,6 +285,14 @@ export default function ProfileScreen() {
     summaryPeriod,
     referenceNowMs,
   );
+  const muscleVolumeAnalysis = computeMuscleVolumeAnalysis({
+    entries: muscleVolumeEntries,
+    period: volumePeriod,
+    resolveMuscleLabel: getMuscleLabel,
+    nowMs: referenceNowMs,
+    userBodyWeightKg: latestBodyWeightKg,
+  });
+  const prBoardSelection = selectPrBoardEntries(prBoardCandidates, 6);
 
   const bottomPadding =
     insets.bottom +
@@ -391,15 +460,42 @@ export default function ProfileScreen() {
             }
           />
         ) : activeSegment === 'analysis' ? (
-          <View style={styles.segmentSection}>
-            <WeeklyMuscleVolumeCard items={weeklyMuscleVolume} />
-            <ExercisePrTrendCard
-              exercises={performedExercises}
-              selectedExercise={selectedExercise}
-              series={prTrendSeries}
+          <View
+            style={styles.segmentSection}
+            onLayout={(event) => {
+              analysisSectionOffsetYRef.current = event.nativeEvent.layout.y;
+            }}
+          >
+            <MuscleVolumeAnalysisCard
+              analysis={muscleVolumeAnalysis}
+              period={volumePeriod}
+              weightUnit={weightUnit}
+              hapticsEnabled={hapticsEnabled}
+              onSelectPeriod={setVolumePeriod}
+            />
+
+            <View
+              onLayout={(event) => {
+                prTrendOffsetYRef.current = event.nativeEvent.layout.y;
+              }}
+            >
+              <ExercisePrTrendCard
+                exercises={performedExercises}
+                selectedExercise={selectedExercise}
+                series={prTrendSeries}
+                referenceNowMs={referenceNowMs}
+                globalWeightUnit={weightUnit}
+                hapticsEnabled={hapticsEnabled}
+                onOpenExercisePicker={() => setExercisePickerOpen(true)}
+              />
+            </View>
+
+            <PrBoardCard
+              selection={prBoardSelection}
+              selectedExerciseId={selectedExerciseId}
               globalWeightUnit={weightUnit}
               hapticsEnabled={hapticsEnabled}
-              onOpenExercisePicker={() => setExercisePickerOpen(true)}
+              onSelectExercise={handleSelectExerciseFromBoard}
             />
           </View>
         ) : (
@@ -415,19 +511,12 @@ export default function ProfileScreen() {
         )}
       </ScrollView>
 
-      <PickerDrawer
-        mode="wheel"
+      <ExercisePrPickerSheet
         visible={exercisePickerOpen && performedExercises.length > 0}
-        title="Scegli esercizio"
-        subtitle="Solo esercizi con serie allenanti salvate"
-        options={performedExercises.map((ex) => ({
-          value: ex.exerciseId,
-          label: ex.exerciseName,
-        }))}
-        selectedValue={
-          selectedExerciseId ?? performedExercises[0]?.exerciseId ?? ''
-        }
-        onValueChange={handleSelectExercise}
+        exercises={performedExercises}
+        selectedExerciseId={selectedExerciseId}
+        hapticsEnabled={hapticsEnabled}
+        onSelectExercise={handleSelectExercise}
         onClose={() => setExercisePickerOpen(false)}
       />
 

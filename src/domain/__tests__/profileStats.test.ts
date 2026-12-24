@@ -1,14 +1,26 @@
 import { describe, expect, it } from 'vitest';
 
+import type { ExercisePrTrendSeries } from '../prTrends';
 import {
   calculateWeeklyStreak,
+  classifyMuscleVolumeZone,
   computeCurrentWeekOverview,
+  computeMuscleVolumeAnalysis,
   computeProfilePeriodStats,
+  filterPrTrendSeriesByRange,
   formatPrValueLabel,
   formatVolumeCompact,
+  getMuscleExerciseBreakdown,
+  getMuscleVolumeTarget,
+  resolveDefaultPrTrendRange,
+  searchAndSortPrExercises,
+  selectPrBoardEntries,
   selectRecentPersonalRecordsPreview,
+  type MuscleVolumeSessionExerciseInput,
+  type PrBoardCandidate,
   type ProfileSessionSnapshot,
   type RecentPrItem,
+  type SearchablePrExerciseItem,
 } from '../profileStats';
 
 function localTimestamp(
@@ -379,5 +391,616 @@ describe('selectRecentPersonalRecordsPreview & formatPrValueLabel', () => {
       '1.200 kg · Volume',
     );
     expect(formatPrValueLabel(100, 'e1rm', 'lb')).toBe('220,5 lb · 1RM');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// R14B — Volume per Muscolo (Periodo + MEV/MAV + 0 Serie + Drill-down)
+// ---------------------------------------------------------------------------
+
+describe('classifyMuscleVolumeZone & getMuscleVolumeTarget', () => {
+  it('classifies zero, below_mev, productive (inclusive bounds), and above_mav', () => {
+    const chestTarget = getMuscleVolumeTarget('chest');
+    expect(chestTarget).toEqual({ mev: 8, mav: 18 });
+    expect(getMuscleVolumeTarget('petto')).toEqual({ mev: 8, mav: 18 });
+
+    expect(classifyMuscleVolumeZone(0, chestTarget)).toBe('zero');
+    expect(classifyMuscleVolumeZone(-2, chestTarget)).toBe('zero');
+    expect(classifyMuscleVolumeZone(Number.NaN, chestTarget)).toBe('zero');
+    expect(classifyMuscleVolumeZone(7.5, chestTarget)).toBe('below_mev');
+    expect(classifyMuscleVolumeZone(8, chestTarget)).toBe('productive');
+    expect(classifyMuscleVolumeZone(14, chestTarget)).toBe('productive');
+    expect(classifyMuscleVolumeZone(18, chestTarget)).toBe('productive');
+    expect(classifyMuscleVolumeZone(18.5, chestTarget)).toBe('above_mav');
+  });
+});
+
+describe('computeMuscleVolumeAnalysis (week | 7d | 30d, MEV/MAV, 0-set, drill-down)', () => {
+  // Reference: Thursday Dec 17, 2026 (Mon–Sun current week: Dec 14 .. Dec 20)
+  const refThursday = localTimestamp(2026, 12, 17, 15, 0);
+
+  const labelMap: Record<string, string> = {
+    chest: 'Petto',
+    back_lats: 'Dorsali',
+    quads: 'Quadricipiti',
+    biceps: 'Bicipiti',
+    calves: 'Polpacci',
+  };
+  const resolveLabel = (key: string) => labelMap[key] ?? key;
+
+  const entries: MuscleVolumeSessionExerciseInput[] = [
+    // Current week (Tue Dec 15): Chest - Panca Piana (10 working sets + 1 warmup excluded)
+    {
+      sessionId: 's-cur-1',
+      startedAtMs: localTimestamp(2026, 12, 15, 18, 0),
+      exerciseId: 'ex-bench',
+      exerciseName: 'Panca Piana',
+      primaryMuscle: 'chest',
+      trackingMode: 'strength',
+      sets: [
+        { setType: 'W', weightKg: 40, reps: 10, isCompleted: true },
+        ...Array.from({ length: 10 }, () => ({
+          setType: 'N' as const,
+          weightKg: 80,
+          reps: 8,
+          isCompleted: true,
+        })),
+      ],
+    },
+    // Current week (Wed Dec 16): Biceps unilateral (2 left + 2 right = 2 working sets -> below MEV 6)
+    {
+      sessionId: 's-cur-2',
+      startedAtMs: localTimestamp(2026, 12, 16, 18, 0),
+      exerciseId: 'ex-curl',
+      exerciseName: 'Curl Manubri',
+      primaryMuscle: 'biceps',
+      trackingMode: 'dumbbell',
+      dumbbellWeightMode: 'per_hand',
+      sets: [
+        { setType: 'N', weightKg: 14, reps: 10, side: 'left', isCompleted: true },
+        { setType: 'N', weightKg: 14, reps: 10, side: 'right', isCompleted: true },
+        { setType: 'N', weightKg: 14, reps: 10, side: 'left', isCompleted: true },
+        { setType: 'N', weightKg: 14, reps: 10, side: 'right', isCompleted: true },
+      ],
+    },
+    // Previous week Sunday Dec 13 (4 days ago -> OUTSIDE Mon-Sun 'week', INSIDE '7d' and '30d')
+    {
+      sessionId: 's-prev-sun',
+      startedAtMs: localTimestamp(2026, 12, 13, 18, 0),
+      exerciseId: 'ex-incline',
+      exerciseName: 'Spinte Manubri Incl.',
+      primaryMuscle: 'chest',
+      trackingMode: 'dumbbell',
+      dumbbellWeightMode: 'per_hand',
+      sets: Array.from({ length: 4 }, () => ({
+        setType: 'N' as const,
+        weightKg: 30, // per_hand -> effective 60 kg * 10 = 600 kg/set -> 2400 kg
+        reps: 10,
+        isCompleted: true,
+      })),
+    },
+    // 20 days ago (Nov 27 -> ONLY inside '30d'): Chest +29 sets (total 43 in 30d -> 10.0/sett. -> productive)
+    {
+      sessionId: 's-month-1',
+      startedAtMs: localTimestamp(2026, 11, 27, 18, 0),
+      exerciseId: 'ex-bench',
+      exerciseName: 'Panca Piana',
+      primaryMuscle: 'chest',
+      trackingMode: 'strength',
+      sets: Array.from({ length: 29 }, () => ({
+        setType: 'N' as const,
+        weightKg: 80,
+        reps: 5,
+        isCompleted: true,
+      })),
+    },
+    // 15 days ago (Dec 2 -> ONLY inside '30d'): Quads 90 sets (90 * 7 / 30 = 21/sett. -> above MAV 18)
+    {
+      sessionId: 's-month-2',
+      startedAtMs: localTimestamp(2026, 12, 2, 18, 0),
+      exerciseId: 'ex-squat',
+      exerciseName: 'Squat',
+      primaryMuscle: 'quads',
+      trackingMode: 'strength',
+      sets: Array.from({ length: 90 }, () => ({
+        setType: 'N' as const,
+        weightKg: 100,
+        reps: 5,
+        isCompleted: true,
+      })),
+    },
+    // 45 days ago (Nov 2 -> OUTSIDE all periods)
+    {
+      sessionId: 's-old',
+      startedAtMs: localTimestamp(2026, 11, 2, 18, 0),
+      exerciseId: 'ex-lat',
+      exerciseName: 'Lat Machine',
+      primaryMuscle: 'back_lats',
+      trackingMode: 'strength',
+      sets: [{ setType: 'N', weightKg: 60, reps: 10, isCompleted: true }],
+    },
+  ];
+
+  const tracked = ['chest', 'back_lats', 'quads', 'biceps', 'calves'] as const;
+
+  it('aggregates current Mon–Sun week, excludes warmups, classifies MEV/MAV, and lists 0-set muscles', () => {
+    const res = computeMuscleVolumeAnalysis({
+      entries,
+      period: 'week',
+      resolveMuscleLabel: resolveLabel,
+      nowMs: refThursday,
+      trackedMuscleKeys: tracked,
+    });
+
+    expect(res.isWeeklyAverage).toBe(false);
+    expect(res.totalWorkingSets).toBe(12);
+    expect(res.activeMuscles.map((m) => m.muscleKey)).toEqual([
+      'chest',
+      'biceps',
+    ]);
+
+    const chest = res.activeMuscles[0];
+    expect(chest.workingSets).toBe(10);
+    expect(chest.weeklyEquivalentSets).toBe(10);
+    expect(chest.zone).toBe('productive'); // 8 <= 10 <= 18
+    expect(chest.totalVolumeKg).toBe(6400); // 10 * 80 * 8 (warmup excluded)
+
+    const biceps = res.activeMuscles[1];
+    expect(biceps.workingSets).toBe(2); // 4 unilateral sets * 0.5
+    expect(biceps.zone).toBe('below_mev'); // 2 < 6
+    expect(biceps.totalVolumeKg).toBe(560); // 4 * 14 * 10 (single-side x1)
+
+    expect(res.zeroMuscles.map((m) => m.muscleKey)).toEqual([
+      'back_lats', // Dorsali
+      'calves', // Polpacci
+      'quads', // Quadricipiti
+    ]);
+  });
+
+  it('includes rolling last 7 days in 7d mode and builds sorted exercise drill-down', () => {
+    const res = computeMuscleVolumeAnalysis({
+      entries,
+      period: '7d',
+      resolveMuscleLabel: resolveLabel,
+      nowMs: refThursday,
+      trackedMuscleKeys: tracked,
+    });
+
+    expect(res.isWeeklyAverage).toBe(false);
+    const chestBreakdown = getMuscleExerciseBreakdown(res, 'chest');
+    expect(chestBreakdown).toHaveLength(2);
+    expect(chestBreakdown[0]).toEqual({
+      exerciseId: 'ex-bench',
+      exerciseName: 'Panca Piana',
+      workingSets: 10,
+      weeklyAverageSets: 10,
+      totalVolumeKg: 6400,
+      sessionsCount: 1,
+    });
+    expect(chestBreakdown[1]).toEqual({
+      exerciseId: 'ex-incline',
+      exerciseName: 'Spinte Manubri Incl.',
+      workingSets: 4,
+      weeklyAverageSets: 4,
+      totalVolumeKg: 2400, // per_hand x2 => 60 * 10 * 4
+      sessionsCount: 1,
+    });
+    expect(getMuscleExerciseBreakdown(res, 'calves')).toEqual([]);
+  });
+
+  it('normalizes 30G working sets to weekly average (media/sett.) for MEV/MAV classification', () => {
+    const res = computeMuscleVolumeAnalysis({
+      entries,
+      period: '30d',
+      resolveMuscleLabel: resolveLabel,
+      nowMs: refThursday,
+      trackedMuscleKeys: tracked,
+    });
+
+    expect(res.isWeeklyAverage).toBe(true);
+
+    const chest = res.activeMuscles.find((m) => m.muscleKey === 'chest');
+    expect(chest?.workingSets).toBe(43); // 10 + 4 + 29
+    expect(chest?.weeklyEquivalentSets).toBe(10); // 43 * 7 / 30 = 10.03 -> 10
+    expect(chest?.zone).toBe('productive');
+    expect(chest?.exercises[0].sessionsCount).toBe(2); // ex-bench in s-cur-1 & s-month-1
+
+    const quads = res.activeMuscles.find((m) => m.muscleKey === 'quads');
+    expect(quads?.workingSets).toBe(90);
+    expect(quads?.weeklyEquivalentSets).toBe(21); // 90 * 7 / 30 = 21
+    expect(quads?.zone).toBe('above_mav'); // 21 > 18
+
+    // back_lats (45d ago) and calves (never) remain at 0 sets
+    expect(res.zeroMuscles.map((m) => m.muscleKey)).toEqual([
+      'back_lats',
+      'calves',
+    ]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// R14B — Trend PR Range Filtering (1M | 3M | 6M | 1A | Tutto) & Searchable Picker
+// ---------------------------------------------------------------------------
+
+describe('filterPrTrendSeriesByRange & resolveDefaultPrTrendRange', () => {
+  const refNow = localTimestamp(2026, 12, 17, 15, 0);
+
+  const fullSeries: ExercisePrTrendSeries = {
+    points: [
+      {
+        sessionId: 'p-400d',
+        sessionTitle: 'Old Push',
+        dateMs: localTimestamp(2025, 11, 10, 18, 0), // > 1y ago
+        maxWeightKg: 80,
+        estimated1rmKg: 96,
+      },
+      {
+        sessionId: 'p-220d',
+        sessionTitle: 'Spring Push',
+        dateMs: localTimestamp(2026, 5, 11, 18, 0), // within 1y, outside 6m
+        maxWeightKg: 85,
+        estimated1rmKg: 102,
+      },
+      {
+        sessionId: 'p-120d',
+        sessionTitle: 'Summer Push',
+        dateMs: localTimestamp(2026, 8, 19, 18, 0), // within 6m
+        maxWeightKg: 90,
+        estimated1rmKg: 108,
+      },
+      {
+        sessionId: 'p-45d',
+        sessionTitle: 'Autumn Push',
+        dateMs: localTimestamp(2026, 11, 2, 18, 0), // within 3m
+        maxWeightKg: 95,
+        estimated1rmKg: 114,
+      },
+      {
+        sessionId: 'p-10d',
+        sessionTitle: 'December Push',
+        dateMs: localTimestamp(2026, 12, 7, 18, 0), // within 1m (1 point!)
+        maxWeightKg: 100,
+        estimated1rmKg: 120,
+      },
+    ],
+    latestMaxWeightKg: 100,
+    maxWeightDeltaKg: 20,
+    bestMaxWeightKg: 100,
+    latestEstimated1rmKg: 120,
+    estimated1rmDeltaKg: 24,
+    bestEstimated1rmKg: 120,
+  };
+
+  it('handles 0 points, 1 point (null delta), and N points cleanly across all ranges', () => {
+    const emptyRes = filterPrTrendSeriesByRange(
+      { ...fullSeries, points: [] },
+      '6m',
+      refNow,
+    );
+    expect(emptyRes.points).toHaveLength(0);
+    expect(emptyRes.bestEstimated1rmKg).toBeNull();
+    expect(emptyRes.estimated1rmDeltaKg).toBeNull();
+
+    // 1M has exactly 1 point -> latest & best present, delta MUST be null
+    const res1m = filterPrTrendSeriesByRange(fullSeries, '1m', refNow);
+    expect(res1m.points.map((p) => p.sessionId)).toEqual(['p-10d']);
+    expect(res1m.bestEstimated1rmKg).toBe(120);
+    expect(res1m.latestEstimated1rmKg).toBe(120);
+    expect(res1m.estimated1rmDeltaKg).toBeNull();
+    expect(res1m.maxWeightDeltaKg).toBeNull();
+    expect(res1m.totalAvailablePoints).toBe(5);
+
+    // 3M has 2 points -> delta = +6 kg e1RM, +5 kg maxWeight
+    const res3m = filterPrTrendSeriesByRange(fullSeries, '3m', refNow);
+    expect(res3m.points.map((p) => p.sessionId)).toEqual(['p-45d', 'p-10d']);
+    expect(res3m.estimated1rmDeltaKg).toBe(6);
+    expect(res3m.maxWeightDeltaKg).toBe(5);
+
+    // 6M has 3 points
+    const res6m = filterPrTrendSeriesByRange(fullSeries, '6m', refNow);
+    expect(res6m.points).toHaveLength(3);
+    expect(res6m.estimated1rmDeltaKg).toBe(12);
+
+    // 1Y has 4 points
+    const res1y = filterPrTrendSeriesByRange(fullSeries, '1y', refNow);
+    expect(res1y.points).toHaveLength(4);
+    expect(res1y.estimated1rmDeltaKg).toBe(18);
+
+    // All has 5 points
+    const resAll = filterPrTrendSeriesByRange(fullSeries, 'all', refNow);
+    expect(resAll.points).toHaveLength(5);
+    expect(resAll.estimated1rmDeltaKg).toBe(24);
+  });
+
+  it('defaults to 6m when >= 2 recent points exist, otherwise falls back to all', () => {
+    expect(resolveDefaultPrTrendRange(fullSeries, refNow)).toBe('6m');
+
+    const sparseSeries: ExercisePrTrendSeries = {
+      ...fullSeries,
+      points: [fullSeries.points[0], fullSeries.points[4]],
+    };
+    expect(resolveDefaultPrTrendRange(sparseSeries, refNow)).toBe('all');
+  });
+});
+
+describe('searchAndSortPrExercises', () => {
+  const exercises: SearchablePrExerciseItem[] = [
+    {
+      exerciseId: 'ex-1',
+      exerciseName: 'Squat Bilanciere',
+      primaryMuscle: 'quads',
+      sessionsCount: 14,
+      lastPerformedAtMs: 2000,
+      isFavorite: false,
+    },
+    {
+      exerciseId: 'ex-2',
+      exerciseName: 'Panca Piana',
+      primaryMuscle: 'chest',
+      sessionsCount: 8,
+      lastPerformedAtMs: 1000,
+      isFavorite: true,
+    },
+    {
+      exerciseId: 'ex-3',
+      exerciseName: 'Trazioni a Corpo Libero',
+      primaryMuscle: 'back_lats',
+      sessionsCount: 12,
+      lastPerformedAtMs: 3000,
+      isFavorite: true,
+    },
+    {
+      exerciseId: 'ex-4',
+      exerciseName: 'Estensioni Trìcipiti Cavo',
+      primaryMuscle: 'triceps',
+      sessionsCount: 5,
+      lastPerformedAtMs: 4000,
+      isFavorite: false,
+    },
+  ];
+
+  const labels: Record<string, string> = {
+    quads: 'Quadricipiti',
+    chest: 'Petto',
+    back_lats: 'Dorsali',
+    triceps: 'Tricipiti',
+  };
+
+  it('sorts favorites first, then most trained, and matches name or muscle accent-insensitively', () => {
+    const allSorted = searchAndSortPrExercises(
+      exercises,
+      '',
+      (key) => labels[key] ?? key,
+    );
+    expect(allSorted.map((e) => e.exerciseId)).toEqual([
+      'ex-3', // favorite, 12 sessions
+      'ex-2', // favorite, 8 sessions
+      'ex-1', // non-favorite, 14 sessions
+      'ex-4', // non-favorite, 5 sessions
+    ]);
+
+    const accentMatch = searchAndSortPrExercises(
+      exercises,
+      'tricipiti',
+      (key) => labels[key] ?? key,
+    );
+    expect(accentMatch.map((e) => e.exerciseId)).toEqual(['ex-4']);
+
+    const muscleMatch = searchAndSortPrExercises(
+      exercises,
+      'petto',
+      (key) => labels[key] ?? key,
+    );
+    expect(muscleMatch.map((e) => e.exerciseId)).toEqual(['ex-2']);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// R14B — Bacheca PR (Priorità Preferiti + Fallback Top Esercizi)
+// ---------------------------------------------------------------------------
+
+describe('selectPrBoardEntries', () => {
+  const baseCandidates: PrBoardCandidate[] = [
+    {
+      exerciseId: 'ex-squat',
+      exerciseName: 'Squat',
+      primaryMuscle: 'quads',
+      isFavorite: false,
+      sessionsCount: 20,
+      prCount: 6,
+      bestEstimated1rmKg: 155,
+      bestWeightKg: 140,
+      achievedAtMs: localTimestamp(2026, 12, 10),
+      weightUnitOverride: null,
+    },
+    {
+      exerciseId: 'ex-bench',
+      exerciseName: 'Panca Piana',
+      primaryMuscle: 'chest',
+      isFavorite: true,
+      sessionsCount: 10,
+      prCount: 2,
+      bestEstimated1rmKg: 112.5,
+      bestWeightKg: 100,
+      achievedAtMs: localTimestamp(2026, 12, 15),
+      weightUnitOverride: null,
+    },
+    {
+      exerciseId: 'ex-ohp',
+      exerciseName: 'Military Press',
+      primaryMuscle: 'shoulders',
+      isFavorite: true,
+      sessionsCount: 15,
+      prCount: 4,
+      bestEstimated1rmKg: null, // > 15 reps only -> falls back to weight
+      bestWeightKg: 60,
+      achievedAtMs: localTimestamp(2026, 12, 12),
+      weightUnitOverride: 'lb',
+    },
+    {
+      exerciseId: 'ex-invalid',
+      exerciseName: 'Empty',
+      primaryMuscle: 'abs',
+      isFavorite: true,
+      sessionsCount: 3,
+      prCount: 0,
+      bestEstimated1rmKg: null,
+      bestWeightKg: null,
+      achievedAtMs: localTimestamp(2026, 12, 1),
+      weightUnitOverride: null,
+    },
+  ];
+
+  it('pins favorite exercises first, fills remaining slots with other top PRs, and supports weight fallback', () => {
+    const selection = selectPrBoardEntries(baseCandidates, 6);
+    expect(selection.mode).toBe('mixed');
+    expect(selection.entries.map((e) => e.exerciseId)).toEqual([
+      'ex-ohp', // favorite, 4 PRs
+      'ex-bench', // favorite, 2 PRs
+      'ex-squat', // non-favorite, 6 PRs (fills remaining slot)
+    ]);
+    expect(selection.entries[0].isFavorite).toBe(true);
+    expect(selection.entries[0].primaryKind).toBe('weight');
+    expect(selection.entries[0].primaryValueKg).toBe(60);
+    expect(selection.entries[1].isFavorite).toBe(true);
+    expect(selection.entries[1].primaryKind).toBe('e1rm');
+    expect(selection.entries[1].primaryValueKg).toBe(112.5);
+    expect(selection.entries[2].isFavorite).toBe(false);
+  });
+
+  it('pins 1 single favorite in position 0 and fills the other 5 slots without duplicates', () => {
+    const candidatesWithOneFavorite: PrBoardCandidate[] = [
+      {
+        exerciseId: 'ex-fav-1',
+        exerciseName: 'Curl Manubri',
+        primaryMuscle: 'biceps',
+        isFavorite: true,
+        sessionsCount: 3,
+        prCount: 1,
+        bestEstimated1rmKg: 24,
+        bestWeightKg: 18,
+        achievedAtMs: localTimestamp(2026, 12, 1),
+        weightUnitOverride: null,
+      },
+      // Duplicate non-favorite entry for the same exerciseId must be ignored
+      {
+        exerciseId: 'ex-fav-1',
+        exerciseName: 'Curl Manubri',
+        primaryMuscle: 'biceps',
+        isFavorite: false,
+        sessionsCount: 3,
+        prCount: 1,
+        bestEstimated1rmKg: 24,
+        bestWeightKg: 18,
+        achievedAtMs: localTimestamp(2026, 12, 1),
+        weightUnitOverride: null,
+      },
+      {
+        exerciseId: 'ex-squat',
+        exerciseName: 'Squat',
+        primaryMuscle: 'quads',
+        isFavorite: false,
+        sessionsCount: 22,
+        prCount: 8,
+        bestEstimated1rmKg: 165,
+        bestWeightKg: 145,
+        achievedAtMs: localTimestamp(2026, 12, 16),
+        weightUnitOverride: null,
+      },
+      {
+        exerciseId: 'ex-deadlift',
+        exerciseName: 'Stacco da Terra',
+        primaryMuscle: 'hamstrings',
+        isFavorite: false,
+        sessionsCount: 18,
+        prCount: 6,
+        bestEstimated1rmKg: 200,
+        bestWeightKg: 180,
+        achievedAtMs: localTimestamp(2026, 12, 14),
+        weightUnitOverride: null,
+      },
+      {
+        exerciseId: 'ex-bench',
+        exerciseName: 'Panca Piana',
+        primaryMuscle: 'chest',
+        isFavorite: false,
+        sessionsCount: 20,
+        prCount: 5,
+        bestEstimated1rmKg: 115,
+        bestWeightKg: 100,
+        achievedAtMs: localTimestamp(2026, 12, 15),
+        weightUnitOverride: null,
+      },
+      {
+        exerciseId: 'ex-row',
+        exerciseName: 'Rematore Bilanciere',
+        primaryMuscle: 'back_upper',
+        isFavorite: false,
+        sessionsCount: 14,
+        prCount: 5,
+        bestEstimated1rmKg: 95,
+        bestWeightKg: 82.5,
+        achievedAtMs: localTimestamp(2026, 12, 12),
+        weightUnitOverride: null,
+      },
+      {
+        exerciseId: 'ex-ohp',
+        exerciseName: 'Military Press',
+        primaryMuscle: 'shoulders',
+        isFavorite: false,
+        sessionsCount: 12,
+        prCount: 3,
+        bestEstimated1rmKg: 72.5,
+        bestWeightKg: 62.5,
+        achievedAtMs: localTimestamp(2026, 12, 11),
+        weightUnitOverride: null,
+      },
+    ];
+
+    const selection = selectPrBoardEntries(candidatesWithOneFavorite, 6);
+    expect(selection.mode).toBe('mixed');
+    expect(selection.entries).toHaveLength(6);
+    expect(selection.entries[0].exerciseId).toBe('ex-fav-1');
+    expect(selection.entries[0].isFavorite).toBe(true);
+    expect(selection.entries.map((e) => e.exerciseId)).toEqual([
+      'ex-fav-1', // favorite pinned at index 0 despite lower PR count
+      'ex-squat', // 8 PRs
+      'ex-deadlift', // 6 PRs
+      'ex-bench', // 5 PRs, 20 sessions
+      'ex-row', // 5 PRs, 14 sessions
+      'ex-ohp', // 3 PRs
+    ]);
+    expect(selection.entries.slice(1).every((e) => !e.isFavorite)).toBe(true);
+    expect(new Set(selection.entries.map((e) => e.exerciseId)).size).toBe(6);
+  });
+
+  it('returns favorites mode when all shown entries are favorites (limit filled by favorites)', () => {
+    const selection = selectPrBoardEntries(baseCandidates, 2);
+    expect(selection.mode).toBe('favorites');
+    expect(selection.entries.map((e) => e.exerciseId)).toEqual([
+      'ex-ohp',
+      'ex-bench',
+    ]);
+    expect(selection.entries.every((e) => e.isFavorite)).toBe(true);
+  });
+
+  it('falls back automatically to top exercises by PR count and frequency when no favorites exist', () => {
+    const noFavorites = baseCandidates.map((item) => ({
+      ...item,
+      isFavorite: false,
+    }));
+    const selection = selectPrBoardEntries(noFavorites, 2);
+    expect(selection.mode).toBe('fallback');
+    expect(selection.entries.map((e) => e.exerciseId)).toEqual([
+      'ex-squat', // 6 PRs
+      'ex-ohp', // 4 PRs
+    ]);
+  });
+
+  it('returns empty fallback selection when candidates list is empty', () => {
+    expect(selectPrBoardEntries([], 6)).toEqual({
+      mode: 'fallback',
+      entries: [],
+    });
   });
 });
