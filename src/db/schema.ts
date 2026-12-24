@@ -12,7 +12,7 @@ import {
   normalizeTrainingTypeKey,
 } from '@/types/domain';
 
-export const CURRENT_SCHEMA_VERSION = 7;
+export const CURRENT_SCHEMA_VERSION = 8;
 
 const SCHEMA_V1_SQL = `
 CREATE TABLE IF NOT EXISTS exercises (
@@ -572,6 +572,23 @@ export function migrateMesocyclesV7(db: SQLiteDatabase): void {
   `);
 }
 
+export function migrateProgressPhotosV8(db: SQLiteDatabase): void {
+  db.execSync(`
+    CREATE TABLE IF NOT EXISTS progress_photos (
+      id TEXT PRIMARY KEY NOT NULL,
+      taken_date TEXT NOT NULL,
+      pose TEXT NOT NULL,
+      file_uri TEXT NOT NULL,
+      weight_kg REAL,
+      notes TEXT,
+      created_at INTEGER NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_progress_photos_date_created
+      ON progress_photos(taken_date DESC, created_at DESC);
+  `);
+}
+
 export function runMigrations(db: SQLiteDatabase): void {
   const versionRow = db.getFirstSync<UserVersionRow>('PRAGMA user_version;');
   const currentVersion = versionRow?.user_version ?? 0;
@@ -608,6 +625,10 @@ export function runMigrations(db: SQLiteDatabase): void {
     if (currentVersion < 7) {
       migrateMesocyclesV7(db);
       db.execSync('PRAGMA user_version = 7;');
+    }
+    if (currentVersion < 8) {
+      migrateProgressPhotosV8(db);
+      db.execSync('PRAGMA user_version = 8;');
     }
   });
 }

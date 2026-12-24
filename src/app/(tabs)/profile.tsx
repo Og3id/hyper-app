@@ -12,10 +12,10 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BodyHeatmapCard } from '@/components/profile/BodyHeatmapCard';
+import { BodyCheckInSheet } from '@/components/profile/BodyCheckInSheet';
 import {
   BodyMeasurementsCard,
-  BodyMeasurementSheet,
-  type OpenAddMeasurementOptions,
+  type OpenAddCheckInOptions,
 } from '@/components/profile/BodyMeasurementsCard';
 import { MesocycleSheet } from '@/components/mesocycle/MesocycleSheet';
 import {
@@ -29,6 +29,7 @@ import {
 } from '@/components/profile/MuscleVolumeAnalysisCard';
 import { PrBoardCard } from '@/components/profile/PrBoardCard';
 import { ProfileOverviewSection } from '@/components/profile/ProfileOverviewSection';
+import { ProgressPhotoCompareSheet } from '@/components/profile/ProgressPhotoCompareSheet';
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { IconButton } from '@/components/ui/IconButton';
 import { ScreenBackground } from '@/components/ui/ScreenBackground';
@@ -45,6 +46,7 @@ import {
   getPrBoardCandidates,
   getRecentPersonalRecords,
 } from '@/db/repositories/historyRepository';
+import type { BodyCheckInEntry } from '@/domain/bodyCheckIn';
 import type {
   BodyMeasurement,
   ValidatedBodyMeasurementInput,
@@ -73,8 +75,10 @@ import {
   type ExercisePrTrendSeries,
   type PerformedExerciseSummary,
 } from '@/domain/prTrends';
+import type { ProgressPhotoPose } from '@/domain/progressPhotos';
 import { useActiveSessionStore } from '@/store/activeSessionStore';
 import { useMesocycleStore } from '@/store/mesocycleStore';
+import { useProgressPhotoStore } from '@/store/progressPhotoStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useAppTheme } from '@/store/themeStore';
 import {
@@ -134,6 +138,13 @@ export default function ProfileScreen() {
     (state) => state.refreshHistorySummary,
   );
   const activeMesocycle = useMesocycleStore((state) => state.activeMesocycle);
+  const progressPhotos = useProgressPhotoStore((state) => state.photos);
+  const addProgressPhoto = useProgressPhotoStore(
+    (state) => state.addProgressPhoto,
+  );
+  const deleteProgressPhoto = useProgressPhotoStore(
+    (state) => state.deleteProgressPhoto,
+  );
 
   const [activeSegment, setActiveSegment] =
     useState<ProfileSegment>('overview');
@@ -176,11 +187,16 @@ export default function ProfileScreen() {
   >([]);
 
   const [measurements, setMeasurements] = useState<BodyMeasurement[]>([]);
-  const [measurementSheetOpen, setMeasurementSheetOpen] = useState(false);
-  const [editingMeasurement, setEditingMeasurement] =
-    useState<BodyMeasurement | null>(null);
+  const [checkInSheetOpen, setCheckInSheetOpen] = useState(false);
+  const [editingCheckInEntry, setEditingCheckInEntry] =
+    useState<BodyCheckInEntry | null>(null);
   const [expandCircumferencesOnOpen, setExpandCircumferencesOnOpen] =
     useState(false);
+
+  const [photoCompareSheetOpen, setPhotoCompareSheetOpen] = useState(false);
+  const [photoCompareInitialPose, setPhotoCompareInitialPose] = useState<
+    ProgressPhotoPose | undefined
+  >(undefined);
 
   const pushLockRef = useRef(false);
   const selectedExerciseIdRef = useRef<string | null>(null);
@@ -283,21 +299,21 @@ export default function ProfileScreen() {
     }
   };
 
-  const handleOpenAddMeasurement = (options?: OpenAddMeasurementOptions) => {
-    setEditingMeasurement(null);
+  const handleOpenAddCheckIn = (options?: OpenAddCheckInOptions) => {
+    setEditingCheckInEntry(null);
     setExpandCircumferencesOnOpen(options?.expandCircumferences === true);
-    setMeasurementSheetOpen(true);
+    setCheckInSheetOpen(true);
   };
 
-  const handleOpenEditMeasurement = (measurement: BodyMeasurement) => {
-    setEditingMeasurement(measurement);
+  const handleOpenEditCheckIn = (entry: BodyCheckInEntry) => {
+    setEditingCheckInEntry(entry);
     setExpandCircumferencesOnOpen(false);
-    setMeasurementSheetOpen(true);
+    setCheckInSheetOpen(true);
   };
 
-  const handleCloseMeasurementSheet = () => {
-    setMeasurementSheetOpen(false);
-    setEditingMeasurement(null);
+  const handleCloseCheckInSheet = () => {
+    setCheckInSheetOpen(false);
+    setEditingCheckInEntry(null);
     setExpandCircumferencesOnOpen(false);
   };
 
@@ -594,12 +610,17 @@ export default function ProfileScreen() {
           <View style={styles.segmentSection}>
             <BodyMeasurementsCard
               measurements={measurements}
+              photos={progressPhotos}
               weightUnit={weightUnit}
               hapticsEnabled={hapticsEnabled}
               referenceNowMs={referenceNowMs}
-              onPressAdd={handleOpenAddMeasurement}
-              onEditMeasurement={handleOpenEditMeasurement}
-              onDeleteMeasurement={handleDeleteMeasurement}
+              onPressAddCheckIn={handleOpenAddCheckIn}
+              onEditCheckIn={handleOpenEditCheckIn}
+              onPressCompare={(defaultPose) => {
+                setPhotoCompareInitialPose(defaultPose);
+                setPhotoCompareSheetOpen(true);
+              }}
+              onDeletePhoto={deleteProgressPhoto}
             />
           </View>
         )}
@@ -614,14 +635,28 @@ export default function ProfileScreen() {
         onClose={() => setExercisePickerOpen(false)}
       />
 
-      <BodyMeasurementSheet
-        visible={measurementSheetOpen}
+      <BodyCheckInSheet
+        visible={checkInSheetOpen}
+        measurements={measurements}
+        photos={progressPhotos}
         weightUnit={weightUnit}
         hapticsEnabled={hapticsEnabled}
-        initialMeasurement={editingMeasurement}
+        initialEntry={editingCheckInEntry}
         initialCircumferencesExpanded={expandCircumferencesOnOpen}
-        onClose={handleCloseMeasurementSheet}
-        onSave={handleSaveMeasurement}
+        onClose={handleCloseCheckInSheet}
+        onSaveMeasurement={handleSaveMeasurement}
+        onSavePhoto={addProgressPhoto}
+        onDeletePhoto={deleteProgressPhoto}
+        onDeleteMeasurement={handleDeleteMeasurement}
+      />
+
+      <ProgressPhotoCompareSheet
+        visible={photoCompareSheetOpen}
+        photos={progressPhotos}
+        weightUnit={weightUnit}
+        hapticsEnabled={hapticsEnabled}
+        initialPose={photoCompareInitialPose}
+        onClose={() => setPhotoCompareSheetOpen(false)}
       />
 
       <MesocycleSheet
