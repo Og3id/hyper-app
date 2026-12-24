@@ -47,6 +47,10 @@ import {
   type ValidatedBodyMeasurementInput,
 } from '@/domain/bodyMeasurements';
 import {
+  convertCircumferenceFromCm,
+  type LengthUnit,
+} from '@/domain/bodyMetrics';
+import {
   formatTakenDateShort,
   getLocalIsoDate,
   getProgressPhotoPoseLabel,
@@ -73,6 +77,7 @@ export interface BodyCheckInSheetProps {
   readonly measurements: readonly BodyMeasurement[];
   readonly photos: readonly ProgressPhoto[];
   readonly weightUnit: WeightUnit;
+  readonly lengthUnit?: LengthUnit;
   readonly hapticsEnabled: boolean;
   readonly initialEntry?: BodyCheckInEntry | null;
   readonly initialCircumferencesExpanded?: boolean;
@@ -118,6 +123,17 @@ function toEditableDecimalString(value: number | null | undefined): string {
   return String(roundClean(value, 1)).replace('.', ',');
 }
 
+function toEditableCircumferenceString(
+  cmValue: number | null | undefined,
+  lengthUnit: LengthUnit,
+): string {
+  if (cmValue === null || cmValue === undefined || !Number.isFinite(cmValue)) {
+    return '';
+  }
+  const converted = convertCircumferenceFromCm(cmValue, lengthUnit, 1);
+  return String(converted).replace('.', ',');
+}
+
 function hasAnyOptionalMetrics(
   item: BodyMeasurement | null | undefined,
 ): boolean {
@@ -139,6 +155,7 @@ function BodyCheckInSheetContent({
   measurements,
   photos,
   weightUnit,
+  lengthUnit = 'cm',
   hapticsEnabled,
   initialEntry = null,
   initialCircumferencesExpanded = false,
@@ -189,22 +206,22 @@ function BodyCheckInSheetContent({
     toEditableDecimalString(initialMeasurement?.bodyFatPct),
   );
   const [waistText, setWaistText] = useState<string>(() =>
-    toEditableDecimalString(initialMeasurement?.waistCm),
+    toEditableCircumferenceString(initialMeasurement?.waistCm, lengthUnit),
   );
   const [chestText, setChestText] = useState<string>(() =>
-    toEditableDecimalString(initialMeasurement?.chestCm),
+    toEditableCircumferenceString(initialMeasurement?.chestCm, lengthUnit),
   );
   const [shouldersText, setShouldersText] = useState<string>(() =>
-    toEditableDecimalString(initialMeasurement?.shouldersCm),
+    toEditableCircumferenceString(initialMeasurement?.shouldersCm, lengthUnit),
   );
   const [hipsText, setHipsText] = useState<string>(() =>
-    toEditableDecimalString(initialMeasurement?.hipsCm),
+    toEditableCircumferenceString(initialMeasurement?.hipsCm, lengthUnit),
   );
   const [armText, setArmText] = useState<string>(() =>
-    toEditableDecimalString(initialMeasurement?.armCm),
+    toEditableCircumferenceString(initialMeasurement?.armCm, lengthUnit),
   );
   const [thighText, setThighText] = useState<string>(() =>
-    toEditableDecimalString(initialMeasurement?.thighCm),
+    toEditableCircumferenceString(initialMeasurement?.thighCm, lengthUnit),
   );
   const [noteText, setNoteText] = useState<string>(() => {
     if (initialMeasurement?.note) {
@@ -269,6 +286,7 @@ function BodyCheckInSheetContent({
   const measurementDraftInput = {
     weightInput: weightText,
     weightUnit,
+    lengthUnit,
     bodyFatPctInput: bodyFatText,
     waistCmInput: waistText,
     chestCmInput: chestText,
@@ -1426,16 +1444,16 @@ function BodyCheckInSheetContent({
                               { color: theme.text.secondary },
                             ]}
                           >
-                            Vita (cm)
+                            {`Vita (${lengthUnit})`}
                           </Text>
                           <TextInput
                             value={waistText}
                             onChangeText={makeDecimalHandler(setWaistText)}
                             keyboardType="decimal-pad"
                             returnKeyType="done"
-                            placeholder="80,0"
+                            placeholder={lengthUnit === 'in' ? '31,5' : '80,0'}
                             placeholderTextColor={theme.text.muted}
-                            accessibilityLabel="Circonferenza vita in centimetri"
+                            accessibilityLabel={`Circonferenza vita in ${lengthUnit === 'in' ? 'pollici' : 'centimetri'}`}
                             style={[
                               styles.numericInput,
                               inputSurfaceStyle,
@@ -1451,16 +1469,16 @@ function BodyCheckInSheetContent({
                               { color: theme.text.secondary },
                             ]}
                           >
-                            Petto (cm)
+                            {`Petto (${lengthUnit})`}
                           </Text>
                           <TextInput
                             value={chestText}
                             onChangeText={makeDecimalHandler(setChestText)}
                             keyboardType="decimal-pad"
                             returnKeyType="done"
-                            placeholder="100,0"
+                            placeholder={lengthUnit === 'in' ? '39,4' : '100,0'}
                             placeholderTextColor={theme.text.muted}
-                            accessibilityLabel="Circonferenza petto in centimetri"
+                            accessibilityLabel={`Circonferenza petto in ${lengthUnit === 'in' ? 'pollici' : 'centimetri'}`}
                             style={[
                               styles.numericInput,
                               inputSurfaceStyle,
@@ -1476,16 +1494,16 @@ function BodyCheckInSheetContent({
                               { color: theme.text.secondary },
                             ]}
                           >
-                            Spalle (cm)
+                            {`Spalle (${lengthUnit})`}
                           </Text>
                           <TextInput
                             value={shouldersText}
                             onChangeText={makeDecimalHandler(setShouldersText)}
                             keyboardType="decimal-pad"
                             returnKeyType="done"
-                            placeholder="118,0"
+                            placeholder={lengthUnit === 'in' ? '46,5' : '118,0'}
                             placeholderTextColor={theme.text.muted}
-                            accessibilityLabel="Circonferenza spalle in centimetri"
+                            accessibilityLabel={`Circonferenza spalle in ${lengthUnit === 'in' ? 'pollici' : 'centimetri'}`}
                             style={[
                               styles.numericInput,
                               inputSurfaceStyle,
@@ -1501,16 +1519,16 @@ function BodyCheckInSheetContent({
                               { color: theme.text.secondary },
                             ]}
                           >
-                            Fianchi (cm)
+                            {`Fianchi (${lengthUnit})`}
                           </Text>
                           <TextInput
                             value={hipsText}
                             onChangeText={makeDecimalHandler(setHipsText)}
                             keyboardType="decimal-pad"
                             returnKeyType="done"
-                            placeholder="95,0"
+                            placeholder={lengthUnit === 'in' ? '37,4' : '95,0'}
                             placeholderTextColor={theme.text.muted}
-                            accessibilityLabel="Circonferenza fianchi in centimetri"
+                            accessibilityLabel={`Circonferenza fianchi in ${lengthUnit === 'in' ? 'pollici' : 'centimetri'}`}
                             style={[
                               styles.numericInput,
                               inputSurfaceStyle,
@@ -1526,16 +1544,16 @@ function BodyCheckInSheetContent({
                               { color: theme.text.secondary },
                             ]}
                           >
-                            Braccio (cm)
+                            {`Braccio (${lengthUnit})`}
                           </Text>
                           <TextInput
                             value={armText}
                             onChangeText={makeDecimalHandler(setArmText)}
                             keyboardType="decimal-pad"
                             returnKeyType="done"
-                            placeholder="36,5"
+                            placeholder={lengthUnit === 'in' ? '14,4' : '36,5'}
                             placeholderTextColor={theme.text.muted}
-                            accessibilityLabel="Circonferenza braccio in centimetri"
+                            accessibilityLabel={`Circonferenza braccio in ${lengthUnit === 'in' ? 'pollici' : 'centimetri'}`}
                             style={[
                               styles.numericInput,
                               inputSurfaceStyle,
@@ -1551,16 +1569,16 @@ function BodyCheckInSheetContent({
                               { color: theme.text.secondary },
                             ]}
                           >
-                            Coscia (cm)
+                            {`Coscia (${lengthUnit})`}
                           </Text>
                           <TextInput
                             value={thighText}
                             onChangeText={makeDecimalHandler(setThighText)}
                             keyboardType="decimal-pad"
                             returnKeyType="done"
-                            placeholder="58,0"
+                            placeholder={lengthUnit === 'in' ? '22,8' : '58,0'}
                             placeholderTextColor={theme.text.muted}
-                            accessibilityLabel="Circonferenza coscia in centimetri"
+                            accessibilityLabel={`Circonferenza coscia in ${lengthUnit === 'in' ? 'pollici' : 'centimetri'}`}
                             style={[
                               styles.numericInput,
                               inputSurfaceStyle,
@@ -1641,6 +1659,7 @@ export function BodyCheckInSheet({
   measurements,
   photos,
   weightUnit,
+  lengthUnit = 'cm',
   hapticsEnabled,
   initialEntry = null,
   initialCircumferencesExpanded = false,
@@ -1651,11 +1670,12 @@ export function BodyCheckInSheet({
   onDeletePhoto,
   onDeleteMeasurement,
 }: BodyCheckInSheetProps) {
-  const sheetKey = initialEntry
+  const baseKey = initialEntry
     ? `edit-${initialEntry.date}-${initialEntry.measurement?.id ?? 'no-m'}`
     : initialCircumferencesExpanded
       ? 'new-circ'
       : 'new';
+  const sheetKey = `${baseKey}-${weightUnit}-${lengthUnit}`;
 
   return (
     <RootSheetPortal
@@ -1676,6 +1696,7 @@ export function BodyCheckInSheet({
           measurements={measurements}
           photos={photos}
           weightUnit={weightUnit}
+          lengthUnit={lengthUnit}
           hapticsEnabled={hapticsEnabled}
           initialEntry={initialEntry}
           initialCircumferencesExpanded={initialCircumferencesExpanded}

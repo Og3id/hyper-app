@@ -423,7 +423,7 @@ export default function SettingsScreen() {
     triggerHapticIfEnabled(settings.haptics_enabled);
 
     try {
-      const result = await exportBodyMeasurementsCsv(weightUnit);
+      const result = await exportBodyMeasurementsCsv(weightUnit, distanceUnit);
       setCsvExportSheetOpen(false);
       showToast({
         title: 'Misurazioni CSV pronte',
@@ -818,14 +818,21 @@ export default function SettingsScreen() {
                 style={[styles.divider, { backgroundColor: dividerColor }]}
               />
 
-              {/* Unità distanza cardio (km / mi) */}
+              {/* Unità distanza cardio e circonferenze (km · cm / mi · in) */}
               <View style={styles.stackedBlock}>
                 <View style={styles.stackedHeader}>
-                  <Text style={[typography.body, { color: theme.text.primary }]}>
-                    Unità distanza
-                  </Text>
+                  <View style={styles.stackedTitleGroup}>
+                    <Text style={[typography.body, { color: theme.text.primary }]}>
+                      Unità distanza
+                    </Text>
+                    <Text
+                      style={[typography.caption, { color: secondaryTextColor }]}
+                    >
+                      Cardio e circonferenze corporee (km · cm / mi · in)
+                    </Text>
+                  </View>
                   <MonoText variant="caption" color={secondaryTextColor}>
-                    {distanceUnit.toUpperCase()}
+                    {distanceUnit === 'mi' ? 'MI · IN' : 'KM · CM'}
                   </MonoText>
                 </View>
                 <View
@@ -851,8 +858,8 @@ export default function SettingsScreen() {
                         accessibilityState={{ selected }}
                         accessibilityLabel={
                           unitOption === 'km'
-                            ? 'Chilometri (km)'
-                            : 'Miglia (mi)'
+                            ? 'Chilometri e centimetri (km · cm)'
+                            : 'Miglia e pollici (mi · in)'
                         }
                         style={[
                           styles.segmentedButton,
@@ -870,9 +877,7 @@ export default function SettingsScreen() {
                           }
                           style={styles.segmentLabelWeight}
                         >
-                          {unitOption === 'km'
-                            ? 'Chilometri (km)'
-                            : 'Miglia (mi)'}
+                          {unitOption === 'km' ? 'km · cm' : 'mi · in'}
                         </MonoText>
                       </Pressable>
                     );
@@ -1972,6 +1977,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: spacing.sm,
+  },
+  stackedTitleGroup: {
+    flex: 1,
+    gap: 2,
   },
   segmentedTrack: {
     flexDirection: 'row',

@@ -27,6 +27,7 @@ export interface BodyMeasurement {
 export interface BodyMeasurementDraftInput {
   readonly weightInput?: NumericInput;
   readonly weightUnit: WeightUnit;
+  readonly lengthUnit?: 'cm' | 'in';
   readonly bodyFatPctInput?: NumericInput;
   readonly waistCmInput?: NumericInput;
   readonly chestCmInput?: NumericInput;
@@ -151,9 +152,12 @@ export function validateBodyMeasurementInput(
     return { ok: false, error: bodyFatResult.error, field: 'bodyFatPct' };
   }
 
+  const lengthUnit = input.lengthUnit ?? 'cm';
+
   const waistResult = validateOptionalCircumferenceCm(
     input.waistCmInput,
     'Vita',
+    lengthUnit,
   );
   if (!waistResult.ok) {
     return { ok: false, error: waistResult.error, field: 'waist' };
@@ -162,6 +166,7 @@ export function validateBodyMeasurementInput(
   const chestResult = validateOptionalCircumferenceCm(
     input.chestCmInput,
     'Petto',
+    lengthUnit,
   );
   if (!chestResult.ok) {
     return { ok: false, error: chestResult.error, field: 'chest' };
@@ -170,6 +175,7 @@ export function validateBodyMeasurementInput(
   const shouldersResult = validateOptionalCircumferenceCm(
     input.shouldersCmInput,
     'Spalle',
+    lengthUnit,
   );
   if (!shouldersResult.ok) {
     return { ok: false, error: shouldersResult.error, field: 'shoulders' };
@@ -178,6 +184,7 @@ export function validateBodyMeasurementInput(
   const hipsResult = validateOptionalCircumferenceCm(
     input.hipsCmInput,
     'Fianchi',
+    lengthUnit,
   );
   if (!hipsResult.ok) {
     return { ok: false, error: hipsResult.error, field: 'hips' };
@@ -186,6 +193,7 @@ export function validateBodyMeasurementInput(
   const armResult = validateOptionalCircumferenceCm(
     input.armCmInput,
     'Braccio',
+    lengthUnit,
   );
   if (!armResult.ok) {
     return { ok: false, error: armResult.error, field: 'arm' };
@@ -194,6 +202,7 @@ export function validateBodyMeasurementInput(
   const thighResult = validateOptionalCircumferenceCm(
     input.thighCmInput,
     'Coscia',
+    lengthUnit,
   );
   if (!thighResult.ok) {
     return { ok: false, error: thighResult.error, field: 'thigh' };

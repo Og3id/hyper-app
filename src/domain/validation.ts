@@ -41,6 +41,7 @@ export const MAX_EXERCISE_NOTES = LIMITS.exerciseNotes.maxCount;
 export const MAX_EXERCISE_NOTE_LENGTH = LIMITS.exerciseNotes.maxLength;
 
 const KG_PER_LB = 0.45359237;
+const CM_PER_INCH = 2.54;
 
 function fail<T>(error: string): ValidationResult<T> {
   return { ok: false, error };
@@ -184,28 +185,51 @@ export function validateOptionalBodyFatPct(
   return succeed(roundTo(result.value, 1));
 }
 
-/** Circonferenza corporea in cm (15–200 cm). */
+/** Circonferenza corporea (15–200 cm, input in `unit`, output in cm canonici). */
 export function validateCircumferenceCm(
   raw: NumericInput,
   label = 'Circonferenza',
+  unit: 'cm' | 'in' = 'cm',
 ): ValidationResult<number> {
-  return validateRange(raw, {
-    label,
-    ...LIMITS.circumferenceCm,
-    unit: 'cm',
-    integer: false,
-  });
+  if (unit === 'cm') {
+    return validateRange(raw, {
+      label,
+      ...LIMITS.circumferenceCm,
+      unit: 'cm',
+      integer: false,
+    });
+  }
+
+  if (isEmpty(raw)) {
+    return fail(`${label}: inserisci un valore.`);
+  }
+  const parsed = parseNumericInput(raw);
+  if (parsed === null) {
+    return fail(`${label}: valore non valido.`);
+  }
+  if (parsed < 0 || (typeof raw === 'string' && raw.trim().startsWith('-'))) {
+    return fail(`${label}: il valore non può essere negativo.`);
+  }
+  const cm = roundTo(parsed * CM_PER_INCH, 1);
+  const { min, max } = LIMITS.circumferenceCm;
+  if (cm < min || cm > max) {
+    const minIn = String(roundTo(min / CM_PER_INCH, 1)).replace('.', ',');
+    const maxIn = String(roundTo(max / CM_PER_INCH, 1)).replace('.', ',');
+    return fail(`${label}: inserisci un valore tra ${minIn} e ${maxIn} in.`);
+  }
+  return succeed(cm);
 }
 
-/** Circonferenza corporea opzionale in cm (vuoto -> null, altrimenti 15–200 cm). */
+/** Circonferenza corporea opzionale (vuoto -> null, altrimenti 15–200 cm canonici). */
 export function validateOptionalCircumferenceCm(
   raw: NumericInput,
   label = 'Circonferenza',
+  unit: 'cm' | 'in' = 'cm',
 ): ValidationResult<number | null> {
   if (isEmpty(raw)) {
     return succeed(null);
   }
-  const result = validateCircumferenceCm(raw, label);
+  const result = validateCircumferenceCm(raw, label, unit);
   if (!result.ok) {
     return result;
   }

@@ -25,6 +25,7 @@ import {
   type BackupWorkoutTemplateRow,
   type HyperBackupPayload,
 } from '@/domain/backup';
+import { resolveLengthUnit } from '@/domain/bodyMetrics';
 import {
   buildBodyMeasurementsCsv,
   buildWorkoutsCsv,
@@ -36,6 +37,7 @@ import {
   kgToLb,
   resolveExerciseWeightUnit,
   roundClean,
+  type DistanceUnit,
   type WeightUnit,
 } from '@/domain/units';
 import { parseExerciseNotes } from '@/domain/validation';
@@ -474,6 +476,7 @@ export async function exportHistoryCsv(
  */
 export async function exportBodyMeasurementsCsv(
   globalWeightUnit: WeightUnit,
+  globalDistanceUnit: DistanceUnit = 'km',
 ): Promise<ExportResult> {
   const db = getDatabase();
   const dateTag = toLocalDateKey(Date.now());
@@ -546,7 +549,8 @@ export async function exportBodyMeasurementsCsv(
     };
   });
 
-  const csvContent = buildBodyMeasurementsCsv(csvRows);
+  const lengthUnit = resolveLengthUnit(globalDistanceUnit);
+  const csvContent = buildBodyMeasurementsCsv(csvRows, lengthUnit);
 
   await writeCacheFileAndShare({
     fileName,

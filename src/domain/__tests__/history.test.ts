@@ -4,6 +4,7 @@ import {
   ANOMALOUS_SESSION_DURATION_SEC,
   aggregateWeeklyMuscleVolume,
   buildCalendarMonthGrid,
+  buildLocalDateKeysInRange,
   computeExerciseProgress,
   computeMonthlyHistorySummary,
   filterHistorySessions,
@@ -435,6 +436,108 @@ describe('history domain helpers', () => {
         filterHistorySessions(sampleSessions, 'leg curl').map((s) => s.id),
       ).toEqual(['h2']);
       expect(filterHistorySessions(sampleSessions, 'stacco')).toEqual([]);
+    });
+
+    it('restricts text search strictly to selectedDates when one or more dates are active', () => {
+      const datedSessions = [
+        {
+          id: 'd1-push',
+          localDateKey: '2026-12-14',
+          title: 'Push A',
+          routineName: 'PPL Forza',
+          exercisePreviewNames: ['Panca Piana Bilanciere', 'Alzate Laterali'],
+        },
+        {
+          id: 'd1-cardio',
+          localDateKey: '2026-12-14',
+          title: 'Cardio Zona 2',
+          routineName: null,
+          exercisePreviewNames: ['Corsa Tapis Roulant'],
+        },
+        {
+          id: 'd2-push',
+          localDateKey: '2026-12-16',
+          title: 'Push B',
+          routineName: 'PPL Ipertrofia',
+          exercisePreviewNames: ['Panca Inclinata Manubri', 'Dip Parallele'],
+        },
+        {
+          id: 'd3-legs',
+          localDateKey: '2026-12-19',
+          title: 'Gambe',
+          routineName: 'Lower A',
+          exercisePreviewNames: ['Squat Bilanciere'],
+        },
+      ];
+
+      // Single selected day + matching query: returns ONLY the match on that day
+      expect(
+        filterHistorySessions({
+          sessions: datedSessions,
+          selectedDates: ['2026-12-14'],
+          query: 'panca',
+        }).map((s) => s.id),
+      ).toEqual(['d1-push']);
+
+      // Selected day + query that matches another day only -> empty result
+      expect(
+        filterHistorySessions({
+          sessions: datedSessions,
+          selectedDates: ['2026-12-14'],
+          query: 'squat',
+        }),
+      ).toEqual([]);
+
+      // Multiple selected dates (Set) + query -> matches only within those dates
+      expect(
+        filterHistorySessions({
+          sessions: datedSessions,
+          selectedDates: new Set(['2026-12-14', '2026-12-16']),
+          query: 'push',
+        }).map((s) => s.id),
+      ).toEqual(['d1-push', 'd2-push']);
+
+      // Selected day + empty query -> returns all sessions on that day
+      expect(
+        filterHistorySessions({
+          sessions: datedSessions,
+          selectedDates: ['2026-12-14'],
+          query: '   ',
+        }).map((s) => s.id),
+      ).toEqual(['d1-push', 'd1-cardio']);
+
+      // No selected dates + query -> searches across all sessions normally
+      expect(
+        filterHistorySessions({
+          sessions: datedSessions,
+          selectedDates: [],
+          query: 'panca',
+        }).map((s) => s.id),
+      ).toEqual(['d1-push', 'd2-push']);
+
+      expect(
+        filterHistorySessions({
+          sessions: datedSessions,
+          selectedDates: null,
+          query: 'squat',
+        }).map((s) => s.id),
+      ).toEqual(['d3-legs']);
+    });
+
+    it('builds exact local date keys for a week range', () => {
+      const wed = new Date(2026, 11, 16, 14, 0, 0, 0).getTime();
+      const bounds = getLocalWeekBounds(wed);
+      expect(
+        buildLocalDateKeysInRange(bounds.startMs, bounds.endExclusiveMs),
+      ).toEqual([
+        '2026-12-14',
+        '2026-12-15',
+        '2026-12-16',
+        '2026-12-17',
+        '2026-12-18',
+        '2026-12-19',
+        '2026-12-20',
+      ]);
     });
   });
 

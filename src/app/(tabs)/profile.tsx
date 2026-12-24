@@ -51,6 +51,7 @@ import type {
   BodyMeasurement,
   ValidatedBodyMeasurementInput,
 } from '@/domain/bodyMeasurements';
+import { resolveLengthUnit } from '@/domain/bodyMetrics';
 import {
   computeMuscleBalanceRatios,
   resolveHeatmapZoneLevels,
@@ -125,6 +126,10 @@ export default function ProfileScreen() {
     (state) => state.settings.haptics_enabled,
   );
   const weightUnit = useSettingsStore((state) => state.settings.weight_unit);
+  const distanceUnit = useSettingsStore(
+    (state) => state.settings.distance_unit,
+  );
+  const lengthUnit = resolveLengthUnit(distanceUnit);
   const weeklyWorkoutGoal = useSettingsStore(
     (state) => state.settings.weekly_workout_goal,
   );
@@ -402,121 +407,140 @@ export default function ProfileScreen() {
       return;
     }
     triggerSelectionHaptic(hapticsEnabled);
-    setActiveSegment(segment);
     scrollRef.current?.scrollTo({ y: 0, animated: false });
+    setActiveSegment(segment);
   };
 
   const dynamicSubtitle = `${weeklyWorkoutGoal} gg/sett · ${getTrainingFocusLabel(trainingFocus)}`;
 
   return (
     <ScreenBackground glowPlacement="none">
-      <ScrollView
-        ref={scrollRef}
-        contentContainerStyle={[
-          styles.scrollContent,
-          {
-            paddingTop: insets.top + spacing.md,
-            paddingBottom: bottomPadding,
-          },
-        ]}
-        showsVerticalScrollIndicator={false}
-      >
-        {/* Compact Profile Header */}
-        <View style={styles.headerRow}>
-          <View style={styles.headerTextBlock}>
-            <Text style={[typography.micro, { color: theme.text.secondary }]}>
-              REGISTRO PROGRESSI
-            </Text>
-            <Text style={[typography.h1, { color: theme.text.primary }]}>
-              Profilo
-            </Text>
-            <Pressable
-              onPress={() => pushOnce(() => router.push('/settings'))}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel={`Obiettivo attuale: ${dynamicSubtitle}. Tocca per modificare nelle impostazioni`}
-              style={({ pressed }) => [
-                styles.subtitleButton,
-                { opacity: pressed ? 0.68 : 1 },
-              ]}
-            >
-              <Text
-                numberOfLines={1}
-                style={[
-                  typography.caption,
-                  styles.subtitleText,
-                  { color: theme.text.secondary },
-                ]}
-              >
-                {dynamicSubtitle}
-              </Text>
-              <AppSymbol
-                name="chevron.right"
-                size={10}
-                color={theme.text.muted}
-                weight="semibold"
-              />
-            </Pressable>
-          </View>
-
-          <IconButton
-            icon="gearshape"
-            accessibilityLabel="Apri impostazioni"
-            onPress={() => pushOnce(() => router.push('/settings'))}
-            variant="glass"
-            size="md"
-          />
-        </View>
-
-        {/* 3-Way Segmented Control: Panoramica | Analisi | Corpo */}
+      <View style={styles.screenRoot}>
+        {/* Anchored Profile Header + 3-Way Segmented Control */}
         <View
-          accessibilityRole="tablist"
           style={[
-            styles.segmentedTrack,
+            styles.anchoredHeader,
             {
-              backgroundColor: theme.surface.card,
-              borderColor: theme.surface.border,
-              borderWidth: theme.surface.borderWidth,
+              paddingTop: insets.top + spacing.md,
+              backgroundColor: theme.bg.canvas,
+              borderBottomColor: theme.surface.divider,
+              borderBottomWidth: theme.surface.borderWidth,
             },
           ]}
         >
-          {PROFILE_SEGMENTS.map((segment) => {
-            const selected = activeSegment === segment.key;
-            return (
+          {/* Compact Profile Header */}
+          <View style={styles.headerRow}>
+            <View style={styles.headerTextBlock}>
+              <Text style={[typography.micro, { color: theme.text.secondary }]}>
+                REGISTRO PROGRESSI
+              </Text>
+              <Text style={[typography.h1, { color: theme.text.primary }]}>
+                Profilo
+              </Text>
               <Pressable
-                key={segment.key}
-                onPress={() => handleSwitchSegment(segment.key)}
-                accessibilityRole="tab"
-                accessibilityState={{ selected }}
-                accessibilityLabel={segment.label}
+                onPress={() => pushOnce(() => router.push('/settings'))}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel={`Obiettivo attuale: ${dynamicSubtitle}. Tocca per modificare nelle impostazioni`}
                 style={({ pressed }) => [
-                  styles.segmentedButton,
-                  selected && {
-                    backgroundColor: theme.brand.primary,
-                  },
-                  { opacity: pressed && !selected ? 0.72 : 1 },
+                  styles.subtitleButton,
+                  { opacity: pressed ? 0.68 : 1 },
                 ]}
               >
                 <Text
                   numberOfLines={1}
                   style={[
                     typography.caption,
-                    styles.segmentedLabel,
-                    {
-                      color: selected
-                        ? theme.brand.onPrimary
-                        : theme.text.secondary,
-                    },
+                    styles.subtitleText,
+                    { color: theme.text.secondary },
                   ]}
                 >
-                  {segment.label}
+                  {dynamicSubtitle}
                 </Text>
+                <AppSymbol
+                  name="chevron.right"
+                  size={10}
+                  color={theme.text.muted}
+                  weight="semibold"
+                />
               </Pressable>
-            );
-          })}
+            </View>
+
+            <IconButton
+              icon="gearshape"
+              accessibilityLabel="Apri impostazioni"
+              onPress={() => pushOnce(() => router.push('/settings'))}
+              variant="glass"
+              size="md"
+            />
+          </View>
+
+          {/* 3-Way Segmented Control: Panoramica | Analisi | Corpo */}
+          <View
+            accessibilityRole="tablist"
+            style={[
+              styles.segmentedTrack,
+              {
+                backgroundColor: theme.surface.card,
+                borderColor: theme.surface.border,
+                borderWidth: theme.surface.borderWidth,
+              },
+            ]}
+          >
+            {PROFILE_SEGMENTS.map((segment) => {
+              const selected = activeSegment === segment.key;
+              return (
+                <Pressable
+                  key={segment.key}
+                  onPress={() => handleSwitchSegment(segment.key)}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected }}
+                  accessibilityLabel={segment.label}
+                  style={({ pressed }) => [
+                    styles.segmentedButton,
+                    selected && {
+                      backgroundColor: theme.brand.primary,
+                    },
+                    { opacity: pressed && !selected ? 0.72 : 1 },
+                  ]}
+                >
+                  <Text
+                    numberOfLines={1}
+                    style={[
+                      typography.caption,
+                      styles.segmentedLabel,
+                      {
+                        color: selected
+                          ? theme.brand.onPrimary
+                          : theme.text.secondary,
+                      },
+                    ]}
+                  >
+                    {segment.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
         </View>
 
-        {/* Active Segment View */}
+        <ScrollView
+          key={activeSegment}
+          ref={scrollRef}
+          style={styles.scrollView}
+          bounces={false}
+          alwaysBounceVertical={false}
+          overScrollMode="never"
+          contentContainerStyle={[
+            styles.scrollContent,
+            {
+              paddingTop: spacing.md,
+              paddingBottom: bottomPadding,
+            },
+          ]}
+          showsVerticalScrollIndicator={false}
+        >
+          {/* Active Segment View */}
         {activeSegment === 'overview' ? (
           <ProfileOverviewSection
             weekOverview={weekOverview}
@@ -612,6 +636,7 @@ export default function ProfileScreen() {
               measurements={measurements}
               photos={progressPhotos}
               weightUnit={weightUnit}
+              lengthUnit={lengthUnit}
               hapticsEnabled={hapticsEnabled}
               referenceNowMs={referenceNowMs}
               onPressAddCheckIn={handleOpenAddCheckIn}
@@ -624,7 +649,8 @@ export default function ProfileScreen() {
             />
           </View>
         )}
-      </ScrollView>
+        </ScrollView>
+      </View>
 
       <ExercisePrPickerSheet
         visible={exercisePickerOpen && performedExercises.length > 0}
@@ -640,6 +666,7 @@ export default function ProfileScreen() {
         measurements={measurements}
         photos={progressPhotos}
         weightUnit={weightUnit}
+        lengthUnit={lengthUnit}
         hapticsEnabled={hapticsEnabled}
         initialEntry={editingCheckInEntry}
         initialCircumferencesExpanded={expandCircumferencesOnOpen}
@@ -677,6 +704,17 @@ export default function ProfileScreen() {
 }
 
 const styles = StyleSheet.create({
+  screenRoot: {
+    flex: 1,
+  },
+  anchoredHeader: {
+    paddingHorizontal: layoutMetrics.screenPaddingHorizontal,
+    paddingBottom: spacing.md,
+    gap: spacing.md,
+  },
+  scrollView: {
+    flex: 1,
+  },
   scrollContent: {
     paddingHorizontal: layoutMetrics.screenPaddingHorizontal,
     gap: spacing.lg,

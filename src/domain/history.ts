@@ -548,6 +548,15 @@ export interface SearchableHistorySession {
   readonly routineName?: string | null;
   readonly exercisePreviewNames: readonly string[];
   readonly exerciseNames?: readonly string[];
+  readonly localDateKey?: string | null;
+}
+
+export interface FilterHistorySessionsParams<
+  T extends SearchableHistorySession,
+> {
+  readonly sessions: readonly T[];
+  readonly selectedDates?: readonly string[] | ReadonlySet<string> | null;
+  readonly query?: string | null;
 }
 
 export type SessionDurationValidationResult =
@@ -654,19 +663,112 @@ function normalizeSearchToken(value: string): string {
 }
 
 /**
- * Filters history sessions by session title, routine name, or any performed exercise name
- * (case- and accent-insensitive).
+ * Builds an ordered list of local 'YYYY-MM-DD' date keys covering [startMs, endExclusiveMs).
  */
+export function buildLocalDateKeysInRange(
+  startMs: number,
+  endExclusiveMs: number,
+): string[] {
+  if (
+    !Number.isFinite(startMs) ||
+    !Number.isFinite(endExclusiveMs) ||
+    endExclusiveMs <= startMs
+  ) {
+    return [];
+  }
+  const keys: string[] = [];
+  const start = new Date(startMs);
+  let cursor = new Date(
+    start.getFullYear(),
+    start.getMonth(),
+    start.getDate(),
+    0,
+    0,
+    0,
+    0,
+  );
+  let guard = 0;
+  while (cursor.getTime() < endExclusiveMs && guard < 400) {
+    keys.push(toLocalDateKey(cursor.getTime()));
+    cursor = new Date(
+      cursor.getFullYear(),
+      cursor.getMonth(),
+      cursor.getDate() + 1,
+      0,
+      0,
+      0,
+      0,
+    );
+    guard += 1;
+  }
+  return keys;
+}
+
+function normalizeSelectedDates(
+  selectedDates: readonly string[] | ReadonlySet<string> | null | undefined,
+): Set<string> | null {
+  if (!selectedDates) {
+    return null;
+  }
+  const normalized = new Set<string>();
+  for (const rawKey of selectedDates) {
+    if (typeof rawKey !== 'string') {
+      continue;
+    }
+    const trimmed = rawKey.trim();
+    if (trimmed.length > 0) {
+      normalized.add(trimmed);
+    }
+  }
+  return normalized.size > 0 ? normalized : null;
+}
+
+/**
+ * Filters history sessions by optional selected calendar dates (`YYYY-MM-DD`) and
+ * optional text query (title, routine name, or performed exercise name, case- and
+ * accent-insensitive).
+ *
+ * When one or more `selectedDates` are provided, the text query is evaluated strictly
+ * within the sessions belonging to those selected dates.
+ */
+export function filterHistorySessions<T extends SearchableHistorySession>(
+  params: FilterHistorySessionsParams<T>,
+): T[];
 export function filterHistorySessions<T extends SearchableHistorySession>(
   sessions: readonly T[],
   query: string,
+): T[];
+export function filterHistorySessions<T extends SearchableHistorySession>(
+  sessionsOrParams: readonly T[] | FilterHistorySessionsParams<T>,
+  queryArg?: string,
 ): T[] {
-  const normalizedQuery = normalizeSearchToken(query);
+  const sessions: readonly T[] = Array.isArray(sessionsOrParams)
+    ? sessionsOrParams
+    : (sessionsOrParams as FilterHistorySessionsParams<T>).sessions;
+  const selectedDates = Array.isArray(sessionsOrParams)
+    ? null
+    : normalizeSelectedDates(
+        (sessionsOrParams as FilterHistorySessionsParams<T>).selectedDates,
+      );
+  const rawQuery = Array.isArray(sessionsOrParams)
+    ? (queryArg ?? '')
+    : ((sessionsOrParams as FilterHistorySessionsParams<T>).query ?? '');
+
+  const dateScopedSessions =
+    selectedDates === null
+      ? sessions
+      : sessions.filter(
+          (session) =>
+            typeof session.localDateKey === 'string' &&
+            selectedDates.has(session.localDateKey.trim()),
+        );
+
+  const normalizedQuery = normalizeSearchToken(rawQuery);
   if (normalizedQuery.length === 0) {
-    return [...sessions];
+    return [...dateScopedSessions];
   }
 
-  return sessions.filter((session) => {
+  return dateScopedSessions.filter((session) => {
     if (normalizeSearchToken(session.title).includes(normalizedQuery)) {
       return true;
     }

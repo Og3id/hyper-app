@@ -30,7 +30,9 @@ import {
   BODY_WEIGHT_PERIOD_OPTIONS,
   computeAdaptiveBodyMetrics,
   computeBodyWeightChartSeries,
+  formatCircumference,
   type BodyWeightPeriod,
+  type LengthUnit,
 } from '@/domain/bodyMetrics';
 import {
   formatTakenDateShort,
@@ -56,6 +58,7 @@ export interface BodyMeasurementsCardProps {
   readonly measurements: readonly BodyMeasurement[];
   readonly photos: readonly ProgressPhoto[];
   readonly weightUnit: WeightUnit;
+  readonly lengthUnit?: LengthUnit;
   readonly hapticsEnabled: boolean;
   readonly referenceNowMs?: number;
   readonly onPressAddCheckIn: (options?: OpenAddCheckInOptions) => void;
@@ -116,14 +119,17 @@ function formatSignedWeightDelta(deltaKg: number, unit: WeightUnit): string {
   return `${sign}${String(converted).replace('.', ',')} ${unit}`;
 }
 
-function formatSignedMetricDelta(delta: number, unit: 'cm' | '%'): string {
+function formatSignedMetricDelta(
+  delta: number,
+  unit: LengthUnit | '%',
+): string {
   const rounded = roundClean(delta, 1);
   if (rounded === 0) {
-    return unit === '%' ? '0%' : '0 cm';
+    return unit === '%' ? '0%' : `0 ${unit}`;
   }
   const sign = rounded > 0 ? '+' : '';
   const formatted = `${sign}${String(rounded).replace('.', ',')}`;
-  return unit === '%' ? `${formatted}%` : `${formatted} cm`;
+  return unit === '%' ? `${formatted}%` : `${formatted} ${unit}`;
 }
 
 function formatItalianShortDate(
@@ -154,6 +160,7 @@ interface MetricChipItem {
 
 function buildCheckInMetricChips(
   measurement: BodyMeasurement | null,
+  lengthUnit: LengthUnit,
 ): MetricChipItem[] {
   if (!measurement) {
     return [];
@@ -168,13 +175,13 @@ function buildCheckInMetricChips(
   if (measurement.waistCm !== null) {
     chips.push({
       key: 'waist',
-      label: `Vita ${formatItalianNumber(measurement.waistCm, 1)} cm`,
+      label: `Vita ${formatCircumference(measurement.waistCm, lengthUnit)}`,
     });
   }
   if (measurement.chestCm !== null) {
     chips.push({
       key: 'chest',
-      label: `Petto ${formatItalianNumber(measurement.chestCm, 1)} cm`,
+      label: `Petto ${formatCircumference(measurement.chestCm, lengthUnit)}`,
     });
   }
   if (
@@ -183,25 +190,25 @@ function buildCheckInMetricChips(
   ) {
     chips.push({
       key: 'shoulders',
-      label: `Spalle ${formatItalianNumber(measurement.shouldersCm, 1)} cm`,
+      label: `Spalle ${formatCircumference(measurement.shouldersCm, lengthUnit)}`,
     });
   }
   if (measurement.hipsCm !== null && measurement.hipsCm !== undefined) {
     chips.push({
       key: 'hips',
-      label: `Fianchi ${formatItalianNumber(measurement.hipsCm, 1)} cm`,
+      label: `Fianchi ${formatCircumference(measurement.hipsCm, lengthUnit)}`,
     });
   }
   if (measurement.armCm !== null) {
     chips.push({
       key: 'arm',
-      label: `Braccio ${formatItalianNumber(measurement.armCm, 1)} cm`,
+      label: `Braccio ${formatCircumference(measurement.armCm, lengthUnit)}`,
     });
   }
   if (measurement.thighCm !== null) {
     chips.push({
       key: 'thigh',
-      label: `Coscia ${formatItalianNumber(measurement.thighCm, 1)} cm`,
+      label: `Coscia ${formatCircumference(measurement.thighCm, lengthUnit)}`,
     });
   }
   return chips;
@@ -211,6 +218,7 @@ export function BodyMeasurementsCard({
   measurements,
   photos,
   weightUnit,
+  lengthUnit = 'cm',
   hapticsEnabled,
   referenceNowMs,
   onPressAddCheckIn,
@@ -234,7 +242,7 @@ export function BodyMeasurementsCard({
     nowMs: effectiveNowMs,
   });
 
-  const adaptiveMetrics = computeAdaptiveBodyMetrics(measurements);
+  const adaptiveMetrics = computeAdaptiveBodyMetrics(measurements, lengthUnit);
   const allTimelineEntries = buildUnifiedBodyTimeline(
     measurements,
     photos,
@@ -692,9 +700,6 @@ export function BodyMeasurementsCard({
         <SurfaceCard>
           <View style={styles.sectionHeaderRow}>
             <View style={styles.headerTextBlock}>
-              <Text style={[typography.micro, { color: theme.text.secondary }]}>
-                DISTRETTI TRACCIATI
-              </Text>
               <Text style={[typography.h2, { color: theme.text.primary }]}>
                 Circonferenze & Massa Grassa
               </Text>
@@ -829,7 +834,7 @@ export function BodyMeasurementsCard({
                       <MonoText variant="h2" color={theme.text.primary}>
                         {metric.unit === '%'
                           ? `${formatItalianNumber(metric.latestValue, 1)}%`
-                          : `${formatItalianNumber(metric.latestValue, 1)} cm`}
+                          : `${formatItalianNumber(metric.latestValue, 1)} ${metric.unit}`}
                       </MonoText>
 
                       {metric.delta !== null ? (
@@ -1080,7 +1085,10 @@ export function BodyMeasurementsCard({
           ) : (
             <View style={styles.timelineList}>
               {visibleTimelineEntries.map((entry) => {
-                const metricChips = buildCheckInMetricChips(entry.measurement);
+                const metricChips = buildCheckInMetricChips(
+                  entry.measurement,
+                  lengthUnit,
+                );
                 const shortDate = formatTakenDateShort(entry.date);
                 const entryNote =
                   entry.measurement?.note ??

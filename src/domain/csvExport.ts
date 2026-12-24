@@ -1,3 +1,4 @@
+import { cmToInches, type LengthUnit } from '@/domain/bodyMetrics';
 import { roundClean, type WeightUnit } from '@/domain/units';
 
 export const UTF8_BOM = '\uFEFF';
@@ -59,6 +60,28 @@ export const BODY_MEASUREMENTS_CSV_HEADERS = [
   'coscia_cm',
   'note',
 ] as const;
+
+export const BODY_MEASUREMENTS_CSV_HEADERS_IN = [
+  'data',
+  'peso',
+  'unita_peso',
+  'massa_grassa_pct',
+  'vita_in',
+  'petto_in',
+  'spalle_in',
+  'fianchi_in',
+  'braccio_in',
+  'coscia_in',
+  'note',
+] as const;
+
+export function getBodyMeasurementsCsvHeaders(
+  lengthUnit: LengthUnit = 'cm',
+): readonly string[] {
+  return lengthUnit === 'in'
+    ? BODY_MEASUREMENTS_CSV_HEADERS_IN
+    : BODY_MEASUREMENTS_CSV_HEADERS;
+}
 
 /**
  * Escapes a single CSV field according to RFC-4180:
@@ -122,25 +145,37 @@ export function buildWorkoutsCsv(rows: readonly WorkoutCsvRow[]): string {
   );
 }
 
+function convertOptionalCircumferenceForCsv(
+  valueCm: number | null,
+  lengthUnit: LengthUnit,
+): number | null {
+  if (valueCm === null || !Number.isFinite(valueCm)) {
+    return null;
+  }
+  return lengthUnit === 'in' ? cmToInches(valueCm, 1) : roundClean(valueCm, 1);
+}
+
 /**
  * Generates an RFC-4180 UTF-8 (with BOM) CSV document with one row per body measurement.
+ * Canonical centimeter values are exported in `cm` or converted to `in` according to `lengthUnit`.
  */
 export function buildBodyMeasurementsCsv(
   rows: readonly BodyMeasurementCsvRow[],
+  lengthUnit: LengthUnit = 'cm',
 ): string {
   return serializeCsvDocument(
-    BODY_MEASUREMENTS_CSV_HEADERS,
+    getBodyMeasurementsCsvHeaders(lengthUnit),
     rows.map((row) => [
       row.date,
       row.weight,
       row.weight !== null ? row.weightUnit : '',
       row.bodyFatPct,
-      row.waistCm,
-      row.chestCm,
-      row.shouldersCm,
-      row.hipsCm,
-      row.armCm,
-      row.thighCm,
+      convertOptionalCircumferenceForCsv(row.waistCm, lengthUnit),
+      convertOptionalCircumferenceForCsv(row.chestCm, lengthUnit),
+      convertOptionalCircumferenceForCsv(row.shouldersCm, lengthUnit),
+      convertOptionalCircumferenceForCsv(row.hipsCm, lengthUnit),
+      convertOptionalCircumferenceForCsv(row.armCm, lengthUnit),
+      convertOptionalCircumferenceForCsv(row.thighCm, lengthUnit),
       row.notes,
     ]),
   );

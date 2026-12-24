@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 
 import {
   BODY_MEASUREMENTS_CSV_HEADERS,
+  BODY_MEASUREMENTS_CSV_HEADERS_IN,
   buildBodyMeasurementsCsv,
   buildWorkoutsCsv,
   escapeCsvRfc4180,
+  getBodyMeasurementsCsvHeaders,
   UTF8_BOM,
   WORKOUTS_CSV_HEADERS,
 } from '@/domain/csvExport';
@@ -130,6 +132,43 @@ describe('buildBodyMeasurementsCsv', () => {
     );
     expect(body).toContain(
       '2026-06-16,,,,80,,,,37.5,,"Solo misure\ndopo allenamento"',
+    );
+  });
+
+  it('exports inch headers and converts canonical cm circumferences when lengthUnit is in', () => {
+    expect(getBodyMeasurementsCsvHeaders('in')).toEqual(
+      BODY_MEASUREMENTS_CSV_HEADERS_IN,
+    );
+    expect(getBodyMeasurementsCsvHeaders('cm')).toEqual(
+      BODY_MEASUREMENTS_CSV_HEADERS,
+    );
+
+    const csv = buildBodyMeasurementsCsv(
+      [
+        {
+          date: '2026-06-15',
+          weight: 172.8,
+          weightUnit: 'lb',
+          bodyFatPct: 14.2,
+          waistCm: 80.0, // 31.5 in
+          chestCm: 101.6, // 40 in
+          shouldersCm: null,
+          hipsCm: 95.0, // 37.4 in
+          armCm: 38.1, // 15 in
+          thighCm: 58.4, // 23 in
+          notes: 'Check-in imperiale',
+        },
+      ],
+      'in',
+    );
+
+    expect(csv.startsWith(UTF8_BOM)).toBe(true);
+    const body = csv.slice(1);
+    expect(body).toContain(
+      'data,peso,unita_peso,massa_grassa_pct,vita_in,petto_in,spalle_in,fianchi_in,braccio_in,coscia_in,note\r\n',
+    );
+    expect(body).toContain(
+      '2026-06-15,172.8,lb,14.2,31.5,40,,37.4,15,23,Check-in imperiale',
     );
   });
 });

@@ -456,32 +456,48 @@ export function MuscleVolumeAnalysisCard({
     <>
       <SurfaceCard>
         {/* Header titolo + pill totale */}
-        <View style={styles.headerRow}>
-          <View style={styles.headerTitleBlock}>
-            <Text style={[typography.micro, { color: theme.text.secondary }]}>
-              {getPeriodHeaderSubtitle(period)}
-            </Text>
-            <Text style={[typography.h2, { color: theme.text.primary }]}>
-              Volume per Muscolo
-            </Text>
-          </View>
+        <View style={styles.headerBlock}>
+          <Text
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.85}
+            ellipsizeMode="tail"
+            style={[
+              typography.micro,
+              styles.headerSubtitle,
+              { color: theme.text.secondary },
+            ]}
+          >
+            {getPeriodHeaderSubtitle(period)}
+          </Text>
 
-          {analysis.totalWorkingSets > 0 ? (
-            <View
-              style={[
-                styles.totalPill,
-                { backgroundColor: theme.brand.soft },
-              ]}
-            >
-              <MonoText
-                variant="caption"
-                color={theme.brand.primary}
-                style={styles.totalPillText}
+          <View style={styles.headerRow}>
+            <View style={styles.headerTitleBlock}>
+              <Text
+                numberOfLines={1}
+                style={[typography.h2, { color: theme.text.primary }]}
               >
-                {headerTotalBadgeText}
-              </MonoText>
+                Volume per Muscolo
+              </Text>
             </View>
-          ) : null}
+
+            {analysis.totalWorkingSets > 0 ? (
+              <View
+                style={[
+                  styles.totalPill,
+                  { backgroundColor: theme.brand.soft },
+                ]}
+              >
+                <MonoText
+                  variant="caption"
+                  color={theme.brand.primary}
+                  style={styles.totalPillText}
+                >
+                  {headerTotalBadgeText}
+                </MonoText>
+              </View>
+            ) : null}
+          </View>
         </View>
 
         {/* Selettore periodo compatto: Questa sett. | 7G | 30G */}
@@ -908,6 +924,13 @@ export function MuscleVolumeAnalysisCard({
 }
 
 const styles = StyleSheet.create({
+  headerBlock: {
+    gap: 2,
+  },
+  headerSubtitle: {
+    flexShrink: 1,
+    minWidth: 0,
+  },
   headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -916,9 +939,11 @@ const styles = StyleSheet.create({
   },
   headerTitleBlock: {
     flex: 1,
-    gap: 2,
+    flexShrink: 1,
+    minWidth: 0,
   },
   totalPill: {
+    flexShrink: 0,
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: radii.pill,

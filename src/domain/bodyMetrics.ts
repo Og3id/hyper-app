@@ -4,7 +4,106 @@ import {
   type BodyMeasurementDraftInput,
 } from '@/domain/bodyMeasurements';
 import { toLocalDateKey } from '@/domain/history';
-import { kgToLb, roundClean, type WeightUnit } from '@/domain/units';
+import {
+  kgToLb,
+  roundClean,
+  type DistanceUnit,
+  type WeightUnit,
+} from '@/domain/units';
+
+export const CM_PER_INCH = 2.54;
+export type LengthUnit = 'cm' | 'in';
+
+/**
+ * Maps the app's distance unit (`km | mi`) to the corresponding body circumference unit (`cm | in`).
+ */
+export function resolveLengthUnit(distanceUnit: DistanceUnit): LengthUnit {
+  return distanceUnit === 'mi' ? 'in' : 'cm';
+}
+
+/**
+ * Converts centimeters to inches with clean rounding (default 1 decimal place).
+ */
+export function cmToInches(cm: number, decimals = 1): number {
+  if (!Number.isFinite(cm)) {
+    return 0;
+  }
+  return roundClean(cm / CM_PER_INCH, decimals);
+}
+
+/**
+ * Converts inches to canonical centimeters with clean rounding (default 1 decimal place).
+ */
+export function inchesToCm(inches: number, decimals = 1): number {
+  if (!Number.isFinite(inches)) {
+    return 0;
+  }
+  return roundClean(inches * CM_PER_INCH, decimals);
+}
+
+/**
+ * Converts a canonical centimeter value into the target display unit (`cm` or `in`).
+ */
+export function convertCircumferenceFromCm(
+  cm: number,
+  unit: LengthUnit,
+  decimals = 1,
+): number {
+  if (!Number.isFinite(cm)) {
+    return 0;
+  }
+  return unit === 'in' ? cmToInches(cm, decimals) : roundClean(cm, decimals);
+}
+
+/**
+ * Converts an input circumference in `unit` (`cm` or `in`) into canonical centimeters.
+ */
+export function convertCircumferenceToCm(
+  value: number,
+  unit: LengthUnit,
+  decimals = 1,
+): number {
+  if (!Number.isFinite(value)) {
+    return 0;
+  }
+  return unit === 'in'
+    ? inchesToCm(value, decimals)
+    : roundClean(value, decimals);
+}
+
+/**
+ * Formats a canonical centimeter measurement into Italian locale (`cm` or `in`, e.g. `34,2 in`).
+ */
+export function formatCircumference(
+  cm: number | null | undefined,
+  unit: LengthUnit,
+  decimals = 1,
+): string {
+  if (cm === null || cm === undefined || !Number.isFinite(cm)) {
+    return '—';
+  }
+  const converted = convertCircumferenceFromCm(cm, unit, decimals);
+  return `${String(converted).replace('.', ',')} ${unit}`;
+}
+
+/**
+ * Formats a signed circumference delta (in canonical cm) into Italian locale (`+0,5 in`, `-1,2 cm`, `0 in`).
+ */
+export function formatSignedCircumferenceDelta(
+  deltaCm: number | null | undefined,
+  unit: LengthUnit,
+  decimals = 1,
+): string {
+  if (deltaCm === null || deltaCm === undefined || !Number.isFinite(deltaCm)) {
+    return '—';
+  }
+  const converted = convertCircumferenceFromCm(deltaCm, unit, decimals);
+  if (converted === 0) {
+    return `0 ${unit}`;
+  }
+  const sign = converted > 0 ? '+' : '';
+  return `${sign}${String(converted).replace('.', ',')} ${unit}`;
+}
 
 export type BodyWeightPeriod = '1m' | '3m' | '6m' | '1y' | 'all';
 
@@ -71,7 +170,7 @@ export type AdaptiveBodyMetricKey =
 export interface AdaptiveBodyMetricSummary {
   readonly key: AdaptiveBodyMetricKey;
   readonly label: string;
-  readonly unit: 'cm' | '%';
+  readonly unit: LengthUnit | '%';
   readonly latestValue: number;
   readonly latestRecordedAtMs: number;
   readonly previousValue: number | null;
@@ -418,6 +517,7 @@ export function computeBodyWeightChartSeries(params: {
  */
 export function computeAdaptiveBodyMetrics(
   measurements: readonly BodyMeasurement[],
+  lengthUnit: LengthUnit = 'cm',
 ): AdaptiveBodyMetricSummary[] {
   const newestFirst = [...measurements]
     .filter((item) => Number.isFinite(item.recordedAtMs))
@@ -445,12 +545,15 @@ export function computeAdaptiveBodyMetrics(
       if (raw === null || raw === undefined || !Number.isFinite(raw) || raw <= 0) {
         continue;
       }
-      const rounded = roundClean(raw, 1);
+      const displayVal =
+        spec.unit === 'cm'
+          ? convertCircumferenceFromCm(raw, lengthUnit, 1)
+          : roundClean(raw, 1);
       if (latestValue === null) {
-        latestValue = rounded;
+        latestValue = displayVal;
         latestRecordedAtMs = entry.recordedAtMs;
       } else {
-        previousValue = rounded;
+        previousValue = displayVal;
         previousRecordedAtMs = entry.recordedAtMs;
         break;
       }
@@ -460,7 +563,7 @@ export function computeAdaptiveBodyMetrics(
       summaries.push({
         key: spec.key,
         label: spec.label,
-        unit: spec.unit,
+        unit: spec.unit === 'cm' ? lengthUnit : '%',
         latestValue,
         latestRecordedAtMs,
         previousValue,

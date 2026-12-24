@@ -5,11 +5,19 @@ import {
   type BodyMeasurement,
 } from '@/domain/bodyMeasurements';
 import {
+  CM_PER_INCH,
   clampMeasurementDateToToday,
+  cmToInches,
   computeAdaptiveBodyMetrics,
   computeBodyWeightChartSeries,
+  convertCircumferenceFromCm,
+  convertCircumferenceToCm,
+  formatCircumference,
+  formatSignedCircumferenceDelta,
   hasValidBodyMeasurementDraft,
+  inchesToCm,
   isSameLocalCalendarDay,
+  resolveLengthUnit,
   shiftMeasurementDateByDays,
 } from '@/domain/bodyMetrics';
 
@@ -428,5 +436,118 @@ describe('body measurement form validation (optional weight & retroactive date)'
       todayMs,
     );
     expect(clamped).toBe(todayMs);
+  });
+});
+
+describe('cm <-> in length unit conversion linked to km <-> mi', () => {
+  it('maps distance unit km -> cm and mi -> in accurately', () => {
+    expect(CM_PER_INCH).toBe(2.54);
+    expect(resolveLengthUnit('km')).toBe('cm');
+    expect(resolveLengthUnit('mi')).toBe('in');
+  });
+
+  it('converts cm <-> in with clean 1-decimal rounding and round-trip stability', () => {
+    expect(cmToInches(86.9)).toBe(34.2);
+    expect(inchesToCm(34.2)).toBe(86.9);
+    expect(cmToInches(100)).toBe(39.4);
+    expect(inchesToCm(10)).toBe(25.4);
+    expect(cmToInches(0)).toBe(0);
+    expect(inchesToCm(0)).toBe(0);
+    expect(cmToInches(Number.NaN)).toBe(0);
+    expect(inchesToCm(Number.POSITIVE_INFINITY)).toBe(0);
+
+    expect(convertCircumferenceFromCm(80, 'cm')).toBe(80);
+    expect(convertCircumferenceFromCm(80, 'in')).toBe(31.5);
+    expect(convertCircumferenceToCm(80, 'cm')).toBe(80);
+    expect(convertCircumferenceToCm(31.5, 'in')).toBe(80);
+  });
+
+  it('formats circumferences and signed deltas in Italian locale for cm and in', () => {
+    expect(formatCircumference(86.9, 'in')).toBe('34,2 in');
+    expect(formatCircumference(80.5, 'cm')).toBe('80,5 cm');
+    expect(formatCircumference(0, 'in')).toBe('0 in');
+    expect(formatCircumference(null, 'in')).toBe('—');
+    expect(formatCircumference(undefined, 'cm')).toBe('—');
+
+    expect(formatSignedCircumferenceDelta(1.27, 'in')).toBe('+0,5 in');
+    expect(formatSignedCircumferenceDelta(-1.27, 'in')).toBe('-0,5 in');
+    expect(formatSignedCircumferenceDelta(0, 'in')).toBe('0 in');
+    expect(formatSignedCircumferenceDelta(-0.01, 'in')).toBe('0 in');
+    expect(formatSignedCircumferenceDelta(1.2, 'cm')).toBe('+1,2 cm');
+    expect(formatSignedCircumferenceDelta(-0.8, 'cm')).toBe('-0,8 cm');
+    expect(formatSignedCircumferenceDelta(null, 'cm')).toBe('—');
+  });
+
+  it('converts adaptive body metrics circumferences to inches while keeping body fat in %', () => {
+    const entries: BodyMeasurement[] = [
+      makeMeasurement({
+        id: 'm2',
+        recordedAtMs: localTs(2026, 6, 15),
+        bodyFatPct: 14.0,
+        waistCm: 80.0, // 31.5 in
+        armCm: 38.1, // 15.0 in
+      }),
+      makeMeasurement({
+        id: 'm1',
+        recordedAtMs: localTs(2026, 6, 1),
+        bodyFatPct: 14.5,
+        waistCm: 81.3, // 32.0 in
+        armCm: 36.8, // 14.5 in
+      }),
+    ];
+
+    const metricsIn = computeAdaptiveBodyMetrics(entries, 'in');
+    const fat = metricsIn.find((m) => m.key === 'bodyFatPct');
+    expect(fat?.unit).toBe('%');
+    expect(fat?.latestValue).toBe(14);
+    expect(fat?.delta).toBe(-0.5);
+
+    const waist = metricsIn.find((m) => m.key === 'waistCm');
+    expect(waist?.unit).toBe('in');
+    expect(waist?.latestValue).toBe(31.5);
+    expect(waist?.previousValue).toBe(32);
+    expect(waist?.delta).toBe(-0.5);
+
+    const arm = metricsIn.find((m) => m.key === 'armCm');
+    expect(arm?.unit).toBe('in');
+    expect(arm?.latestValue).toBe(15);
+    expect(arm?.previousValue).toBe(14.5);
+    expect(arm?.delta).toBe(0.5);
+  });
+
+  it('validates circumference inputs in inches and stores canonical centimeters', () => {
+    const valid = validateBodyMeasurementInput({
+      weightUnit: 'lb',
+      lengthUnit: 'in',
+      waistCmInput: '31,5',
+      armCmInput: '15',
+    });
+    expect(valid.ok).toBe(true);
+    if (valid.ok) {
+      expect(valid.value.waistCm).toBe(80);
+      expect(valid.value.armCm).toBe(38.1);
+    }
+
+    const tooSmall = validateBodyMeasurementInput({
+      weightUnit: 'lb',
+      lengthUnit: 'in',
+      waistCmInput: '5,0',
+    });
+    expect(tooSmall.ok).toBe(false);
+    if (!tooSmall.ok) {
+      expect(tooSmall.field).toBe('waist');
+      expect(tooSmall.error).toContain('in');
+    }
+
+    const tooLarge = validateBodyMeasurementInput({
+      weightUnit: 'lb',
+      lengthUnit: 'in',
+      chestCmInput: '80',
+    });
+    expect(tooLarge.ok).toBe(false);
+    if (!tooLarge.ok) {
+      expect(tooLarge.field).toBe('chest');
+      expect(tooLarge.error).toContain('in');
+    }
   });
 });

@@ -32,6 +32,7 @@ import {
 } from '@/db/repositories/historyRepository';
 import {
   buildCalendarMonthGrid,
+  buildLocalDateKeysInRange,
   computeMonthlyHistorySummary,
   filterHistorySessions,
   formatYearMonth,
@@ -150,6 +151,10 @@ export default function HistoryScreen() {
   const weekBounds = getLocalWeekBounds(referenceNowMs);
   const weekStartKey = toLocalDateKey(weekBounds.startMs);
   const weekEndKey = toLocalDateKey(weekBounds.endExclusiveMs - 1);
+  const weekDateKeys = buildLocalDateKeysInRange(
+    weekBounds.startMs,
+    weekBounds.endExclusiveMs,
+  );
 
   const calendarRows: (typeof calendarCells)[] = [];
   for (let i = 0; i < calendarCells.length; i += 7) {
@@ -161,13 +166,26 @@ export default function HistoryScreen() {
   const isSearching = trimmedQuery.length > 0;
   const totalCompletedCount = allCompletedSessions.length;
 
-  const visibleSessions = isSearching
-    ? filterHistorySessions(allCompletedSessions, trimmedQuery)
-    : selectedDateKey
-      ? monthSessions.filter((item) => item.localDateKey === selectedDateKey)
-      : weekFilterActive
-        ? currentWeekSessions
+  const selectedDates: readonly string[] = selectedDateKey
+    ? [selectedDateKey]
+    : weekFilterActive
+      ? weekDateKeys
+      : [];
+  const hasDateSelection = selectedDates.length > 0;
+
+  const baseSessions = selectedDateKey
+    ? monthSessions
+    : weekFilterActive
+      ? currentWeekSessions
+      : isSearching
+        ? allCompletedSessions
         : monthSessions;
+
+  const visibleSessions = filterHistorySessions({
+    sessions: baseSessions,
+    selectedDates: hasDateSelection ? selectedDates : null,
+    query: trimmedQuery,
+  });
 
   const handleToggleSearch = () => {
     if (Platform.OS !== 'web') {
@@ -191,6 +209,14 @@ export default function HistoryScreen() {
     }
     setSearchQuery('');
     searchInputRef.current?.focus();
+  };
+
+  const handleClearDateSelection = () => {
+    if (Platform.OS !== 'web') {
+      Haptics.selectionAsync().catch(() => {});
+    }
+    setSelectedDateKey(null);
+    setWeekFilterActive(false);
   };
 
   const handleShiftMonth = (delta: number) => {
@@ -594,10 +620,7 @@ export default function HistoryScreen() {
                   : 'Filtro: Questa settimana (Lun–Dom)'}
               </Text>
               <Pressable
-                onPress={() => {
-                  setSelectedDateKey(null);
-                  setWeekFilterActive(false);
-                }}
+                onPress={handleClearDateSelection}
                 accessibilityRole="button"
                 accessibilityLabel="Mostra tutto il mese"
                 style={({ pressed }) => [
@@ -679,7 +702,11 @@ export default function HistoryScreen() {
             ]}
           >
             {isSearching
-              ? `RISULTATI PER "${trimmedQuery.toUpperCase()}"`
+              ? selectedDateKey
+                ? `RISULTATI DEL ${formatLocalDateKeyLabel(selectedDateKey).toUpperCase()}`
+                : weekFilterActive
+                  ? 'RISULTATI DI QUESTA SETTIMANA'
+                  : `RISULTATI PER "${trimmedQuery.toUpperCase()}"`
               : selectedDateKey
                 ? `SESSIONI DEL ${formatLocalDateKeyLabel(selectedDateKey).toUpperCase()}`
                 : weekFilterActive
@@ -896,7 +923,9 @@ export default function HistoryScreen() {
                 ]}
               >
                 {isSearching
-                  ? 'Nessun allenamento trovato'
+                  ? hasDateSelection
+                    ? 'Nessun allenamento trovato nei giorni selezionati'
+                    : 'Nessun allenamento trovato'
                   : totalCompletedCount === 0
                     ? 'Nessun allenamento nello storico'
                     : weekFilterActive
@@ -911,7 +940,11 @@ export default function HistoryScreen() {
                 ]}
               >
                 {isSearching
-                  ? `Nessuna seduta o esercizio corrisponde a "${trimmedQuery}".`
+                  ? selectedDateKey
+                    ? `Nessuna seduta del ${formatLocalDateKeyLabel(selectedDateKey)} corrisponde a "${trimmedQuery}".`
+                    : weekFilterActive
+                      ? `Nessuna seduta di questa settimana corrisponde a "${trimmedQuery}".`
+                      : `Nessuna seduta o esercizio corrisponde a "${trimmedQuery}".`
                   : totalCompletedCount === 0
                     ? 'Completa la tua prima sessione dalla tab Allenamento per vedere il calendario, i volumi e i PR sbloccati.'
                     : weekFilterActive
@@ -919,30 +952,57 @@ export default function HistoryScreen() {
                       : 'Usa le frecce del calendario per esplorare altri mesi oppure avvia un nuovo allenamento.'}
               </Text>
               {isSearching ? (
-                <Pressable
-                  onPress={handleClearSearch}
-                  accessibilityRole="button"
-                  accessibilityLabel="Pulisci ricerca"
-                  style={({ pressed }) => [
-                    styles.clearFilterPill,
-                    {
-                      backgroundColor: theme.button.secondaryBg,
-                      borderColor: theme.button.secondaryBorder,
-                      marginTop: spacing.xs,
-                      opacity: pressed ? 0.75 : 1,
-                    },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      typography.caption,
-                      styles.clearFilterLabel,
-                      { color: theme.text.primary },
+                <View style={styles.emptyActionsRow}>
+                  <Pressable
+                    onPress={handleClearSearch}
+                    accessibilityRole="button"
+                    accessibilityLabel="Pulisci ricerca"
+                    style={({ pressed }) => [
+                      styles.clearFilterPill,
+                      {
+                        backgroundColor: theme.button.secondaryBg,
+                        borderColor: theme.button.secondaryBorder,
+                        opacity: pressed ? 0.75 : 1,
+                      },
                     ]}
                   >
-                    Pulisci ricerca
-                  </Text>
-                </Pressable>
+                    <Text
+                      style={[
+                        typography.caption,
+                        styles.clearFilterLabel,
+                        { color: theme.text.primary },
+                      ]}
+                    >
+                      Pulisci ricerca
+                    </Text>
+                  </Pressable>
+
+                  {hasDateSelection ? (
+                    <Pressable
+                      onPress={handleClearDateSelection}
+                      accessibilityRole="button"
+                      accessibilityLabel="Rimuovi selezione giorni e cerca in tutto lo storico"
+                      style={({ pressed }) => [
+                        styles.clearFilterPill,
+                        {
+                          backgroundColor: theme.brand.soft,
+                          borderColor: theme.brand.border,
+                          opacity: pressed ? 0.75 : 1,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          typography.caption,
+                          styles.clearFilterLabel,
+                          { color: theme.brand.primary },
+                        ]}
+                      >
+                        Rimuovi filtro giorni
+                      </Text>
+                    </Pressable>
+                  ) : null}
+                </View>
               ) : null}
             </View>
           </SurfaceCard>
@@ -1184,5 +1244,13 @@ const styles = StyleSheet.create({
   emptySubtitle: {
     textAlign: 'center',
     lineHeight: 19,
+  },
+  emptyActionsRow: {
+    marginTop: spacing.xs,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm,
   },
 });
