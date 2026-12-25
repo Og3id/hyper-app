@@ -1311,6 +1311,8 @@ export interface RootSheetPortalProps {
   readonly variant?: RootSheetVariant;
   readonly onRequestClose?: () => void;
   readonly backdropDismissible?: boolean;
+  /** Optional alias for `backdropDismissible` (when specified, takes precedence). */
+  readonly dismissOnBackdropPress?: boolean;
   readonly backdropStrength?: RootSheetBackdropStrength;
   readonly backdropAccessibilityLabel?: string;
   readonly avoidKeyboard?: boolean;
@@ -1338,6 +1340,7 @@ function RootSheetPortalInner({
   variant = 'sheet',
   onRequestClose,
   backdropDismissible = true,
+  dismissOnBackdropPress,
   backdropStrength = 'normal',
   backdropAccessibilityLabel = 'Chiudi finestra',
   avoidKeyboard = false,
@@ -1349,6 +1352,8 @@ function RootSheetPortalInner({
   onForceUnmount,
   children,
 }: RootSheetPortalInnerProps) {
+  const effectiveBackdropDismissible =
+    dismissOnBackdropPress ?? backdropDismissible;
   const id = useId();
   const pathname = usePathname();
 
@@ -1380,10 +1385,10 @@ function RootSheetPortalInner({
   }, [pathname, visible]);
 
   const handleBackdropPress = useCallback(() => {
-    if (backdropDismissible) {
+    if (effectiveBackdropDismissible) {
       onRequestCloseRef.current?.();
     }
-  }, [backdropDismissible]);
+  }, [effectiveBackdropDismissible]);
 
   const resolvedMaxHeight: ViewStyle['maxHeight'] =
     maxHeight ??
@@ -1410,7 +1415,7 @@ function RootSheetPortalInner({
       <RootSheetOverlayFrame
         visible={visible}
         variant={variant}
-        backdropDismissible={backdropDismissible}
+        backdropDismissible={effectiveBackdropDismissible}
         backdropStrength={backdropStrength}
         backdropAccessibilityLabel={backdropAccessibilityLabel}
         avoidKeyboard={avoidKeyboard}
@@ -1429,7 +1434,7 @@ function RootSheetPortalInner({
     id,
     visible,
     variant,
-    backdropDismissible,
+    effectiveBackdropDismissible,
     backdropStrength,
     backdropAccessibilityLabel,
     avoidKeyboard,

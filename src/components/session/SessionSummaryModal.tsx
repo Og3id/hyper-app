@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Keyboard,
   Pressable,
@@ -7,14 +7,17 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { MonoText } from '@/components/ui/MonoText';
 import {
   RootSheetDragHeader,
   RootSheetPortal,
+  useKeyboardVisible,
 } from '@/components/ui/RootSheetPortal';
 import {
   resolveDefaultRoutineUpdateMode,
@@ -31,6 +34,9 @@ import {
   typography,
 } from '@/theme/tokens';
 import type { CompletedSessionSummary } from '@/types/domain';
+
+const SHARE_DISMISS_GUARD_MS = 380;
+const SUMMARY_SHEET_MIN_HEIGHT_RATIO = 0.76;
 
 export interface SessionSummaryModalProps {
   summary: CompletedSessionSummary | null;
@@ -101,6 +107,14 @@ export function SessionSummaryModal({
   onClose,
 }: SessionSummaryModalProps) {
   const { theme, isHighContrast } = useAppTheme();
+  const { height: windowHeight } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const isKeyboardVisible = useKeyboardVisible();
+
+  const isMountedRef = useRef(true);
+  const isSharingRef = useRef(false);
+  const shareGuardUntilMsRef = useRef(0);
+
   const [savedRoutineForSessionId, setSavedRoutineForSessionId] = useState<
     string | null
   >(null);
@@ -114,6 +128,30 @@ export function SessionSummaryModal({
     sessionId: string | null;
     text: string;
   }>({ sessionId: null, text: '' });
+
+  const sheetMinHeight = Math.round(
+    Math.min(
+      windowHeight * SUMMARY_SHEET_MIN_HEIGHT_RATIO,
+      Math.max(360, windowHeight - insets.top - 48),
+    ),
+  );
+  const closedBottomPad = Math.max(insets.bottom, 16);
+  const sheetInnerMinHeight = Math.max(320, sheetMinHeight - closedBottomPad);
+  const sheetSurfaceStyle = isKeyboardVisible
+    ? undefined
+    : { minHeight: sheetMinHeight };
+
+  const isShareDismissGuarded = () =>
+    isSharingRef.current || Date.now() < shareGuardUntilMsRef.current;
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      isSharingRef.current = false;
+      shareGuardUntilMsRef.current = 0;
+    };
+  }, []);
 
   const notesDraft =
     summary && notesState.sessionId === summary.id
@@ -140,7 +178,7 @@ export function SessionSummaryModal({
     Boolean(routineDiff?.hasAnyChanges);
 
   const handleConfirmClose = () => {
-    if (!summary) {
+    if (!summary || isSharingRef.current) {
       return;
     }
     Keyboard.dismiss();
@@ -155,7 +193,16 @@ export function SessionSummaryModal({
     onClose(notesDraft);
   };
 
+  const handleGuardedDismiss = () => {
+    if (isShareDismissGuarded()) {
+      return;
+    }
+    handleConfirmClose();
+  };
+
   useEffect(() => {
+    isSharingRef.current = false;
+    shareGuardUntilMsRef.current = 0;
     if (!summary) {
       return;
     }
@@ -168,9 +215,11 @@ export function SessionSummaryModal({
         visible={false}
         variant="sheet"
         avoidKeyboard
+        dismissOnBackdropPress={false}
         backdropStrength="strong"
         zIndex={80}
         maxHeight="90%"
+        surfaceStyle={sheetSurfaceStyle}
       >
         {null}
       </RootSheetPortal>
@@ -239,10 +288,12 @@ export function SessionSummaryModal({
   };
 
   const handleSharePress = async () => {
-    if (isSharing) {
+    if (isSharingRef.current) {
       return;
     }
     Keyboard.dismiss();
+    isSharingRef.current = true;
+    shareGuardUntilMsRef.current = Number.POSITIVE_INFINITY;
     setIsSharing(true);
     try {
       await Share.share({
@@ -252,7 +303,11 @@ export function SessionSummaryModal({
     } catch {
       // Ignore user cancellation or transient native share dismissal
     } finally {
-      setIsSharing(false);
+      isSharingRef.current = false;
+      shareGuardUntilMsRef.current = Date.now() + SHARE_DISMISS_GUARD_MS;
+      if (isMountedRef.current) {
+        setIsSharing(false);
+      }
     }
   };
 
@@ -263,15 +318,23 @@ export function SessionSummaryModal({
       visible={true}
       variant="sheet"
       avoidKeyboard
+      dismissOnBackdropPress={false}
       backdropStrength="strong"
-      backdropAccessibilityLabel="Chiudi riepilogo e torna ad Allenamento"
+      backdropAccessibilityLabel="Riepilogo sessione completata"
       zIndex={80}
       maxHeight="90%"
-      onRequestClose={handleConfirmClose}
+      surfaceStyle={sheetSurfaceStyle}
+      onRequestClose={handleGuardedDismiss}
     >
-      <View style={styles.sheetInner}>
+      <View
+        style={[
+          styles.sheetInner,
+          !isKeyboardVisible && { minHeight: sheetInnerMinHeight },
+        ]}
+      >
         <RootSheetDragHeader
-          onDismiss={handleConfirmClose}
+          onDismiss={handleGuardedDismiss}
+          enabled={!isSharing}
           style={[styles.dragHeaderArea, { backgroundColor: sheetBg }]}
         >
           <View style={styles.grabberWrap}>
@@ -319,7 +382,7 @@ export function SessionSummaryModal({
           style={styles.summaryScroll}
           contentContainerStyle={[
             styles.summaryScrollContent,
-            { paddingBottom: spacing.xs },
+            !isKeyboardVisible && styles.summaryScrollContentExpanded,
           ]}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
@@ -776,6 +839,9 @@ export function SessionSummaryModal({
             </Pressable>
           ) : null}
 
+        </ScrollView>
+
+        <View style={styles.footerContainer}>
           <View style={styles.footerActionsRow}>
             <Pressable
               onPress={handleSharePress}
@@ -812,8 +878,10 @@ export function SessionSummaryModal({
 
             <Pressable
               onPress={handleConfirmClose}
+              disabled={isSharing}
               accessibilityRole="button"
               accessibilityLabel="Salva note e torna alla tab Allenamento"
+              accessibilityState={{ disabled: isSharing }}
               style={({ pressed }) => [
                 styles.doneButton,
                 {
@@ -835,7 +903,7 @@ export function SessionSummaryModal({
               </Text>
             </Pressable>
           </View>
-        </ScrollView>
+        </View>
       </View>
     </RootSheetPortal>
   );
@@ -845,14 +913,15 @@ const styles = StyleSheet.create({
   sheetInner: {
     width: '100%',
     maxHeight: '100%',
+    justifyContent: 'space-between',
   },
   dragHeaderArea: {
     width: '100%',
     paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.sm,
+    paddingBottom: spacing.md,
   },
   grabberWrap: {
-    height: 16,
+    height: 18,
     alignItems: 'center',
     justifyContent: 'center',
     paddingTop: 6,
@@ -863,16 +932,23 @@ const styles = StyleSheet.create({
     borderRadius: 2,
   },
   summaryScroll: {
-    flexGrow: 0,
+    flexGrow: 1,
     flexShrink: 1,
   },
   summaryScrollContent: {
     paddingHorizontal: spacing.lg,
+    paddingTop: spacing.xs,
+    paddingBottom: spacing.md,
+    gap: spacing.md,
+  },
+  summaryScrollContentExpanded: {
+    flexGrow: 1,
+    justifyContent: 'space-evenly',
   },
   headerBlock: {
     alignItems: 'center',
-    gap: 2,
-    paddingTop: 2,
+    gap: 4,
+    paddingTop: 4,
   },
   titleRow: {
     flexDirection: 'row',
@@ -888,18 +964,17 @@ const styles = StyleSheet.create({
   metricsGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: spacing.xs + 2,
-    marginBottom: spacing.sm + 4,
+    gap: spacing.sm + 2,
   },
   metricBox: {
     width: '48%',
     flexGrow: 1,
     borderRadius: radii.cardCompact,
     ...continuousCurve,
-    paddingVertical: spacing.sm + 2,
+    paddingVertical: spacing.md,
     paddingHorizontal: spacing.sm + 4,
     alignItems: 'center',
-    gap: 2,
+    gap: 4,
   },
   metricLabelRow: {
     flexDirection: 'row',
@@ -914,7 +989,6 @@ const styles = StyleSheet.create({
   },
   prSection: {
     gap: spacing.xs + 2,
-    marginBottom: spacing.sm + 4,
   },
   prList: {
     gap: spacing.xs,
@@ -949,8 +1023,7 @@ const styles = StyleSheet.create({
     ...continuousCurve,
   },
   notesSection: {
-    gap: spacing.xs,
-    marginBottom: spacing.sm + 4,
+    gap: spacing.xs + 2,
   },
   routineUpdateCard: {
     borderRadius: radii.cardCompact,
@@ -958,7 +1031,6 @@ const styles = StyleSheet.create({
     borderWidth: 0.75,
     padding: spacing.sm + 4,
     gap: spacing.xs + 2,
-    marginBottom: spacing.sm + 4,
   },
   routineCardHeaderRow: {
     flexDirection: 'row',
@@ -1012,13 +1084,13 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   notesInput: {
-    minHeight: 46,
-    maxHeight: 84,
+    minHeight: 64,
+    maxHeight: 96,
     borderRadius: radii.input,
     ...continuousCurve,
     borderWidth: 0.5,
     paddingHorizontal: spacing.sm + 4,
-    paddingVertical: spacing.xs + 4,
+    paddingVertical: spacing.sm,
   },
   saveAsRoutineButton: {
     minHeight: touchTargets.min,
@@ -1030,10 +1102,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: spacing.xs + 2,
     paddingHorizontal: spacing.lg,
-    marginBottom: spacing.xs + 2,
   },
   saveAsRoutineLabel: {
     fontWeight: '600',
+  },
+  footerContainer: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.xs,
   },
   footerActionsRow: {
     flexDirection: 'row',
