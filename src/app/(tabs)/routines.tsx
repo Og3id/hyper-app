@@ -31,6 +31,10 @@ import { AppSymbol } from '@/components/ui/AppSymbol';
 import { LiquidGlassButton } from '@/components/ui/LiquidGlassButton';
 import { MonoText } from '@/components/ui/MonoText';
 import { ScreenBackground } from '@/components/ui/ScreenBackground';
+import {
+  SlidingSegmentedControl,
+  type SlidingSegmentedOption,
+} from '@/components/ui/SlidingSegmentedControl';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
 import type {
   EquipmentId,
@@ -127,14 +131,26 @@ export default function RoutinesScreen() {
     if (next === segment) {
       return;
     }
-    if (Platform.OS !== 'web') {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    }
     if (next !== 'catalog') {
       setOpenCatalogFilter(null);
     }
     setSegment(next);
   };
+
+  const segmentOptions: readonly SlidingSegmentedOption<RoutinesSegment>[] = [
+    {
+      value: 'routines',
+      label: 'Schede',
+      badge: routines.length > 0 ? routines.length : undefined,
+      badgeStyle: 'pill',
+    },
+    {
+      value: 'catalog',
+      label: 'Esercizi',
+      badge: totalCount,
+      badgeStyle: 'pill',
+    },
+  ];
 
   const getSelectedValuesForCatalogCategory = (
     category: ExerciseFilterCategory | null,
@@ -710,116 +726,15 @@ export default function RoutinesScreen() {
           ) : null}
         </View>
 
-        <View
-          style={[
-            styles.segmentedControl,
-            {
-              backgroundColor: theme.surface.card,
-              borderColor: theme.surface.border,
-              borderWidth: theme.surface.borderWidth,
-            },
-          ]}
-        >
-          <Pressable
-            onPress={() => handleSegmentChange('routines')}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: segment === 'routines' }}
-            style={[
-              styles.segmentTab,
-              segment === 'routines' && {
-                backgroundColor: theme.button.primaryBg,
-              },
-            ]}
-          >
-            <Text
-              style={[
-                typography.caption,
-                styles.segmentLabel,
-                {
-                  color:
-                    segment === 'routines'
-                      ? theme.button.primaryText
-                      : theme.text.secondary,
-                },
-              ]}
-            >
-              Schede
-            </Text>
-            {routines.length > 0 ? (
-              <View
-                style={[
-                  styles.countPill,
-                  {
-                    backgroundColor:
-                      segment === 'routines'
-                        ? 'rgba(255, 255, 255, 0.22)'
-                        : theme.surface.cardSubtle,
-                  },
-                ]}
-              >
-                <MonoText
-                  variant="micro"
-                  color={
-                    segment === 'routines'
-                      ? theme.button.primaryText
-                      : theme.text.secondary
-                  }
-                >
-                  {routines.length}
-                </MonoText>
-              </View>
-            ) : null}
-          </Pressable>
-
-          <Pressable
-            onPress={() => handleSegmentChange('catalog')}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: segment === 'catalog' }}
-            style={[
-              styles.segmentTab,
-              segment === 'catalog' && {
-                backgroundColor: theme.button.primaryBg,
-              },
-            ]}
-          >
-            <Text
-              style={[
-                typography.caption,
-                styles.segmentLabel,
-                {
-                  color:
-                    segment === 'catalog'
-                      ? theme.button.primaryText
-                      : theme.text.secondary,
-                },
-              ]}
-            >
-              Esercizi
-            </Text>
-            <View
-              style={[
-                styles.countPill,
-                {
-                  backgroundColor:
-                    segment === 'catalog'
-                      ? 'rgba(255, 255, 255, 0.22)'
-                      : theme.surface.cardSubtle,
-                },
-              ]}
-            >
-              <MonoText
-                variant="micro"
-                color={
-                  segment === 'catalog'
-                    ? theme.button.primaryText
-                    : theme.text.secondary
-                }
-              >
-                {totalCount}
-              </MonoText>
-            </View>
-          </Pressable>
-        </View>
+        <SlidingSegmentedControl
+          options={segmentOptions}
+          value={segment}
+          onChange={handleSegmentChange}
+          size="md"
+          surface="card"
+          accessibilityRole="tablist"
+          itemAccessibilityRole="tab"
+        />
       </View>
 
       {segment === 'catalog' ? (
@@ -1287,33 +1202,6 @@ const styles = StyleSheet.create({
   },
   inlineSecondaryCtaLabel: {
     fontWeight: '600',
-  },
-  segmentedControl: {
-    flexDirection: 'row',
-    borderRadius: radii.pill,
-    ...continuousCurve,
-    padding: 4,
-    gap: 4,
-  },
-  segmentTab: {
-    flex: 1,
-    minHeight: touchTargets.min,
-    borderRadius: radii.pill,
-    ...continuousCurve,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingHorizontal: spacing.sm,
-  },
-  segmentLabel: {
-    fontWeight: '600',
-  },
-  countPill: {
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: radii.pill,
-    ...continuousCurve,
   },
   scrollContent: {
     paddingHorizontal: layoutMetrics.screenPaddingHorizontal,

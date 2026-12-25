@@ -27,6 +27,10 @@ import { AppSymbol } from '@/components/ui/AppSymbol';
 import { LiquidGlassButton } from '@/components/ui/LiquidGlassButton';
 import { MonoText } from '@/components/ui/MonoText';
 import { ScreenBackground } from '@/components/ui/ScreenBackground';
+import {
+  SlidingSegmentedControl,
+  type SlidingSegmentedOption,
+} from '@/components/ui/SlidingSegmentedControl';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
 import {
   getExerciseHistoryAndProgress,
@@ -115,9 +119,6 @@ export default function ExerciseDetailModal() {
   const handleSelectTab = (nextTab: DetailTab) => {
     if (nextTab === activeTab) {
       return;
-    }
-    if (Platform.OS !== 'web') {
-      Haptics.selectionAsync().catch(() => {});
     }
     setActiveTab(nextTab);
   };
@@ -348,75 +349,32 @@ export default function ExerciseDetailModal() {
         </View>
 
         {/* Segmented Control: Dettagli | Progressi */}
-        <View
-          style={[
-            styles.segmentedTrack,
-            {
-              backgroundColor: theme.surface.card,
-              borderColor: theme.surface.border,
-              borderWidth: theme.surface.borderWidth,
-            },
-          ]}
-        >
-          <Pressable
-            onPress={() => handleSelectTab('details')}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: activeTab === 'details' }}
-            accessibilityLabel="Dettagli esercizio"
-            style={[
-              styles.segmentedOption,
-              activeTab === 'details' && {
-                backgroundColor: theme.button.primaryBg,
+        <SlidingSegmentedControl
+          options={
+            [
+              {
+                value: 'details',
+                label: 'Dettagli',
+                accessibilityLabel: 'Dettagli esercizio',
               },
-            ]}
-          >
-            <Text
-              style={[
-                typography.caption,
-                styles.segmentedLabel,
-                {
-                  color:
-                    activeTab === 'details'
-                      ? theme.button.primaryText
-                      : theme.text.secondary,
-                },
-              ]}
-            >
-              Dettagli
-            </Text>
-          </Pressable>
-
-          <Pressable
-            onPress={() => handleSelectTab('progress')}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: activeTab === 'progress' }}
-            accessibilityLabel="Storico e progressi esercizio"
-            style={[
-              styles.segmentedOption,
-              activeTab === 'progress' && {
-                backgroundColor: theme.button.primaryBg,
+              {
+                value: 'progress',
+                label:
+                  progressData && progressData.totalSessionsCount > 0
+                    ? `Progressi (${progressData.totalSessionsCount})`
+                    : 'Progressi',
+                accessibilityLabel: 'Storico e progressi esercizio',
               },
-            ]}
-          >
-            <Text
-              style={[
-                typography.caption,
-                styles.segmentedLabel,
-                {
-                  color:
-                    activeTab === 'progress'
-                      ? theme.button.primaryText
-                      : theme.text.secondary,
-                },
-              ]}
-            >
-              Progressi
-              {progressData && progressData.totalSessionsCount > 0
-                ? ` (${progressData.totalSessionsCount})`
-                : ''}
-            </Text>
-          </Pressable>
-        </View>
+            ] satisfies readonly SlidingSegmentedOption<DetailTab>[]
+          }
+          value={activeTab}
+          onChange={handleSelectTab}
+          size="md"
+          surface="card"
+          accessibilityRole="tablist"
+          itemAccessibilityRole="tab"
+          style={styles.segmentedTrack}
+        />
 
         <ScrollView
           bounces={false}
@@ -1234,24 +1192,7 @@ const styles = StyleSheet.create({
     marginTop: 1,
   },
   segmentedTrack: {
-    flexDirection: 'row',
-    borderRadius: radii.pill,
-    ...continuousCurve,
-    padding: 4,
-    gap: 4,
     marginBottom: spacing.lg,
-  },
-  segmentedOption: {
-    flex: 1,
-    minHeight: touchTargets.min,
-    borderRadius: radii.pill,
-    ...continuousCurve,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: spacing.md,
-  },
-  segmentedLabel: {
-    fontWeight: '700',
   },
   prHeaderRow: {
     flexDirection: 'row',

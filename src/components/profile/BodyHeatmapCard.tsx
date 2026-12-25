@@ -2,7 +2,6 @@ import * as Haptics from 'expo-haptics';
 import {
   Image,
   Platform,
-  Pressable,
   StyleSheet,
   Text,
   View,
@@ -12,6 +11,10 @@ import Svg, { ClipPath, Defs, G, Path } from 'react-native-svg';
 
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { MonoText } from '@/components/ui/MonoText';
+import {
+  SlidingSegmentedControl,
+  type SlidingSegmentedOption,
+} from '@/components/ui/SlidingSegmentedControl';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
 import {
   type HeatmapMuscleKey,
@@ -23,7 +26,6 @@ import {
   continuousCurve,
   radii,
   spacing,
-  touchTargets,
   typography,
   type ThemeTokens,
 } from '@/theme/tokens';
@@ -47,13 +49,10 @@ const BACK_BODY_CLIP_PATH =
 const FRONT_ANATOMY_IMAGE: ImageSourcePropType = require('../../../assets/images/body-anatomy-front.png');
 const BACK_ANATOMY_IMAGE: ImageSourcePropType = require('../../../assets/images/body-anatomy-back.png');
 
-const VOLUME_PERIOD_OPTIONS: readonly {
-  readonly value: MuscleVolumePeriod;
-  readonly label: string;
-}[] = [
-  { value: 'week', label: 'Questa sett.' },
-  { value: '7d', label: '7G' },
-  { value: '30d', label: '30G' },
+const VOLUME_PERIOD_OPTIONS: readonly SlidingSegmentedOption<MuscleVolumePeriod>[] = [
+  { value: 'week', label: 'Questa sett.', accessibilityLabel: 'Periodo analisi Questa sett.' },
+  { value: '7d', label: '7G', accessibilityLabel: 'Periodo analisi 7G' },
+  { value: '30d', label: '30G', accessibilityLabel: 'Periodo analisi 30G' },
 ] as const;
 
 interface AnatomyRegionSeed {
@@ -265,13 +264,6 @@ export interface BodyHeatmapCardProps {
   readonly hapticsEnabled: boolean;
   readonly onSelectPeriod: (period: MuscleVolumePeriod) => void;
   readonly onSelectMuscle: (muscleKey: HeatmapMuscleKey) => void;
-}
-
-function triggerSelectionHaptic(enabled: boolean): void {
-  if (!enabled || Platform.OS === 'web') {
-    return;
-  }
-  Haptics.selectionAsync().catch(() => {});
 }
 
 function triggerLightHaptic(enabled: boolean): void {
@@ -501,55 +493,17 @@ export function BodyHeatmapCard({
       </View>
 
       {/* Shared Period Selector: Questa sett. | 7G | 30G */}
-      <View
+      <SlidingSegmentedControl
+        options={VOLUME_PERIOD_OPTIONS}
+        value={period}
+        onChange={onSelectPeriod}
+        size="md"
+        surface="subtle"
+        hapticsEnabled={hapticsEnabled}
         accessibilityRole="radiogroup"
-        style={[
-          styles.periodTrack,
-          {
-            backgroundColor: theme.surface.cardSubtle,
-            borderColor: theme.surface.border,
-            borderWidth: theme.surface.borderWidth,
-          },
-        ]}
-      >
-        {VOLUME_PERIOD_OPTIONS.map((opt) => {
-          const selected = period === opt.value;
-          return (
-            <Pressable
-              key={opt.value}
-              onPress={() => {
-                if (!selected) {
-                  triggerSelectionHaptic(hapticsEnabled);
-                  onSelectPeriod(opt.value);
-                }
-              }}
-              accessibilityRole="radio"
-              accessibilityState={{ selected }}
-              accessibilityLabel={`Periodo analisi ${opt.label}`}
-              style={({ pressed }) => [
-                styles.periodButton,
-                selected && { backgroundColor: theme.brand.primary },
-                { opacity: pressed && !selected ? 0.72 : 1 },
-              ]}
-            >
-              <Text
-                numberOfLines={1}
-                style={[
-                  typography.caption,
-                  styles.periodLabel,
-                  {
-                    color: selected
-                      ? theme.brand.onPrimary
-                      : theme.text.secondary,
-                  },
-                ]}
-              >
-                {opt.label}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
+        itemAccessibilityRole="radio"
+        style={styles.periodTrack}
+      />
 
       {/* Side-by-side Front & Back Realistic 3D Anatomy with SVG Muscle Overlays */}
       <View style={styles.figuresStage}>
@@ -706,24 +660,6 @@ const styles = StyleSheet.create({
   },
   periodTrack: {
     marginTop: spacing.md,
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: radii.pill,
-    ...continuousCurve,
-    padding: 3,
-    gap: 4,
-  },
-  periodButton: {
-    flex: 1,
-    minHeight: touchTargets.min,
-    borderRadius: radii.pill,
-    ...continuousCurve,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: spacing.sm,
-  },
-  periodLabel: {
-    fontWeight: '700',
   },
   figuresStage: {
     marginTop: spacing.lg,

@@ -24,6 +24,10 @@ import { MonoText } from '@/components/ui/MonoText';
 import { PickerDrawer } from '@/components/ui/PickerDrawer';
 import { RootSheetPortal } from '@/components/ui/RootSheetPortal';
 import { ScreenBackground } from '@/components/ui/ScreenBackground';
+import {
+  SlidingSegmentedControl,
+  type SlidingSegmentedOption,
+} from '@/components/ui/SlidingSegmentedControl';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
 import {
   getBarbellTareForUnit,
@@ -68,6 +72,7 @@ import {
   spacing,
   touchTargets,
   typography,
+  type ThemeMode,
 } from '@/theme/tokens';
 import {
   getTrainingFocusLabel,
@@ -85,13 +90,25 @@ const WARMUP_REST_PRESETS_SEC: readonly number[] = [
 const MYO_REP_REST_PRESETS_SEC: readonly number[] = [
   5, 10, 15, 20, 25, 30, 45, 60,
 ];
-const WARNING_OPTIONS: readonly {
-  readonly value: RestWarningThresholdSec;
-  readonly label: string;
-}[] = [
-  { value: 0, label: 'Off' },
-  { value: 3, label: '3s' },
-  { value: 5, label: '5s' },
+const WEIGHT_UNIT_OPTIONS: readonly SlidingSegmentedOption<WeightUnit>[] = [
+  { value: 'kg', label: 'Chilogrammi (kg)', accessibilityLabel: 'Chilogrammi (kg)' },
+  { value: 'lb', label: 'Libbre (lb)', accessibilityLabel: 'Libbre (lb)' },
+];
+
+const DISTANCE_UNIT_OPTIONS: readonly SlidingSegmentedOption<DistanceUnit>[] = [
+  { value: 'km', label: 'km · cm', accessibilityLabel: 'Chilometri e centimetri (km · cm)' },
+  { value: 'mi', label: 'mi · in', accessibilityLabel: 'Miglia e pollici (mi · in)' },
+];
+
+const THEME_MODE_OPTIONS: readonly SlidingSegmentedOption<ThemeMode>[] = [
+  { value: 'obsidian', label: 'Obsidian Glass', accessibilityLabel: 'Tema Obsidian Glass' },
+  { value: 'highContrast', label: 'High Contrast', accessibilityLabel: 'Tema High Contrast' },
+];
+
+const WARNING_OPTIONS: readonly SlidingSegmentedOption<RestWarningThresholdSec>[] = [
+  { value: 0, label: 'Off', accessibilityLabel: 'Pre-avviso fine timer Off' },
+  { value: 3, label: '3s', accessibilityLabel: 'Pre-avviso fine timer 3s' },
+  { value: 5, label: '5s', accessibilityLabel: 'Pre-avviso fine timer 5s' },
 ];
 
 type ActivePickerKind = 'defaultRest' | 'warmupRest' | 'myoRest' | null;
@@ -764,54 +781,16 @@ export default function SettingsScreen() {
                     {weightUnit.toUpperCase()}
                   </MonoText>
                 </View>
-                <View
-                  style={[
-                    styles.segmentedTrack,
-                    {
-                      backgroundColor: subtleSurfaceBg,
-                      borderColor: subtleSurfaceBorder,
-                      borderWidth: theme.surface.borderWidth,
-                    },
-                  ]}
-                >
-                  {(['kg', 'lb'] as const).map((unitOption) => {
-                    const selected = weightUnit === unitOption;
-                    return (
-                      <Pressable
-                        key={unitOption}
-                        onPress={() => {
-                          triggerHapticIfEnabled(settings.haptics_enabled);
-                          setWeightUnit(unitOption);
-                        }}
-                        accessibilityRole="radio"
-                        accessibilityState={{ selected }}
-                        accessibilityLabel={
-                          unitOption === 'kg'
-                            ? 'Chilogrammi (kg)'
-                            : 'Libbre (lb)'
-                        }
-                        style={[
-                          styles.segmentedButton,
-                          selected && {
-                            backgroundColor: theme.button.primaryBg,
-                          },
-                        ]}
-                      >
-                        <MonoText
-                          variant="caption"
-                          color={
-                            selected
-                              ? theme.button.primaryText
-                              : secondaryTextColor
-                          }
-                          style={styles.segmentLabelWeight}
-                        >
-                          {unitOption === 'kg' ? 'Chilogrammi (kg)' : 'Libbre (lb)'}
-                        </MonoText>
-                      </Pressable>
-                    );
-                  })}
-                </View>
+                <SlidingSegmentedControl
+                  options={WEIGHT_UNIT_OPTIONS}
+                  value={weightUnit}
+                  onChange={setWeightUnit}
+                  size="md"
+                  surface="subtle"
+                  hapticsEnabled={settings.haptics_enabled}
+                  accessibilityRole="radiogroup"
+                  itemAccessibilityRole="radio"
+                />
               </View>
 
               <View
@@ -835,54 +814,16 @@ export default function SettingsScreen() {
                     {distanceUnit === 'mi' ? 'MI · IN' : 'KM · CM'}
                   </MonoText>
                 </View>
-                <View
-                  style={[
-                    styles.segmentedTrack,
-                    {
-                      backgroundColor: subtleSurfaceBg,
-                      borderColor: subtleSurfaceBorder,
-                      borderWidth: theme.surface.borderWidth,
-                    },
-                  ]}
-                >
-                  {(['km', 'mi'] as const).map((unitOption) => {
-                    const selected = distanceUnit === unitOption;
-                    return (
-                      <Pressable
-                        key={unitOption}
-                        onPress={() => {
-                          triggerHapticIfEnabled(settings.haptics_enabled);
-                          setDistanceUnit(unitOption);
-                        }}
-                        accessibilityRole="radio"
-                        accessibilityState={{ selected }}
-                        accessibilityLabel={
-                          unitOption === 'km'
-                            ? 'Chilometri e centimetri (km · cm)'
-                            : 'Miglia e pollici (mi · in)'
-                        }
-                        style={[
-                          styles.segmentedButton,
-                          selected && {
-                            backgroundColor: theme.button.primaryBg,
-                          },
-                        ]}
-                      >
-                        <MonoText
-                          variant="caption"
-                          color={
-                            selected
-                              ? theme.button.primaryText
-                              : secondaryTextColor
-                          }
-                          style={styles.segmentLabelWeight}
-                        >
-                          {unitOption === 'km' ? 'km · cm' : 'mi · in'}
-                        </MonoText>
-                      </Pressable>
-                    );
-                  })}
-                </View>
+                <SlidingSegmentedControl
+                  options={DISTANCE_UNIT_OPTIONS}
+                  value={distanceUnit}
+                  onChange={setDistanceUnit}
+                  size="md"
+                  surface="subtle"
+                  hapticsEnabled={settings.haptics_enabled}
+                  accessibilityRole="radiogroup"
+                  itemAccessibilityRole="radio"
+                />
               </View>
 
               <View
@@ -899,51 +840,27 @@ export default function SettingsScreen() {
                     {formattedBarbellTare}
                   </MonoText>
                 </View>
-                <View
-                  style={[
-                    styles.segmentedTrack,
-                    {
-                      backgroundColor: subtleSurfaceBg,
-                      borderColor: subtleSurfaceBorder,
-                      borderWidth: theme.surface.borderWidth,
-                    },
-                  ]}
-                >
-                  {tarePresets.map((preset) => {
-                    const selected =
-                      Math.abs(activeBarbellTare - preset.value) < 0.05;
-                    return (
-                      <Pressable
-                        key={preset.label}
-                        onPress={() => {
-                          triggerHapticIfEnabled(settings.haptics_enabled);
-                          setBarbellTareForUnit(weightUnit, preset.value);
-                        }}
-                        accessibilityRole="radio"
-                        accessibilityState={{ selected }}
-                        accessibilityLabel={preset.a11yLabel}
-                        style={[
-                          styles.segmentedButton,
-                          selected && {
-                            backgroundColor: theme.button.primaryBg,
-                          },
-                        ]}
-                      >
-                        <MonoText
-                          variant="caption"
-                          color={
-                            selected
-                              ? theme.button.primaryText
-                              : secondaryTextColor
-                          }
-                          style={styles.segmentLabelWeight}
-                        >
-                          {preset.label}
-                        </MonoText>
-                      </Pressable>
-                    );
-                  })}
-                </View>
+                <SlidingSegmentedControl
+                  options={tarePresets.map((preset) => ({
+                    value: preset.value,
+                    label: preset.label,
+                    accessibilityLabel: preset.a11yLabel,
+                  }))}
+                  value={
+                    tarePresets.find(
+                      (preset) =>
+                        Math.abs(activeBarbellTare - preset.value) < 0.05,
+                    )?.value ?? tarePresets[0].value
+                  }
+                  onChange={(tareVal) =>
+                    setBarbellTareForUnit(weightUnit, tareVal)
+                  }
+                  size="md"
+                  surface="subtle"
+                  hapticsEnabled={settings.haptics_enabled}
+                  accessibilityRole="radiogroup"
+                  itemAccessibilityRole="radio"
+                />
               </View>
 
               <View
@@ -1144,51 +1061,22 @@ export default function SettingsScreen() {
                       : `Ultimi ${settings.rest_countdown_warning_sec}s`}
                   </MonoText>
                 </View>
-                <View
-                  style={[
-                    styles.segmentedTrack,
-                    {
-                      backgroundColor: subtleSurfaceBg,
-                      borderColor: subtleSurfaceBorder,
-                      borderWidth: theme.surface.borderWidth,
-                    },
-                  ]}
-                >
-                  {WARNING_OPTIONS.map((option) => {
-                    const selected =
-                      settings.rest_countdown_warning_sec === option.value;
-                    return (
-                      <Pressable
-                        key={option.value}
-                        onPress={() => {
-                          triggerHapticIfEnabled(settings.haptics_enabled);
-                          setRestWarningSec(option.value);
-                        }}
-                        accessibilityRole="radio"
-                        accessibilityState={{ selected }}
-                        accessibilityLabel={`Pre-avviso fine timer ${option.label}`}
-                        style={[
-                          styles.segmentedButton,
-                          selected && {
-                            backgroundColor: theme.button.primaryBg,
-                          },
-                        ]}
-                      >
-                        <MonoText
-                          variant="caption"
-                          color={
-                            selected
-                              ? theme.button.primaryText
-                              : secondaryTextColor
-                          }
-                          style={styles.segmentLabelWeight}
-                        >
-                          {option.label}
-                        </MonoText>
-                      </Pressable>
-                    );
-                  })}
-                </View>
+                <SlidingSegmentedControl
+                  options={WARNING_OPTIONS}
+                  value={
+                    settings.rest_countdown_warning_sec === 3
+                      ? 3
+                      : settings.rest_countdown_warning_sec === 5
+                        ? 5
+                        : 0
+                  }
+                  onChange={setRestWarningSec}
+                  size="md"
+                  surface="subtle"
+                  hapticsEnabled={settings.haptics_enabled}
+                  accessibilityRole="radiogroup"
+                  itemAccessibilityRole="radio"
+                />
               </View>
             </View>
           </SurfaceCard>
@@ -1315,57 +1203,16 @@ export default function SettingsScreen() {
                 <Text style={[typography.body, { color: theme.text.primary }]}>
                   Tema interfaccia
                 </Text>
-                <View
-                  style={[
-                    styles.segmentedTrack,
-                    {
-                      backgroundColor: subtleSurfaceBg,
-                      borderColor: subtleSurfaceBorder,
-                      borderWidth: theme.surface.borderWidth,
-                    },
-                  ]}
-                >
-                  {(
-                    [
-                      { value: 'obsidian', label: 'Obsidian Glass' },
-                      { value: 'highContrast', label: 'High Contrast' },
-                    ] as const
-                  ).map((themeOpt) => {
-                    const selected = mode === themeOpt.value;
-                    return (
-                      <Pressable
-                        key={themeOpt.value}
-                        onPress={() => {
-                          triggerHapticIfEnabled(settings.haptics_enabled);
-                          setMode(themeOpt.value);
-                        }}
-                        accessibilityRole="radio"
-                        accessibilityState={{ selected }}
-                        accessibilityLabel={`Tema ${themeOpt.label}`}
-                        style={[
-                          styles.segmentedButton,
-                          selected && {
-                            backgroundColor: theme.button.primaryBg,
-                          },
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            typography.caption,
-                            styles.segmentLabelWeight,
-                            {
-                              color: selected
-                                ? theme.button.primaryText
-                                : secondaryTextColor,
-                            },
-                          ]}
-                        >
-                          {themeOpt.label}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
+                <SlidingSegmentedControl
+                  options={THEME_MODE_OPTIONS}
+                  value={mode}
+                  onChange={setMode}
+                  size="md"
+                  surface="subtle"
+                  hapticsEnabled={settings.haptics_enabled}
+                  accessibilityRole="radiogroup"
+                  itemAccessibilityRole="radio"
+                />
               </View>
             </View>
           </SurfaceCard>
@@ -1981,23 +1828,6 @@ const styles = StyleSheet.create({
   stackedTitleGroup: {
     flex: 1,
     gap: 2,
-  },
-  segmentedTrack: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 3,
-    borderRadius: radii.pill,
-    ...continuousCurve,
-    gap: 4,
-  },
-  segmentedButton: {
-    flex: 1,
-    minHeight: touchTargets.min,
-    borderRadius: radii.pill,
-    ...continuousCurve,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: spacing.sm,
   },
   segmentLabelWeight: {
     fontWeight: '600',

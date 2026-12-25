@@ -31,6 +31,10 @@ import {
   useFormSheetKeyboardStyles,
 } from '@/components/ui/RootSheetPortal';
 import { ScreenBackground } from '@/components/ui/ScreenBackground';
+import {
+  SlidingSegmentedControl,
+  type SlidingSegmentedOption,
+} from '@/components/ui/SlidingSegmentedControl';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
 import {
   getCompatibleEquipment,
@@ -734,79 +738,26 @@ export default function ExerciseFormModal() {
                         Modalità manubri
                       </Text>
 
-                      <View
-                        style={[
-                          styles.dumbbellSegment,
-                          {
-                            backgroundColor: theme.surface.cardSubtle,
-                            borderColor: theme.surface.border,
-                            borderWidth: theme.surface.borderWidth,
-                          },
-                        ]}
-                      >
-                        <Pressable
-                          onPress={() => {
-                            triggerLightHaptic();
-                            setDumbbellWeightMode('per_hand');
-                          }}
-                          hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
-                          accessibilityRole="tab"
-                          accessibilityState={{
-                            selected: dumbbellWeightMode === 'per_hand',
-                          }}
-                          style={[
-                            styles.dumbbellOption,
-                            dumbbellWeightMode === 'per_hand' && {
-                              backgroundColor: theme.button.primaryBg,
-                            },
-                          ]}
-                        >
-                          <MonoText
-                            variant="caption"
-                            color={
-                              dumbbellWeightMode === 'per_hand'
-                                ? theme.button.primaryText
-                                : theme.text.secondary
-                            }
-                            style={styles.segmentOptionText}
-                          >
-                            Per mano (×2)
-                          </MonoText>
-                        </Pressable>
-
-                        <Pressable
-                          onPress={() => {
-                            triggerLightHaptic();
-                            setDumbbellWeightMode('total_pair');
-                          }}
-                          hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
-                          accessibilityRole="tab"
-                          accessibilityState={{
-                            selected: dumbbellWeightMode === 'total_pair',
-                          }}
-                          style={[
-                            styles.dumbbellOption,
-                            dumbbellWeightMode === 'total_pair' && {
-                              backgroundColor: theme.button.primaryBg,
-                            },
-                          ]}
-                        >
-                          <Text
-                            style={[
-                              typography.caption,
-                              styles.segmentOptionText,
-                              {
-                                color:
-                                  dumbbellWeightMode === 'total_pair'
-                                    ? theme.button.primaryText
-                                    : theme.text.secondary,
-                              },
-                            ]}
-                          >
-                            Coppia totale
-                          </Text>
-                        </Pressable>
-                      </View>
+                      <SlidingSegmentedControl
+                        options={
+                          [
+                            { value: 'per_hand', label: 'Per mano (×2)' },
+                            { value: 'total_pair', label: 'Coppia totale' },
+                          ] satisfies readonly SlidingSegmentedOption<
+                            'per_hand' | 'total_pair'
+                          >[]
+                        }
+                        value={
+                          dumbbellWeightMode === 'total_pair'
+                            ? 'total_pair'
+                            : 'per_hand'
+                        }
+                        onChange={setDumbbellWeightMode}
+                        size="sm"
+                        surface="subtle"
+                        accessibilityRole="tablist"
+                        itemAccessibilityRole="tab"
+                      />
                     </View>
                   </>
                 ) : null}
@@ -1156,25 +1107,6 @@ const styles = StyleSheet.create({
   },
   segmentedLabel: {
     fontWeight: '500',
-  },
-  dumbbellSegment: {
-    flexDirection: 'row',
-    borderRadius: radii.pill,
-    ...continuousCurve,
-    padding: 3,
-    gap: 4,
-  },
-  dumbbellOption: {
-    flex: 1,
-    minHeight: 38,
-    borderRadius: radii.pill,
-    ...continuousCurve,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: spacing.sm,
-  },
-  segmentOptionText: {
-    fontWeight: '600',
   },
   switchRow: {
     minHeight: 56,

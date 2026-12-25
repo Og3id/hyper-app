@@ -31,6 +31,10 @@ import { AppSymbol } from '@/components/ui/AppSymbol';
 import { IconButton } from '@/components/ui/IconButton';
 import { ScreenBackground } from '@/components/ui/ScreenBackground';
 import {
+  SlidingSegmentedControl,
+  type SlidingSegmentedOption,
+} from '@/components/ui/SlidingSegmentedControl';
+import {
   deleteMeasurement,
   listMeasurements,
   saveMeasurement,
@@ -80,24 +84,18 @@ import { useProgressPhotoStore } from '@/store/progressPhotoStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useAppTheme } from '@/store/themeStore';
 import {
-  continuousCurve,
   layoutMetrics,
-  radii,
   spacing,
-  touchTargets,
   typography,
 } from '@/theme/tokens';
 import { getMuscleLabel, getTrainingFocusLabel } from '@/types/domain';
 
 type ProfileSegment = 'overview' | 'analysis' | 'body';
 
-const PROFILE_SEGMENTS: readonly {
-  readonly key: ProfileSegment;
-  readonly label: string;
-}[] = [
-  { key: 'overview', label: 'Panoramica' },
-  { key: 'analysis', label: 'Analisi' },
-  { key: 'body', label: 'Corpo' },
+const PROFILE_SEGMENTS: readonly SlidingSegmentedOption<ProfileSegment>[] = [
+  { value: 'overview', label: 'Panoramica' },
+  { value: 'analysis', label: 'Analisi' },
+  { value: 'body', label: 'Corpo' },
 ] as const;
 
 function triggerHapticIfEnabled(enabled: boolean): void {
@@ -105,13 +103,6 @@ function triggerHapticIfEnabled(enabled: boolean): void {
     return;
   }
   Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-}
-
-function triggerSelectionHaptic(enabled: boolean): void {
-  if (!enabled || Platform.OS === 'web') {
-    return;
-  }
-  Haptics.selectionAsync().catch(() => {});
 }
 
 export default function ProfileScreen() {
@@ -400,7 +391,6 @@ export default function ProfileScreen() {
     if (segment === activeSegment) {
       return;
     }
-    triggerSelectionHaptic(hapticsEnabled);
     scrollRef.current?.scrollTo({ y: 0, animated: false });
     setActiveSegment(segment);
   };
@@ -470,52 +460,16 @@ export default function ProfileScreen() {
           </View>
 
           {/* 3-Way Segmented Control: Panoramica | Analisi | Corpo */}
-          <View
+          <SlidingSegmentedControl
+            options={PROFILE_SEGMENTS}
+            value={activeSegment}
+            onChange={handleSwitchSegment}
+            size="md"
+            surface="card"
+            hapticsEnabled={hapticsEnabled}
             accessibilityRole="tablist"
-            style={[
-              styles.segmentedTrack,
-              {
-                backgroundColor: theme.surface.card,
-                borderColor: theme.surface.border,
-                borderWidth: theme.surface.borderWidth,
-              },
-            ]}
-          >
-            {PROFILE_SEGMENTS.map((segment) => {
-              const selected = activeSegment === segment.key;
-              return (
-                <Pressable
-                  key={segment.key}
-                  onPress={() => handleSwitchSegment(segment.key)}
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected }}
-                  accessibilityLabel={segment.label}
-                  style={({ pressed }) => [
-                    styles.segmentedButton,
-                    selected && {
-                      backgroundColor: theme.brand.primary,
-                    },
-                    { opacity: pressed && !selected ? 0.72 : 1 },
-                  ]}
-                >
-                  <Text
-                    numberOfLines={1}
-                    style={[
-                      typography.caption,
-                      styles.segmentedLabel,
-                      {
-                        color: selected
-                          ? theme.brand.onPrimary
-                          : theme.text.secondary,
-                      },
-                    ]}
-                  >
-                    {segment.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
+            itemAccessibilityRole="tab"
+          />
         </View>
 
         <ScrollView
@@ -735,25 +689,6 @@ const styles = StyleSheet.create({
   },
   subtitleText: {
     fontVariant: ['tabular-nums'],
-  },
-  segmentedTrack: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 4,
-    borderRadius: radii.pill,
-    ...continuousCurve,
-    gap: 4,
-  },
-  segmentedButton: {
-    flex: 1,
-    minHeight: touchTargets.min,
-    borderRadius: radii.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: spacing.sm,
-  },
-  segmentedLabel: {
-    fontWeight: '700',
   },
   segmentSection: {
     gap: spacing.lg,

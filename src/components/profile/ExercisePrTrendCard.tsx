@@ -20,6 +20,10 @@ import {
   RootSheetPortal,
 } from '@/components/ui/RootSheetPortal';
 import {
+  SlidingSegmentedControl,
+  type SlidingSegmentedOption,
+} from '@/components/ui/SlidingSegmentedControl';
+import {
   filterPrTrendSeriesByRange,
   resolveDefaultPrTrendRange,
   searchAndSortPrExercises,
@@ -48,15 +52,17 @@ import {
 } from '@/theme/tokens';
 import { getMuscleLabel } from '@/types/domain';
 
-const PR_RANGE_OPTIONS: readonly {
-  readonly value: PrTrendRange;
-  readonly label: string;
-}[] = [
-  { value: '1m', label: '1M' },
-  { value: '3m', label: '3M' },
-  { value: '6m', label: '6M' },
-  { value: '1y', label: '1A' },
-  { value: 'all', label: 'Tutto' },
+const PR_METRIC_OPTIONS: readonly SlidingSegmentedOption<PrTrendMetric>[] = [
+  { value: 'e1rm', label: '1RM stimato', accessibilityLabel: 'Mostra 1RM stimato' },
+  { value: 'maxWeight', label: 'Carico Max', accessibilityLabel: 'Mostra carico massimo' },
+] as const;
+
+const PR_RANGE_OPTIONS: readonly SlidingSegmentedOption<PrTrendRange>[] = [
+  { value: '1m', label: '1M', accessibilityLabel: 'Finestra temporale 1M' },
+  { value: '3m', label: '3M', accessibilityLabel: 'Finestra temporale 3M' },
+  { value: '6m', label: '6M', accessibilityLabel: 'Finestra temporale 6M' },
+  { value: '1y', label: '1A', accessibilityLabel: 'Finestra temporale 1A' },
+  { value: 'all', label: 'Tutto', accessibilityLabel: 'Finestra temporale Tutto' },
 ] as const;
 
 export interface ExercisePrTrendCardProps {
@@ -474,7 +480,6 @@ export function ExercisePrTrendCard({
     if (nextMetric === metric) {
       return;
     }
-    triggerSelectionHaptic(hapticsEnabled);
     setMetric(nextMetric);
   };
 
@@ -482,7 +487,6 @@ export function ExercisePrTrendCard({
     if (nextRange === activeRange) {
       return;
     }
-    triggerSelectionHaptic(hapticsEnabled);
     setRangeOverride({ exerciseId: selectedExerciseId, range: nextRange });
     setInspectedSessionId(null);
   };
@@ -666,115 +670,28 @@ export function ExercisePrTrendCard({
           </Pressable>
 
           {/* Toggle rapido 1RM stimato | Carico Max */}
-          <View
-            style={[
-              styles.segmentedTrack,
-              {
-                backgroundColor: theme.surface.cardSubtle,
-                borderColor: theme.surface.border,
-                borderWidth: theme.surface.borderWidth,
-              },
-            ]}
-          >
-            <Pressable
-              onPress={() => handleToggleMetric('e1rm')}
-              accessibilityRole="button"
-              accessibilityState={{ selected: metric === 'e1rm' }}
-              accessibilityLabel="Mostra 1RM stimato"
-              style={({ pressed }) => [
-                styles.segmentPill,
-                metric === 'e1rm' && {
-                  backgroundColor: theme.brand.primary,
-                },
-                { opacity: pressed ? 0.84 : 1 },
-              ]}
-            >
-              <Text
-                style={[
-                  typography.caption,
-                  styles.segmentLabel,
-                  {
-                    color:
-                      metric === 'e1rm'
-                        ? theme.brand.onPrimary
-                        : theme.text.secondary,
-                  },
-                ]}
-              >
-                1RM stimato
-              </Text>
-            </Pressable>
-
-            <Pressable
-              onPress={() => handleToggleMetric('maxWeight')}
-              accessibilityRole="button"
-              accessibilityState={{ selected: metric === 'maxWeight' }}
-              accessibilityLabel="Mostra carico massimo"
-              style={({ pressed }) => [
-                styles.segmentPill,
-                metric === 'maxWeight' && {
-                  backgroundColor: theme.brand.primary,
-                },
-                { opacity: pressed ? 0.84 : 1 },
-              ]}
-            >
-              <Text
-                style={[
-                  typography.caption,
-                  styles.segmentLabel,
-                  {
-                    color:
-                      metric === 'maxWeight'
-                        ? theme.brand.onPrimary
-                        : theme.text.secondary,
-                  },
-                ]}
-              >
-                Carico Max
-              </Text>
-            </Pressable>
-          </View>
+          <SlidingSegmentedControl
+            options={PR_METRIC_OPTIONS}
+            value={metric}
+            onChange={handleToggleMetric}
+            size="md"
+            surface="subtle"
+            hapticsEnabled={hapticsEnabled}
+            accessibilityRole="tablist"
+            itemAccessibilityRole="tab"
+          />
 
           {/* Pilloli finestra temporale: 1M | 3M | 6M | 1A | Tutto */}
-          <View
+          <SlidingSegmentedControl
+            options={PR_RANGE_OPTIONS}
+            value={activeRange}
+            onChange={handleSelectRange}
+            size="sm"
+            surface="subtle"
+            hapticsEnabled={hapticsEnabled}
             accessibilityRole="radiogroup"
-            style={[
-              styles.rangeTrack,
-              {
-                backgroundColor: theme.surface.cardSubtle,
-                borderColor: theme.surface.border,
-                borderWidth: theme.surface.borderWidth,
-              },
-            ]}
-          >
-            {PR_RANGE_OPTIONS.map((opt) => {
-              const selected = activeRange === opt.value;
-              return (
-                <Pressable
-                  key={opt.value}
-                  onPress={() => handleSelectRange(opt.value)}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected }}
-                  accessibilityLabel={`Finestra temporale ${opt.label}`}
-                  style={({ pressed }) => [
-                    styles.rangePill,
-                    selected && { backgroundColor: theme.brand.primary },
-                    { opacity: pressed && !selected ? 0.72 : 1 },
-                  ]}
-                >
-                  <MonoText
-                    variant="micro"
-                    color={
-                      selected ? theme.brand.onPrimary : theme.text.secondary
-                    }
-                    style={styles.rangeLabel}
-                  >
-                    {opt.label}
-                  </MonoText>
-                </Pressable>
-              );
-            })}
-          </View>
+            itemAccessibilityRole="radio"
+          />
 
           {/* Riepilogo KPI nel periodo selezionato: Migliore, Ultimo, Delta */}
           <View style={styles.kpiRow}>
@@ -1032,45 +949,6 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  segmentedTrack: {
-    flexDirection: 'row',
-    borderRadius: radii.pill,
-    ...continuousCurve,
-    padding: 3,
-    gap: 4,
-  },
-  segmentPill: {
-    flex: 1,
-    minHeight: touchTargets.min,
-    borderRadius: radii.pill,
-    ...continuousCurve,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: spacing.sm,
-  },
-  segmentLabel: {
-    fontWeight: '700',
-  },
-  rangeTrack: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: radii.pill,
-    ...continuousCurve,
-    padding: 3,
-    gap: 3,
-  },
-  rangePill: {
-    flex: 1,
-    minHeight: touchTargets.min,
-    borderRadius: radii.pill,
-    ...continuousCurve,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 4,
-  },
-  rangeLabel: {
-    fontWeight: '700',
   },
   kpiRow: {
     flexDirection: 'row',

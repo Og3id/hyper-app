@@ -19,6 +19,10 @@ import {
   RootSheetPortal,
 } from '@/components/ui/RootSheetPortal';
 import {
+  SlidingSegmentedControl,
+  type SlidingSegmentedOption,
+} from '@/components/ui/SlidingSegmentedControl';
+import {
   formatVolumeCompact,
   type MuscleVolumeAnalysisItem,
   type MuscleVolumeAnalysisResult,
@@ -37,13 +41,10 @@ import {
   type ThemeTokens,
 } from '@/theme/tokens';
 
-const VOLUME_PERIOD_OPTIONS: readonly {
-  readonly value: MuscleVolumePeriod;
-  readonly label: string;
-}[] = [
-  { value: 'week', label: 'Questa sett.' },
-  { value: '7d', label: '7G' },
-  { value: '30d', label: '30G' },
+const VOLUME_PERIOD_OPTIONS: readonly SlidingSegmentedOption<MuscleVolumePeriod>[] = [
+  { value: 'week', label: 'Questa sett.', accessibilityLabel: 'Periodo volume Questa sett.' },
+  { value: '7d', label: '7G', accessibilityLabel: 'Periodo volume 7G' },
+  { value: '30d', label: '30G', accessibilityLabel: 'Periodo volume 30G' },
 ] as const;
 
 export interface MuscleVolumeAnalysisCardProps {
@@ -467,55 +468,16 @@ export function MuscleVolumeAnalysisCard({
       >
         {/* Selettore periodo compatto: Questa sett. | 7G | 30G */}
         {showPeriodSelector ? (
-          <View
+          <SlidingSegmentedControl
+            options={VOLUME_PERIOD_OPTIONS}
+            value={period}
+            onChange={onSelectPeriod}
+            size="md"
+            surface="subtle"
+            hapticsEnabled={hapticsEnabled}
             accessibilityRole="radiogroup"
-            style={[
-              styles.periodTrack,
-              {
-                backgroundColor: theme.surface.cardSubtle,
-                borderColor: theme.surface.border,
-                borderWidth: theme.surface.borderWidth,
-              },
-            ]}
-          >
-            {VOLUME_PERIOD_OPTIONS.map((opt) => {
-              const selected = period === opt.value;
-              return (
-                <Pressable
-                  key={opt.value}
-                  onPress={() => {
-                    if (!selected) {
-                      triggerSelectionHaptic(hapticsEnabled);
-                      onSelectPeriod(opt.value);
-                    }
-                  }}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected }}
-                  accessibilityLabel={`Periodo volume ${opt.label}`}
-                  style={({ pressed }) => [
-                    styles.periodButton,
-                    selected && { backgroundColor: theme.brand.primary },
-                    { opacity: pressed && !selected ? 0.72 : 1 },
-                  ]}
-                >
-                  <Text
-                    numberOfLines={1}
-                    style={[
-                      typography.caption,
-                      styles.periodLabel,
-                      {
-                        color: selected
-                          ? theme.brand.onPrimary
-                          : theme.text.secondary,
-                      },
-                    ]}
-                  >
-                    {opt.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
+            itemAccessibilityRole="radio"
+          />
         ) : null}
 
         {/* Legenda compatta zone MEV / MAV */}
@@ -894,26 +856,6 @@ export function MuscleVolumeAnalysisCard({
 }
 
 const styles = StyleSheet.create({
-  periodTrack: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: radii.pill,
-    ...continuousCurve,
-    padding: 3,
-    gap: 4,
-  },
-  periodButton: {
-    flex: 1,
-    minHeight: touchTargets.min,
-    borderRadius: radii.pill,
-    ...continuousCurve,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: spacing.sm,
-  },
-  periodLabel: {
-    fontWeight: '700',
-  },
   legendRow: {
     flexDirection: 'row',
     alignItems: 'center',

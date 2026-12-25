@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import { useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 
 import {
   formatDistance,
@@ -9,6 +9,10 @@ import {
 } from '@/components/history/historyHelpers';
 import { LineChart, type LineChartPoint } from '@/components/ui/LineChart';
 import { MonoText } from '@/components/ui/MonoText';
+import {
+  SlidingSegmentedControl,
+  type SlidingSegmentedOption,
+} from '@/components/ui/SlidingSegmentedControl';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
 import type { ExerciseTrendPoint } from '@/domain/history';
 import {
@@ -23,27 +27,21 @@ import {
   continuousCurve,
   radii,
   spacing,
-  touchTargets,
   typography,
 } from '@/theme/tokens';
 import type { TrackingMode } from '@/types/domain';
 
 type TrendMetricKey = 'e1rm' | 'load' | 'volume' | 'duration' | 'distance';
 
-interface MetricOption {
-  readonly key: TrendMetricKey;
-  readonly label: string;
-}
-
-const RESISTANCE_METRICS: readonly MetricOption[] = [
-  { key: 'e1rm', label: '1RM' },
-  { key: 'load', label: 'Carico' },
-  { key: 'volume', label: 'Volume' },
+const RESISTANCE_METRICS: readonly SlidingSegmentedOption<TrendMetricKey>[] = [
+  { value: 'e1rm', label: '1RM', accessibilityLabel: 'Mostra trend 1RM' },
+  { value: 'load', label: 'Carico', accessibilityLabel: 'Mostra trend Carico' },
+  { value: 'volume', label: 'Volume', accessibilityLabel: 'Mostra trend Volume' },
 ];
 
-const CARDIO_METRICS: readonly MetricOption[] = [
-  { key: 'duration', label: 'Durata' },
-  { key: 'distance', label: 'Distanza' },
+const CARDIO_METRICS: readonly SlidingSegmentedOption<TrendMetricKey>[] = [
+  { value: 'duration', label: 'Durata', accessibilityLabel: 'Mostra trend Durata' },
+  { value: 'distance', label: 'Distanza', accessibilityLabel: 'Mostra trend Distanza' },
 ];
 
 export interface ExerciseProgressChartProps {
@@ -135,7 +133,7 @@ export function ExerciseProgressChart({
     null,
   );
 
-  const metricOptions: readonly MetricOption[] =
+  const metricOptions: readonly SlidingSegmentedOption<TrendMetricKey>[] =
     trackingMode === 'cardio'
       ? CARDIO_METRICS
       : trackingMode === 'timed'
@@ -145,9 +143,9 @@ export function ExerciseProgressChart({
   const activeMetric: TrendMetricKey =
     metricOptions.length === 0
       ? 'duration'
-      : metricOptions.some((m) => m.key === selectedMetric)
+      : metricOptions.some((m) => m.value === selectedMetric)
         ? selectedMetric
-        : metricOptions[0].key;
+        : metricOptions[0].value;
 
   const validPoints = trendPoints
     .map((point) => {
@@ -171,11 +169,27 @@ export function ExerciseProgressChart({
     if (metric === activeMetric) {
       return;
     }
-    if (Platform.OS !== 'web') {
-      Haptics.selectionAsync().catch(() => {});
-    }
     setSelectedMetric(metric);
   };
+
+  const metricSelectorControl =
+    metricOptions.length > 0 ? (
+      <SlidingSegmentedControl
+        options={metricOptions}
+        value={activeMetric}
+        onChange={handleSelectMetric}
+        size="sm"
+        compact
+        surface="subtle"
+        accessibilityRole="tablist"
+        itemAccessibilityRole="tab"
+        style={
+          metricOptions.length === 2
+            ? styles.metricSelectorTwo
+            : styles.metricSelectorThree
+        }
+      />
+    ) : null;
 
   if (visiblePoints.length === 0) {
     return (
@@ -184,51 +198,7 @@ export function ExerciseProgressChart({
           <Text style={[typography.micro, { color: theme.text.secondary }]}>
             TREND PROGRESSIONE
           </Text>
-          {metricOptions.length > 0 ? (
-            <View
-              style={[
-                styles.metricSelector,
-                {
-                  backgroundColor: theme.surface.cardSubtle,
-                  borderColor: theme.surface.border,
-                  borderWidth: theme.surface.borderWidth,
-                },
-              ]}
-            >
-              {metricOptions.map((opt) => {
-                const isActive = opt.key === activeMetric;
-                return (
-                  <Pressable
-                    key={opt.key}
-                    onPress={() => handleSelectMetric(opt.key)}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: isActive }}
-                    accessibilityLabel={`Mostra trend ${opt.label}`}
-                    style={[
-                      styles.metricPill,
-                      isActive && {
-                        backgroundColor: theme.button.primaryBg,
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        typography.micro,
-                        styles.metricPillLabel,
-                        {
-                          color: isActive
-                            ? theme.button.primaryText
-                            : theme.text.secondary,
-                        },
-                      ]}
-                    >
-                      {opt.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          ) : null}
+          {metricSelectorControl}
         </View>
 
         <View style={styles.emptyChartWrap}>
@@ -293,51 +263,7 @@ export function ExerciseProgressChart({
           TREND PROGRESSIONE
         </Text>
 
-        {metricOptions.length > 0 ? (
-          <View
-            style={[
-              styles.metricSelector,
-              {
-                backgroundColor: theme.surface.cardSubtle,
-                borderColor: theme.surface.border,
-                borderWidth: theme.surface.borderWidth,
-              },
-            ]}
-          >
-            {metricOptions.map((opt) => {
-              const isActive = opt.key === activeMetric;
-              return (
-                <Pressable
-                  key={opt.key}
-                  onPress={() => handleSelectMetric(opt.key)}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: isActive }}
-                  accessibilityLabel={`Mostra trend ${opt.label}`}
-                  style={[
-                    styles.metricPill,
-                    isActive && {
-                      backgroundColor: theme.button.primaryBg,
-                    },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      typography.micro,
-                      styles.metricPillLabel,
-                      {
-                        color: isActive
-                          ? theme.button.primaryText
-                          : theme.text.secondary,
-                      },
-                    ]}
-                  >
-                    {opt.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        ) : null}
+        {metricSelectorControl}
       </View>
 
       {/* Min / Max / Ultima summary */}
@@ -434,25 +360,11 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: spacing.sm,
   },
-  metricSelector: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: radii.pill,
-    ...continuousCurve,
-    padding: 3,
-    gap: 2,
+  metricSelectorTwo: {
+    width: 162,
   },
-  metricPill: {
-    minHeight: touchTargets.min,
-    minWidth: 52,
-    paddingHorizontal: 10,
-    borderRadius: radii.pill,
-    ...continuousCurve,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  metricPillLabel: {
-    fontWeight: '700',
+  metricSelectorThree: {
+    width: 196,
   },
   summaryRow: {
     marginTop: spacing.md,

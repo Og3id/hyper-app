@@ -4,6 +4,7 @@ export * from './exerciseFilters';
 export * from './plates';
 export * from './profileStats';
 export * from './prs';
+export * from './segmentedControl';
 export * from './sessionTools';
 export * from './units';
 export * from './volume';

@@ -18,6 +18,10 @@ import {
   type LineChartSecondaryPoint,
 } from '@/components/ui/LineChart';
 import { MonoText } from '@/components/ui/MonoText';
+import {
+  SlidingSegmentedControl,
+  type SlidingSegmentedOption,
+} from '@/components/ui/SlidingSegmentedControl';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
 import {
   BODY_CHECKIN_FILTER_OPTIONS,
@@ -311,50 +315,26 @@ export function BodyMeasurementsCard({
           </View>
 
           {/* Selettore periodo 1M | 3M | 6M | 1A | Tutto */}
-          <View
+          <SlidingSegmentedControl
+            options={BODY_WEIGHT_PERIOD_OPTIONS.map(
+              (option): SlidingSegmentedOption<BodyWeightPeriod> => ({
+                value: option.value,
+                label: option.label,
+                accessibilityLabel: `Periodo ${option.label}`,
+              }),
+            )}
+            value={period}
+            onChange={(nextPeriod) => {
+              setPeriod(nextPeriod);
+              setSelectedPointId(null);
+            }}
+            size="sm"
+            surface="subtle"
+            hapticsEnabled={hapticsEnabled}
             accessibilityRole="tablist"
-            style={[styles.periodTrack, subtleBoxStyle]}
-          >
-            {BODY_WEIGHT_PERIOD_OPTIONS.map((option) => {
-              const selected = period === option.value;
-              return (
-                <Pressable
-                  key={option.value}
-                  onPress={() => {
-                    if (option.value === period) {
-                      return;
-                    }
-                    triggerSelectionHaptic(hapticsEnabled);
-                    setPeriod(option.value);
-                    setSelectedPointId(null);
-                  }}
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected }}
-                  accessibilityLabel={`Periodo ${option.label}`}
-                  style={({ pressed }) => [
-                    styles.periodPill,
-                    selected && { backgroundColor: theme.brand.primary },
-                    { opacity: pressed && !selected ? 0.72 : 1 },
-                  ]}
-                >
-                  <Text
-                    numberOfLines={1}
-                    style={[
-                      typography.micro,
-                      styles.periodLabel,
-                      {
-                        color: selected
-                          ? theme.brand.onPrimary
-                          : theme.text.secondary,
-                      },
-                    ]}
-                  >
-                    {option.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
+            itemAccessibilityRole="tab"
+            style={styles.periodTrack}
+          />
 
           {weightSeries.totalWeightDaysCount === 0 ? (
             <View style={[styles.emptyBox, subtleBoxStyle]}>
@@ -757,50 +737,26 @@ export function BodyMeasurementsCard({
           </View>
 
           {/* Pillole filtro compatte: Tutti | Con foto | Misure */}
-          <View
+          <SlidingSegmentedControl
+            options={BODY_CHECKIN_FILTER_OPTIONS.map(
+              (option): SlidingSegmentedOption<BodyCheckInFilter> => ({
+                value: option.key,
+                label: option.label,
+                accessibilityLabel: `Filtra registro: ${option.label}`,
+              }),
+            )}
+            value={checkInFilter}
+            onChange={(nextFilter) => {
+              setCheckInFilter(nextFilter);
+              setShowAllCheckIns(false);
+            }}
+            size="sm"
+            surface="subtle"
+            hapticsEnabled={hapticsEnabled}
             accessibilityRole="tablist"
-            style={[styles.filterTrack, subtleBoxStyle]}
-          >
-            {BODY_CHECKIN_FILTER_OPTIONS.map((option) => {
-              const selected = checkInFilter === option.key;
-              return (
-                <Pressable
-                  key={option.key}
-                  onPress={() => {
-                    if (option.key === checkInFilter) {
-                      return;
-                    }
-                    triggerSelectionHaptic(hapticsEnabled);
-                    setCheckInFilter(option.key);
-                    setShowAllCheckIns(false);
-                  }}
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected }}
-                  accessibilityLabel={`Filtra registro: ${option.label}`}
-                  style={({ pressed }) => [
-                    styles.filterPill,
-                    selected && { backgroundColor: theme.brand.primary },
-                    { opacity: pressed && !selected ? 0.72 : 1 },
-                  ]}
-                >
-                  <Text
-                    numberOfLines={1}
-                    style={[
-                      typography.micro,
-                      styles.periodLabel,
-                      {
-                        color: selected
-                          ? theme.brand.onPrimary
-                          : theme.text.secondary,
-                      },
-                    ]}
-                  >
-                    {option.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
+            itemAccessibilityRole="tab"
+            style={styles.filterTrack}
+          />
 
           {allTimelineEntries.length === 0 ? (
             <View style={[styles.emptyBox, subtleBoxStyle]}>
@@ -1144,25 +1100,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   periodTrack: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 3,
-    borderRadius: radii.pill,
-    ...continuousCurve,
-    gap: 3,
     marginBottom: spacing.md,
-  },
-  periodPill: {
-    flex: 1,
-    minHeight: touchTargets.min,
-    borderRadius: radii.pill,
-    ...continuousCurve,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 6,
-  },
-  periodLabel: {
-    fontWeight: '700',
   },
   contentStack: {
     gap: spacing.md,
@@ -1280,22 +1218,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   filterTrack: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 3,
-    borderRadius: radii.pill,
-    ...continuousCurve,
-    gap: 3,
     marginBottom: spacing.md,
-  },
-  filterPill: {
-    flex: 1,
-    minHeight: touchTargets.min,
-    borderRadius: radii.pill,
-    ...continuousCurve,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 6,
   },
   timelineList: {
     gap: spacing.sm,

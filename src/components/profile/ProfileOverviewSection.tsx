@@ -1,5 +1,4 @@
-import * as Haptics from 'expo-haptics';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import {
   formatCompactSetsNumber,
@@ -9,6 +8,10 @@ import {
 import { MesocycleSummaryCard } from '@/components/mesocycle/MesocycleSummaryCard';
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { MonoText } from '@/components/ui/MonoText';
+import {
+  SlidingSegmentedControl,
+  type SlidingSegmentedOption,
+} from '@/components/ui/SlidingSegmentedControl';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
 import type { Mesocycle } from '@/domain/mesocycle';
 import {
@@ -30,13 +33,10 @@ import {
   typography,
 } from '@/theme/tokens';
 
-const PERIOD_OPTIONS: readonly {
-  readonly value: ProfileSummaryPeriod;
-  readonly label: string;
-}[] = [
-  { value: '30d', label: '30G' },
-  { value: '1y', label: '1A' },
-  { value: 'all', label: 'Tutto' },
+const PERIOD_OPTIONS: readonly SlidingSegmentedOption<ProfileSummaryPeriod>[] = [
+  { value: '30d', label: '30G', accessibilityLabel: 'Periodo 30G' },
+  { value: '1y', label: '1A', accessibilityLabel: 'Periodo 1A' },
+  { value: 'all', label: 'Tutto', accessibilityLabel: 'Periodo Tutto' },
 ] as const;
 
 export interface ProfileOverviewSectionProps {
@@ -53,13 +53,6 @@ export interface ProfileOverviewSectionProps {
   readonly onOpenHistory: () => void;
   readonly onOpenAnalysis: () => void;
   readonly onOpenSessionDetail: (sessionId: string) => void;
-}
-
-function triggerSelectionHaptic(enabled: boolean): void {
-  if (!enabled || Platform.OS === 'web') {
-    return;
-  }
-  Haptics.selectionAsync().catch(() => {});
 }
 
 export function ProfileOverviewSection({
@@ -263,49 +256,18 @@ export function ProfileOverviewSection({
             RIEPILOGO
           </Text>
 
-          <View
-            style={[
-              styles.periodTrack,
-              {
-                backgroundColor: theme.surface.cardSubtle,
-                borderColor: theme.surface.border,
-                borderWidth: theme.surface.borderWidth,
-              },
-            ]}
-          >
-            {PERIOD_OPTIONS.map((opt) => {
-              const selected = period === opt.value;
-              return (
-                <Pressable
-                  key={opt.value}
-                  onPress={() => {
-                    if (!selected) {
-                      triggerSelectionHaptic(hapticsEnabled);
-                      onSelectPeriod(opt.value);
-                    }
-                  }}
-                  hitSlop={6}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected }}
-                  accessibilityLabel={`Periodo ${opt.label}`}
-                  style={[
-                    styles.periodPill,
-                    selected && { backgroundColor: theme.brand.primary },
-                  ]}
-                >
-                  <MonoText
-                    variant="micro"
-                    color={
-                      selected ? theme.brand.onPrimary : theme.text.secondary
-                    }
-                    style={styles.periodPillLabel}
-                  >
-                    {opt.label}
-                  </MonoText>
-                </Pressable>
-              );
-            })}
-          </View>
+          <SlidingSegmentedControl
+            options={PERIOD_OPTIONS}
+            value={period}
+            onChange={onSelectPeriod}
+            size="sm"
+            compact
+            surface="subtle"
+            hapticsEnabled={hapticsEnabled}
+            accessibilityRole="radiogroup"
+            itemAccessibilityRole="radio"
+            style={styles.periodControl}
+          />
         </View>
 
         <View style={styles.kpiGrid}>
@@ -710,23 +672,8 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     marginBottom: spacing.md,
   },
-  periodTrack: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: radii.pill,
-    padding: 3,
-    gap: 2,
-  },
-  periodPill: {
-    minWidth: 44,
-    minHeight: 30,
-    paddingHorizontal: 10,
-    borderRadius: radii.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  periodPillLabel: {
-    fontWeight: '700',
+  periodControl: {
+    width: 174,
   },
   kpiGrid: {
     flexDirection: 'row',

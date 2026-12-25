@@ -18,6 +18,10 @@ import {
   RootSheetPortal,
 } from '@/components/ui/RootSheetPortal';
 import {
+  SlidingSegmentedControl,
+  type SlidingSegmentedOption,
+} from '@/components/ui/SlidingSegmentedControl';
+import {
   buildComparisonPair,
   filterAndSortProgressPhotos,
   formatProgressPhotoWeight,
@@ -117,7 +121,6 @@ function ProgressPhotoCompareSheetContent({
     if (pose === selectedPose) {
       return;
     }
-    triggerSelectionHaptic(hapticsEnabled);
     setSelectedPose(pose);
     setLeftId(null);
     setRightId(null);
@@ -230,52 +233,27 @@ function ProgressPhotoCompareSheetContent({
               showsVerticalScrollIndicator={false}
             >
               {/* Filtro posa rapido in testa: Fronte | Lato | Schiena */}
-              <View
+              <SlidingSegmentedControl
+                options={PROGRESS_PHOTO_POSE_OPTIONS.map(
+                  (option): SlidingSegmentedOption<ProgressPhotoPose> => {
+                    const count = poseCounts[option.key];
+                    return {
+                      value: option.key,
+                      label: option.label,
+                      badge: count,
+                      badgeStyle: 'plain',
+                      accessibilityLabel: `Confronta posa ${option.label}, ${count} foto`,
+                    };
+                  },
+                )}
+                value={selectedPose}
+                onChange={handleSelectPose}
+                size="md"
+                surface="subtle"
+                hapticsEnabled={hapticsEnabled}
                 accessibilityRole="tablist"
-                style={[styles.poseTrack, subtleBoxStyle]}
-              >
-                {PROGRESS_PHOTO_POSE_OPTIONS.map((option) => {
-                  const selected = selectedPose === option.key;
-                  const count = poseCounts[option.key];
-                  return (
-                    <Pressable
-                      key={option.key}
-                      onPress={() => handleSelectPose(option.key)}
-                      accessibilityRole="tab"
-                      accessibilityState={{ selected }}
-                      accessibilityLabel={`Confronta posa ${option.label}, ${count} foto`}
-                      style={({ pressed }) => [
-                        styles.posePill,
-                        selected && { backgroundColor: theme.brand.primary },
-                        { opacity: pressed && !selected ? 0.72 : 1 },
-                      ]}
-                    >
-                      <Text
-                        numberOfLines={1}
-                        style={[
-                          typography.caption,
-                          styles.poseLabel,
-                          {
-                            color: selected
-                              ? theme.brand.onPrimary
-                              : theme.text.secondary,
-                          },
-                        ]}
-                      >
-                        {option.label}
-                      </Text>
-                      <MonoText
-                        variant="micro"
-                        color={
-                          selected ? theme.brand.onPrimary : theme.text.muted
-                        }
-                      >
-                        {String(count)}
-                      </MonoText>
-                    </Pressable>
-                  );
-                })}
-              </View>
+                itemAccessibilityRole="tab"
+              />
 
               {comparison === null ? (
                 <View style={[styles.emptyPoseBox, subtleBoxStyle]}>
@@ -728,27 +706,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.md,
     gap: spacing.md,
-  },
-  poseTrack: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 4,
-    borderRadius: radii.pill,
-    ...continuousCurve,
-    gap: 4,
-  },
-  posePill: {
-    flex: 1,
-    minHeight: touchTargets.min,
-    borderRadius: radii.pill,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 5,
-    paddingHorizontal: spacing.xs,
-  },
-  poseLabel: {
-    fontWeight: '700',
   },
   emptyPoseBox: {
     borderRadius: radii.cardCompact,
