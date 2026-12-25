@@ -4,7 +4,14 @@ import {
   deactivateKeepAwake,
 } from 'expo-keep-awake';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ComponentRef,
+} from 'react';
 import {
   ActionSheetIOS,
   Alert,
@@ -27,7 +34,6 @@ import Animated, {
   LinearTransition,
   runOnJS,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withSpring,
   withTiming,
@@ -58,12 +64,12 @@ import {
   RootSheetDragHeader,
   RootSheetPortal,
   useHasOpenRootSheet,
+  useReduceMotion,
 } from '@/components/ui/RootSheetPortal';
 import { ScreenBackground } from '@/components/ui/ScreenBackground';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
 import type { ExerciseNoteScope } from '@/domain/exerciseNotes';
 import { resolveMesocycleWeekState } from '@/domain/mesocycle';
-import { computeExerciseProgressionHint } from '@/domain/mesocycleProgression';
 import {
   applyDraftChangeTransition,
   applyFocusTransition,
@@ -75,7 +81,7 @@ import {
   computeSupersetBadgeMap,
   formatRestDurationCompact,
 } from '@/domain/sessionTools';
-import { formatWeight, resolveExerciseWeightUnit } from '@/domain/units';
+import { formatWeight } from '@/domain/units';
 import {
   useActiveSessionStore,
   type DeletedSetUndoSnapshot,
@@ -111,6 +117,35 @@ function formatElapsedMs(elapsedMs: number): string {
   }
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
+
+/**
+ * Isolated 1-second session duration display so elapsed ticks NEVER re-render
+ * `ActiveSessionScreen` or any `ExerciseSessionCard` / `SetRowItem`.
+ */
+const SessionElapsedText = memo(function SessionElapsedText({
+  startedAtMs,
+  color,
+}: {
+  readonly startedAtMs: number;
+  readonly color: string;
+}) {
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+    return () => {
+      clearInterval(interval);
+    };
+  }, [startedAtMs]);
+
+  return (
+    <MonoText variant="h2" color={color} style={styles.durationDigits}>
+      {formatElapsedMs(Math.max(0, nowMs - startedAtMs))}
+    </MonoText>
+  );
+});
 
 function buildRestPickerOptions(currentRestSec: number): WheelPickerOption<number>[] {
   const unique = Array.from(
@@ -170,7 +205,7 @@ function UndoDeleteSetBanner({
   onDismissed,
 }: UndoDeleteSetBannerProps) {
   const { theme } = useAppTheme();
-  const reduceMotion = useReducedMotion();
+  const reduceMotion = useReduceMotion();
 
   const [renderedSnapshot, setRenderedSnapshot] =
     useState<DeletedSetUndoSnapshot | null>(null);
@@ -404,10 +439,12 @@ export default function ActiveSessionScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { theme } = useAppTheme();
-  const reduceMotion = useReducedMotion();
+  const reduceMotion = useReduceMotion();
 
   const session = useActiveSessionStore((state) => state.session);
-  const clock = useActiveSessionStore((state) => state.clock);
+  const isRestTimerRunning = useActiveSessionStore(
+    (state) => state.clock.timerStatus === 'running',
+  );
   const metrics = useActiveSessionStore((state) => state.metrics);
   const globalWeightUnit = useActiveSessionStore(
     (state) => state.globalWeightUnit,
@@ -488,7 +525,6 @@ export default function ActiveSessionScreen() {
   const mesocycleHydrated = useMesocycleStore((state) => state.isHydrated);
   const loadMesocycles = useMesocycleStore((state) => state.loadMesocycles);
 
-  const [nowMs, setNowMs] = useState(() => Date.now());
   const [focusedInput, setFocusedInput] = useState<FocusedSessionInput | null>(
     null,
   );
@@ -515,6 +551,20 @@ export default function ActiveSessionScreen() {
   >(null);
   const [undoDeleteSnapshot, setUndoDeleteSnapshot] =
     useState<DeletedSetUndoSnapshot | null>(null);
+  // Lazy mount latches for secondary overlays: zero portal/keyboard-accessory hooks
+  // are initialized on frame 1 when reopening a minimized workout, while preserving
+  // full exit animations once opened.
+  const [keyboardAccessoryMounted, setKeyboardAccessoryMounted] =
+    useState(false);
+  const [restPickerMounted, setRestPickerMounted] = useState(false);
+  const [supersetPickerMounted, setSupersetPickerMounted] = useState(false);
+  const [setTypeSheetMounted, setSetTypeSheetMounted] = useState(false);
+  const [noteTypeSheetMounted, setNoteTypeSheetMounted] = useState(false);
+  const [finishConfirmMounted, setFinishConfirmMounted] = useState(false);
+  const [undoBannerMounted, setUndoBannerMounted] = useState(false);
+  const [summaryModalMounted, setSummaryModalMounted] = useState(
+    () => lastFinishedSummary !== null,
+  );
   const [isReorderMode, setIsReorderMode] = useState(false);
   const [isReorderOverlayMounted, setIsReorderOverlayMounted] = useState(false);
   const reorderProgress = useSharedValue(0);
@@ -648,8 +698,13 @@ export default function ActiveSessionScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      setSessionScreenOpen(true);
+      // Defer background pill/tab store notification by 1 animation frame so
+      // frame 1 of reopening active-session is 100% dedicated to rendering this screen.
+      const rafId = requestAnimationFrame(() => {
+        setSessionScreenOpen(true);
+      });
       return () => {
+        cancelAnimationFrame(rafId);
         setSessionScreenOpen(false);
       };
     }, [setSessionScreenOpen]),
@@ -672,18 +727,6 @@ export default function ActiveSessionScreen() {
       loadMesocycles();
     }
   }, [mesocycleHydrated, loadMesocycles]);
-
-  useEffect(() => {
-    if (!session) {
-      return;
-    }
-    const interval = setInterval(() => {
-      setNowMs(Date.now());
-    }, 1000);
-    return () => {
-      clearInterval(interval);
-    };
-  }, [session]);
 
   useEffect(() => {
     if (!session) {
@@ -948,6 +991,7 @@ export default function ActiveSessionScreen() {
   const handleOpenRestPicker = (sessionExerciseId: string) => {
     Keyboard.dismiss();
     closeAllSecondarySheets();
+    setRestPickerMounted(true);
     setRestPickerExerciseId(sessionExerciseId);
   };
 
@@ -957,6 +1001,7 @@ export default function ActiveSessionScreen() {
   ) => {
     Keyboard.dismiss();
     closeAllSecondarySheets();
+    setSetTypeSheetMounted(true);
     setSetTypeSheetTarget({ sessionExerciseId, setId });
   };
 
@@ -969,6 +1014,7 @@ export default function ActiveSessionScreen() {
     Keyboard.dismiss();
     closeAllSecondarySheets();
     noteTypeSelectCallbackRef.current = onSelectScope;
+    setNoteTypeSheetMounted(true);
     setNoteTypeSheetTarget({ sessionExerciseId, noteId, currentScope });
   };
 
@@ -989,6 +1035,7 @@ export default function ActiveSessionScreen() {
       return;
     }
 
+    setUndoBannerMounted(true);
     setUndoDeleteSnapshot(deleted);
   };
 
@@ -1017,6 +1064,7 @@ export default function ActiveSessionScreen() {
       return;
     }
     closeAllSecondarySheets();
+    setSupersetPickerMounted(true);
     setSupersetSourceExerciseId(sourceExerciseId);
   };
 
@@ -1027,6 +1075,7 @@ export default function ActiveSessionScreen() {
     const nextToken = focusTokenCounterRef.current;
     const nextState = applyFocusTransition(input, nextToken);
     activeFocusedInputRef.current = nextState;
+    setKeyboardAccessoryMounted(true);
     setFocusedInput(nextState);
     return nextToken;
   };
@@ -1122,6 +1171,7 @@ export default function ActiveSessionScreen() {
     }
 
     closeAllSecondarySheets();
+    setFinishConfirmMounted(true);
     setFinishConfirmState({ completedCount, incompleteCount });
   };
 
@@ -1131,6 +1181,7 @@ export default function ActiveSessionScreen() {
     }
     const removeIncompleteSets = finishConfirmState.incompleteCount > 0;
     setFinishConfirmState(null);
+    setSummaryModalMounted(true);
     finishActiveSession({ removeIncompleteSets });
   };
 
@@ -1218,7 +1269,6 @@ export default function ActiveSessionScreen() {
     }
   };
 
-  const elapsedMs = session ? Math.max(0, nowMs - session.startedAtMs) : 0;
   const dockBottomInset = Math.max(insets.bottom, spacing.md);
   const scrollBottomPadding = dockBottomInset + 168;
 
@@ -1300,7 +1350,7 @@ export default function ActiveSessionScreen() {
 
   return (
     <ScreenBackground
-      ambientState={clock.timerStatus === 'running' ? 'resting' : 'idle'}
+      ambientState={isRestTimerRunning ? 'resting' : 'idle'}
       glowPlacement="hero"
     >
       {session ? (
@@ -1381,13 +1431,10 @@ export default function ActiveSessionScreen() {
 
               <View style={styles.headerCenter}>
                 <View style={styles.headerMetricsRow}>
-                  <MonoText
-                    variant="h2"
+                  <SessionElapsedText
+                    startedAtMs={session.startedAtMs}
                     color={theme.text.primary}
-                    style={styles.durationDigits}
-                  >
-                    {formatElapsedMs(elapsedMs)}
-                  </MonoText>
+                  />
                   <View
                     style={[
                       styles.headerDot,
@@ -1677,22 +1724,14 @@ export default function ActiveSessionScreen() {
                 </View>
               </SurfaceCard>
             ) : (
-              displayedExercises.map((item, idx) => {
+              displayedExercises.map((item) => {
                 const badge = supersetBadges[item.id];
                 const isLinkedMember = badge !== undefined;
-                const itemWeightUnit = resolveExerciseWeightUnit(
-                  item.weightUnitOverride,
-                  globalWeightUnit,
-                );
-                const progressionHint = activeMesocycleWeekState
-                  ? computeExerciseProgressionHint({
-                      weekState: activeMesocycleWeekState,
-                      unit: itemWeightUnit,
-                      targetRepRange: item.targetRepRange ?? null,
-                      previousSets: item.previousSets,
-                      trackingMode: item.exercise.trackingMode,
-                    })
-                  : null;
+                const cardToolbarSync =
+                  toolbarSync &&
+                  item.sets.some((s) => s.id === toolbarSync.setId)
+                    ? toolbarSync
+                    : null;
 
                 return (
                   <Animated.View
@@ -1726,11 +1765,11 @@ export default function ActiveSessionScreen() {
                         canReorder={totalExercises >= 2}
                         canLinkSuperset={totalExercises >= 2}
                         supersetBadge={badge}
-                        progressionHint={progressionHint}
+                        mesocycleWeekState={activeMesocycleWeekState}
                         globalWeightUnit={globalWeightUnit}
                         globalDistanceUnit={globalDistanceUnit}
                         userBodyWeightKg={userBodyWeightKg}
-                        toolbarSync={toolbarSync}
+                        toolbarSync={cardToolbarSync}
                         onFocusInput={handleFocusInput}
                         onBlurInput={handleBlurInput}
                         onFocusNoteInput={clearFocusedInputNow}
@@ -1739,40 +1778,19 @@ export default function ActiveSessionScreen() {
                         onOpenPlateCalculator={handleOpenPlateCalculator}
                         onOpenWarmupGenerator={handleOpenWarmupGenerator}
                         onOpenRestPicker={handleOpenRestPicker}
-                        onOpenSetTypeSheet={(setItem) =>
-                          handleOpenSetTypeSheet(item.id, setItem.id)
-                        }
-                        onOpenNoteTypeSheet={(
-                          noteId,
-                          currentScope,
-                          onSelectScope,
-                        ) =>
-                          handleOpenNoteTypeSheet(
-                            item.id,
-                            noteId,
-                            currentScope,
-                            onSelectScope,
-                          )
-                        }
+                        onOpenSetTypeSheet={handleOpenSetTypeSheet}
+                        onOpenNoteTypeSheet={handleOpenNoteTypeSheet}
                         onRequestLinkSuperset={handleRequestLinkSuperset}
                         onUnlinkSuperset={unlinkSuperset}
-                        onUpdateScopedNotes={(notes) =>
-                          updateExerciseScopedNotes(item.id, notes)
-                        }
-                        onToggleSkipped={() => toggleExerciseSkipped(item.id)}
+                        onUpdateScopedNotes={updateExerciseScopedNotes}
+                        onToggleSkipped={toggleExerciseSkipped}
                         onEnterReorderMode={handleEnterReorderMode}
-                        onReplaceExercise={() => handleReplaceExercise(item.id)}
-                        onRemoveExercise={() => removeExercise(item.id)}
-                        onAddSet={() => addSet(item.id)}
-                        onDeleteSet={(setId, options) =>
-                          handleDeleteSet(item.id, setId, options)
-                        }
-                        onUpdateSetFields={(setId, patch) =>
-                          updateSetFields(item.id, setId, patch)
-                        }
-                        onToggleSetCompleted={(setId) =>
-                          toggleSetCompleted(item.id, setId)
-                        }
+                        onReplaceExercise={handleReplaceExercise}
+                        onRemoveExercise={removeExercise}
+                        onAddSet={addSet}
+                        onDeleteSet={handleDeleteSet}
+                        onUpdateSetFields={updateSetFields}
+                        onToggleSetCompleted={toggleSetCompleted}
                       />
                     </View>
                   </Animated.View>
@@ -1863,14 +1881,16 @@ export default function ActiveSessionScreen() {
             ) : null}
           </View>
 
-          {/* Discrete 3s Bottom Undo Toast for Swipe-to-Delete (animated downward exit) */}
-          <UndoDeleteSetBanner
-            snapshot={undoDeleteSnapshot}
-            hidden={isReorderMode}
-            bottomOffset={dockBottomInset + 132}
-            onUndo={handleUndoDeleteSet}
-            onDismissed={handleUndoBannerDismissed}
-          />
+          {/* Discrete 3s Bottom Undo Toast for Swipe-to-Delete (lazy-mounted on first delete) */}
+          {undoBannerMounted ? (
+            <UndoDeleteSetBanner
+              snapshot={undoDeleteSnapshot}
+              hidden={isReorderMode}
+              bottomOffset={dockBottomInset + 132}
+              onUndo={handleUndoDeleteSet}
+              onDismissed={handleUndoBannerDismissed}
+            />
+          ) : null}
 
           {/* Anchored UTC Liquid Glass Timer / Stopwatch Dock */}
           {!isReorderMode && !keyboardVisible ? (
@@ -1884,37 +1904,44 @@ export default function ActiveSessionScreen() {
         </View>
       ) : null}
 
-      {/* Floating Liquid Glass Keyboard Capsule (direct child of full-screen root, 8pt gap above keyboard) */}
-      <SessionKeyboardAccessory
-        focusedInput={isReorderMode || hasOpenPortalSheet ? null : focusedInput}
-        keyboardVisible={
-          !isReorderMode && !hasOpenPortalSheet && keyboardVisible
-        }
-        keyboardHeight={keyboardHeight}
-        onSyncDraft={handleSyncDraft}
-        onOpenPlateCalculator={handleOpenPlateCalculator}
-        onOpenRirPicker={handleOpenRirPicker}
-      />
-
-      {/* Per-Exercise Rest Picker (Centered Quick Modal) */}
-      <PickerDrawer
-        visible={restPickerExercise !== undefined}
-        variant="center"
-        mode="wheel"
-        title="Recupero"
-        subtitle={restPickerExercise?.exercise.name}
-        options={buildRestPickerOptions(restPickerExercise?.restSec ?? 90)}
-        selectedValue={restPickerExercise?.restSec ?? 90}
-        mono
-        onValueChange={(nextSec) => {
-          if (restPickerExercise) {
-            updateExerciseRestSec(restPickerExercise.id, nextSec);
+      {/* Floating Liquid Glass Keyboard Capsule (lazy-mounted on first input focus) */}
+      {keyboardAccessoryMounted ? (
+        <SessionKeyboardAccessory
+          focusedInput={
+            isReorderMode || hasOpenPortalSheet ? null : focusedInput
           }
-        }}
-        onClose={() => setRestPickerExerciseId(null)}
-      />
+          keyboardVisible={
+            !isReorderMode && !hasOpenPortalSheet && keyboardVisible
+          }
+          keyboardHeight={keyboardHeight}
+          onSyncDraft={handleSyncDraft}
+          onOpenPlateCalculator={handleOpenPlateCalculator}
+          onOpenRirPicker={handleOpenRirPicker}
+        />
+      ) : null}
 
-      {/* In-Tree Superset Partner Picker Overlay (Zero UIKit Modal/Alert Conflict) */}
+      {/* Per-Exercise Rest Picker (lazy-mounted on first open) */}
+      {restPickerMounted ? (
+        <PickerDrawer
+          visible={restPickerExercise !== undefined}
+          variant="center"
+          mode="wheel"
+          title="Recupero"
+          subtitle={restPickerExercise?.exercise.name}
+          options={buildRestPickerOptions(restPickerExercise?.restSec ?? 90)}
+          selectedValue={restPickerExercise?.restSec ?? 90}
+          mono
+          onValueChange={(nextSec) => {
+            if (restPickerExercise) {
+              updateExerciseRestSec(restPickerExercise.id, nextSec);
+            }
+          }}
+          onClose={() => setRestPickerExerciseId(null)}
+        />
+      ) : null}
+
+      {/* In-Tree Superset Partner Picker Overlay (lazy-mounted on first open) */}
+      {supersetPickerMounted ? (
       <RootSheetPortal
         visible={supersetSourceExercise !== undefined}
         variant="sheet"
@@ -2048,55 +2075,61 @@ export default function ActiveSessionScreen() {
           </View>
         ) : null}
       </RootSheetPortal>
+      ) : null}
 
-      {/* In-Tree Set Type Sheet with Inline "?" Help */}
-      <SetTypeSheet
-        visible={
-          setTypeSheetExercise !== undefined && setTypeSheetSet !== undefined
-        }
-        exerciseName={setTypeSheetExercise?.exercise.name ?? ''}
-        currentSetType={setTypeSheetSet?.setType ?? 'N'}
-        canAddDropSet={setTypeSheetCanAddDrop}
-        canAddMyoRep={setTypeSheetIsResistance}
-        onSelectSetType={(nextType) => {
-          if (setTypeSheetExercise && setTypeSheetSet) {
-            updateSetFields(setTypeSheetExercise.id, setTypeSheetSet.id, {
-              setType: nextType,
-            });
+      {/* In-Tree Set Type Sheet with Inline "?" Help (lazy-mounted on first open) */}
+      {setTypeSheetMounted ? (
+        <SetTypeSheet
+          visible={
+            setTypeSheetExercise !== undefined && setTypeSheetSet !== undefined
           }
-          setSetTypeSheetTarget(null);
-        }}
-        onAddDropSet={() => {
-          if (setTypeSheetExercise && setTypeSheetSet) {
-            addDropSetChild(setTypeSheetExercise.id, setTypeSheetSet.id);
-          }
-          setSetTypeSheetTarget(null);
-        }}
-        onAddMyoRep={() => {
-          if (setTypeSheetExercise && setTypeSheetSet) {
-            addMyoRepSet(setTypeSheetExercise.id, setTypeSheetSet.id);
-          }
-          setSetTypeSheetTarget(null);
-        }}
-        onClose={() => setSetTypeSheetTarget(null)}
-      />
+          exerciseName={setTypeSheetExercise?.exercise.name ?? ''}
+          currentSetType={setTypeSheetSet?.setType ?? 'N'}
+          canAddDropSet={setTypeSheetCanAddDrop}
+          canAddMyoRep={setTypeSheetIsResistance}
+          onSelectSetType={(nextType) => {
+            if (setTypeSheetExercise && setTypeSheetSet) {
+              updateSetFields(setTypeSheetExercise.id, setTypeSheetSet.id, {
+                setType: nextType,
+              });
+            }
+            setSetTypeSheetTarget(null);
+          }}
+          onAddDropSet={() => {
+            if (setTypeSheetExercise && setTypeSheetSet) {
+              addDropSetChild(setTypeSheetExercise.id, setTypeSheetSet.id);
+            }
+            setSetTypeSheetTarget(null);
+          }}
+          onAddMyoRep={() => {
+            if (setTypeSheetExercise && setTypeSheetSet) {
+              addMyoRepSet(setTypeSheetExercise.id, setTypeSheetSet.id);
+            }
+            setSetTypeSheetTarget(null);
+          }}
+          onClose={() => setSetTypeSheetTarget(null)}
+        />
+      ) : null}
 
-      {/* In-Tree Opaque Note Type Selector Sheet */}
-      <NoteTypeSheet
-        visible={
-          noteTypeSheetExercise !== undefined && noteTypeSheetTarget !== null
-        }
-        exerciseName={noteTypeSheetExercise?.exercise.name ?? ''}
-        currentScope={noteTypeSheetTarget?.currentScope ?? 'session'}
-        canUseTemplateScope={noteTypeSheetCanUseTemplate}
-        onSelectScope={handleSelectNoteScope}
-        onClose={() => {
-          noteTypeSelectCallbackRef.current = null;
-          setNoteTypeSheetTarget(null);
-        }}
-      />
+      {/* In-Tree Opaque Note Type Selector Sheet (lazy-mounted on first open) */}
+      {noteTypeSheetMounted ? (
+        <NoteTypeSheet
+          visible={
+            noteTypeSheetExercise !== undefined && noteTypeSheetTarget !== null
+          }
+          exerciseName={noteTypeSheetExercise?.exercise.name ?? ''}
+          currentScope={noteTypeSheetTarget?.currentScope ?? 'session'}
+          canUseTemplateScope={noteTypeSheetCanUseTemplate}
+          onSelectScope={handleSelectNoteScope}
+          onClose={() => {
+            noteTypeSelectCallbackRef.current = null;
+            setNoteTypeSheetTarget(null);
+          }}
+        />
+      ) : null}
 
-      {/* Centered Finish Confirmation Dialog (Zero Alert->Modal conflict) */}
+      {/* Centered Finish Confirmation Dialog (lazy-mounted on first open) */}
+      {finishConfirmMounted ? (
       <RootSheetPortal
         visible={finishConfirmState !== null}
         variant="center"
@@ -2309,16 +2342,19 @@ export default function ActiveSessionScreen() {
           </View>
         ) : null}
       </RootSheetPortal>
+      ) : null}
 
-      <SessionSummaryModal
-        summary={lastFinishedSummary}
-        weightUnit={globalWeightUnit}
-        routineDiff={lastFinishedRoutineDiff}
-        routineName={lastFinishedRoutineName}
-        onUpdateRoutine={handleUpdateRoutineFromSession}
-        onSaveAsRoutine={handleSaveSessionAsRoutine}
-        onClose={handleCloseSummary}
-      />
+      {summaryModalMounted || lastFinishedSummary !== null ? (
+        <SessionSummaryModal
+          summary={lastFinishedSummary}
+          weightUnit={globalWeightUnit}
+          routineDiff={lastFinishedRoutineDiff}
+          routineName={lastFinishedRoutineName}
+          onUpdateRoutine={handleUpdateRoutineFromSession}
+          onSaveAsRoutine={handleSaveSessionAsRoutine}
+          onClose={handleCloseSummary}
+        />
+      ) : null}
     </ScreenBackground>
   );
 }

@@ -59,6 +59,9 @@ export interface SlidingSegmentedControlProps<T extends string | number> {
 const DRAG_ACTIVATION_THRESHOLD_PX = 6;
 const TAP_TIMING_MS = 180;
 const RELEASE_SNAP_TIMING_MS = 150;
+const DRAG_SCALE_TIMING_MS = 140;
+const DRAG_PILL_SCALE_X = 1.05;
+const DRAG_PILL_SCALE_Y = 1.06;
 const SMOOTH_OUT_EASING = Easing.out(Easing.cubic);
 
 function triggerSelectionHaptic(enabled: boolean): void {
@@ -109,6 +112,7 @@ export function SlidingSegmentedControl<T extends string | number>({
   // Shared values accessed via .get()/.set() in JS callbacks and effects to stay
   // 100% compliant with React Compiler (zero ref reads during render, zero direct mutations).
   const translateX = useSharedValue(0);
+  const dragScaleProgress = useSharedValue(0);
   const hasMeasuredSv = useSharedValue(false);
   const prevTrackWidthSv = useSharedValue(0);
   const prevCountSv = useSharedValue(options.length);
@@ -141,6 +145,14 @@ export function SlidingSegmentedControl<T extends string | number>({
     const finishDrag = () => {
       if (!isDraggingSv.get()) {
         pressedIndexSv.set(-1);
+        dragScaleProgress.set(
+          reduceMotion
+            ? 0
+            : withTiming(0, {
+                duration: DRAG_SCALE_TIMING_MS,
+                easing: SMOOTH_OUT_EASING,
+              }),
+        );
         return;
       }
 
@@ -157,10 +169,17 @@ export function SlidingSegmentedControl<T extends string | number>({
 
       if (reduceMotion) {
         translateX.set(snapX);
+        dragScaleProgress.set(0);
       } else {
         translateX.set(
           withTiming(snapX, {
             duration: RELEASE_SNAP_TIMING_MS,
+            easing: SMOOTH_OUT_EASING,
+          }),
+        );
+        dragScaleProgress.set(
+          withTiming(0, {
+            duration: DRAG_SCALE_TIMING_MS,
             easing: SMOOTH_OUT_EASING,
           }),
         );
@@ -204,6 +223,14 @@ export function SlidingSegmentedControl<T extends string | number>({
         previewIndexSv.set(initialPreview);
 
         translateX.set(clampedX);
+        if (!reduceMotion) {
+          dragScaleProgress.set(
+            withTiming(1, {
+              duration: DRAG_SCALE_TIMING_MS,
+              easing: SMOOTH_OUT_EASING,
+            }),
+          );
+        }
         setDragPreviewIndex(initialPreview);
 
         if (initialPreview !== selectedIndex) {
@@ -249,6 +276,7 @@ export function SlidingSegmentedControl<T extends string | number>({
     reduceMotion,
     onChange,
     translateX,
+    dragScaleProgress,
     isDraggingSv,
     startOffsetXSv,
     currentXSv,
@@ -336,9 +364,28 @@ export function SlidingSegmentedControl<T extends string | number>({
     onChange(option.value);
   };
 
-  const animatedThumbStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: translateX.value }],
-  }));
+  const animatePillScale = (expanded: boolean) => {
+    const target = expanded && !reduceMotion ? 1 : 0;
+    if (reduceMotion) {
+      dragScaleProgress.set(0);
+      return;
+    }
+    dragScaleProgress.set(
+      withTiming(target, {
+        duration: DRAG_SCALE_TIMING_MS,
+        easing: SMOOTH_OUT_EASING,
+      }),
+    );
+  };
+
+  const animatedThumbStyle = useAnimatedStyle(() => {
+    const progress = dragScaleProgress.value;
+    const scaleX = 1 + (DRAG_PILL_SCALE_X - 1) * progress;
+    const scaleY = 1 + (DRAG_PILL_SCALE_Y - 1) * progress;
+    return {
+      transform: [{ translateX: translateX.value }, { scaleX }, { scaleY }],
+    };
+  });
 
   const highlightedIndex = dragPreviewIndex ?? selectedIndex;
   const trackBg =
@@ -370,7 +417,7 @@ export function SlidingSegmentedControl<T extends string | number>({
         style={[styles.innerTrack, { padding: trackPadding }]}
         {...panResponder.panHandlers}
       >
-        {/* Solid Cobalt Blue Sliding Pill (linear translateX only, scale always 1.0) */}
+        {/* Solid Cobalt Blue Sliding Pill (opaque, subtle scale expansion on press/drag) */}
         {isMeasured ? (
           <Animated.View
             pointerEvents="none"
@@ -402,6 +449,14 @@ export function SlidingSegmentedControl<T extends string | number>({
               disabled={disabled}
               onPressIn={() => {
                 pressedIndexSv.set(index);
+                if (!disabled && options.length > 1 && index === selectedIndex) {
+                  animatePillScale(true);
+                }
+              }}
+              onPressOut={() => {
+                if (!isDraggingSv.get()) {
+                  animatePillScale(false);
+                }
               }}
               onPress={() => handleTapOption(index)}
               hitSlop={
@@ -486,12 +541,13 @@ const styles = StyleSheet.create({
   outerTrack: {
     borderRadius: 9999,
     borderCurve: 'continuous',
-    overflow: 'hidden',
+    overflow: 'visible',
   },
   innerTrack: {
     position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
+    overflow: 'visible',
   },
   thumb: {
     position: 'absolute',

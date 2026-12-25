@@ -325,6 +325,7 @@ export function ExercisePrPickerSheet({
                     alwaysBounceVertical={false}
                     overScrollMode="never"
                     keyboardShouldPersistTaps="handled"
+                    keyboardDismissMode="on-drag"
                     showsVerticalScrollIndicator={false}
                     style={styles.pickerList}
                     contentContainerStyle={styles.pickerListContent}

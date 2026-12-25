@@ -17,6 +17,7 @@ import {
 import {
   AccessibilityInfo,
   BackHandler,
+  type GestureResponderEvent,
   Keyboard,
   type LayoutChangeEvent,
   Platform,
@@ -26,6 +27,7 @@ import {
   Text,
   useWindowDimensions,
   View,
+  type ViewProps,
   type ViewStyle,
 } from 'react-native';
 import {
@@ -61,6 +63,8 @@ import {
   type RootSheetPortalStore,
 } from '@/domain/rootSheetPortalStore';
 import {
+  isTapWithinMoveSlop,
+  resolveRootSheetBackdropAction,
   resolveRootSheetSurfaceSpec,
   ROOT_SHEET_ANIMATION_BY_VARIANT,
   ROOT_SHEET_DEFAULTS,
@@ -127,6 +131,49 @@ export function useReduceMotion(): boolean {
     subscribeReduceMotion,
     getReduceMotionSnapshot,
     getReduceMotionSnapshot,
+  );
+}
+
+// Module-level cached reduceTransparency store so glass docks & pills never trigger
+// an async AccessibilityInfo bridge call + extra setState re-render on mount.
+let cachedReduceTransparency = false;
+let reduceTransparencySubscribed = false;
+const reduceTransparencyListeners = new Set<() => void>();
+
+function subscribeReduceTransparency(listener: () => void): () => void {
+  reduceTransparencyListeners.add(listener);
+  if (!reduceTransparencySubscribed) {
+    reduceTransparencySubscribed = true;
+    AccessibilityInfo.isReduceTransparencyEnabled()
+      .then((enabled) => {
+        if (cachedReduceTransparency !== enabled) {
+          cachedReduceTransparency = enabled;
+          reduceTransparencyListeners.forEach((fn) => fn());
+        }
+      })
+      .catch(() => {});
+
+    AccessibilityInfo.addEventListener('reduceTransparencyChanged', (enabled) => {
+      if (cachedReduceTransparency !== enabled) {
+        cachedReduceTransparency = enabled;
+        reduceTransparencyListeners.forEach((fn) => fn());
+      }
+    });
+  }
+  return () => {
+    reduceTransparencyListeners.delete(listener);
+  };
+}
+
+function getReduceTransparencySnapshot(): boolean {
+  return cachedReduceTransparency;
+}
+
+export function useReduceTransparency(): boolean {
+  return useSyncExternalStore(
+    subscribeReduceTransparency,
+    getReduceTransparencySnapshot,
+    getReduceTransparencySnapshot,
   );
 }
 
@@ -431,8 +478,19 @@ export function RootSheetPortalProvider({
   );
 }
 
+type SurfaceKeyboardDismissResponderProps = Pick<
+  ViewProps,
+  | 'onStartShouldSetResponder'
+  | 'onMoveShouldSetResponder'
+  | 'onResponderTerminationRequest'
+  | 'onResponderGrant'
+  | 'onResponderRelease'
+  | 'onResponderTerminate'
+>;
+
 interface KeyboardAwareSheetBodyProps {
   readonly visible: boolean;
+  readonly isKeyboardVisible: boolean;
   readonly maxHeight: ViewStyle['maxHeight'];
   readonly windowHeight: number;
   readonly insetsTop: number;
@@ -442,6 +500,7 @@ interface KeyboardAwareSheetBodyProps {
   readonly dragY: SharedValue<number>;
   readonly surfaceSpec: ReturnType<typeof resolveRootSheetSurfaceSpec>;
   readonly surfaceStyle?: StyleProp<ViewStyle>;
+  readonly surfaceResponderProps: SurfaceKeyboardDismissResponderProps;
   readonly onSurfaceLayout: (event: LayoutChangeEvent) => void;
   readonly children: ReactNode;
 }
@@ -459,6 +518,7 @@ interface KeyboardAwareSheetBodyProps {
  */
 function KeyboardAwareSheetBody({
   visible,
+  isKeyboardVisible,
   maxHeight,
   windowHeight,
   insetsTop,
@@ -468,11 +528,12 @@ function KeyboardAwareSheetBody({
   dragY,
   surfaceSpec,
   surfaceStyle,
+  surfaceResponderProps,
   onSurfaceLayout,
   children,
 }: KeyboardAwareSheetBodyProps) {
   const animatedKeyboard = useAnimatedKeyboard();
-  const isKeyboardOpen = useKeyboardVisible();
+  const isKeyboardOpen = isKeyboardVisible;
   const isIOS = Platform.OS === 'ios';
 
   const androidKbOpenSv = useSharedValue(isKeyboardOpen ? 1 : 0);
@@ -563,6 +624,7 @@ function KeyboardAwareSheetBody({
 
         <Animated.View
           onLayout={onSurfaceLayout}
+          {...surfaceResponderProps}
           style={[
             styles.sheetSurfaceBase,
             styles.sheetSurfaceFlexShrink,
@@ -582,6 +644,7 @@ function KeyboardAwareSheetBody({
 
 interface KeyboardAwareCenterFrameProps {
   readonly visible: boolean;
+  readonly isKeyboardVisible: boolean;
   readonly zIndex: number;
   readonly maxWidth: number;
   readonly maxHeight: ViewStyle['maxHeight'];
@@ -590,12 +653,13 @@ interface KeyboardAwareCenterFrameProps {
   readonly insetsBottom: number;
   readonly reduceMotionSv: SharedValue<number>;
   readonly backdropColor: string;
-  readonly backdropDismissible: boolean;
+  readonly backdropPressDisabled: boolean;
   readonly backdropAccessibilityLabel: string;
   readonly backdropAnimatedStyle: ReturnType<typeof useAnimatedStyle>;
   readonly centerAnimatedStyle: ReturnType<typeof useAnimatedStyle>;
   readonly surfaceSpec: ReturnType<typeof resolveRootSheetSurfaceSpec>;
   readonly surfaceStyle?: StyleProp<ViewStyle>;
+  readonly surfaceResponderProps: SurfaceKeyboardDismissResponderProps;
   readonly onBackdropPress: () => void;
   readonly children: ReactNode;
 }
@@ -608,6 +672,7 @@ interface KeyboardAwareCenterFrameProps {
  */
 function KeyboardAwareCenterFrame({
   visible,
+  isKeyboardVisible,
   zIndex,
   maxWidth,
   maxHeight,
@@ -616,17 +681,18 @@ function KeyboardAwareCenterFrame({
   insetsBottom,
   reduceMotionSv,
   backdropColor,
-  backdropDismissible,
+  backdropPressDisabled,
   backdropAccessibilityLabel,
   backdropAnimatedStyle,
   centerAnimatedStyle,
   surfaceSpec,
   surfaceStyle,
+  surfaceResponderProps,
   onBackdropPress,
   children,
 }: KeyboardAwareCenterFrameProps) {
   const animatedKeyboard = useAnimatedKeyboard();
-  const isKeyboardOpen = useKeyboardVisible();
+  const isKeyboardOpen = isKeyboardVisible;
   const isIOS = Platform.OS === 'ios';
 
   const androidKbOpenSv = useSharedValue(isKeyboardOpen ? 1 : 0);
@@ -722,7 +788,7 @@ function KeyboardAwareCenterFrame({
       >
         <Pressable
           style={StyleSheet.absoluteFill}
-          disabled={!backdropDismissible || !visible}
+          disabled={backdropPressDisabled}
           onPress={onBackdropPress}
           accessibilityRole="button"
           accessibilityLabel={backdropAccessibilityLabel}
@@ -746,6 +812,7 @@ function KeyboardAwareCenterFrame({
         </Animated.View>
 
         <View
+          {...surfaceResponderProps}
           style={[
             styles.centerSurfaceBase,
             styles.sheetSurfaceFlexShrink,
@@ -795,6 +862,7 @@ function RootSheetOverlayFrame({
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
   const reduceMotion = useReduceMotion();
+  const isKeyboardVisible = useKeyboardVisible();
 
   const progress = useSharedValue(0);
   const dragY = useSharedValue(0);
@@ -812,6 +880,8 @@ function RootSheetOverlayFrame({
     createRootSheetCloseRunTracker(),
   );
   const visibleRef = useRef(visible);
+  const isKeyboardVisibleRef = useRef(isKeyboardVisible);
+  const surfaceTapStartRef = useRef<{ x: number; y: number } | null>(null);
   const onExitCompleteRef = useRef(onExitComplete);
   const onBackdropPressRef = useRef(onBackdropPress);
   const fallbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -825,7 +895,8 @@ function RootSheetOverlayFrame({
 
   useLayoutEffect(() => {
     visibleRef.current = visible;
-  }, [visible]);
+    isKeyboardVisibleRef.current = isKeyboardVisible;
+  }, [visible, isKeyboardVisible]);
 
   useEffect(() => {
     onExitCompleteRef.current = onExitComplete;
@@ -918,18 +989,67 @@ function RootSheetOverlayFrame({
     };
   }, [clearFallbackTimer, closeTracker, progress, dragY]);
 
+  const handleBackdropTap = useCallback(() => {
+    const action = resolveRootSheetBackdropAction({
+      isKeyboardVisible: isKeyboardVisibleRef.current,
+      backdropDismissible,
+    });
+    if (action === 'dismiss_keyboard') {
+      Keyboard.dismiss();
+      return;
+    }
+    if (action === 'close_sheet') {
+      onBackdropPressRef.current();
+    }
+  }, [backdropDismissible]);
+
+  // Bubble-phase responder on the sheet/dialog surface:
+  // - Never intercepts Pressable, Switch, TextInput, ScrollView scroll, or header swipe-down.
+  // - Only activates while keyboard is visible so tapping any empty/non-interactive region
+  //   (header, labels, whitespace around inputs) dismisses the keyboard without closing the window.
+  const surfaceResponderProps: SurfaceKeyboardDismissResponderProps = {
+    onStartShouldSetResponder: () => isKeyboardVisibleRef.current,
+    onMoveShouldSetResponder: () => false,
+    onResponderTerminationRequest: () => true,
+    onResponderGrant: (event: GestureResponderEvent) => {
+      surfaceTapStartRef.current = {
+        x: event.nativeEvent.pageX,
+        y: event.nativeEvent.pageY,
+      };
+    },
+    onResponderRelease: (event: GestureResponderEvent) => {
+      const start = surfaceTapStartRef.current;
+      surfaceTapStartRef.current = null;
+      if (
+        isKeyboardVisibleRef.current &&
+        start &&
+        isTapWithinMoveSlop(
+          start.x,
+          start.y,
+          event.nativeEvent.pageX,
+          event.nativeEvent.pageY,
+        )
+      ) {
+        Keyboard.dismiss();
+      }
+    },
+    onResponderTerminate: () => {
+      surfaceTapStartRef.current = null;
+    },
+  };
+
   useEffect(() => {
-    if (!visible || !backdropDismissible) {
+    if (!visible || (!backdropDismissible && !isKeyboardVisible)) {
       return;
     }
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      onBackdropPressRef.current();
+      handleBackdropTap();
       return true;
     });
     return () => {
       sub.remove();
     };
-  }, [visible, backdropDismissible]);
+  }, [visible, backdropDismissible, isKeyboardVisible, handleBackdropTap]);
 
   const handleSurfaceLayout = (event: LayoutChangeEvent) => {
     const h = Math.ceil(event.nativeEvent.layout.height);
@@ -1016,12 +1136,18 @@ function RootSheetOverlayFrame({
       : theme.overlay.scrim;
 
   const surfaceSpec = resolveRootSheetSurfaceSpec(variant, theme);
+  const backdropPressDisabled =
+    !visible || (!backdropDismissible && !isKeyboardVisible);
+  const resolvedBackdropLabel = isKeyboardVisible
+    ? 'Chiudi tastiera'
+    : backdropAccessibilityLabel;
 
   if (variant === 'center') {
     if (avoidKeyboard) {
       return (
         <KeyboardAwareCenterFrame
           visible={visible}
+          isKeyboardVisible={isKeyboardVisible}
           zIndex={zIndex}
           maxWidth={maxWidth}
           maxHeight={maxHeight}
@@ -1030,13 +1156,14 @@ function RootSheetOverlayFrame({
           insetsBottom={insets.bottom}
           reduceMotionSv={reduceMotionSv}
           backdropColor={backdropColor}
-          backdropDismissible={backdropDismissible}
-          backdropAccessibilityLabel={backdropAccessibilityLabel}
+          backdropPressDisabled={backdropPressDisabled}
+          backdropAccessibilityLabel={resolvedBackdropLabel}
           backdropAnimatedStyle={backdropAnimatedStyle}
           centerAnimatedStyle={centerAnimatedStyle}
           surfaceSpec={surfaceSpec}
           surfaceStyle={surfaceStyle}
-          onBackdropPress={onBackdropPress}
+          surfaceResponderProps={surfaceResponderProps}
+          onBackdropPress={handleBackdropTap}
         >
           {children}
         </KeyboardAwareCenterFrame>
@@ -1066,10 +1193,10 @@ function RootSheetOverlayFrame({
         >
           <Pressable
             style={StyleSheet.absoluteFill}
-            disabled={!backdropDismissible || !visible}
-            onPress={onBackdropPress}
+            disabled={backdropPressDisabled}
+            onPress={handleBackdropTap}
             accessibilityRole="button"
-            accessibilityLabel={backdropAccessibilityLabel}
+            accessibilityLabel={resolvedBackdropLabel}
           />
         </Animated.View>
 
@@ -1082,6 +1209,7 @@ function RootSheetOverlayFrame({
           pointerEvents={visible ? 'box-none' : 'none'}
         >
           <View
+            {...surfaceResponderProps}
             style={[
               styles.centerSurfaceBase,
               surfaceSpec,
@@ -1111,16 +1239,17 @@ function RootSheetOverlayFrame({
       >
         <Pressable
           style={StyleSheet.absoluteFill}
-          disabled={!backdropDismissible || !visible}
-          onPress={onBackdropPress}
+          disabled={backdropPressDisabled}
+          onPress={handleBackdropTap}
           accessibilityRole="button"
-          accessibilityLabel={backdropAccessibilityLabel}
+          accessibilityLabel={resolvedBackdropLabel}
         />
       </Animated.View>
 
       {avoidKeyboard ? (
         <KeyboardAwareSheetBody
           visible={visible}
+          isKeyboardVisible={isKeyboardVisible}
           maxHeight={maxHeight}
           windowHeight={windowHeight}
           insetsTop={insets.top}
@@ -1130,6 +1259,7 @@ function RootSheetOverlayFrame({
           dragY={dragY}
           surfaceSpec={surfaceSpec}
           surfaceStyle={surfaceStyle}
+          surfaceResponderProps={surfaceResponderProps}
           onSurfaceLayout={handleSurfaceLayout}
         >
           {children}
@@ -1145,6 +1275,7 @@ function RootSheetOverlayFrame({
         >
           <View
             onLayout={handleSurfaceLayout}
+            {...surfaceResponderProps}
             style={[
               styles.sheetSurfaceBase,
               surfaceSpec,

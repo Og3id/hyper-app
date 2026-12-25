@@ -6,7 +6,6 @@ import {
 import * as Haptics from 'expo-haptics';
 import { useEffect, useState } from 'react';
 import {
-  AccessibilityInfo,
   Platform,
   Pressable,
   StyleSheet,
@@ -19,6 +18,7 @@ import {
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { LiquidGlassButton } from '@/components/ui/LiquidGlassButton';
 import { MonoText } from '@/components/ui/MonoText';
+import { useReduceTransparency } from '@/components/ui/RootSheetPortal';
 import { StopwatchTimeDisplay } from '@/components/ui/StopwatchTimeDisplay';
 import { getTimerSnapshot, type ClockMode } from '@/domain/clock';
 import { useActiveSessionStore } from '@/store/activeSessionStore';
@@ -75,31 +75,7 @@ export function LiquidGlassTimerDock({
   );
 
   const [nowMs, setNowMs] = useState(() => Date.now());
-  const [reduceTransparency, setReduceTransparency] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-
-    AccessibilityInfo.isReduceTransparencyEnabled()
-      .then((enabled) => {
-        if (active) {
-          setReduceTransparency(enabled);
-        }
-      })
-      .catch(() => {});
-
-    const subscription = AccessibilityInfo.addEventListener(
-      'reduceTransparencyChanged',
-      (enabled) => {
-        setReduceTransparency(enabled);
-      },
-    );
-
-    return () => {
-      active = false;
-      subscription.remove();
-    };
-  }, []);
+  const reduceTransparency = useReduceTransparency();
 
   const isTimerRunning = clock.timerStatus === 'running';
 

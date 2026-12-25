@@ -42,9 +42,16 @@ import {
 } from '@/theme/tokens';
 
 const VOLUME_PERIOD_OPTIONS: readonly SlidingSegmentedOption<MuscleVolumePeriod>[] = [
-  { value: 'week', label: 'Questa sett.', accessibilityLabel: 'Periodo volume Questa sett.' },
-  { value: '7d', label: '7G', accessibilityLabel: 'Periodo volume 7G' },
-  { value: '30d', label: '30G', accessibilityLabel: 'Periodo volume 30G' },
+  {
+    value: 'week',
+    label: 'Questa sett.',
+    accessibilityLabel: 'Periodo volume Questa settimana',
+  },
+  {
+    value: '30d',
+    label: '30G',
+    accessibilityLabel: 'Periodo volume ultimi 30 giorni',
+  },
 ] as const;
 
 export interface MuscleVolumeAnalysisCardProps {
@@ -109,25 +116,13 @@ function getZoneVisuals(
 }
 
 function getPeriodShortLabel(period: MuscleVolumePeriod): string {
-  switch (period) {
-    case 'week':
-      return 'Lun–Dom';
-    case '7d':
-      return '7 giorni';
-    case '30d':
-      return '30 giorni';
-  }
+  return period === 'week' ? 'Lun–Dom' : 'Media 30G';
 }
 
 function getPeriodSheetLabel(period: MuscleVolumePeriod): string {
-  switch (period) {
-    case 'week':
-      return 'Questa settimana (Lun–Dom)';
-    case '7d':
-      return 'Ultimi 7 giorni';
-    case '30d':
-      return 'Ultimi 30 giorni · media/sett.';
-  }
+  return period === 'week'
+    ? 'Settimana corrente (Lun–Dom)'
+    : 'Media settimanale · ultimi 30 giorni';
 }
 
 export interface MuscleVolumeDrilldownSheetProps {
@@ -466,7 +461,7 @@ export function MuscleVolumeAnalysisCard({
         subtitle={collapsedSubtitle}
         hapticsEnabled={hapticsEnabled}
       >
-        {/* Selettore periodo compatto: Questa sett. | 7G | 30G */}
+        {/* Selettore periodo compatto: Questa sett. | 30G */}
         {showPeriodSelector ? (
           <SlidingSegmentedControl
             options={VOLUME_PERIOD_OPTIONS}

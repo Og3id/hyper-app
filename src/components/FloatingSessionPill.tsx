@@ -4,7 +4,6 @@ import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
-  AccessibilityInfo,
   Platform,
   Pressable,
   StyleSheet,
@@ -17,6 +16,10 @@ import type { SFSymbol } from 'sf-symbols-typescript';
 
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { MonoText } from '@/components/ui/MonoText';
+import {
+  useReduceMotion,
+  useReduceTransparency,
+} from '@/components/ui/RootSheetPortal';
 import {
   getTimerSnapshot,
   resolveMiniBarTimerColorState,
@@ -158,30 +161,7 @@ function SessionPillCapsule() {
   const { theme } = useAppTheme();
   const state = useLiveSessionPillState();
   const lastNavigateAtRef = useRef(0);
-  const [reduceTransparency, setReduceTransparency] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-    AccessibilityInfo.isReduceTransparencyEnabled()
-      .then((enabled) => {
-        if (active) {
-          setReduceTransparency(enabled);
-        }
-      })
-      .catch(() => {});
-
-    const subscription = AccessibilityInfo.addEventListener(
-      'reduceTransparencyChanged',
-      (enabled) => {
-        setReduceTransparency(enabled);
-      },
-    );
-
-    return () => {
-      active = false;
-      subscription.remove();
-    };
-  }, []);
+  const reduceTransparency = useReduceTransparency();
 
   if (!state) {
     return null;
@@ -215,19 +195,21 @@ function SessionPillCapsule() {
     const now = Date.now();
     if (
       useActiveSessionStore.getState().isSessionScreenOpen ||
-      now - lastNavigateAtRef.current < 600
+      now - lastNavigateAtRef.current < 400
     ) {
-      return;
+      return false;
     }
     lastNavigateAtRef.current = now;
     router.navigate('/active-session');
+    return true;
   };
 
   const handleOpenSession = () => {
-    if (Platform.OS !== 'web') {
+    // Dispatch navigation immediately on tap before any async haptic bridge call.
+    const navigated = navigateToActiveSession();
+    if (navigated && Platform.OS !== 'web') {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     }
-    navigateToActiveSession();
   };
 
   const handleTimerQuickAction = () => {
@@ -406,30 +388,7 @@ export function FloatingSessionPill() {
   const showPill = useActiveSessionStore(
     (state) => state.session !== null && !state.isSessionScreenOpen,
   );
-  const [reduceMotion, setReduceMotion] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-    AccessibilityInfo.isReduceMotionEnabled()
-      .then((enabled) => {
-        if (active) {
-          setReduceMotion(enabled);
-        }
-      })
-      .catch(() => {});
-
-    const subscription = AccessibilityInfo.addEventListener(
-      'reduceMotionChanged',
-      (enabled) => {
-        setReduceMotion(enabled);
-      },
-    );
-
-    return () => {
-      active = false;
-      subscription.remove();
-    };
-  }, []);
+  const reduceMotion = useReduceMotion();
 
   if (!showPill) {
     return null;

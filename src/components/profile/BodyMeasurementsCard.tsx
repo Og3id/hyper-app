@@ -256,27 +256,28 @@ export function BodyMeasurementsCard({
         ) ?? null)
       : null;
 
-  // Primary series: 7-day calendar rolling average (Cobalt Blue curve)
-  const rollingLinePoints: LineChartPoint[] = weightSeries.points.map((pt) => {
-    const rollingLabel = `${formatItalianNumber(pt.rolling7dDisplay, 1)} ${weightUnit}`;
-    const rawLabel = `${formatItalianNumber(pt.rawDisplay, 1)} ${weightUnit}`;
-    return {
+  // Primary series: actual daily weigh-ins (foreground Cobalt Blue smooth curve + markers)
+  const actualWeightLinePoints: LineChartPoint[] = weightSeries.points.map(
+    (pt) => {
+      const rollingLabel = `${formatItalianNumber(pt.rolling7dDisplay, 1)} ${weightUnit}`;
+      const rawLabel = `${formatItalianNumber(pt.rawDisplay, 1)} ${weightUnit}`;
+      return {
+        id: pt.id,
+        value: pt.rawDisplay,
+        xLabel: formatNumericDayMonth(pt.recordedAtMs),
+        valueLabel: rawLabel,
+        accessibilityLabel: `${formatItalianShortDate(pt.recordedAtMs, effectiveNowMs)}: peso attuale ${rawLabel}, media 7 giorni ${rollingLabel}`,
+      };
+    },
+  );
+
+  // Secondary series: 7-day calendar rolling average (subtle neutral gray dashed curve)
+  const rolling7dSecondaryPoints: LineChartSecondaryPoint[] =
+    weightSeries.points.map((pt) => ({
       id: pt.id,
       value: pt.rolling7dDisplay,
       xLabel: formatNumericDayMonth(pt.recordedAtMs),
-      valueLabel: rawLabel,
-      accessibilityLabel: `${formatItalianShortDate(pt.recordedAtMs, effectiveNowMs)}: peso ${rawLabel}, media 7 giorni ${rollingLabel}`,
-    };
-  });
-
-  // Secondary series: discrete raw daily weigh-ins
-  const rawSecondaryPoints: LineChartSecondaryPoint[] = weightSeries.points.map(
-    (pt) => ({
-      id: pt.id,
-      value: pt.rawDisplay,
-      xLabel: formatNumericDayMonth(pt.recordedAtMs),
-    }),
-  );
+    }));
 
   const activePoint =
     (selectedPointId
@@ -432,7 +433,7 @@ export function BodyMeasurementsCard({
                   </Text>
                   <MonoText
                     variant="h2"
-                    color={theme.text.primary}
+                    color={theme.brand.primary}
                     numberOfLines={1}
                     adjustsFontSizeToFit
                   >
@@ -468,7 +469,7 @@ export function BodyMeasurementsCard({
                   </Text>
                   <MonoText
                     variant="h2"
-                    color={theme.brand.primary}
+                    color={theme.text.secondary}
                     numberOfLines={1}
                     adjustsFontSizeToFit
                   >
@@ -523,7 +524,7 @@ export function BodyMeasurementsCard({
                 </View>
               </View>
 
-              {/* Grafico Punti Reali + Curva Media Mobile 7 Giorni */}
+              {/* Grafico Peso Attuale (Blu Cobalto) + Media 7g (Grigio Neutro) */}
               <View style={[styles.chartContainer, subtleBoxStyle]}>
                 {activePoint ? (
                   <View style={styles.chartCaptionRow}>
@@ -540,25 +541,36 @@ export function BodyMeasurementsCard({
                       )}
                     </Text>
                     <View style={styles.chartCaptionValues}>
-                      <MonoText variant="caption" color={theme.text.primary}>
-                        {`${formatItalianNumber(activePoint.rawDisplay, 1)} ${weightUnit}`}
-                      </MonoText>
-                      <MonoText variant="micro" color={theme.brand.primary}>
-                        {`7g ${formatItalianNumber(activePoint.rolling7dDisplay, 1)}`}
+                      <View style={styles.captionMetricGroup}>
+                        <View
+                          style={[
+                            styles.captionColorDot,
+                            { backgroundColor: theme.brand.primary },
+                          ]}
+                        />
+                        <MonoText variant="caption" color={theme.brand.primary}>
+                          {`${formatItalianNumber(activePoint.rawDisplay, 1)} ${weightUnit}`}
+                        </MonoText>
+                      </View>
+                      <MonoText variant="micro" color={theme.text.secondary}>
+                        {`Media 7g ${formatItalianNumber(activePoint.rolling7dDisplay, 1)}`}
                       </MonoText>
                     </View>
                   </View>
                 ) : null}
 
                 <LineChart
-                  points={rollingLinePoints}
+                  points={actualWeightLinePoints}
                   secondaryPoints={
                     weightSeries.points.length >= 2
-                      ? rawSecondaryPoints
+                      ? rolling7dSecondaryPoints
                       : undefined
                   }
-                  secondaryLineColor={theme.text.muted}
-                  secondaryDotColor={theme.text.secondary}
+                  secondaryLineColor={theme.text.secondary}
+                  secondaryStrokeWidth={1.75}
+                  secondaryStrokeOpacity={0.82}
+                  secondaryDashed
+                  secondaryShowDots={false}
                   height={136}
                   lineColor={theme.brand.primary}
                   formatYLabel={(val) =>
@@ -571,39 +583,55 @@ export function BodyMeasurementsCard({
                   }}
                 />
 
-                {/* Legenda minimale */}
+                {/* Legenda minimale: Blu = Peso attuale, Grigio = Media 7g */}
                 <View style={styles.legendRow}>
                   <View style={styles.legendItem}>
-                    <View
-                      style={[
-                        styles.legendLineSwatch,
-                        { backgroundColor: theme.brand.primary },
-                      ]}
-                    />
+                    <View style={styles.legendPrimarySwatchWrap}>
+                      <View
+                        style={[
+                          styles.legendLineSwatch,
+                          { backgroundColor: theme.brand.primary },
+                        ]}
+                      />
+                      <View
+                        style={[
+                          styles.legendDotOnLine,
+                          { backgroundColor: theme.brand.primary },
+                        ]}
+                      />
+                    </View>
                     <Text
                       style={[
                         typography.microSubtle,
-                        { color: theme.text.secondary },
+                        { color: theme.text.primary },
                       ]}
                     >
-                      Media mobile 7g
+                      Peso attuale
                     </Text>
                   </View>
 
                   <View style={styles.legendItem}>
-                    <View
-                      style={[
-                        styles.legendDotSwatch,
-                        { backgroundColor: theme.text.secondary },
-                      ]}
-                    />
+                    <View style={styles.legendDashedWrap}>
+                      <View
+                        style={[
+                          styles.legendDashPiece,
+                          { backgroundColor: theme.text.secondary },
+                        ]}
+                      />
+                      <View
+                        style={[
+                          styles.legendDashPiece,
+                          { backgroundColor: theme.text.secondary },
+                        ]}
+                      />
+                    </View>
                     <Text
                       style={[
                         typography.microSubtle,
                         { color: theme.text.secondary },
                       ]}
                     >
-                      Pesate reali
+                      Media 7g
                     </Text>
                   </View>
                 </View>
@@ -1151,6 +1179,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.sm,
   },
+  captionMetricGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  captionColorDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+  },
   legendRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1163,15 +1201,36 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
   },
+  legendPrimarySwatchWrap: {
+    width: 16,
+    height: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+  },
   legendLineSwatch: {
-    width: 14,
+    width: 16,
     height: 2.5,
     borderRadius: 2,
   },
-  legendDotSwatch: {
+  legendDotOnLine: {
+    position: 'absolute',
     width: 6,
     height: 6,
     borderRadius: 3,
+  },
+  legendDashedWrap: {
+    width: 16,
+    height: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  legendDashPiece: {
+    width: 6,
+    height: 2,
+    borderRadius: 1,
+    opacity: 0.85,
   },
   singlePointHint: {
     textAlign: 'left',

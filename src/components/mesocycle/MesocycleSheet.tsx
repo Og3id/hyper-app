@@ -534,6 +534,7 @@ function MesocycleSheetContent({
                 bounces={false}
                 showsVerticalScrollIndicator={false}
                 keyboardShouldPersistTaps="handled"
+                keyboardDismissMode="on-drag"
                 style={styles.scrollView}
                 contentContainerStyle={styles.scrollBody}
               >

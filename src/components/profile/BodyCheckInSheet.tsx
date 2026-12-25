@@ -918,6 +918,7 @@ function BodyCheckInSheetContent({
                   { paddingBottom: bottomPadding },
                 ]}
                 keyboardShouldPersistTaps="handled"
+                keyboardDismissMode="on-drag"
                 showsVerticalScrollIndicator={false}
               >
                 {errorMessage ? (

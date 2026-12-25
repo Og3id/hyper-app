@@ -1,5 +1,5 @@
 import * as Haptics from 'expo-haptics';
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { memo, useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
   ActionSheetIOS,
   Alert,
@@ -18,7 +18,6 @@ import Animated, {
   interpolate,
   runOnJS,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
@@ -33,6 +32,7 @@ import {
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { MonoText } from '@/components/ui/MonoText';
 import { NoteTypeIcon } from '@/components/ui/NoteTypeIcon';
+import { useReduceMotion } from '@/components/ui/RootSheetPortal';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
 import {
   DEFAULT_EXERCISE_NOTE_SCOPE,
@@ -48,7 +48,8 @@ import {
   type ExerciseNoteScope,
   type ScopedExerciseNote,
 } from '@/domain/exerciseNotes';
-import type { ExerciseProgressionHint } from '@/domain/mesocycleProgression';
+import type { MesocycleWeekState } from '@/domain/mesocycle';
+import { computeExerciseProgressionHint } from '@/domain/mesocycleProgression';
 import {
   RIR_QUICK_OPTIONS,
   formatRirBadgeLabel,
@@ -136,7 +137,7 @@ export interface ExerciseSessionCardProps {
   canReorder: boolean;
   canLinkSuperset: boolean;
   supersetBadge?: SupersetBadgeInfo;
-  progressionHint?: ExerciseProgressionHint | null;
+  mesocycleWeekState?: MesocycleWeekState | null;
   globalWeightUnit: WeightUnit;
   globalDistanceUnit: DistanceUnit;
   userBodyWeightKg: number | null;
@@ -149,26 +150,38 @@ export interface ExerciseSessionCardProps {
   onOpenPlateCalculator: (sessionExerciseId: string) => void;
   onOpenWarmupGenerator: (sessionExerciseId: string) => void;
   onOpenRestPicker: (sessionExerciseId: string) => void;
-  onOpenSetTypeSheet: (setItem: SessionSet) => void;
+  onOpenSetTypeSheet: (sessionExerciseId: string, setId: string) => void;
   onOpenNoteTypeSheet: (
+    sessionExerciseId: string,
     noteId: string,
     currentScope: ExerciseNoteScope,
     onSelectScope: (nextScope: ExerciseNoteScope) => void,
   ) => void;
   onRequestLinkSuperset: (sessionExerciseId: string) => void;
   onUnlinkSuperset: (sessionExerciseId: string) => void;
-  onUpdateScopedNotes: (notes: readonly ScopedExerciseNote[]) => void;
-  onToggleSkipped: () => void;
+  onUpdateScopedNotes: (
+    sessionExerciseId: string,
+    notes: readonly ScopedExerciseNote[],
+  ) => void;
+  onToggleSkipped: (sessionExerciseId: string) => void;
   onEnterReorderMode: () => void;
-  onReplaceExercise: () => void;
-  onRemoveExercise: () => void;
-  onAddSet: () => void;
+  onReplaceExercise: (sessionExerciseId: string) => void;
+  onRemoveExercise: (sessionExerciseId: string) => void;
+  onAddSet: (sessionExerciseId: string) => void;
   onDeleteSet: (
+    sessionExerciseId: string,
     setId: string,
     options?: { readonly skipUndoToast?: boolean },
   ) => void;
-  onUpdateSetFields: (setId: string, patch: SetFieldPatch) => void;
-  onToggleSetCompleted: (setId: string) => ToggleSetCompletedResult;
+  onUpdateSetFields: (
+    sessionExerciseId: string,
+    setId: string,
+    patch: SetFieldPatch,
+  ) => void;
+  onToggleSetCompleted: (
+    sessionExerciseId: string,
+    setId: string,
+  ) => ToggleSetCompletedResult;
 }
 
 function triggerLightHaptic(): void {
@@ -441,7 +454,7 @@ interface SetRowItemProps {
   onValidationError: (message: string) => void;
 }
 
-function SetRowItem({
+const SetRowItem = memo(function SetRowItem({
   sessionExerciseId,
   setItem,
   displayIndex,
@@ -466,7 +479,7 @@ function SetRowItem({
   onValidationError,
 }: SetRowItemProps) {
   const { theme } = useAppTheme();
-  const reduceMotion = useReducedMotion();
+  const reduceMotion = useReduceMotion();
   const mode = exercise.trackingMode;
   const isBodyweight = mode === 'bodyweight';
   const isTimed = mode === 'timed';
@@ -1721,7 +1734,7 @@ function SetRowItem({
       </View>
     </View>
   );
-}
+});
 
 function getNoteScopePlaceholderLabel(scope: ExerciseNoteScope): string {
   switch (scope) {
@@ -1747,7 +1760,7 @@ interface ExerciseNoteSwipeRowProps {
   readonly onRequestDelete: () => void;
 }
 
-function ExerciseNoteSwipeRow({
+const ExerciseNoteSwipeRow = memo(function ExerciseNoteSwipeRow({
   swipeKey,
   slot,
   noteIndex,
@@ -1759,7 +1772,7 @@ function ExerciseNoteSwipeRow({
   onRequestDelete,
 }: ExerciseNoteSwipeRowProps) {
   const { theme } = useAppTheme();
-  const reduceMotion = useReducedMotion();
+  const reduceMotion = useReduceMotion();
 
   const translateX = useSharedValue(0);
   const swipeStartX = useSharedValue(0);
@@ -1925,15 +1938,15 @@ function ExerciseNoteSwipeRow({
       </GestureDetector>
     </View>
   );
-}
+});
 
-export function ExerciseSessionCard({
+export const ExerciseSessionCard = memo(function ExerciseSessionCard({
   item,
   canUseTemplateNotes,
   canReorder,
   canLinkSuperset,
   supersetBadge,
-  progressionHint = null,
+  mesocycleWeekState = null,
   globalWeightUnit,
   globalDistanceUnit,
   userBodyWeightKg,
@@ -1961,7 +1974,7 @@ export function ExerciseSessionCard({
   onToggleSetCompleted,
 }: ExerciseSessionCardProps) {
   const { theme } = useAppTheme();
-  const reduceMotion = useReducedMotion();
+  const reduceMotion = useReduceMotion();
   const showToast = useUiPreviewStore((state) => state.showToast);
   const updateSetFieldsStore = useActiveSessionStore(
     (state) => state.updateSetFields,
@@ -2086,7 +2099,7 @@ export function ExerciseSessionCard({
         : lastPersistedScopeNotesRef.current.template,
       session: serialized.sessionNotes,
     };
-    onUpdateScopedNotes(nextSlots);
+    onUpdateScopedNotes(item.id, nextSlots);
   };
 
   const handleAddNoteSlot = () => {
@@ -2139,6 +2152,15 @@ export function ExerciseSessionCard({
     item.weightUnitOverride,
     globalWeightUnit,
   );
+  const progressionHint = mesocycleWeekState
+    ? computeExerciseProgressionHint({
+        weekState: mesocycleWeekState,
+        unit: effectiveWeightUnit,
+        targetRepRange: item.targetRepRange ?? null,
+        previousSets: item.previousSets,
+        trackingMode: item.exercise.trackingMode,
+      })
+    : null;
   const mode = item.exercise.trackingMode;
   const isBarbell = item.exercise.equipment === 'barbell';
   const hasWarmupSets = item.sets.some((s) => s.setType === 'W');
@@ -2149,7 +2171,7 @@ export function ExerciseSessionCard({
       return;
     }
     lastReplaceTapMsRef.current = now;
-    onReplaceExercise();
+    onReplaceExercise(item.id);
   };
 
   const openExerciseMenu = () => {
@@ -2196,7 +2218,7 @@ export function ExerciseSessionCard({
 
     actions.push({
       label: item.isSkipped ? 'Ripristina esercizio' : 'Salta esercizio',
-      onPress: onToggleSkipped,
+      onPress: () => onToggleSkipped(item.id),
     });
 
     actions.push({
@@ -2211,7 +2233,7 @@ export function ExerciseSessionCard({
             {
               text: 'Rimuovi',
               style: 'destructive',
-              onPress: onRemoveExercise,
+              onPress: () => onRemoveExercise(item.id),
             },
           ],
         );
@@ -2272,7 +2294,7 @@ export function ExerciseSessionCard({
         },
         (buttonIndex) => {
           if (buttonIndex >= 0 && buttonIndex < RIR_QUICK_OPTIONS.length) {
-            onUpdateSetFields(setItem.id, {
+            onUpdateSetFields(item.id, setItem.id, {
               rir: RIR_QUICK_OPTIONS[buttonIndex].value,
             });
           }
@@ -2284,14 +2306,14 @@ export function ExerciseSessionCard({
     Alert.alert('Ripetizioni in Riserva (RIR)', undefined, [
       ...RIR_QUICK_OPTIONS.map((o) => ({
         text: o.value === null ? 'Rimuovi RIR' : `RIR ${o.label}`,
-        onPress: () => onUpdateSetFields(setItem.id, { rir: o.value }),
+        onPress: () => onUpdateSetFields(item.id, setItem.id, { rir: o.value }),
       })),
       { text: 'Annulla', style: 'cancel' as const },
     ]);
   };
 
   const handleToggleCompleted = (setId: string) => {
-    const result = onToggleSetCompleted(setId);
+    const result = onToggleSetCompleted(item.id, setId);
     if (result.validationError) {
       showToast({
         title: 'Dati non validi',
@@ -2330,14 +2352,15 @@ export function ExerciseSessionCard({
           {
             text: 'Elimina',
             style: 'destructive',
-            onPress: () => onDeleteSet(setRow.id, { skipUndoToast: true }),
+            onPress: () =>
+              onDeleteSet(item.id, setRow.id, { skipUndoToast: true }),
           },
         ],
       );
       return;
     }
 
-    onDeleteSet(setRow.id);
+    onDeleteSet(item.id, setRow.id);
   };
 
   const displayIndices = computeDisplayIndices(item.sets);
@@ -2676,7 +2699,7 @@ export function ExerciseSessionCard({
                     }}
                     onFocusNote={onFocusNoteInput}
                     onPressTypeIcon={() =>
-                      onOpenNoteTypeSheet(slot.id, slot.scope, (nextScope) =>
+                      onOpenNoteTypeSheet(item.id, slot.id, slot.scope, (nextScope) =>
                         handleChangeNoteSlotScope(slot.id, nextScope),
                       )
                     }
@@ -2837,19 +2860,25 @@ export function ExerciseSessionCard({
                           distanceUnit={globalDistanceUnit}
                           userBodyWeightKg={userBodyWeightKg}
                           disabled={item.isSkipped}
-                          toolbarSync={toolbarSync}
+                          toolbarSync={
+                            toolbarSync && toolbarSync.setId === setRow.id
+                              ? toolbarSync
+                              : null
+                          }
                           onFocusInput={onFocusInput}
                           onBlurInput={onBlurInput}
                           onDraftChange={onDraftChange}
-                          onOpenSetTypeSheet={() => onOpenSetTypeSheet(setRow)}
+                          onOpenSetTypeSheet={() =>
+                            onOpenSetTypeSheet(item.id, setRow.id)
+                          }
                           onOpenRirMenu={() => openRirMenu(setRow)}
                           onToggleSide={() =>
-                            onUpdateSetFields(setRow.id, {
+                            onUpdateSetFields(item.id, setRow.id, {
                               side: getNextUnilateralSide(setRow.side),
                             })
                           }
                           onUpdateFields={(patch) =>
-                            onUpdateSetFields(setRow.id, patch)
+                            onUpdateSetFields(item.id, setRow.id, patch)
                           }
                           onCommitWeight={(weightKg, propagateDown) =>
                             updateSetFieldsStore(
@@ -2891,7 +2920,7 @@ export function ExerciseSessionCard({
                 <Pressable
                   onPress={() => {
                     triggerLightHaptic();
-                    onAddSet();
+                    onAddSet(item.id);
                   }}
                   accessibilityRole="button"
                   accessibilityLabel={`Aggiungi serie a ${item.exercise.name}`}
@@ -2926,7 +2955,7 @@ export function ExerciseSessionCard({
       </SurfaceCard>
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   cardOverflow: {

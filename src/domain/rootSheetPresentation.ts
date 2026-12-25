@@ -1,4 +1,4 @@
-import { radii, spacing, type ThemeTokens } from '@/theme/tokens';
+import { borderWidths, radii, spacing, type ThemeTokens } from '@/theme/tokens';
 
 export type RootSheetVariant = 'sheet' | 'center';
 
@@ -54,11 +54,63 @@ export const ROOT_SHEET_KEYBOARD_METRICS = {
   topSafeMinPadding: 16,
 } as const;
 
+export const ROOT_SHEET_TAP_DISMISS_SLOP_PT = 10;
+
+export type RootSheetBackdropAction =
+  | 'dismiss_keyboard'
+  | 'close_sheet'
+  | 'noop';
+
+/**
+ * Pure decision rule for tapping the dark backdrop of any `RootSheetPortal` window:
+ * - While the soft keyboard is visible, the FIRST tap strictly dismisses the keyboard
+ *   without closing the window.
+ * - Once the keyboard is closed, tapping the backdrop closes the window if dismissible.
+ */
+export function resolveRootSheetBackdropAction(params: {
+  readonly isKeyboardVisible: boolean;
+  readonly backdropDismissible: boolean;
+}): RootSheetBackdropAction {
+  if (params.isKeyboardVisible) {
+    return 'dismiss_keyboard';
+  }
+  return params.backdropDismissible ? 'close_sheet' : 'noop';
+}
+
+/**
+ * Checks whether a touch start->release pair stayed within tap slop (i.e. a clean tap
+ * rather than a scroll or drag gesture).
+ */
+export function isTapWithinMoveSlop(
+  startX: number,
+  startY: number,
+  endX: number,
+  endY: number,
+  slopPt: number = ROOT_SHEET_TAP_DISMISS_SLOP_PT,
+): boolean {
+  if (
+    !Number.isFinite(startX) ||
+    !Number.isFinite(startY) ||
+    !Number.isFinite(endX) ||
+    !Number.isFinite(endY) ||
+    !Number.isFinite(slopPt) ||
+    slopPt < 0
+  ) {
+    return false;
+  }
+  return Math.hypot(endX - startX, endY - startY) <= slopPt;
+}
+
 export interface RootSheetSurfaceStyleSpec {
   readonly backgroundColor: string;
   readonly borderCurve: 'continuous';
-  /** R21.1: secondary windows never draw an outer hairline/contour on any edge. */
-  readonly borderWidth: 0;
+  /**
+   * - `sheet` (bottom-anchored): strictly `0` (borderless, preserving R21.1).
+   * - `center` (floating modal): subtle `1pt` perimeter border (`borderWidths.sheet`)
+   *   colored with `theme.overlay.sheetBorder` (R24.5).
+   */
+  readonly borderWidth: 0 | 1;
+  readonly borderColor?: string;
   readonly borderTopLeftRadius: number;
   readonly borderTopRightRadius: number;
   readonly borderBottomLeftRadius: number;
@@ -66,12 +118,12 @@ export interface RootSheetSurfaceStyleSpec {
 }
 
 /**
- * Pure geometric + color specification for the borderless secondary window container.
+ * Pure geometric + color specification for secondary window containers.
  * Guarantees 100% pixel parity between `obsidian` and `highContrast` themes:
- * - Zero outer contour on every edge (`borderWidth: 0`, no `borderColor`): separation from the
- *   underlying screen comes only from the opaque `sheetSurface`, the scrim and the soft shadow.
- * - `sheet`: 28pt continuous top corners and 0 bottom corners (anchored flush to `bottom: 0`).
- * - `center`: uniform 24pt continuous radius.
+ * - `sheet`: borderless opaque surface (`borderWidth: 0`, no `borderColor`), 28pt continuous
+ *   top corners and 0 bottom corners (anchored flush to `bottom: 0`).
+ * - `center`: opaque floating card with subtle 1pt perimeter border (`theme.overlay.sheetBorder`)
+ *   and uniform 24pt continuous radius.
  */
 export function resolveRootSheetSurfaceSpec(
   variant: RootSheetVariant,
@@ -82,7 +134,8 @@ export function resolveRootSheetSurfaceSpec(
     return {
       backgroundColor: theme.overlay.sheetSurface,
       borderCurve: 'continuous',
-      borderWidth: 0,
+      borderWidth: borderWidths.sheet,
+      borderColor: theme.overlay.sheetBorder,
       borderTopLeftRadius: r,
       borderTopRightRadius: r,
       borderBottomLeftRadius: r,

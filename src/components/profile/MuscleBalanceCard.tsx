@@ -23,14 +23,7 @@ export interface MuscleBalanceCardProps {
 }
 
 function getBalancePeriodShortLabel(period: MuscleVolumePeriod): string {
-  switch (period) {
-    case 'week':
-      return 'Lun–Dom';
-    case '7d':
-      return '7 giorni';
-    case '30d':
-      return '30 giorni';
-  }
+  return period === 'week' ? 'Lun–Dom' : 'Media 30G';
 }
 
 function getStatusVisuals(

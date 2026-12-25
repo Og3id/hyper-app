@@ -16,7 +16,7 @@ describe('resolveHeatmapZoneLevels', () => {
     }
   });
 
-  it('classifies none, below_mev, productive (inclusive MEV/MAV bounds), and above_mav on week and 7d', () => {
+  it('classifies none, below_mev, productive (inclusive MEV/MAV bounds), and above_mav on week', () => {
     const rows: MuscleVolumeRowInput[] = [
       // chest target: MEV 8, MAV 18
       { muscleKey: 'chest', workingSets: 8 }, // exact MEV -> productive
@@ -41,9 +41,6 @@ describe('resolveHeatmapZoneLevels', () => {
     expect(weekLevels.glutes).toBe('none');
     expect(weekLevels.abs).toBe('none');
     expect(weekLevels.back_lats).toBe('none');
-
-    const rolling7dLevels = resolveHeatmapZoneLevels(rows, '7d');
-    expect(rolling7dLevels).toEqual(weekLevels);
   });
 
   it('normalizes 30d totals to weekly averages (30/7) matching profileStats MEV/MAV thresholds', () => {

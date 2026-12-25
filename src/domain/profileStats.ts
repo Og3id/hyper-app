@@ -410,7 +410,7 @@ export function selectRecentPersonalRecordsPreview(
 // Trend PR (Range Temporali + Ricerca Esercizi) & Bacheca PR
 // ---------------------------------------------------------------------------
 
-export type MuscleVolumePeriod = 'week' | '7d' | '30d';
+export type MuscleVolumePeriod = 'week' | '30d';
 
 export type MuscleVolumeZone =
   | 'zero'
@@ -539,13 +539,6 @@ export function getMuscleVolumePeriodBounds(
     const { startMs, endExclusiveMs } = getLocalWeekBounds(nowMs);
     return { startMs, endExclusiveMs, weeksDivisor: 1 };
   }
-  if (period === '7d') {
-    return {
-      startMs: nowMs - 7 * MS_PER_DAY,
-      endExclusiveMs: null,
-      weeksDivisor: 1,
-    };
-  }
   return {
     startMs: nowMs - 30 * MS_PER_DAY,
     endExclusiveMs: null,
@@ -555,7 +548,7 @@ export function getMuscleVolumePeriodBounds(
 
 /**
  * Pure aggregation for the enhanced `Volume per Muscolo` card:
- * - Supports `week` (Mon–Sun), `7d` (rolling 7 days), and `30d` (rolling 30 days normalized to `media/sett.`).
+ * - Supports `week` (Mon–Sun current week) and `30d` (rolling 30 days normalized to `media/sett.`).
  * - Delegates all working-set & volume rules exclusively to `calculateSessionMetrics`.
  * - Classifies each muscle against MEV/MAV targets, builds per-muscle exercise drill-down,
  *   and lists tracked muscles with `0` sets in the selected period.

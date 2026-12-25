@@ -4,12 +4,15 @@ import {
   computeCenterKeyboardLayout,
   computeSheetKeyboardOffset,
   computeSheetPositionerMaxHeight,
+  isTapWithinMoveSlop,
+  resolveRootSheetBackdropAction,
   resolveRootSheetSurfaceSpec,
   ROOT_SHEET_ANIMATION_BY_VARIANT,
   ROOT_SHEET_DEFAULTS,
   ROOT_SHEET_KEYBOARD_METRICS,
 } from '@/domain/rootSheetPresentation';
 import {
+  borderWidths,
   highContrastTheme,
   obsidianTheme,
   radii,
@@ -58,7 +61,7 @@ describe('rootSheetPresentation', () => {
     }
   });
 
-  it('resolves a borderless surface + uniform continuous radii for variant="center"', () => {
+  it('resolves a thin 1pt perimeter border + uniform continuous radii exclusively for variant="center"', () => {
     const darkSpec = resolveRootSheetSurfaceSpec('center', obsidianTheme);
     const lightSpec = resolveRootSheetSurfaceSpec('center', highContrastTheme);
 
@@ -68,12 +71,9 @@ describe('rootSheetPresentation', () => {
     ] as const) {
       expect(spec.backgroundColor).toBe(theme.overlay.sheetSurface);
       expect(spec.borderCurve).toBe('continuous');
-      expect(spec.borderWidth).toBe(0);
-      expect(spec).not.toHaveProperty('borderColor');
-      expect(spec).not.toHaveProperty('borderTopWidth');
-      expect(spec).not.toHaveProperty('borderLeftWidth');
-      expect(spec).not.toHaveProperty('borderRightWidth');
-      expect(spec).not.toHaveProperty('borderBottomWidth');
+      expect(spec.borderWidth).toBe(borderWidths.sheet);
+      expect(spec.borderWidth).toBe(1);
+      expect(spec.borderColor).toBe(theme.overlay.sheetBorder);
       expect(spec.borderTopLeftRadius).toBe(ROOT_SHEET_DEFAULTS.centerRadius);
       expect(spec.borderTopRightRadius).toBe(ROOT_SHEET_DEFAULTS.centerRadius);
       expect(spec.borderBottomLeftRadius).toBe(
@@ -83,6 +83,43 @@ describe('rootSheetPresentation', () => {
         ROOT_SHEET_DEFAULTS.centerRadius,
       );
     }
+  });
+
+  it('dismisses the keyboard on first backdrop tap before closing the sheet on subsequent tap', () => {
+    expect(
+      resolveRootSheetBackdropAction({
+        isKeyboardVisible: true,
+        backdropDismissible: true,
+      }),
+    ).toBe('dismiss_keyboard');
+
+    expect(
+      resolveRootSheetBackdropAction({
+        isKeyboardVisible: true,
+        backdropDismissible: false,
+      }),
+    ).toBe('dismiss_keyboard');
+
+    expect(
+      resolveRootSheetBackdropAction({
+        isKeyboardVisible: false,
+        backdropDismissible: true,
+      }),
+    ).toBe('close_sheet');
+
+    expect(
+      resolveRootSheetBackdropAction({
+        isKeyboardVisible: false,
+        backdropDismissible: false,
+      }),
+    ).toBe('noop');
+  });
+
+  it('distinguishes clean surface taps from drags for in-sheet keyboard dismissal', () => {
+    expect(isTapWithinMoveSlop(100, 200, 104, 205)).toBe(true);
+    expect(isTapWithinMoveSlop(100, 200, 100, 210)).toBe(true);
+    expect(isTapWithinMoveSlop(100, 200, 100, 218)).toBe(false);
+    expect(isTapWithinMoveSlop(Number.NaN, 200, 100, 200)).toBe(false);
   });
 
   it('maintains strict geometric parity between obsidian and highContrast for both variants', () => {

@@ -363,6 +363,7 @@ export function SessionSummaryModal({
                     { paddingBottom: spacing.xs },
                   ]}
                   keyboardShouldPersistTaps="handled"
+                  keyboardDismissMode="on-drag"
                   showsVerticalScrollIndicator={false}
                 >
 

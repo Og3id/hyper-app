@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import {
   Pressable,
   StyleSheet,
@@ -6,10 +6,15 @@ import {
   View,
   type LayoutChangeEvent,
 } from 'react-native';
+import Svg, { Defs, LinearGradient, Path, Stop } from 'react-native-svg';
 import type { SFSymbol } from 'sf-symbols-typescript';
 
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { MonoText } from '@/components/ui/MonoText';
+import {
+  buildSmoothAreaSvgPath,
+  buildSmoothSvgPath,
+} from '@/domain/chartGeometry';
 import { computeLineChartGeometry } from '@/domain/lineChart';
 import { useAppTheme } from '@/store/themeStore';
 import {
@@ -41,7 +46,12 @@ export interface LineChartProps {
   readonly secondaryPoints?: readonly LineChartSecondaryPoint[];
   readonly secondaryLineColor?: string;
   readonly secondaryDotColor?: string;
+  readonly secondaryStrokeWidth?: number;
+  readonly secondaryStrokeOpacity?: number;
+  readonly secondaryDashed?: boolean;
+  readonly secondaryShowDots?: boolean;
   readonly showSecondarySegments?: boolean;
+  readonly showAreaFill?: boolean;
   readonly height?: number;
   readonly lineColor?: string;
   readonly formatYLabel?: (value: number) => string;
@@ -55,11 +65,11 @@ const DEFAULT_PLOT_HEIGHT = 132;
 const PLOT_PAD_X = 12;
 const PLOT_PAD_Y = 14;
 const STROKE_WIDTH = 2.5;
-const SECONDARY_STROKE_WIDTH = 1.25;
+const SECONDARY_STROKE_WIDTH = 1.75;
 const SECONDARY_DOT_DIAMETER = 6;
-const NODE_DIAMETER = 10;
+const NODE_DIAMETER = 9;
 const NODE_DENSE_DIAMETER = 7;
-const NODE_SELECTED_DIAMETER = 14;
+const NODE_SELECTED_DIAMETER = 13;
 const NODE_HIT_SIZE = touchTargets.min;
 const Y_AXIS_WIDTH = 44;
 
@@ -73,7 +83,12 @@ export function LineChart({
   secondaryPoints,
   secondaryLineColor,
   secondaryDotColor,
+  secondaryStrokeWidth = SECONDARY_STROKE_WIDTH,
+  secondaryStrokeOpacity = 0.78,
+  secondaryDashed = false,
+  secondaryShowDots = true,
   showSecondarySegments = true,
+  showAreaFill = true,
   height = DEFAULT_PLOT_HEIGHT,
   lineColor,
   formatYLabel = defaultFormatYLabel,
@@ -83,6 +98,8 @@ export function LineChart({
   emptySymbol = 'chart.xyaxis.line',
 }: LineChartProps) {
   const { theme } = useAppTheme();
+  const rawGradientId = useId();
+  const areaGradientId = `line-area-${rawGradientId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const [plotWidth, setPlotWidth] = useState(0);
 
   const resolvedLineColor = lineColor ?? theme.brand.primary;
@@ -189,6 +206,23 @@ export function LineChart({
 
   const isSinglePoint = points.length === 1;
   const singlePoint = isSinglePoint ? points[0] : null;
+  const baselineY = height - PLOT_PAD_Y;
+
+  const primaryLinePath =
+    plotWidth > 0 && geometry.nodes.length >= 2
+      ? buildSmoothSvgPath(geometry.nodes)
+      : '';
+  const primaryAreaPath =
+    showAreaFill && plotWidth > 0 && geometry.nodes.length >= 2
+      ? buildSmoothAreaSvgPath(geometry.nodes, baselineY)
+      : '';
+  const secondaryLinePath =
+    secondaryGeometry &&
+    showSecondarySegments &&
+    plotWidth > 0 &&
+    secondaryGeometry.nodes.length >= 2
+      ? buildSmoothSvgPath(secondaryGeometry.nodes)
+      : '';
 
   return (
     <View style={styles.root}>
@@ -302,30 +336,68 @@ export function LineChart({
             </>
           ) : null}
 
-          {/* Optional Secondary Series (raw weigh-ins: subtle segments + discrete dots) */}
-          {secondaryGeometry && showSecondarySegments
-            ? secondaryGeometry.segments.map((segment) => (
-                <View
-                  key={`sec-${segment.key}`}
-                  pointerEvents="none"
-                  style={[
-                    styles.segment,
-                    styles.secondarySegment,
-                    {
-                      left: segment.left,
-                      top: segment.top,
-                      width: segment.length,
-                      height: SECONDARY_STROKE_WIDTH,
-                      borderRadius: SECONDARY_STROKE_WIDTH / 2,
-                      backgroundColor: resolvedSecondaryLineColor,
-                      transform: [{ rotate: `${segment.angleRad}rad` }],
-                    },
-                  ]}
-                />
-              ))
-            : null}
+          {/* Smooth Fritsch–Carlson Cubic Bezier SVG Curves + Matching Area Gradient */}
+          {plotWidth > 0 && (primaryLinePath.length > 0 || secondaryLinePath.length > 0) ? (
+            <Svg
+              width={plotWidth}
+              height={height}
+              pointerEvents="none"
+              style={StyleSheet.absoluteFill}
+            >
+              {primaryAreaPath.length > 0 ? (
+                <Defs>
+                  <LinearGradient
+                    id={areaGradientId}
+                    x1="0"
+                    y1="0"
+                    x2="0"
+                    y2="1"
+                  >
+                    <Stop
+                      offset="0"
+                      stopColor={resolvedLineColor}
+                      stopOpacity={theme.isDark ? 0.22 : 0.16}
+                    />
+                    <Stop
+                      offset="1"
+                      stopColor={resolvedLineColor}
+                      stopOpacity={0}
+                    />
+                  </LinearGradient>
+                </Defs>
+              ) : null}
 
-          {secondaryGeometry
+              {primaryAreaPath.length > 0 ? (
+                <Path d={primaryAreaPath} fill={`url(#${areaGradientId})`} />
+              ) : null}
+
+              {secondaryLinePath.length > 0 ? (
+                <Path
+                  d={secondaryLinePath}
+                  fill="none"
+                  stroke={resolvedSecondaryLineColor}
+                  strokeWidth={secondaryStrokeWidth}
+                  strokeOpacity={secondaryStrokeOpacity}
+                  strokeDasharray={secondaryDashed ? '4 4' : undefined}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              ) : null}
+
+              {primaryLinePath.length > 0 ? (
+                <Path
+                  d={primaryLinePath}
+                  fill="none"
+                  stroke={resolvedLineColor}
+                  strokeWidth={STROKE_WIDTH}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              ) : null}
+            </Svg>
+          ) : null}
+
+          {secondaryGeometry && secondaryShowDots
             ? secondaryGeometry.nodes.map((node) => (
                 <View
                   key={`sec-node-${node.id}`}
@@ -344,26 +416,6 @@ export function LineChart({
                 />
               ))
             : null}
-
-          {/* Polyline Segments (pure RN geometric atan2/hypot) */}
-          {geometry.segments.map((segment) => (
-            <View
-              key={segment.key}
-              pointerEvents="none"
-              style={[
-                styles.segment,
-                {
-                  left: segment.left,
-                  top: segment.top,
-                  width: segment.length,
-                  height: STROKE_WIDTH,
-                  borderRadius: STROKE_WIDTH / 2,
-                  backgroundColor: resolvedLineColor,
-                  transform: [{ rotate: `${segment.angleRad}rad` }],
-                },
-              ]}
-            />
-          ))}
 
           {/* Circular Nodes */}
           {geometry.nodes.map((node) => {

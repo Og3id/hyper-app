@@ -111,6 +111,7 @@ export default function RootLayout() {
             options={{
               headerShown: false,
               animation: 'slide_from_bottom',
+              animationDuration: 200,
               gestureEnabled: false,
               contentStyle: { backgroundColor: theme.bg.canvas },
             }}

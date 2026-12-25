@@ -415,7 +415,7 @@ describe('classifyMuscleVolumeZone & getMuscleVolumeTarget', () => {
   });
 });
 
-describe('computeMuscleVolumeAnalysis (week | 7d | 30d, MEV/MAV, 0-set, drill-down)', () => {
+describe('computeMuscleVolumeAnalysis (week | 30d, MEV/MAV, 0-set, drill-down)', () => {
   // Reference: Thursday Dec 17, 2026 (Mon–Sun current week: Dec 14 .. Dec 20)
   const refThursday = localTimestamp(2026, 12, 17, 15, 0);
 
@@ -463,7 +463,7 @@ describe('computeMuscleVolumeAnalysis (week | 7d | 30d, MEV/MAV, 0-set, drill-do
         { setType: 'N', weightKg: 14, reps: 10, side: 'right', isCompleted: true },
       ],
     },
-    // Previous week Sunday Dec 13 (4 days ago -> OUTSIDE Mon-Sun 'week', INSIDE '7d' and '30d')
+    // Previous week Sunday Dec 13 (4 days ago -> OUTSIDE Mon-Sun 'week', INSIDE '30d')
     {
       sessionId: 's-prev-sun',
       startedAtMs: localTimestamp(2026, 12, 13, 18, 0),
@@ -557,38 +557,30 @@ describe('computeMuscleVolumeAnalysis (week | 7d | 30d, MEV/MAV, 0-set, drill-do
     ]);
   });
 
-  it('includes rolling last 7 days in 7d mode and builds sorted exercise drill-down', () => {
-    const res = computeMuscleVolumeAnalysis({
+  it('builds sorted exercise drill-down and excludes prior-week sessions in week mode', () => {
+    const weekRes = computeMuscleVolumeAnalysis({
       entries,
-      period: '7d',
+      period: 'week',
       resolveMuscleLabel: resolveLabel,
       nowMs: refThursday,
       trackedMuscleKeys: tracked,
     });
 
-    expect(res.isWeeklyAverage).toBe(false);
-    const chestBreakdown = getMuscleExerciseBreakdown(res, 'chest');
-    expect(chestBreakdown).toHaveLength(2);
-    expect(chestBreakdown[0]).toEqual({
-      exerciseId: 'ex-bench',
-      exerciseName: 'Panca Piana',
-      workingSets: 10,
-      weeklyAverageSets: 10,
-      totalVolumeKg: 6400,
-      sessionsCount: 1,
-    });
-    expect(chestBreakdown[1]).toEqual({
-      exerciseId: 'ex-incline',
-      exerciseName: 'Spinte Manubri Incl.',
-      workingSets: 4,
-      weeklyAverageSets: 4,
-      totalVolumeKg: 2400, // per_hand x2 => 60 * 10 * 4
-      sessionsCount: 1,
-    });
-    expect(getMuscleExerciseBreakdown(res, 'calves')).toEqual([]);
+    const weekChestBreakdown = getMuscleExerciseBreakdown(weekRes, 'chest');
+    expect(weekChestBreakdown).toEqual([
+      {
+        exerciseId: 'ex-bench',
+        exerciseName: 'Panca Piana',
+        workingSets: 10,
+        weeklyAverageSets: 10,
+        totalVolumeKg: 6400,
+        sessionsCount: 1,
+      },
+    ]);
+    expect(getMuscleExerciseBreakdown(weekRes, 'calves')).toEqual([]);
   });
 
-  it('normalizes 30G working sets to weekly average (media/sett.) for MEV/MAV classification', () => {
+  it('normalizes 30G working sets to weekly average (media/sett.) and builds sorted exercise drill-down', () => {
     const res = computeMuscleVolumeAnalysis({
       entries,
       period: '30d',
@@ -603,7 +595,18 @@ describe('computeMuscleVolumeAnalysis (week | 7d | 30d, MEV/MAV, 0-set, drill-do
     expect(chest?.workingSets).toBe(43); // 10 + 4 + 29
     expect(chest?.weeklyEquivalentSets).toBe(10); // 43 * 7 / 30 = 10.03 -> 10
     expect(chest?.zone).toBe('productive');
-    expect(chest?.exercises[0].sessionsCount).toBe(2); // ex-bench in s-cur-1 & s-month-1
+    const chestBreakdown = getMuscleExerciseBreakdown(res, 'chest');
+    expect(chestBreakdown).toHaveLength(2);
+    expect(chestBreakdown[0].exerciseId).toBe('ex-bench');
+    expect(chestBreakdown[0].sessionsCount).toBe(2); // ex-bench in s-cur-1 & s-month-1
+    expect(chestBreakdown[1]).toEqual({
+      exerciseId: 'ex-incline',
+      exerciseName: 'Spinte Manubri Incl.',
+      workingSets: 4,
+      weeklyAverageSets: 0.9, // 4 * 7 / 30 = 0.93 -> 0.9
+      totalVolumeKg: 2400, // per_hand x2 => 60 * 10 * 4
+      sessionsCount: 1,
+    });
 
     const quads = res.activeMuscles.find((m) => m.muscleKey === 'quads');
     expect(quads?.workingSets).toBe(90);

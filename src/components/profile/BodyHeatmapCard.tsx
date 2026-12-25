@@ -50,9 +50,16 @@ const FRONT_ANATOMY_IMAGE: ImageSourcePropType = require('../../../assets/images
 const BACK_ANATOMY_IMAGE: ImageSourcePropType = require('../../../assets/images/body-anatomy-back.png');
 
 const VOLUME_PERIOD_OPTIONS: readonly SlidingSegmentedOption<MuscleVolumePeriod>[] = [
-  { value: 'week', label: 'Questa sett.', accessibilityLabel: 'Periodo analisi Questa sett.' },
-  { value: '7d', label: '7G', accessibilityLabel: 'Periodo analisi 7G' },
-  { value: '30d', label: '30G', accessibilityLabel: 'Periodo analisi 30G' },
+  {
+    value: 'week',
+    label: 'Questa sett.',
+    accessibilityLabel: 'Periodo analisi Questa settimana',
+  },
+  {
+    value: '30d',
+    label: '30G',
+    accessibilityLabel: 'Periodo analisi ultimi 30 giorni',
+  },
 ] as const;
 
 interface AnatomyRegionSeed {
@@ -273,15 +280,10 @@ function triggerLightHaptic(enabled: boolean): void {
   Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
 }
 
-function getHeatmapPeriodSubtitle(period: MuscleVolumePeriod): string {
-  switch (period) {
-    case 'week':
-      return 'MAPPA VOLUMI · LUN–DOM';
-    case '7d':
-      return 'MAPPA VOLUMI · ULTIMI 7 GIORNI';
-    case '30d':
-      return 'MAPPA VOLUMI · MEDIA/SETT. (30G)';
-  }
+function getHeatmapPeriodDescription(period: MuscleVolumePeriod): string {
+  return period === 'week'
+    ? 'Settimana corrente (Lun–Dom)'
+    : 'Media settimanale · ultimi 30 giorni';
 }
 
 interface ZoneOverlayStyle {
@@ -460,7 +462,7 @@ export function BodyHeatmapCard({
       <View style={styles.headerRow}>
         <View style={styles.headerTitleBlock}>
           <Text style={[typography.micro, { color: theme.text.secondary }]}>
-            {getHeatmapPeriodSubtitle(period)}
+            MAPPA VOLUMI
           </Text>
           <Text style={[typography.h2, { color: theme.text.primary }]}>
             Mappa Corporea
@@ -492,7 +494,7 @@ export function BodyHeatmapCard({
         </View>
       </View>
 
-      {/* Shared Period Selector: Questa sett. | 7G | 30G */}
+      {/* Shared Period Selector: Questa sett. | 30G */}
       <SlidingSegmentedControl
         options={VOLUME_PERIOD_OPTIONS}
         value={period}
@@ -504,6 +506,19 @@ export function BodyHeatmapCard({
         itemAccessibilityRole="radio"
         style={styles.periodTrack}
       />
+
+      <Text
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.82}
+        style={[
+          typography.caption,
+          styles.periodDescription,
+          { color: theme.text.secondary },
+        ]}
+      >
+        {getHeatmapPeriodDescription(period)}
+      </Text>
 
       {/* Side-by-side Front & Back Realistic 3D Anatomy with SVG Muscle Overlays */}
       <View style={styles.figuresStage}>
@@ -661,8 +676,12 @@ const styles = StyleSheet.create({
   periodTrack: {
     marginTop: spacing.md,
   },
+  periodDescription: {
+    marginTop: spacing.xs + 2,
+    textAlign: 'center',
+  },
   figuresStage: {
-    marginTop: spacing.lg,
+    marginTop: spacing.md,
     flexDirection: 'row',
     alignItems: 'stretch',
     justifyContent: 'center',
