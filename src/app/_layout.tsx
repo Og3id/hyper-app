@@ -191,7 +191,7 @@ export default function RootLayout() {
               sheetExpandsWhenScrolledToEdge: false,
               sheetCornerRadius: 32,
               headerShown: false,
-              contentStyle: { backgroundColor: theme.bg.canvas },
+              contentStyle: { backgroundColor: theme.overlay.sheetSurface },
             }}
           />
           <Stack.Screen

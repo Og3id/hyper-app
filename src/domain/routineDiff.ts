@@ -234,3 +234,23 @@ export function computeRoutineDiff(
     targetChangedExerciseCount,
   };
 }
+
+/**
+ * Resolves the default routine-update option selected when the workout summary
+ * sheet opens after finishing a session linked to a routine template:
+ * - Defaults to `'targets_only'` ("Aggiorna carichi e ripetizioni") whenever
+ *   target changes exist so progressive overload is captured by default.
+ * - Defaults to `'keep'` when there is no linked routine, no changes, or only
+ *   structural changes (preserving explicit opt-in for structure edits).
+ */
+export function resolveDefaultRoutineUpdateMode(
+  routineDiff: RoutineDiffResult | null | undefined,
+): RoutineUpdateMode {
+  if (!routineDiff || !routineDiff.hasRoutine || !routineDiff.hasAnyChanges) {
+    return 'keep';
+  }
+  if (routineDiff.hasTargetChanges) {
+    return 'targets_only';
+  }
+  return 'keep';
+}

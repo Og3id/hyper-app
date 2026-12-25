@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   computeRoutineDiff,
+  resolveDefaultRoutineUpdateMode,
   type RoutineDiffSessionInput,
   type RoutineDiffTemplateInput,
 } from '../routineDiff';
@@ -500,5 +501,74 @@ describe('computeRoutineDiff', () => {
     const diffWithoutRoutine = computeRoutineDiff(null, makeMatchingSession());
     expect(diffWithoutRoutine.hasRoutine).toBe(false);
     expect(diffWithoutRoutine.hasAnyChanges).toBe(false);
+  });
+});
+
+describe('resolveDefaultRoutineUpdateMode', () => {
+  it('defaults to targets_only (Aggiorna carichi e ripetizioni) when target changes exist', () => {
+    const routine = makeBaseRoutine();
+    const session = makeMatchingSession();
+    const updatedSession: RoutineDiffSessionInput = {
+      ...session,
+      exercises: [
+        {
+          ...session.exercises[0],
+          sets: [
+            session.exercises[0].sets[0],
+            { ...session.exercises[0].sets[1], weightKg: 82.5 },
+            session.exercises[0].sets[2],
+          ],
+        },
+        session.exercises[1],
+      ],
+    };
+
+    const targetOnlyDiff = computeRoutineDiff(routine, updatedSession);
+    expect(resolveDefaultRoutineUpdateMode(targetOnlyDiff)).toBe(
+      'targets_only',
+    );
+
+    // Combined target + structure changes also defaults to targets_only
+    const combinedDiff = computeRoutineDiff(routine, {
+      ...updatedSession,
+      exercises: [
+        ...updatedSession.exercises,
+        {
+          exerciseId: 'ex-curl',
+          sortOrder: 2,
+          sets: [
+            {
+              setType: 'N',
+              weightKg: 14,
+              reps: 12,
+              durationSec: null,
+              distanceM: null,
+              isCompleted: true,
+            },
+          ],
+        },
+      ],
+    });
+    expect(resolveDefaultRoutineUpdateMode(combinedDiff)).toBe('targets_only');
+  });
+
+  it('defaults to keep when there is no routine, no changes, or structure-only changes', () => {
+    expect(resolveDefaultRoutineUpdateMode(null)).toBe('keep');
+    expect(resolveDefaultRoutineUpdateMode(undefined)).toBe('keep');
+
+    const routine = makeBaseRoutine();
+    const matchingDiff = computeRoutineDiff(routine, makeMatchingSession());
+    expect(resolveDefaultRoutineUpdateMode(matchingDiff)).toBe('keep');
+
+    const structureOnlyDiff = computeRoutineDiff(routine, {
+      ...makeMatchingSession(),
+      exercises: [
+        { ...makeMatchingSession().exercises[1], sortOrder: 0 },
+        { ...makeMatchingSession().exercises[0], sortOrder: 1 },
+      ],
+    });
+    expect(structureOnlyDiff.hasStructureChanges).toBe(true);
+    expect(structureOnlyDiff.hasTargetChanges).toBe(false);
+    expect(resolveDefaultRoutineUpdateMode(structureOnlyDiff)).toBe('keep');
   });
 });

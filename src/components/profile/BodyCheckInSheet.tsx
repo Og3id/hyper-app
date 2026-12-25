@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import * as ImagePicker from 'expo-image-picker';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActionSheetIOS,
   ActivityIndicator,
@@ -31,12 +31,14 @@ import {
   collectCheckInDates,
   formatItalianCheckInDate,
   formatItalianMonthYear,
+  hasUnsavedBodyCheckInChanges,
   parseIsoDateParts,
   resolveMeasurementTimestampForIsoDate,
   selectCheckInCalendarDate,
   shiftCheckInCalendarMonth,
   shiftDateByDays,
   validateUnifiedCheckInInput,
+  type BodyCheckInDraftSnapshot,
   type BodyCheckInEntry,
   type CheckInCalendarCell,
   type CheckInCalendarMonth,
@@ -152,6 +154,11 @@ function hasAnyOptionalMetrics(
   );
 }
 
+interface BodyCheckInSheetContentProps
+  extends Omit<BodyCheckInSheetProps, 'visible'> {
+  readonly onRegisterDismissAttempt: (handler: (() => void) | null) => void;
+}
+
 function BodyCheckInSheetContent({
   measurements,
   photos,
@@ -166,7 +173,8 @@ function BodyCheckInSheetContent({
   onSavePhoto,
   onDeletePhoto,
   onDeleteMeasurement,
-}: Omit<BodyCheckInSheetProps, 'visible'>) {
+  onRegisterDismissAttempt,
+}: BodyCheckInSheetContentProps) {
   const { theme, isHighContrast } = useAppTheme();
 
   const [nowAnchorMs] = useState<number>(() => Date.now());
@@ -175,13 +183,55 @@ function BodyCheckInSheetContent({
   const initialMeasurement = initialEntry?.measurement ?? null;
   const isEditing = initialEntry !== null;
 
+  const [initialSnapshot] = useState<BodyCheckInDraftSnapshot>(() => {
+    const initialWeightText =
+      initialMeasurement?.weightKg == null
+        ? ''
+        : String(
+            weightUnit === 'lb'
+              ? kgToLb(initialMeasurement.weightKg, 1)
+              : roundClean(initialMeasurement.weightKg, 1),
+          ).replace('.', ',');
+    const existingPhotoNote = initialEntry?.photos.find((p) => p.notes)?.notes;
+    return {
+      date: initialEntry?.date ?? todayIso,
+      weightText: initialWeightText,
+      bodyFatText: toEditableDecimalString(initialMeasurement?.bodyFatPct),
+      waistText: toEditableCircumferenceString(
+        initialMeasurement?.waistCm,
+        lengthUnit,
+      ),
+      chestText: toEditableCircumferenceString(
+        initialMeasurement?.chestCm,
+        lengthUnit,
+      ),
+      shouldersText: toEditableCircumferenceString(
+        initialMeasurement?.shouldersCm,
+        lengthUnit,
+      ),
+      hipsText: toEditableCircumferenceString(
+        initialMeasurement?.hipsCm,
+        lengthUnit,
+      ),
+      armText: toEditableCircumferenceString(
+        initialMeasurement?.armCm,
+        lengthUnit,
+      ),
+      thighText: toEditableCircumferenceString(
+        initialMeasurement?.thighCm,
+        lengthUnit,
+      ),
+      noteText: initialMeasurement?.note ?? existingPhotoNote ?? '',
+    };
+  });
+
   const [checkInDate, setCheckInDate] = useState<string>(
-    () => initialEntry?.date ?? todayIso,
+    () => initialSnapshot.date,
   );
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [calendarMonth, setCalendarMonth] = useState<CheckInCalendarMonth>(
     () => {
-      const initialParts = parseIsoDateParts(initialEntry?.date ?? todayIso);
+      const initialParts = parseIsoDateParts(initialSnapshot.date);
       if (initialParts) {
         return { year: initialParts.year, month: initialParts.month };
       }
@@ -192,44 +242,31 @@ function BodyCheckInSheetContent({
       };
     },
   );
-  const [weightText, setWeightText] = useState<string>(() => {
-    if (initialMeasurement?.weightKg == null) {
-      return '';
-    }
-    const converted =
-      weightUnit === 'lb'
-        ? kgToLb(initialMeasurement.weightKg, 1)
-        : roundClean(initialMeasurement.weightKg, 1);
-    return String(converted).replace('.', ',');
-  });
-  const [bodyFatText, setBodyFatText] = useState<string>(() =>
-    toEditableDecimalString(initialMeasurement?.bodyFatPct),
+  const [weightText, setWeightText] = useState<string>(
+    () => initialSnapshot.weightText,
   );
-  const [waistText, setWaistText] = useState<string>(() =>
-    toEditableCircumferenceString(initialMeasurement?.waistCm, lengthUnit),
+  const [bodyFatText, setBodyFatText] = useState<string>(
+    () => initialSnapshot.bodyFatText,
   );
-  const [chestText, setChestText] = useState<string>(() =>
-    toEditableCircumferenceString(initialMeasurement?.chestCm, lengthUnit),
+  const [waistText, setWaistText] = useState<string>(
+    () => initialSnapshot.waistText,
   );
-  const [shouldersText, setShouldersText] = useState<string>(() =>
-    toEditableCircumferenceString(initialMeasurement?.shouldersCm, lengthUnit),
+  const [chestText, setChestText] = useState<string>(
+    () => initialSnapshot.chestText,
   );
-  const [hipsText, setHipsText] = useState<string>(() =>
-    toEditableCircumferenceString(initialMeasurement?.hipsCm, lengthUnit),
+  const [shouldersText, setShouldersText] = useState<string>(
+    () => initialSnapshot.shouldersText,
   );
-  const [armText, setArmText] = useState<string>(() =>
-    toEditableCircumferenceString(initialMeasurement?.armCm, lengthUnit),
+  const [hipsText, setHipsText] = useState<string>(
+    () => initialSnapshot.hipsText,
   );
-  const [thighText, setThighText] = useState<string>(() =>
-    toEditableCircumferenceString(initialMeasurement?.thighCm, lengthUnit),
+  const [armText, setArmText] = useState<string>(() => initialSnapshot.armText);
+  const [thighText, setThighText] = useState<string>(
+    () => initialSnapshot.thighText,
   );
-  const [noteText, setNoteText] = useState<string>(() => {
-    if (initialMeasurement?.note) {
-      return initialMeasurement.note;
-    }
-    const existingPhotoNote = initialEntry?.photos.find((p) => p.notes)?.notes;
-    return existingPhotoNote ?? '';
-  });
+  const [noteText, setNoteText] = useState<string>(
+    () => initialSnapshot.noteText,
+  );
   const [circumferencesExpanded, setCircumferencesExpanded] = useState<boolean>(
     () =>
       initialCircumferencesExpanded ||
@@ -248,6 +285,7 @@ function BodyCheckInSheetContent({
   const [isPicking, setIsPicking] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const discardAlertOpenRef = useRef(false);
 
   useEffect(() => {
     const showEvent =
@@ -371,14 +409,78 @@ function BodyCheckInSheetContent({
     return acc;
   }, 0);
 
-  const handleClose = () => {
-    if (isSaving) {
+  const replacingPhotosCount = Object.values(replacingSavedPhotoIds).filter(
+    (id): id is string => typeof id === 'string' && id.length > 0,
+  ).length;
+
+  const hasUnsavedChanges = hasUnsavedBodyCheckInChanges({
+    initial: initialSnapshot,
+    current: {
+      date: checkInDate,
+      weightText,
+      bodyFatText,
+      waistText,
+      chestText,
+      shouldersText,
+      hipsText,
+      armText,
+      thighText,
+      noteText,
+    },
+    pendingPhotosCount: pendingPoseList.length,
+    replacingPhotosCount,
+    existingSavedPhotosCount: initialEntry?.photos.length ?? 0,
+  });
+
+  const handleClose = useCallback(() => {
+    if (isSaving || discardAlertOpenRef.current) {
       return;
     }
+    if (!hasUnsavedChanges) {
+      Keyboard.dismiss();
+      triggerLightHaptic(hapticsEnabled);
+      onClose();
+      return;
+    }
+
     Keyboard.dismiss();
     triggerLightHaptic(hapticsEnabled);
-    onClose();
-  };
+    discardAlertOpenRef.current = true;
+    Alert.alert(
+      'Modifiche non salvate',
+      'Hai inserito dei dati nel check-in. Vuoi uscire senza salvare?',
+      [
+        {
+          text: 'Continua',
+          style: 'cancel',
+          onPress: () => {
+            discardAlertOpenRef.current = false;
+          },
+        },
+        {
+          text: 'Scarta',
+          style: 'destructive',
+          onPress: () => {
+            discardAlertOpenRef.current = false;
+            onClose();
+          },
+        },
+      ],
+      {
+        cancelable: true,
+        onDismiss: () => {
+          discardAlertOpenRef.current = false;
+        },
+      },
+    );
+  }, [hasUnsavedChanges, hapticsEnabled, isSaving, onClose]);
+
+  useEffect(() => {
+    onRegisterDismissAttempt(handleClose);
+    return () => {
+      onRegisterDismissAttempt(null);
+    };
+  }, [handleClose, onRegisterDismissAttempt]);
 
   const handleShiftCheckInDay = (deltaDays: number) => {
     if (deltaDays > 0 && !canGoNextDay) {
@@ -826,6 +928,7 @@ function BodyCheckInSheetContent({
       {/* 1 solo grabber + fascia drag-to-dismiss dedicata */}
       <RootSheetDragHeader
         onDismiss={handleClose}
+        snapBackOnDismiss={hasUnsavedChanges}
         style={[styles.dragHeaderArea, { backgroundColor: sheetBg }]}
       >
         <View style={styles.grabberWrap}>
@@ -1700,6 +1803,21 @@ export function BodyCheckInSheet({
   onDeletePhoto,
   onDeleteMeasurement,
 }: BodyCheckInSheetProps) {
+  const dismissAttemptRef = useRef<(() => void) | null>(null);
+
+  const registerDismissAttempt = useCallback((handler: (() => void) | null) => {
+    dismissAttemptRef.current = handler;
+  }, []);
+
+  const handlePortalRequestClose = useCallback(() => {
+    if (dismissAttemptRef.current) {
+      dismissAttemptRef.current();
+      return;
+    }
+    Keyboard.dismiss();
+    onClose();
+  }, [onClose]);
+
   const baseKey = initialEntry
     ? `edit-${initialEntry.date}-${initialEntry.measurement?.id ?? 'no-m'}`
     : initialCircumferencesExpanded
@@ -1712,10 +1830,7 @@ export function BodyCheckInSheet({
       visible={visible}
       variant="sheet"
       avoidKeyboard
-      onRequestClose={() => {
-        Keyboard.dismiss();
-        onClose();
-      }}
+      onRequestClose={handlePortalRequestClose}
       backdropAccessibilityLabel="Chiudi scheda check-in corporeo"
       zIndex={65}
       maxHeight="90%"
@@ -1736,6 +1851,7 @@ export function BodyCheckInSheet({
           onSavePhoto={onSavePhoto}
           onDeletePhoto={onDeletePhoto}
           onDeleteMeasurement={onDeleteMeasurement}
+          onRegisterDismissAttempt={registerDismissAttempt}
         />
       ) : null}
     </RootSheetPortal>

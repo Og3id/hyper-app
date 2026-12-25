@@ -425,6 +425,28 @@ export function getStopwatchElapsedMs(
   return accumulated;
 }
 
+export type TimerProgressBarTone = 'neutral' | 'positive' | 'warning';
+
+export interface TimerProgressBarToneParams {
+  readonly isRunning: boolean;
+  readonly isWarning: boolean;
+}
+
+/**
+ * Resolves the semantic color tone for the active-session main timer progress bar:
+ * - `'warning'`  (orange) when the timer is running inside the warning window.
+ * - `'positive'` (green)  when the timer is running normally.
+ * - `'neutral'`  (theme base neutral) when the timer is idle, paused, or finished.
+ */
+export function resolveTimerProgressBarTone(
+  params: TimerProgressBarToneParams,
+): TimerProgressBarTone {
+  if (!params.isRunning) {
+    return 'neutral';
+  }
+  return params.isWarning ? 'warning' : 'positive';
+}
+
 export type MiniBarTimerColorState = 'neutral' | 'active' | 'warning';
 
 export interface MiniBarTimerColorParams {

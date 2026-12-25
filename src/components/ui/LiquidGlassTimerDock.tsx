@@ -20,7 +20,11 @@ import { LiquidGlassButton } from '@/components/ui/LiquidGlassButton';
 import { MonoText } from '@/components/ui/MonoText';
 import { useReduceTransparency } from '@/components/ui/RootSheetPortal';
 import { StopwatchTimeDisplay } from '@/components/ui/StopwatchTimeDisplay';
-import { getTimerSnapshot, type ClockMode } from '@/domain/clock';
+import {
+  getTimerSnapshot,
+  resolveTimerProgressBarTone,
+  type ClockMode,
+} from '@/domain/clock';
 import { useActiveSessionStore } from '@/store/activeSessionStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useAppTheme } from '@/store/themeStore';
@@ -124,15 +128,24 @@ export function LiquidGlassTimerDock({
     timerSnapshot.isRunning &&
     !timerSnapshot.isWarning;
 
-  // Main session timer accent rule (R20B):
-  // When running, apply green (`theme.accent.positive`) EXCLUSIVELY to the time digits
-  // and the Pause button icon. Keep the container background, border, secondary labels,
-  // progress bar, and all other controls (-15s/+15s/skip) strictly neutral.
-  const timerTimeAndPauseColor = isTimerFinalWindow
-    ? theme.accent.warning
-    : isTimerResting
-      ? theme.accent.positive
-      : theme.text.primary;
+  // Main session timer accent rule (R20B + R25):
+  // When running, apply green (`theme.accent.positive`) — or orange (`theme.accent.warning`)
+  // in the final warning window — to the time digits, Pause button icon, and progress line.
+  // Keep the container background, border, secondary labels, and all other controls
+  // (-15s/+15s/skip) strictly neutral; when paused/idle, keep the progress bar neutral too.
+  const timerProgressTone = resolveTimerProgressBarTone({
+    isRunning: clock.mode === 'timer' && timerSnapshot.isRunning,
+    isWarning: isTimerFinalWindow,
+  });
+
+  const timerProgressFillColor =
+    timerProgressTone === 'warning'
+      ? theme.accent.warning
+      : timerProgressTone === 'positive'
+        ? theme.accent.positive
+        : theme.text.primary;
+
+  const timerTimeAndPauseColor = timerProgressFillColor;
 
   const dockTone: SemanticTone = 'neutral';
 
@@ -318,9 +331,7 @@ export function LiquidGlassTimerDock({
                 styles.progressFill,
                 {
                   width: `${clampedProgressPct}%`,
-                  backgroundColor: isTimerFinalWindow
-                    ? theme.accent.warning
-                    : theme.text.primary,
+                  backgroundColor: timerProgressFillColor,
                 },
               ]}
             />

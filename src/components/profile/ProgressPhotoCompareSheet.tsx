@@ -1,6 +1,7 @@
 import * as Haptics from 'expo-haptics';
 import { useState } from 'react';
 import {
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -102,6 +103,7 @@ function ProgressPhotoCompareSheetContent({
   const [rightId, setRightId] = useState<string | null>(null);
   const [activeSlotPicker, setActiveSlotPicker] =
     useState<ActiveSlotPicker>(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
 
   const posePhotos = filterAndSortProgressPhotos(photos, selectedPose);
   const comparison = buildComparisonPair(
@@ -113,8 +115,23 @@ function ProgressPhotoCompareSheetContent({
   );
 
   const handleClose = () => {
+    setIsFullscreen(false);
     triggerLightHaptic(hapticsEnabled);
     onClose();
+  };
+
+  const handleOpenFullscreen = () => {
+    if (!comparison) {
+      return;
+    }
+    triggerLightHaptic(hapticsEnabled);
+    setActiveSlotPicker(null);
+    setIsFullscreen(true);
+  };
+
+  const handleCloseFullscreen = () => {
+    triggerLightHaptic(hapticsEnabled);
+    setIsFullscreen(false);
   };
 
   const handleSelectPose = (pose: ProgressPhotoPose) => {
@@ -392,6 +409,26 @@ function ProgressPhotoCompareSheetContent({
                             DOPO
                           </Text>
                         </View>
+
+                        <Pressable
+                          onPress={handleOpenFullscreen}
+                          accessibilityRole="button"
+                          accessibilityLabel="Ingrandisci confronto Prima e Dopo a tutto schermo"
+                          style={({ pressed }) => [
+                            styles.fullscreenTriggerButton,
+                            {
+                              opacity: pressed ? 0.78 : 1,
+                              transform: [{ scale: pressed ? 0.94 : 1 }],
+                            },
+                          ]}
+                        >
+                          <AppSymbol
+                            name="arrow.up.left.and.arrow.down.right"
+                            size={16}
+                            color="#FFFFFF"
+                            weight="semibold"
+                          />
+                        </Pressable>
                       </View>
 
                       <Pressable
@@ -605,6 +642,146 @@ function ProgressPhotoCompareSheetContent({
                 </View>
               )}
             </ScrollView>
+
+      {comparison !== null ? (
+        <Modal
+          visible={isFullscreen}
+          animationType="fade"
+          presentationStyle="overFullScreen"
+          statusBarTranslucent
+          onRequestClose={handleCloseFullscreen}
+        >
+          <View
+            style={[
+              styles.fullscreenRoot,
+              {
+                paddingTop: Math.max(insets.top, 12),
+                paddingBottom: Math.max(insets.bottom, 12),
+                paddingLeft: insets.left,
+                paddingRight: insets.right,
+              },
+            ]}
+          >
+            {/* Ultra-compact top bar: Pose + Delta + Close/Reduce */}
+            <View style={styles.fullscreenTopBar}>
+              <View style={styles.fullscreenDeltaPill}>
+                <Text
+                  numberOfLines={1}
+                  style={[typography.micro, styles.fullscreenPoseText]}
+                >
+                  {getProgressPhotoPoseLabel(selectedPose).toUpperCase()}
+                </Text>
+                <View style={styles.fullscreenDeltaDot} />
+                <MonoText
+                  variant="micro"
+                  color="#FFFFFF"
+                  numberOfLines={1}
+                  style={styles.fullscreenDeltaText}
+                >
+                  {comparison.summaryLabel}
+                </MonoText>
+              </View>
+
+              <Pressable
+                onPress={handleCloseFullscreen}
+                accessibilityRole="button"
+                accessibilityLabel="Riduci confronto a schermo intero"
+                style={({ pressed }) => [
+                  styles.fullscreenCloseButton,
+                  {
+                    opacity: pressed ? 0.72 : 1,
+                    transform: [{ scale: pressed ? 0.94 : 1 }],
+                  },
+                ]}
+              >
+                <AppSymbol
+                  name="arrow.down.right.and.arrow.up.left"
+                  size={17}
+                  color="#FFFFFF"
+                  weight="semibold"
+                />
+              </Pressable>
+            </View>
+
+            {/* Maximized side-by-side Prima | Dopo photos (uncropped, edge-to-edge) */}
+            <View style={styles.fullscreenPhotosRow}>
+              <View style={styles.fullscreenPhotoPane}>
+                <ProgressPhotoImage
+                  uri={comparison.left.file_uri}
+                  resizeMode="contain"
+                  style={styles.fullscreenPhotoImage}
+                />
+              </View>
+              <View style={styles.fullscreenPhotoPane}>
+                <ProgressPhotoImage
+                  uri={comparison.right.file_uri}
+                  resizeMode="contain"
+                  style={styles.fullscreenPhotoImage}
+                />
+              </View>
+            </View>
+
+            {/* Ultra-compact bottom caption bar outside photo area */}
+            <View style={styles.fullscreenBottomBar}>
+              <View style={styles.fullscreenMetaCol}>
+                <View style={styles.fullscreenMetaTag}>
+                  <Text
+                    style={[
+                      typography.microSubtle,
+                      styles.fullscreenMetaTagText,
+                    ]}
+                  >
+                    PRIMA
+                  </Text>
+                </View>
+                <MonoText
+                  variant="micro"
+                  color="#FFFFFF"
+                  numberOfLines={1}
+                  style={styles.fullscreenMetaValue}
+                >
+                  {`${formatTakenDateShort(comparison.left.taken_date)}${
+                    comparison.left.weight_kg !== null
+                      ? ` · ${formatProgressPhotoWeight(comparison.left.weight_kg, weightUnit)}`
+                      : ''
+                  }`}
+                </MonoText>
+              </View>
+
+              <View style={styles.fullscreenMetaCol}>
+                <View
+                  style={[
+                    styles.fullscreenMetaTag,
+                    { backgroundColor: theme.brand.primary },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      typography.microSubtle,
+                      styles.fullscreenMetaTagText,
+                      { color: theme.brand.onPrimary },
+                    ]}
+                  >
+                    DOPO
+                  </Text>
+                </View>
+                <MonoText
+                  variant="micro"
+                  color="#FFFFFF"
+                  numberOfLines={1}
+                  style={styles.fullscreenMetaValue}
+                >
+                  {`${formatTakenDateShort(comparison.right.taken_date)}${
+                    comparison.right.weight_kg !== null
+                      ? ` · ${formatProgressPhotoWeight(comparison.right.weight_kg, weightUnit)}`
+                      : ''
+                  }`}
+                </MonoText>
+              </View>
+            </View>
+          </View>
+        </Modal>
+      ) : null}
     </View>
   );
 }
@@ -760,6 +937,117 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontWeight: '700',
     fontSize: 10,
+  },
+  fullscreenTriggerButton: {
+    position: 'absolute',
+    right: 8,
+    bottom: 8,
+    width: touchTargets.min,
+    height: touchTargets.min,
+    borderRadius: radii.pill,
+    ...continuousCurve,
+    backgroundColor: 'rgba(0, 0, 0, 0.72)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.24)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  fullscreenRoot: {
+    flex: 1,
+    backgroundColor: '#000000',
+  },
+  fullscreenTopBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: spacing.md,
+    paddingBottom: spacing.xs,
+    gap: spacing.sm,
+  },
+  fullscreenDeltaPill: {
+    flexShrink: 1,
+    minHeight: 34,
+    paddingHorizontal: spacing.sm + 4,
+    paddingVertical: 5,
+    borderRadius: radii.pill,
+    ...continuousCurve,
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.16)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  fullscreenPoseText: {
+    color: 'rgba(255, 255, 255, 0.76)',
+    fontWeight: '700',
+  },
+  fullscreenDeltaDot: {
+    width: 3,
+    height: 3,
+    borderRadius: 1.5,
+    backgroundColor: 'rgba(255, 255, 255, 0.45)',
+  },
+  fullscreenDeltaText: {
+    flexShrink: 1,
+    fontWeight: '600',
+  },
+  fullscreenCloseButton: {
+    width: touchTargets.min,
+    height: touchTargets.min,
+    borderRadius: radii.pill,
+    ...continuousCurve,
+    backgroundColor: 'rgba(255, 255, 255, 0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.2)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  fullscreenPhotosRow: {
+    flex: 1,
+    flexDirection: 'row',
+    gap: 2,
+    backgroundColor: '#000000',
+  },
+  fullscreenPhotoPane: {
+    flex: 1,
+    height: '100%',
+    backgroundColor: '#000000',
+    overflow: 'hidden',
+  },
+  fullscreenPhotoImage: {
+    width: '100%',
+    height: '100%',
+  },
+  fullscreenBottomBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.xs + 2,
+    gap: spacing.sm,
+  },
+  fullscreenMetaCol: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minWidth: 0,
+  },
+  fullscreenMetaTag: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: radii.pill,
+    ...continuousCurve,
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+  },
+  fullscreenMetaTagText: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+    fontSize: 9,
+  },
+  fullscreenMetaValue: {
+    flex: 1,
+    fontWeight: '600',
   },
   slotSelectorButton: {
     minHeight: touchTargets.min,

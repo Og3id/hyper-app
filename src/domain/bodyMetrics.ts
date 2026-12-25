@@ -5,6 +5,10 @@ import {
 } from '@/domain/bodyMeasurements';
 import { toLocalDateKey } from '@/domain/history';
 import {
+  getLocalIsoDate,
+  parseIsoDateToDayNumber,
+} from '@/domain/progressPhotos';
+import {
   kgToLb,
   roundClean,
   type DistanceUnit,
@@ -588,4 +592,153 @@ export function hasValidBodyMeasurementDraft(
   draft: BodyMeasurementDraftInput,
 ): boolean {
   return validateBodyMeasurementInput(draft).ok;
+}
+
+export interface BodyweightSyncMeasurementLike {
+  readonly id?: string;
+  readonly recordedAtMs?: number;
+  readonly createdAtMs?: number;
+  readonly date?: string;
+  readonly weightKg?: number | null;
+  readonly weight_kg?: number | null;
+}
+
+export interface ShouldSyncBodyweightParams {
+  readonly entryDate: string; // 'YYYY-MM-DD'
+  readonly entryWeightKg: number | null | undefined;
+  readonly existingMeasurements: readonly BodyweightSyncMeasurementLike[];
+  readonly excludeMeasurementId?: string;
+}
+
+function extractValidWeightKg(
+  item: BodyweightSyncMeasurementLike,
+): number | null {
+  const raw =
+    item.weightKg !== undefined ? item.weightKg : (item.weight_kg ?? null);
+  if (typeof raw !== 'number' || !Number.isFinite(raw) || raw <= 0) {
+    return null;
+  }
+  return raw;
+}
+
+function extractMeasurementDayNumber(
+  item: BodyweightSyncMeasurementLike,
+): number | null {
+  if (typeof item.date === 'string' && item.date.trim().length > 0) {
+    return parseIsoDateToDayNumber(item.date.trim());
+  }
+  if (
+    typeof item.recordedAtMs === 'number' &&
+    Number.isFinite(item.recordedAtMs)
+  ) {
+    return parseIsoDateToDayNumber(getLocalIsoDate(item.recordedAtMs));
+  }
+  return null;
+}
+
+/**
+ * Resolves the canonical bodyweight (kg) of the most recent measurement
+ * containing a valid positive weight, or `null` if none exists.
+ */
+export function resolveLatestBodyweightKg(
+  measurements: readonly BodyweightSyncMeasurementLike[],
+): number | null {
+  let bestDay = Number.NEGATIVE_INFINITY;
+  let bestRecordedMs = Number.NEGATIVE_INFINITY;
+  let bestCreatedMs = Number.NEGATIVE_INFINITY;
+  let bestWeightKg: number | null = null;
+
+  for (const item of measurements) {
+    const weightKg = extractValidWeightKg(item);
+    if (weightKg === null) {
+      continue;
+    }
+    const dayNumber = extractMeasurementDayNumber(item);
+    if (dayNumber === null) {
+      continue;
+    }
+    const recordedMs =
+      typeof item.recordedAtMs === 'number' && Number.isFinite(item.recordedAtMs)
+        ? item.recordedAtMs
+        : dayNumber * DAY_MS;
+    const createdMs =
+      typeof item.createdAtMs === 'number' && Number.isFinite(item.createdAtMs)
+        ? item.createdAtMs
+        : recordedMs;
+
+    if (
+      dayNumber > bestDay ||
+      (dayNumber === bestDay && recordedMs > bestRecordedMs) ||
+      (dayNumber === bestDay &&
+        recordedMs === bestRecordedMs &&
+        createdMs >= bestCreatedMs)
+    ) {
+      bestDay = dayNumber;
+      bestRecordedMs = recordedMs;
+      bestCreatedMs = createdMs;
+      bestWeightKg = roundClean(weightKg, 2);
+    }
+  }
+
+  return bestWeightKg;
+}
+
+/**
+ * Determines whether saving a body check-in should synchronize its weight
+ * into the global Settings bodyweight (`user_bodyweight_kg`):
+ * - Returns `true` iff `entryWeightKg` is a valid positive weight AND
+ *   `entryDate` (`YYYY-MM-DD`) is `>=` the most recent calendar date among
+ *   existing measurements that actually contain a valid weight (or when no
+ *   weighted measurement exists yet).
+ * - Retroactive entries strictly earlier than the latest weighted check-in
+ *   return `false` so historical backfills never overwrite current Settings.
+ */
+export function shouldSyncBodyweightToSettings(
+  params: ShouldSyncBodyweightParams,
+): boolean {
+  const { entryDate, entryWeightKg, existingMeasurements, excludeMeasurementId } =
+    params;
+
+  if (
+    typeof entryWeightKg !== 'number' ||
+    !Number.isFinite(entryWeightKg) ||
+    entryWeightKg <= 0
+  ) {
+    return false;
+  }
+
+  const entryDayNumber = parseIsoDateToDayNumber(
+    typeof entryDate === 'string' ? entryDate.trim() : '',
+  );
+  if (entryDayNumber === null) {
+    return false;
+  }
+
+  let latestExistingWeightDay: number | null = null;
+
+  for (const item of existingMeasurements) {
+    if (excludeMeasurementId && item.id === excludeMeasurementId) {
+      continue;
+    }
+    const weightKg = extractValidWeightKg(item);
+    if (weightKg === null) {
+      continue;
+    }
+    const dayNumber = extractMeasurementDayNumber(item);
+    if (dayNumber === null) {
+      continue;
+    }
+    if (
+      latestExistingWeightDay === null ||
+      dayNumber > latestExistingWeightDay
+    ) {
+      latestExistingWeightDay = dayNumber;
+    }
+  }
+
+  if (latestExistingWeightDay === null) {
+    return true;
+  }
+
+  return entryDayNumber >= latestExistingWeightDay;
 }

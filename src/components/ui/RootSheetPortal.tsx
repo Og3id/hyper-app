@@ -366,6 +366,7 @@ function resolveNumericMaxHeightPx(
 export function useRootSheetSwipeDismiss(
   onDismiss: () => void,
   enabled = true,
+  snapBackOnDismiss = false,
 ) {
   const dragY = useContext(RootSheetDragYContext);
   const fallbackDragY = useSharedValue(0);
@@ -385,6 +386,12 @@ export function useRootSheetSwipeDismiss(
         event.translationY >= SHEET_SWIPE_DISMISS_DISTANCE_PT ||
         event.velocityY >= SHEET_SWIPE_DISMISS_VELOCITY
       ) {
+        if (snapBackOnDismiss) {
+          activeDragY.value = withTiming(0, {
+            duration: 180,
+            easing: Easing.out(Easing.cubic),
+          });
+        }
         runOnJS(onDismiss)();
       } else {
         activeDragY.value = withTiming(0, {
@@ -406,6 +413,8 @@ export function useRootSheetSwipeDismiss(
 export interface RootSheetDragHeaderProps {
   readonly onDismiss: () => void;
   readonly enabled?: boolean;
+  /** When true, smoothly snaps drag translation back to 0 when `onDismiss` intercepts closing (e.g. unsaved-changes confirmation). */
+  readonly snapBackOnDismiss?: boolean;
   readonly style?: StyleProp<ViewStyle>;
   readonly children: ReactNode;
 }
@@ -416,10 +425,15 @@ export interface RootSheetDragHeaderProps {
 export function RootSheetDragHeader({
   onDismiss,
   enabled = true,
+  snapBackOnDismiss = false,
   style,
   children,
 }: RootSheetDragHeaderProps) {
-  const panGesture = useRootSheetSwipeDismiss(onDismiss, enabled);
+  const panGesture = useRootSheetSwipeDismiss(
+    onDismiss,
+    enabled,
+    snapBackOnDismiss,
+  );
   return (
     <GestureDetector gesture={panGesture}>
       <View collapsable={false} style={style}>

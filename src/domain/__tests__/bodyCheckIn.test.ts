@@ -9,6 +9,7 @@ import {
   collectCheckInDates,
   formatItalianCheckInDate,
   formatItalianMonthYear,
+  hasUnsavedBodyCheckInChanges,
   isFutureIsoDate,
   parseIsoDateParts,
   resolveMeasurementTimestampForIsoDate,
@@ -16,6 +17,7 @@ import {
   shiftCheckInCalendarMonth,
   shiftDateByDays,
   validateUnifiedCheckInInput,
+  type BodyCheckInDraftSnapshot,
 } from '@/domain/bodyCheckIn';
 import type { BodyMeasurement } from '@/domain/bodyMeasurements';
 import { getLocalIsoDate, type ProgressPhoto } from '@/domain/progressPhotos';
@@ -563,5 +565,116 @@ describe('buildCheckInCalendarGrid & calendar helpers', () => {
     // Invalid date returns unchanged
     expect(shiftDateByDays('2026-02-30', -1, todayIso)).toBe('2026-02-30');
     expect(canNavigateToNextDay('2026-02-30', todayIso)).toBe(false);
+  });
+});
+
+describe('hasUnsavedBodyCheckInChanges', () => {
+  const emptySnapshot: BodyCheckInDraftSnapshot = {
+    date: '2026-12-25',
+    weightText: '',
+    bodyFatText: '',
+    waistText: '',
+    chestText: '',
+    shouldersText: '',
+    hipsText: '',
+    armText: '',
+    thighText: '',
+    noteText: '',
+  };
+
+  it('returns false when nothing has been entered or modified', () => {
+    expect(
+      hasUnsavedBodyCheckInChanges({
+        initial: emptySnapshot,
+        current: { ...emptySnapshot },
+        pendingPhotosCount: 0,
+      }),
+    ).toBe(false);
+
+    // Whitespace-only input does not count as unsaved data
+    expect(
+      hasUnsavedBodyCheckInChanges({
+        initial: emptySnapshot,
+        current: { ...emptySnapshot, noteText: '   ', weightText: ' ' },
+        pendingPhotosCount: 0,
+      }),
+    ).toBe(false);
+  });
+
+  it('returns true when weight, body fat, circumference, note, or pending photo changes', () => {
+    expect(
+      hasUnsavedBodyCheckInChanges({
+        initial: emptySnapshot,
+        current: { ...emptySnapshot, weightText: '78,5' },
+        pendingPhotosCount: 0,
+      }),
+    ).toBe(true);
+
+    expect(
+      hasUnsavedBodyCheckInChanges({
+        initial: emptySnapshot,
+        current: { ...emptySnapshot, waistText: '80' },
+        pendingPhotosCount: 0,
+      }),
+    ).toBe(true);
+
+    expect(
+      hasUnsavedBodyCheckInChanges({
+        initial: emptySnapshot,
+        current: { ...emptySnapshot, bodyFatText: '13,5' },
+        pendingPhotosCount: 0,
+      }),
+    ).toBe(true);
+
+    expect(
+      hasUnsavedBodyCheckInChanges({
+        initial: emptySnapshot,
+        current: { ...emptySnapshot, noteText: 'A digiuno' },
+        pendingPhotosCount: 0,
+      }),
+    ).toBe(true);
+
+    expect(
+      hasUnsavedBodyCheckInChanges({
+        initial: emptySnapshot,
+        current: { ...emptySnapshot },
+        pendingPhotosCount: 1,
+      }),
+    ).toBe(true);
+  });
+
+  it('treats date change as unsaved only when data or saved photos are present', () => {
+    // Blank check-in with only date changed -> false
+    expect(
+      hasUnsavedBodyCheckInChanges({
+        initial: emptySnapshot,
+        current: { ...emptySnapshot, date: '2026-12-24' },
+        pendingPhotosCount: 0,
+        existingSavedPhotosCount: 0,
+      }),
+    ).toBe(false);
+
+    // Existing measurement with weight present and date shifted -> true
+    const filledInitial: BodyCheckInDraftSnapshot = {
+      ...emptySnapshot,
+      weightText: '78,5',
+    };
+    expect(
+      hasUnsavedBodyCheckInChanges({
+        initial: filledInitial,
+        current: { ...filledInitial, date: '2026-12-24' },
+        pendingPhotosCount: 0,
+      }),
+    ).toBe(true);
+
+    // Existing photo-only check-in with date shifted -> true
+    expect(
+      hasUnsavedBodyCheckInChanges({
+        initial: emptySnapshot,
+        current: { ...emptySnapshot, date: '2026-12-24' },
+        pendingPhotosCount: 0,
+        existingSavedPhotosCount: 1,
+      }),
+    ).toBe(true);
   });
 });

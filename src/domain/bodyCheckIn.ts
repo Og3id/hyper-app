@@ -611,3 +611,93 @@ export function selectCheckInCalendarDate(
   }
   return trimmed;
 }
+
+export interface BodyCheckInDraftSnapshot {
+  readonly date: string;
+  readonly weightText: string;
+  readonly bodyFatText: string;
+  readonly waistText: string;
+  readonly chestText: string;
+  readonly shouldersText: string;
+  readonly hipsText: string;
+  readonly armText: string;
+  readonly thighText: string;
+  readonly noteText: string;
+}
+
+export interface BodyCheckInDirtyParams {
+  readonly initial: BodyCheckInDraftSnapshot;
+  readonly current: BodyCheckInDraftSnapshot;
+  readonly pendingPhotosCount: number;
+  readonly replacingPhotosCount?: number;
+  readonly existingSavedPhotosCount?: number;
+}
+
+function normDraft(value: string): string {
+  return value.trim();
+}
+
+/**
+ * Pure dirty-check for the `Nuovo / Modifica Check-in` sheet:
+ * Returns `true` when the user has entered or modified any check-in datum
+ * relative to the initial opening snapshot:
+ * - any change on weight, body fat %, any circumference, or note
+ * - any pending photo added or marked for replacement
+ * - date changed while at least one datum (text field or photo) is present
+ */
+export function hasUnsavedBodyCheckInChanges(
+  params: BodyCheckInDirtyParams,
+): boolean {
+  const { initial, current } = params;
+
+  const textFieldChanged =
+    normDraft(initial.weightText) !== normDraft(current.weightText) ||
+    normDraft(initial.bodyFatText) !== normDraft(current.bodyFatText) ||
+    normDraft(initial.waistText) !== normDraft(current.waistText) ||
+    normDraft(initial.chestText) !== normDraft(current.chestText) ||
+    normDraft(initial.shouldersText) !== normDraft(current.shouldersText) ||
+    normDraft(initial.hipsText) !== normDraft(current.hipsText) ||
+    normDraft(initial.armText) !== normDraft(current.armText) ||
+    normDraft(initial.thighText) !== normDraft(current.thighText) ||
+    normDraft(initial.noteText) !== normDraft(current.noteText);
+
+  if (textFieldChanged) {
+    return true;
+  }
+
+  const pendingPhotos = Number.isFinite(params.pendingPhotosCount)
+    ? Math.max(0, Math.floor(params.pendingPhotosCount))
+    : 0;
+  const replacingPhotos = Number.isFinite(params.replacingPhotosCount ?? 0)
+    ? Math.max(0, Math.floor(params.replacingPhotosCount ?? 0))
+    : 0;
+
+  if (pendingPhotos > 0 || replacingPhotos > 0) {
+    return true;
+  }
+
+  const dateChanged = normDraft(initial.date) !== normDraft(current.date);
+  if (!dateChanged) {
+    return false;
+  }
+
+  const existingSavedPhotos = Number.isFinite(
+    params.existingSavedPhotosCount ?? 0,
+  )
+    ? Math.max(0, Math.floor(params.existingSavedPhotosCount ?? 0))
+    : 0;
+
+  const hasAnyDataPresent =
+    normDraft(current.weightText).length > 0 ||
+    normDraft(current.bodyFatText).length > 0 ||
+    normDraft(current.waistText).length > 0 ||
+    normDraft(current.chestText).length > 0 ||
+    normDraft(current.shouldersText).length > 0 ||
+    normDraft(current.hipsText).length > 0 ||
+    normDraft(current.armText).length > 0 ||
+    normDraft(current.thighText).length > 0 ||
+    normDraft(current.noteText).length > 0 ||
+    existingSavedPhotos > 0;
+
+  return hasAnyDataPresent;
+}

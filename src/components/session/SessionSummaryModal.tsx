@@ -16,9 +16,10 @@ import {
   RootSheetDragHeader,
   RootSheetPortal,
 } from '@/components/ui/RootSheetPortal';
-import type {
-  RoutineDiffResult,
-  RoutineUpdateMode,
+import {
+  resolveDefaultRoutineUpdateMode,
+  type RoutineDiffResult,
+  type RoutineUpdateMode,
 } from '@/domain/routineDiff';
 import { formatWeight, type WeightUnit } from '@/domain/units';
 import { useAppTheme } from '@/store/themeStore';
@@ -119,10 +120,12 @@ export function SessionSummaryModal({
       ? notesState.text
       : (summary?.notes ?? '');
 
+  const defaultRoutineMode = resolveDefaultRoutineUpdateMode(routineDiff);
+
   const selectedRoutineMode: RoutineUpdateMode =
     summary && routineChoiceState.sessionId === summary.id
       ? routineChoiceState.selectedMode
-      : 'keep';
+      : defaultRoutineMode;
 
   const appliedRoutineMode: 'targets_only' | 'full' | null =
     summary && routineChoiceState.sessionId === summary.id
@@ -187,18 +190,12 @@ export function SessionSummaryModal({
     readonly subtitle: string;
   }[] = canUpdateRoutine && routineDiff
     ? [
-        {
-          mode: 'keep',
-          title: 'Mantieni originale',
-          subtitle: 'Salva solo nello storico allenamenti',
-        },
         ...(routineDiff.hasTargetChanges
           ? [
               {
                 mode: 'targets_only' as const,
-                title: 'Aggiorna solo carichi e ripetizioni',
-                subtitle:
-                  'Aggiorna pesi, ripetizioni, durata, distanza e serie sugli esercizi esistenti',
+                title: 'Aggiorna carichi e ripetizioni',
+                subtitle: 'Aggiorna pesi, rip e serie sugli esercizi esistenti',
               },
             ]
           : []),
@@ -207,11 +204,15 @@ export function SessionSummaryModal({
               {
                 mode: 'full' as const,
                 title: 'Aggiorna esercizi, ordine e target',
-                subtitle:
-                  'Salva la nuova struttura della seduta, l’ordine e tutti i target',
+                subtitle: 'Salva struttura, ordine e tutti i target della seduta',
               },
             ]
           : []),
+        {
+          mode: 'keep',
+          title: 'Mantieni originale',
+          subtitle: 'Salva solo nello storico allenamenti',
+        },
       ]
     : [];
 
@@ -224,25 +225,6 @@ export function SessionSummaryModal({
       selectedMode: nextMode,
       appliedMode: null,
     });
-  };
-
-  const handleApplyRoutineUpdate = () => {
-    if (
-      !onUpdateRoutine ||
-      appliedRoutineMode !== null ||
-      selectedRoutineMode === 'keep'
-    ) {
-      return;
-    }
-    Keyboard.dismiss();
-    const ok = onUpdateRoutine(summary, selectedRoutineMode);
-    if (ok) {
-      setRoutineChoiceState({
-        sessionId: summary.id,
-        selectedMode: selectedRoutineMode,
-        appliedMode: selectedRoutineMode,
-      });
-    }
   };
 
   const handleSaveAsRoutinePress = () => {
@@ -306,592 +288,554 @@ export function SessionSummaryModal({
           </View>
 
           <View style={styles.headerBlock}>
-                      <View
-                        style={[
-                          styles.heroBadge,
-                          {
-                            backgroundColor:
-                              summary.prCount > 0
-                                ? theme.accent.prSoft
-                                : theme.accent.positiveSoft,
-                          },
-                        ]}
-                      >
-                        <AppSymbol
-                          name={
-                            summary.prCount > 0
-                              ? 'trophy.fill'
-                              : 'checkmark.circle.fill'
-                          }
-                          size={26}
-                          color={
-                            summary.prCount > 0
-                              ? theme.accent.pr
-                              : theme.accent.positive
-                          }
-                          weight="semibold"
-                        />
-                      </View>
+            <Text style={[typography.micro, { color: theme.accent.positive }]}>
+              SESSIONE SALVATA
+            </Text>
+            <View style={styles.titleRow}>
+              <AppSymbol
+                name="checkmark.circle.fill"
+                size={22}
+                color={theme.accent.positive}
+                weight="semibold"
+              />
+              <Text
+                numberOfLines={1}
+                style={[
+                  typography.h2,
+                  styles.titleText,
+                  { color: theme.text.primary },
+                ]}
+              >
+                {summary.title}
+              </Text>
+            </View>
+          </View>
+        </RootSheetDragHeader>
 
+        <ScrollView
+          bounces={false}
+          alwaysBounceVertical={false}
+          overScrollMode="never"
+          style={styles.summaryScroll}
+          contentContainerStyle={[
+            styles.summaryScrollContent,
+            { paddingBottom: spacing.xs },
+          ]}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={styles.metricsGrid}>
+            <View
+              style={[
+                styles.metricBox,
+                { backgroundColor: theme.surface.cardSubtle },
+              ]}
+            >
+              <View style={styles.metricLabelRow}>
+                <AppSymbol
+                  name="clock.fill"
+                  size={13}
+                  color={theme.accent.rest}
+                  weight="semibold"
+                />
+                <Text
+                  numberOfLines={1}
+                  style={[typography.caption, { color: theme.text.secondary }]}
+                >
+                  Durata
+                </Text>
+              </View>
+              <MonoText
+                variant="h2"
+                color={theme.text.primary}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+              >
+                {formatDurationHuman(summary.durationSec)}
+              </MonoText>
+            </View>
+
+            <View
+              style={[
+                styles.metricBox,
+                { backgroundColor: theme.surface.cardSubtle },
+              ]}
+            >
+              <View style={styles.metricLabelRow}>
+                <AppSymbol
+                  name="scalemass.fill"
+                  size={13}
+                  color={theme.text.primary}
+                  weight="semibold"
+                />
+                <Text
+                  numberOfLines={1}
+                  style={[typography.caption, { color: theme.text.secondary }]}
+                >
+                  Volume Totale
+                </Text>
+              </View>
+              <MonoText
+                variant="h2"
+                color={theme.text.primary}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+              >
+                {formatWeight(summary.totalVolumeKg, weightUnit, 0)}
+              </MonoText>
+            </View>
+
+            <View
+              style={[
+                styles.metricBox,
+                { backgroundColor: theme.surface.cardSubtle },
+              ]}
+            >
+              <View style={styles.metricLabelRow}>
+                <AppSymbol
+                  name="flame.fill"
+                  size={13}
+                  color={theme.accent.positive}
+                  weight="semibold"
+                />
+                <Text
+                  numberOfLines={1}
+                  style={[typography.caption, { color: theme.text.secondary }]}
+                >
+                  Serie Allenanti
+                </Text>
+              </View>
+              <MonoText
+                variant="h2"
+                color={theme.accent.positive}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+              >
+                {summary.workingSetsCount}
+              </MonoText>
+            </View>
+
+            <View
+              style={[
+                styles.metricBox,
+                { backgroundColor: theme.surface.cardSubtle },
+              ]}
+            >
+              <View style={styles.metricLabelRow}>
+                <AppSymbol
+                  name="trophy.fill"
+                  size={13}
+                  color={
+                    summary.prCount > 0 ? theme.accent.pr : theme.text.muted
+                  }
+                  weight="semibold"
+                />
+                <Text
+                  numberOfLines={1}
+                  style={[typography.caption, { color: theme.text.secondary }]}
+                >
+                  PR Sbloccati
+                </Text>
+              </View>
+              <MonoText
+                variant="h2"
+                color={
+                  summary.prCount > 0 ? theme.accent.pr : theme.text.primary
+                }
+                numberOfLines={1}
+                adjustsFontSizeToFit
+              >
+                {summary.prCount}
+              </MonoText>
+            </View>
+          </View>
+
+          {/* Detailed PR Breakdown */}
+          {prDetails.length > 0 ? (
+            <View style={styles.prSection}>
+              <View style={styles.sectionHeaderRow}>
+                <AppSymbol
+                  name="trophy.fill"
+                  size={12}
+                  color={theme.accent.pr}
+                  weight="semibold"
+                />
+                <Text style={[typography.micro, { color: theme.accent.pr }]}>
+                  RECORD PERSONALI SBLOCCATI
+                </Text>
+              </View>
+
+              <View style={styles.prList}>
+                {prDetails.map((detail) => (
+                  <View
+                    key={detail.setId}
+                    style={[
+                      styles.prItemCard,
+                      {
+                        backgroundColor: theme.surface.cardSubtle,
+                        borderColor: theme.accent.prSoft,
+                      },
+                    ]}
+                  >
+                    <View style={styles.prItemTop}>
                       <Text
+                        numberOfLines={1}
                         style={[
-                          typography.micro,
-                          { color: theme.accent.positive },
-                        ]}
-                      >
-                        SESSIONE SALVATA
-                      </Text>
-                      <Text
-                        style={[
-                          typography.h1,
-                          styles.titleText,
+                          typography.caption,
+                          styles.prExerciseName,
                           { color: theme.text.primary },
                         ]}
                       >
-                        {summary.title}
+                        {detail.exerciseName}
                       </Text>
+
+                      {detail.weightKg !== null && detail.reps !== null ? (
+                        <MonoText
+                          variant="micro"
+                          color={theme.text.secondary}
+                        >
+                          {formatWeight(detail.weightKg, weightUnit, 1)} ×{' '}
+                          {detail.reps}
+                        </MonoText>
+                      ) : null}
                     </View>
-        </RootSheetDragHeader>
 
-                <ScrollView
-                  bounces={false}
-                  alwaysBounceVertical={false}
-                  overScrollMode="never"
-                  style={styles.summaryScroll}
-                  contentContainerStyle={[
-                    styles.summaryScrollContent,
-                    { paddingBottom: spacing.xs },
-                  ]}
-                  keyboardShouldPersistTaps="handled"
-                  keyboardDismissMode="on-drag"
-                  showsVerticalScrollIndicator={false}
-                >
+                    <View style={styles.prChipsRow}>
+                      {detail.labels.map((label) => (
+                        <View
+                          key={label}
+                          style={[
+                            styles.prTypeChip,
+                            { backgroundColor: theme.accent.prSoft },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              typography.micro,
+                              { color: theme.accent.pr },
+                            ]}
+                          >
+                            {label}
+                          </Text>
+                        </View>
+                      ))}
+                    </View>
+                  </View>
+                ))}
+              </View>
+            </View>
+          ) : null}
 
-              <View style={styles.metricsGrid}>
-                <View
-                  style={[
-                    styles.metricBox,
-                    { backgroundColor: theme.surface.cardSubtle },
-                  ]}
-                >
+          {/* Granular Routine Update Card */}
+          {canUpdateRoutine ? (
+            <View
+              style={[
+                styles.routineUpdateCard,
+                {
+                  backgroundColor: theme.surface.cardSubtle,
+                  borderColor:
+                    appliedRoutineMode !== null
+                      ? theme.accent.positive
+                      : theme.surface.border,
+                },
+              ]}
+            >
+              <View style={styles.routineCardHeaderRow}>
+                <View style={styles.sectionHeaderRow}>
                   <AppSymbol
-                    name="clock.fill"
-                    size={15}
-                    color={theme.accent.rest}
+                    name={
+                      appliedRoutineMode !== null
+                        ? 'checkmark.circle.fill'
+                        : 'arrow.triangle.2.circlepath'
+                    }
+                    size={12}
+                    color={
+                      appliedRoutineMode !== null
+                        ? theme.accent.positive
+                        : theme.text.primary
+                    }
                     weight="semibold"
                   />
-                  <MonoText variant="h2" color={theme.text.primary}>
-                    {formatDurationHuman(summary.durationSec)}
-                  </MonoText>
                   <Text
                     style={[
-                      typography.caption,
-                      { color: theme.text.secondary },
+                      typography.micro,
+                      {
+                        color:
+                          appliedRoutineMode !== null
+                            ? theme.accent.positive
+                            : theme.text.primary,
+                      },
                     ]}
                   >
-                    Durata
+                    AGGIORNA SEDUTA
                   </Text>
                 </View>
 
-                <View
-                  style={[
-                    styles.metricBox,
-                    { backgroundColor: theme.surface.cardSubtle },
-                  ]}
-                >
-                  <AppSymbol
-                    name="scalemass.fill"
-                    size={15}
-                    color={theme.text.primary}
-                    weight="semibold"
-                  />
-                  <MonoText variant="h2" color={theme.text.primary}>
-                    {formatWeight(summary.totalVolumeKg, weightUnit, 0)}
-                  </MonoText>
+                {routineName ? (
                   <Text
+                    numberOfLines={1}
                     style={[
-                      typography.caption,
+                      typography.microSubtle,
+                      styles.routineNameInline,
                       { color: theme.text.secondary },
                     ]}
                   >
-                    Volume Totale
+                    {routineName}
                   </Text>
-                </View>
+                ) : null}
+              </View>
 
+              {appliedRoutineMode !== null ? (
                 <View
                   style={[
-                    styles.metricBox,
-                    { backgroundColor: theme.surface.cardSubtle },
+                    styles.routineConfirmedBanner,
+                    {
+                      backgroundColor: theme.accent.positiveSoft,
+                      borderColor: theme.accent.positive,
+                    },
                   ]}
                 >
                   <AppSymbol
-                    name="flame.fill"
+                    name="checkmark.circle.fill"
                     size={15}
                     color={theme.accent.positive}
                     weight="semibold"
                   />
-                  <MonoText variant="h2" color={theme.accent.positive}>
-                    {summary.workingSetsCount}
-                  </MonoText>
                   <Text
                     style={[
                       typography.caption,
-                      { color: theme.text.secondary },
+                      styles.routineConfirmedText,
+                      { color: theme.accent.positive },
                     ]}
                   >
-                    Serie Allenanti
+                    {appliedRoutineMode === 'targets_only'
+                      ? 'Seduta aggiornata · Carichi e ripetizioni salvati'
+                      : 'Seduta aggiornata · Esercizi, ordine e target salvati'}
                   </Text>
                 </View>
-
-                <View
-                  style={[
-                    styles.metricBox,
-                    { backgroundColor: theme.surface.cardSubtle },
-                  ]}
-                >
-                  <AppSymbol
-                    name="trophy.fill"
-                    size={15}
-                    color={
-                      summary.prCount > 0 ? theme.accent.pr : theme.text.muted
-                    }
-                    weight="semibold"
-                  />
-                  <MonoText
-                    variant="h2"
-                    color={
-                      summary.prCount > 0 ? theme.accent.pr : theme.text.primary
-                    }
-                  >
-                    {summary.prCount}
-                  </MonoText>
-                  <Text
-                    style={[
-                      typography.caption,
-                      { color: theme.text.secondary },
-                    ]}
-                  >
-                    PR Sbloccati
-                  </Text>
-                </View>
-              </View>
-
-              {/* Detailed PR Breakdown */}
-              {prDetails.length > 0 ? (
-                <View style={styles.prSection}>
-                  <View style={styles.sectionHeaderRow}>
-                    <AppSymbol
-                      name="trophy.fill"
-                      size={12}
-                      color={theme.accent.pr}
-                      weight="semibold"
-                    />
-                    <Text
-                      style={[typography.micro, { color: theme.accent.pr }]}
-                    >
-                      RECORD PERSONALI SBLOCCATI
-                    </Text>
-                  </View>
-
-                  <View style={styles.prList}>
-                    {prDetails.map((detail) => (
-                      <View
-                        key={detail.setId}
-                        style={[
-                          styles.prItemCard,
+              ) : (
+                <View style={styles.routineOptionsList}>
+                  {routineUpdateOptions.map((option) => {
+                    const selected = selectedRoutineMode === option.mode;
+                    return (
+                      <Pressable
+                        key={option.mode}
+                        onPress={() => handleSelectRoutineMode(option.mode)}
+                        accessibilityRole="radio"
+                        accessibilityState={{ selected }}
+                        accessibilityLabel={option.title}
+                        style={({ pressed }) => [
+                          styles.routineOptionRow,
                           {
-                            backgroundColor: theme.surface.cardSubtle,
-                            borderColor: theme.accent.prSoft,
+                            backgroundColor: selected
+                              ? theme.overlay.sheetSurface
+                              : 'transparent',
+                            borderColor: selected
+                              ? theme.text.primary
+                              : theme.surface.border,
+                            borderWidth: selected
+                              ? 1
+                              : theme.surface.borderWidth,
+                            opacity: pressed ? 0.78 : 1,
                           },
                         ]}
                       >
-                        <View style={styles.prItemTop}>
+                        <AppSymbol
+                          name={selected ? 'checkmark.circle.fill' : 'circle'}
+                          size={17}
+                          color={
+                            selected
+                              ? theme.accent.positive
+                              : theme.text.muted
+                          }
+                          weight="semibold"
+                        />
+                        <View style={styles.routineOptionTextWrap}>
                           <Text
                             numberOfLines={1}
                             style={[
-                              typography.body,
-                              styles.prExerciseName,
+                              typography.caption,
+                              styles.routineOptionTitle,
                               { color: theme.text.primary },
                             ]}
                           >
-                            {detail.exerciseName}
+                            {option.title}
                           </Text>
-
-                          {detail.weightKg !== null && detail.reps !== null ? (
-                            <MonoText
-                              variant="caption"
-                              color={theme.text.secondary}
-                            >
-                              {formatWeight(detail.weightKg, weightUnit, 1)} ×{' '}
-                              {detail.reps}
-                            </MonoText>
-                          ) : null}
-                        </View>
-
-                        <View style={styles.prChipsRow}>
-                          {detail.labels.map((label) => (
-                            <View
-                              key={label}
-                              style={[
-                                styles.prTypeChip,
-                                { backgroundColor: theme.accent.prSoft },
-                              ]}
-                            >
-                              <Text
-                                style={[
-                                  typography.micro,
-                                  { color: theme.accent.pr },
-                                ]}
-                              >
-                                {label}
-                              </Text>
-                            </View>
-                          ))}
-                        </View>
-                      </View>
-                    ))}
-                  </View>
-                </View>
-              ) : null}
-
-              {/* Granular Routine Update Card */}
-              {canUpdateRoutine ? (
-                <View
-                  style={[
-                    styles.routineUpdateCard,
-                    {
-                      backgroundColor: theme.surface.cardSubtle,
-                      borderColor:
-                        appliedRoutineMode !== null
-                          ? theme.accent.positive
-                          : theme.surface.border,
-                    },
-                  ]}
-                >
-                  <View style={styles.sectionHeaderRow}>
-                    <AppSymbol
-                      name={
-                        appliedRoutineMode !== null
-                          ? 'checkmark.circle.fill'
-                          : 'arrow.triangle.2.circlepath'
-                      }
-                      size={13}
-                      color={
-                        appliedRoutineMode !== null
-                          ? theme.accent.positive
-                          : theme.text.primary
-                      }
-                      weight="semibold"
-                    />
-                    <Text
-                      style={[
-                        typography.micro,
-                        {
-                          color:
-                            appliedRoutineMode !== null
-                              ? theme.accent.positive
-                              : theme.text.primary,
-                        },
-                      ]}
-                    >
-                      AGGIORNA LA SEDUTA ORIGINALE
-                    </Text>
-                  </View>
-
-                  {routineName ? (
-                    <Text
-                      numberOfLines={1}
-                      style={[
-                        typography.caption,
-                        { color: theme.text.secondary },
-                      ]}
-                    >
-                      {routineName}
-                    </Text>
-                  ) : null}
-
-                  {appliedRoutineMode !== null ? (
-                    <View
-                      style={[
-                        styles.routineConfirmedBanner,
-                        {
-                          backgroundColor: theme.accent.positiveSoft,
-                          borderColor: theme.accent.positive,
-                        },
-                      ]}
-                    >
-                      <AppSymbol
-                        name="checkmark.circle.fill"
-                        size={16}
-                        color={theme.accent.positive}
-                        weight="semibold"
-                      />
-                      <Text
-                        style={[
-                          typography.caption,
-                          styles.routineConfirmedText,
-                          { color: theme.accent.positive },
-                        ]}
-                      >
-                        {appliedRoutineMode === 'targets_only'
-                          ? 'Seduta aggiornata · Carichi e ripetizioni salvati'
-                          : 'Seduta aggiornata · Esercizi, ordine e target salvati'}
-                      </Text>
-                    </View>
-                  ) : (
-                    <>
-                      <View style={styles.routineOptionsList}>
-                        {routineUpdateOptions.map((option) => {
-                          const selected = selectedRoutineMode === option.mode;
-                          return (
-                            <Pressable
-                              key={option.mode}
-                              onPress={() =>
-                                handleSelectRoutineMode(option.mode)
-                              }
-                              accessibilityRole="radio"
-                              accessibilityState={{ selected }}
-                              accessibilityLabel={option.title}
-                              style={({ pressed }) => [
-                                styles.routineOptionRow,
-                                {
-                                  backgroundColor: selected
-                                    ? theme.overlay.sheetSurface
-                                    : 'transparent',
-                                  borderColor: selected
-                                    ? theme.text.primary
-                                    : theme.surface.border,
-                                  borderWidth: selected
-                                    ? 1
-                                    : theme.surface.borderWidth,
-                                  opacity: pressed ? 0.78 : 1,
-                                },
-                              ]}
-                            >
-                              <AppSymbol
-                                name={
-                                  selected ? 'checkmark.circle.fill' : 'circle'
-                                }
-                                size={18}
-                                color={
-                                  selected
-                                    ? theme.accent.positive
-                                    : theme.text.muted
-                                }
-                                weight="semibold"
-                              />
-                              <View style={styles.routineOptionTextWrap}>
-                                <Text
-                                  style={[
-                                    typography.caption,
-                                    styles.routineOptionTitle,
-                                    { color: theme.text.primary },
-                                  ]}
-                                >
-                                  {option.title}
-                                </Text>
-                                <Text
-                                  style={[
-                                    typography.micro,
-                                    styles.routineOptionSubtitle,
-                                    { color: theme.text.secondary },
-                                  ]}
-                                >
-                                  {option.subtitle}
-                                </Text>
-                              </View>
-                            </Pressable>
-                          );
-                        })}
-                      </View>
-
-                      {selectedRoutineMode !== 'keep' ? (
-                        <Pressable
-                          onPress={handleApplyRoutineUpdate}
-                          accessibilityRole="button"
-                          accessibilityLabel="Applica aggiornamento alla seduta originale"
-                          style={({ pressed }) => [
-                            styles.applyRoutineButton,
-                            {
-                              backgroundColor: theme.accent.positiveSoft,
-                              borderColor: theme.accent.positive,
-                              opacity: pressed ? 0.78 : 1,
-                            },
-                          ]}
-                        >
-                          <AppSymbol
-                            name="checkmark"
-                            size={14}
-                            color={theme.accent.positive}
-                            weight="bold"
-                          />
                           <Text
+                            numberOfLines={1}
                             style={[
-                              typography.caption,
-                              styles.applyRoutineLabel,
-                              { color: theme.accent.positive },
+                              typography.micro,
+                              styles.routineOptionSubtitle,
+                              { color: theme.text.secondary },
                             ]}
                           >
-                            Applica alla seduta
+                            {option.subtitle}
                           </Text>
-                        </Pressable>
-                      ) : null}
-                    </>
-                  )}
+                        </View>
+                      </Pressable>
+                    );
+                  })}
                 </View>
-              ) : null}
+              )}
+            </View>
+          ) : null}
 
-              {/* Optional Workout Notes */}
-              <View style={styles.notesSection}>
-                <View style={styles.sectionHeaderRow}>
-                  <AppSymbol
-                    name="note.text"
-                    size={12}
-                    color={theme.text.secondary}
-                    weight="semibold"
-                  />
-                  <Text
-                    style={[typography.micro, { color: theme.text.secondary }]}
-                  >
-                    NOTE ALLENAMENTO (OPZIONALE)
-                  </Text>
-                </View>
+          {/* Optional Workout Notes */}
+          <View style={styles.notesSection}>
+            <View style={styles.sectionHeaderRow}>
+              <AppSymbol
+                name="note.text"
+                size={12}
+                color={theme.text.secondary}
+                weight="semibold"
+              />
+              <Text
+                style={[typography.micro, { color: theme.text.secondary }]}
+              >
+                NOTE ALLENAMENTO (OPZIONALE)
+              </Text>
+            </View>
 
-                <TextInput
-                  value={notesDraft}
-                  onChangeText={(text) =>
-                    setNotesState({ sessionId: summary.id, text })
-                  }
-                  placeholder="Sensazioni, energia, tecnica o appunti per la prossima seduta..."
-                  placeholderTextColor={theme.text.muted}
-                  multiline
-                  numberOfLines={3}
-                  textAlignVertical="top"
-                  accessibilityLabel="Note allenamento"
-                  style={[
-                    typography.caption,
-                    styles.notesInput,
-                    {
-                      backgroundColor: theme.surface.cardSubtle,
-                      borderColor: theme.surface.border,
-                      color: theme.text.primary,
-                    },
-                  ]}
-                />
-              </View>
+            <TextInput
+              value={notesDraft}
+              onChangeText={(text) =>
+                setNotesState({ sessionId: summary.id, text })
+              }
+              placeholder="Sensazioni, energia o appunti per la prossima seduta..."
+              placeholderTextColor={theme.text.muted}
+              multiline
+              numberOfLines={2}
+              textAlignVertical="top"
+              accessibilityLabel="Note allenamento"
+              style={[
+                typography.caption,
+                styles.notesInput,
+                {
+                  backgroundColor: theme.surface.cardSubtle,
+                  borderColor: theme.surface.border,
+                  color: theme.text.primary,
+                },
+              ]}
+            />
+          </View>
 
-              {canSaveAsRoutine ? (
-                <Pressable
-                  onPress={handleSaveAsRoutinePress}
-                  disabled={isRoutineSaved}
-                  accessibilityRole="button"
-                  accessibilityLabel={
-                    isRoutineSaved
-                      ? 'Seduta già salvata'
-                      : 'Salva questo allenamento libero come seduta'
-                  }
-                  accessibilityState={{ disabled: isRoutineSaved }}
-                  style={({ pressed }) => [
-                    styles.saveAsRoutineButton,
-                    {
-                      backgroundColor: isRoutineSaved
-                        ? theme.accent.positiveSoft
-                        : theme.button.secondaryBg,
-                      borderColor: isRoutineSaved
-                        ? theme.accent.positive
-                        : theme.button.secondaryBorder,
-                      opacity: pressed && !isRoutineSaved ? 0.78 : 1,
-                    },
-                  ]}
-                >
-                  <AppSymbol
-                    name={
-                      isRoutineSaved
-                        ? 'checkmark.circle.fill'
-                        : 'square.grid.2x2.fill'
-                    }
-                    size={15}
-                    color={
-                      isRoutineSaved
-                        ? theme.accent.positive
-                        : theme.button.secondaryText
-                    }
-                    weight="semibold"
-                  />
-                  <Text
-                    style={[
-                      typography.body,
-                      styles.saveAsRoutineLabel,
-                      {
-                        color: isRoutineSaved
-                          ? theme.accent.positive
-                          : theme.button.secondaryText,
-                      },
-                    ]}
-                  >
-                    {isRoutineSaved
-                      ? 'Salvata nelle tue Sedute'
-                      : 'Salva come seduta'}
-                  </Text>
-                </Pressable>
-              ) : null}
-
-              <Pressable
-                onPress={handleSharePress}
-                disabled={isSharing}
-                accessibilityRole="button"
-                accessibilityLabel="Condividi riepilogo allenamento"
-                accessibilityState={{ disabled: isSharing }}
-                style={({ pressed }) => [
-                  styles.shareSummaryButton,
+          {canSaveAsRoutine ? (
+            <Pressable
+              onPress={handleSaveAsRoutinePress}
+              disabled={isRoutineSaved}
+              accessibilityRole="button"
+              accessibilityLabel={
+                isRoutineSaved
+                  ? 'Seduta già salvata'
+                  : 'Salva questo allenamento libero come seduta'
+              }
+              accessibilityState={{ disabled: isRoutineSaved }}
+              style={({ pressed }) => [
+                styles.saveAsRoutineButton,
+                {
+                  backgroundColor: isRoutineSaved
+                    ? theme.accent.positiveSoft
+                    : theme.button.secondaryBg,
+                  borderColor: isRoutineSaved
+                    ? theme.accent.positive
+                    : theme.button.secondaryBorder,
+                  opacity: pressed && !isRoutineSaved ? 0.78 : 1,
+                },
+              ]}
+            >
+              <AppSymbol
+                name={
+                  isRoutineSaved
+                    ? 'checkmark.circle.fill'
+                    : 'square.grid.2x2.fill'
+                }
+                size={14}
+                color={
+                  isRoutineSaved
+                    ? theme.accent.positive
+                    : theme.button.secondaryText
+                }
+                weight="semibold"
+              />
+              <Text
+                style={[
+                  typography.caption,
+                  styles.saveAsRoutineLabel,
                   {
-                    backgroundColor: theme.button.secondaryBg,
-                    borderColor: theme.button.secondaryBorder,
-                    opacity: pressed || isSharing ? 0.76 : 1,
+                    color: isRoutineSaved
+                      ? theme.accent.positive
+                      : theme.button.secondaryText,
                   },
                 ]}
               >
-                <AppSymbol
-                  name="square.and.arrow.up"
-                  size={15}
-                  color={theme.button.secondaryText}
-                  weight="semibold"
-                />
-                <Text
-                  style={[
-                    typography.body,
-                    styles.shareSummaryLabel,
-                    { color: theme.button.secondaryText },
-                  ]}
-                >
-                  Condividi riepilogo
-                </Text>
-              </Pressable>
+                {isRoutineSaved
+                  ? 'Salvata nelle tue Sedute'
+                  : 'Salva come seduta'}
+              </Text>
+            </Pressable>
+          ) : null}
 
-              <Pressable
-                onPress={handleConfirmClose}
-                accessibilityRole="button"
-                accessibilityLabel="Salva note e torna alla tab Allenamento"
-                style={({ pressed }) => [
-                  styles.doneButton,
-                  {
-                    backgroundColor: theme.button.primaryBg,
-                    opacity: pressed ? 0.86 : 1,
-                    transform: [{ scale: pressed ? 0.985 : 1 }],
-                  },
+          <View style={styles.footerActionsRow}>
+            <Pressable
+              onPress={handleSharePress}
+              disabled={isSharing}
+              accessibilityRole="button"
+              accessibilityLabel="Condividi riepilogo allenamento"
+              accessibilityState={{ disabled: isSharing }}
+              style={({ pressed }) => [
+                styles.shareSummaryButton,
+                {
+                  backgroundColor: theme.button.secondaryBg,
+                  borderColor: theme.button.secondaryBorder,
+                  opacity: pressed || isSharing ? 0.76 : 1,
+                },
+              ]}
+            >
+              <AppSymbol
+                name="square.and.arrow.up"
+                size={15}
+                color={theme.button.secondaryText}
+                weight="semibold"
+              />
+              <Text
+                numberOfLines={1}
+                style={[
+                  typography.caption,
+                  styles.shareSummaryLabel,
+                  { color: theme.button.secondaryText },
                 ]}
               >
-                  <Text
-                    style={[
-                      typography.body,
-                      styles.doneButtonLabel,
-                      { color: theme.button.primaryText },
-                    ]}
-                  >
-                    Torna ad Allenamento
-                  </Text>
-                </Pressable>
-                </ScrollView>
+                Condividi
+              </Text>
+            </Pressable>
+
+            <Pressable
+              onPress={handleConfirmClose}
+              accessibilityRole="button"
+              accessibilityLabel="Salva note e torna alla tab Allenamento"
+              style={({ pressed }) => [
+                styles.doneButton,
+                {
+                  backgroundColor: theme.button.primaryBg,
+                  opacity: pressed ? 0.86 : 1,
+                  transform: [{ scale: pressed ? 0.985 : 1 }],
+                },
+              ]}
+            >
+              <Text
+                numberOfLines={1}
+                style={[
+                  typography.body,
+                  styles.doneButtonLabel,
+                  { color: theme.button.primaryText },
+                ]}
+              >
+                Fine
+              </Text>
+            </Pressable>
+          </View>
+        </ScrollView>
       </View>
     </RootSheetPortal>
   );
@@ -905,13 +849,13 @@ const styles = StyleSheet.create({
   dragHeaderArea: {
     width: '100%',
     paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.md,
+    paddingBottom: spacing.sm,
   },
   grabberWrap: {
-    height: 20,
+    height: 16,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingTop: spacing.xs,
+    paddingTop: 6,
   },
   grabber: {
     width: 36,
@@ -927,52 +871,61 @@ const styles = StyleSheet.create({
   },
   headerBlock: {
     alignItems: 'center',
-    gap: spacing.xs + 2,
-    paddingTop: spacing.xs,
+    gap: 2,
+    paddingTop: 2,
   },
-  heroBadge: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
+  titleRow: {
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: spacing.xs,
+    gap: spacing.xs + 2,
+    maxWidth: '100%',
   },
   titleText: {
+    flexShrink: 1,
     textAlign: 'center',
   },
   metricsGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: spacing.sm,
-    marginBottom: spacing.lg,
+    gap: spacing.xs + 2,
+    marginBottom: spacing.sm + 4,
   },
   metricBox: {
     width: '48%',
     flexGrow: 1,
     borderRadius: radii.cardCompact,
-    padding: spacing.md,
+    ...continuousCurve,
+    paddingVertical: spacing.sm + 2,
+    paddingHorizontal: spacing.sm + 4,
     alignItems: 'center',
-    gap: 4,
+    gap: 2,
+  },
+  metricLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
   },
   sectionHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 5,
   },
   prSection: {
-    gap: spacing.sm,
-    marginBottom: spacing.lg,
+    gap: spacing.xs + 2,
+    marginBottom: spacing.sm + 4,
   },
   prList: {
-    gap: spacing.xs + 2,
+    gap: spacing.xs,
   },
   prItemCard: {
     borderRadius: radii.input,
+    ...continuousCurve,
     borderWidth: 0.75,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm + 2,
-    gap: 6,
+    paddingHorizontal: spacing.sm + 4,
+    paddingVertical: 6,
+    gap: 4,
   },
   prItemTop: {
     flexDirection: 'row',
@@ -987,41 +940,52 @@ const styles = StyleSheet.create({
   prChipsRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 6,
+    gap: 5,
   },
   prTypeChip: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
     borderRadius: radii.badge,
+    ...continuousCurve,
   },
   notesSection: {
-    gap: spacing.sm,
-    marginBottom: spacing.lg,
+    gap: spacing.xs,
+    marginBottom: spacing.sm + 4,
   },
   routineUpdateCard: {
     borderRadius: radii.cardCompact,
     ...continuousCurve,
     borderWidth: 0.75,
-    padding: spacing.md,
+    padding: spacing.sm + 4,
+    gap: spacing.xs + 2,
+    marginBottom: spacing.sm + 4,
+  },
+  routineCardHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     gap: spacing.sm,
-    marginBottom: spacing.lg,
+  },
+  routineNameInline: {
+    flexShrink: 1,
+    textAlign: 'right',
   },
   routineOptionsList: {
-    gap: spacing.xs + 2,
+    gap: spacing.xs,
   },
   routineOptionRow: {
     minHeight: touchTargets.min,
     borderRadius: radii.input,
     ...continuousCurve,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.sm + 4,
+    paddingVertical: 6,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm + 2,
+    gap: spacing.sm,
   },
   routineOptionTextWrap: {
     flex: 1,
-    gap: 2,
+    gap: 1,
   },
   routineOptionTitle: {
     fontWeight: '600',
@@ -1029,29 +993,16 @@ const styles = StyleSheet.create({
   routineOptionSubtitle: {
     textTransform: 'none',
     letterSpacing: 0,
-  },
-  applyRoutineButton: {
-    minHeight: touchTargets.min,
-    borderRadius: radii.pill,
-    ...continuousCurve,
-    borderWidth: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.xs + 2,
-    paddingHorizontal: spacing.lg,
-    marginTop: 2,
-  },
-  applyRoutineLabel: {
-    fontWeight: '700',
+    fontSize: 11,
+    lineHeight: 14,
   },
   routineConfirmedBanner: {
     minHeight: touchTargets.min,
     borderRadius: radii.input,
     ...continuousCurve,
     borderWidth: 1,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.sm + 4,
+    paddingVertical: spacing.xs + 2,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
@@ -1061,15 +1012,16 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   notesInput: {
-    minHeight: 82,
+    minHeight: 46,
+    maxHeight: 84,
     borderRadius: radii.input,
     ...continuousCurve,
     borderWidth: 0.5,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm + 2,
+    paddingHorizontal: spacing.sm + 4,
+    paddingVertical: spacing.xs + 4,
   },
   saveAsRoutineButton: {
-    minHeight: touchTargets.sessionControl,
+    minHeight: touchTargets.min,
     borderRadius: radii.pill,
     ...continuousCurve,
     borderWidth: 0.75,
@@ -1077,11 +1029,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing.xs + 2,
-    paddingHorizontal: spacing.xl,
-    marginBottom: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    marginBottom: spacing.xs + 2,
   },
   saveAsRoutineLabel: {
     fontWeight: '600',
+  },
+  footerActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
   },
   shareSummaryButton: {
     minHeight: touchTargets.sessionControl,
@@ -1091,20 +1048,20 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: spacing.xs + 2,
-    paddingHorizontal: spacing.xl,
-    marginBottom: spacing.sm,
+    gap: 6,
+    paddingHorizontal: spacing.md + 2,
   },
   shareSummaryLabel: {
     fontWeight: '600',
   },
   doneButton: {
-    minHeight: touchTargets.sessionControl + 4,
+    flex: 1,
+    minHeight: touchTargets.sessionControl,
     borderRadius: radii.pill,
     ...continuousCurve,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: spacing.xl,
+    paddingHorizontal: spacing.lg,
   },
   doneButtonLabel: {
     fontWeight: '700',

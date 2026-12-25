@@ -11,6 +11,7 @@ import {
   resetStopwatch,
   resolveAutoStartRest,
   resolveMiniBarTimerColorState,
+  resolveTimerProgressBarTone,
   resumeRestTimer,
   skipRestTimer,
   startRestTimer,
@@ -504,6 +505,42 @@ describe('resolveAutoStartRest rules', () => {
           warningThresholdSeconds: -3,
         }),
       ).toBe('active');
+    });
+  });
+
+  describe('resolveTimerProgressBarTone (R25 main timer progress line)', () => {
+    it('returns positive (green) when running normally', () => {
+      expect(
+        resolveTimerProgressBarTone({
+          isRunning: true,
+          isWarning: false,
+        }),
+      ).toBe('positive');
+    });
+
+    it('returns warning (orange) when running inside warning threshold', () => {
+      expect(
+        resolveTimerProgressBarTone({
+          isRunning: true,
+          isWarning: true,
+        }),
+      ).toBe('warning');
+    });
+
+    it('returns neutral when paused or idle (even if warning flag is true)', () => {
+      expect(
+        resolveTimerProgressBarTone({
+          isRunning: false,
+          isWarning: false,
+        }),
+      ).toBe('neutral');
+
+      expect(
+        resolveTimerProgressBarTone({
+          isRunning: false,
+          isWarning: true,
+        }),
+      ).toBe('neutral');
     });
   });
 });

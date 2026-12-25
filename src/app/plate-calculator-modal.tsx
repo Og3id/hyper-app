@@ -21,7 +21,6 @@ import {
   SheetKeyboardDismissPill,
   useFormSheetKeyboardStyles,
 } from '@/components/ui/RootSheetPortal';
-import { ScreenBackground } from '@/components/ui/ScreenBackground';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
 import {
   calculateBarbellPlates,
@@ -312,8 +311,10 @@ export default function PlateCalculatorModal() {
     }
   }
 
+  const opaqueSheetBg = theme.overlay.sheetSurface;
+
   return (
-    <ScreenBackground glowPlacement="none">
+    <View style={[styles.flex, { backgroundColor: opaqueSheetBg }]}>
       <Animated.View style={[styles.flex, containerStyle]}>
         <View style={styles.topHeader}>
           <View style={styles.titleBlock}>
@@ -772,7 +773,7 @@ export default function PlateCalculatorModal() {
             style={[
               styles.footerBar,
               {
-                backgroundColor: theme.bg.canvas,
+                backgroundColor: opaqueSheetBg,
                 borderTopColor: theme.surface.border,
                 borderTopWidth: theme.surface.borderWidth,
               },
@@ -810,7 +811,7 @@ export default function PlateCalculatorModal() {
           </Animated.View>
         ) : null}
       </Animated.View>
-    </ScreenBackground>
+    </View>
   );
 }
 

@@ -52,7 +52,10 @@ import type {
   BodyMeasurement,
   ValidatedBodyMeasurementInput,
 } from '@/domain/bodyMeasurements';
-import { resolveLengthUnit } from '@/domain/bodyMetrics';
+import {
+  resolveLengthUnit,
+  shouldSyncBodyweightToSettings,
+} from '@/domain/bodyMetrics';
 import {
   computeMuscleBalanceRatios,
   resolveHeatmapZoneLevels,
@@ -77,7 +80,10 @@ import {
   type ExercisePrTrendSeries,
   type PerformedExerciseSummary,
 } from '@/domain/prTrends';
-import type { ProgressPhotoPose } from '@/domain/progressPhotos';
+import {
+  getLocalIsoDate,
+  type ProgressPhotoPose,
+} from '@/domain/progressPhotos';
 import { useActiveSessionStore } from '@/store/activeSessionStore';
 import { useMesocycleStore } from '@/store/mesocycleStore';
 import { useProgressPhotoStore } from '@/store/progressPhotoStore';
@@ -123,6 +129,9 @@ export default function ProfileScreen() {
   );
   const trainingFocus = useSettingsStore(
     (state) => state.settings.training_focus,
+  );
+  const setUserBodyWeightKg = useSettingsStore(
+    (state) => state.setUserBodyWeightKg,
   );
   const pillVisible = useActiveSessionStore((state) => state.session !== null);
   const refreshHistorySummary = useActiveSessionStore(
@@ -309,7 +318,17 @@ export default function ProfileScreen() {
     input: ValidatedBodyMeasurementInput,
     existingId?: string,
   ) => {
+    const entryDate = getLocalIsoDate(input.recordedAtMs);
+    const shouldSyncWeight = shouldSyncBodyweightToSettings({
+      entryDate,
+      entryWeightKg: input.weightKg,
+      existingMeasurements: measurements,
+      excludeMeasurementId: existingId,
+    });
     saveMeasurement(existingId ? { ...input, id: existingId } : input);
+    if (shouldSyncWeight && input.weightKg !== null) {
+      setUserBodyWeightKg(input.weightKg);
+    }
     setMeasurements(listMeasurements());
     refreshAnalysisDatasets(Date.now());
   };

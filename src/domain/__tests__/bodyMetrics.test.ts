@@ -17,8 +17,10 @@ import {
   hasValidBodyMeasurementDraft,
   inchesToCm,
   isSameLocalCalendarDay,
+  resolveLatestBodyweightKg,
   resolveLengthUnit,
   shiftMeasurementDateByDays,
+  shouldSyncBodyweightToSettings,
 } from '@/domain/bodyMetrics';
 
 function localTs(
@@ -549,5 +551,188 @@ describe('cm <-> in length unit conversion linked to km <-> mi', () => {
       expect(tooLarge.field).toBe('chest');
       expect(tooLarge.error).toContain('in');
     }
+  });
+});
+
+describe('shouldSyncBodyweightToSettings & resolveLatestBodyweightKg', () => {
+  it('returns true for the very first check-in with valid weight', () => {
+    expect(
+      shouldSyncBodyweightToSettings({
+        entryDate: '2026-12-25',
+        entryWeightKg: 78.5,
+        existingMeasurements: [],
+      }),
+    ).toBe(true);
+  });
+
+  it('returns true when check-in date is newer than the latest weighted measurement', () => {
+    const existing: BodyMeasurement[] = [
+      makeMeasurement({
+        id: 'm1',
+        recordedAtMs: localTs(2026, 12, 20),
+        weightKg: 78.0,
+      }),
+    ];
+
+    expect(
+      shouldSyncBodyweightToSettings({
+        entryDate: '2026-12-25',
+        entryWeightKg: 79.2,
+        existingMeasurements: existing,
+      }),
+    ).toBe(true);
+  });
+
+  it('returns true when check-in date matches the latest weighted measurement date', () => {
+    const existing: BodyMeasurement[] = [
+      makeMeasurement({
+        id: 'm1',
+        recordedAtMs: localTs(2026, 12, 25, 7, 30),
+        weightKg: 78.0,
+      }),
+    ];
+
+    expect(
+      shouldSyncBodyweightToSettings({
+        entryDate: '2026-12-25',
+        entryWeightKg: 78.4,
+        existingMeasurements: existing,
+      }),
+    ).toBe(true);
+  });
+
+  it('returns false for a retroactive check-in strictly older than the latest weighted check-in', () => {
+    const existing: BodyMeasurement[] = [
+      makeMeasurement({
+        id: 'm1',
+        recordedAtMs: localTs(2026, 12, 10),
+        weightKg: 77.5,
+      }),
+      makeMeasurement({
+        id: 'm2',
+        recordedAtMs: localTs(2026, 12, 25),
+        weightKg: 79.0,
+      }),
+    ];
+
+    expect(
+      shouldSyncBodyweightToSettings({
+        entryDate: '2026-12-20',
+        entryWeightKg: 77.8,
+        existingMeasurements: existing,
+      }),
+    ).toBe(false);
+  });
+
+  it('returns false when check-in has no valid weight (null, undefined, 0, negative, NaN)', () => {
+    expect(
+      shouldSyncBodyweightToSettings({
+        entryDate: '2026-12-25',
+        entryWeightKg: null,
+        existingMeasurements: [],
+      }),
+    ).toBe(false);
+
+    expect(
+      shouldSyncBodyweightToSettings({
+        entryDate: '2026-12-25',
+        entryWeightKg: undefined,
+        existingMeasurements: [],
+      }),
+    ).toBe(false);
+
+    expect(
+      shouldSyncBodyweightToSettings({
+        entryDate: '2026-12-25',
+        entryWeightKg: 0,
+        existingMeasurements: [],
+      }),
+    ).toBe(false);
+
+    expect(
+      shouldSyncBodyweightToSettings({
+        entryDate: '2026-12-25',
+        entryWeightKg: Number.NaN,
+        existingMeasurements: [],
+      }),
+    ).toBe(false);
+  });
+
+  it('returns true for a retroactive check-in when the only newer record has no weight (e.g. photo/circumference only)', () => {
+    const existing: BodyMeasurement[] = [
+      makeMeasurement({
+        id: 'circ-only-latest',
+        recordedAtMs: localTs(2026, 12, 25),
+        weightKg: null,
+        waistCm: 80.0,
+      }),
+    ];
+
+    expect(
+      shouldSyncBodyweightToSettings({
+        entryDate: '2026-12-20',
+        entryWeightKg: 77.2,
+        existingMeasurements: existing,
+      }),
+    ).toBe(true);
+  });
+
+  it('supports editing the latest measurement even when shifting its date slightly back', () => {
+    const existing: BodyMeasurement[] = [
+      makeMeasurement({
+        id: 'm1',
+        recordedAtMs: localTs(2026, 12, 15),
+        weightKg: 78.0,
+      }),
+      makeMeasurement({
+        id: 'm2',
+        recordedAtMs: localTs(2026, 12, 25),
+        weightKg: 79.0,
+      }),
+    ];
+
+    expect(
+      shouldSyncBodyweightToSettings({
+        entryDate: '2026-12-23',
+        entryWeightKg: 78.8,
+        existingMeasurements: existing,
+        excludeMeasurementId: 'm2',
+      }),
+    ).toBe(true);
+  });
+
+  it('resolves latest bodyweight kg ignoring weightless records', () => {
+    expect(resolveLatestBodyweightKg([])).toBeNull();
+    expect(
+      resolveLatestBodyweightKg([
+        makeMeasurement({
+          id: 'no-w',
+          recordedAtMs: localTs(2026, 12, 25),
+          weightKg: null,
+          waistCm: 81,
+        }),
+      ]),
+    ).toBeNull();
+
+    expect(
+      resolveLatestBodyweightKg([
+        makeMeasurement({
+          id: 'm1',
+          recordedAtMs: localTs(2026, 12, 10),
+          weightKg: 77.4,
+        }),
+        makeMeasurement({
+          id: 'm2',
+          recordedAtMs: localTs(2026, 12, 20),
+          weightKg: 78.6,
+        }),
+        makeMeasurement({
+          id: 'm3',
+          recordedAtMs: localTs(2026, 12, 25),
+          weightKg: null,
+          waistCm: 80,
+        }),
+      ]),
+    ).toBe(78.6);
   });
 });

@@ -106,6 +106,8 @@ const NON_IOS_FALLBACK_MAP: Partial<Record<SFSymbol, FallbackGlyph>> = {
   'figure.highintensity.intervaltraining': 'flame',
   'arrow.right.and.line.vertical.and.arrow.left': 'contract-outline',
   'arrow.left.and.line.vertical.and.arrow.right': 'expand-outline',
+  'arrow.up.left.and.arrow.down.right': 'expand-outline',
+  'arrow.down.right.and.arrow.up.left': 'contract-outline',
   'shoeprints.fill': 'footsteps',
   'arrow.triangle.2.circlepath': 'sync',
   'heart.fill': 'heart',
