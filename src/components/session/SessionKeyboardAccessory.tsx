@@ -363,7 +363,12 @@ export function SessionKeyboardAccessory({
       }
 
       triggerLightHaptic();
-      updateSetFields(exerciseItem.id, setItem.id, { reps: validation.value });
+      updateSetFields(
+        exerciseItem.id,
+        setItem.id,
+        { reps: validation.value },
+        { propagateRepsDown: true },
+      );
       onSyncDraft(setItem.id, 'reps', String(validation.value));
       return;
     }

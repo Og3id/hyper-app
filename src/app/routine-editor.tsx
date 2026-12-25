@@ -46,6 +46,7 @@ import {
 } from '@/domain/sessionTools';
 import {
   LIMITS,
+  propagateRepsToFollowingSets,
   propagateWeightToFollowingSets,
   validateRestSec,
 } from '@/domain/validation';
@@ -626,6 +627,40 @@ export default function RoutineEditorScreen() {
     }));
   };
 
+  const handlePropagateSetReps = (
+    draftId: string,
+    setId: string,
+    reps: number | null,
+    repsMax: number | null,
+  ) => {
+    updateEditorDraft((prev) => ({
+      ...prev,
+      exercises: prev.exercises.map((ex) => {
+        if (ex.id !== draftId) {
+          return ex;
+        }
+        const indexedSets = ex.targetSets.map((s, idx) => ({
+          ...s,
+          setOrder: idx,
+          isCompleted: false,
+        }));
+        const propagated = propagateRepsToFollowingSets(
+          indexedSets,
+          setId,
+          reps,
+          repsMax,
+        );
+        return {
+          ...ex,
+          targetSets: propagated.sets.map(
+            ({ setOrder: _order, isCompleted: _done, ...rest }) => rest,
+          ),
+        };
+      }),
+      isDirty: true,
+    }));
+  };
+
   const handleFieldErrorChange = (
     draftExerciseId: string,
     setId: string,
@@ -1144,6 +1179,9 @@ export default function RoutineEditorScreen() {
                         }
                         onPropagateSetWeight={(setId, weightKg) =>
                           handlePropagateSetWeight(item.id, setId, weightKg)
+                        }
+                        onPropagateSetReps={(setId, reps, repsMax) =>
+                          handlePropagateSetReps(item.id, setId, reps, repsMax)
                         }
                         onFieldErrorChange={(setId, field, error) =>
                           handleFieldErrorChange(item.id, setId, field, error)

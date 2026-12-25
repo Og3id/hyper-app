@@ -28,7 +28,6 @@ import {
 import type { BodyMeasurement } from '@/domain/bodyMeasurements';
 import {
   BODY_WEIGHT_PERIOD_OPTIONS,
-  computeAdaptiveBodyMetrics,
   computeBodyWeightChartSeries,
   formatCircumference,
   type BodyWeightPeriod,
@@ -50,10 +49,6 @@ import {
   typography,
 } from '@/theme/tokens';
 
-export interface OpenAddCheckInOptions {
-  readonly expandCircumferences?: boolean;
-}
-
 export interface BodyMeasurementsCardProps {
   readonly measurements: readonly BodyMeasurement[];
   readonly photos: readonly ProgressPhoto[];
@@ -61,7 +56,7 @@ export interface BodyMeasurementsCardProps {
   readonly lengthUnit?: LengthUnit;
   readonly hapticsEnabled: boolean;
   readonly referenceNowMs?: number;
-  readonly onPressAddCheckIn: (options?: OpenAddCheckInOptions) => void;
+  readonly onPressAddCheckIn: () => void;
   readonly onEditCheckIn: (entry: BodyCheckInEntry) => void;
   readonly onPressCompare: (defaultPose?: ProgressPhotoPose) => void;
   readonly onDeletePhoto: (id: string) => void;
@@ -117,19 +112,6 @@ function formatSignedWeightDelta(deltaKg: number, unit: WeightUnit): string {
   }
   const sign = converted > 0 ? '+' : '';
   return `${sign}${String(converted).replace('.', ',')} ${unit}`;
-}
-
-function formatSignedMetricDelta(
-  delta: number,
-  unit: LengthUnit | '%',
-): string {
-  const rounded = roundClean(delta, 1);
-  if (rounded === 0) {
-    return unit === '%' ? '0%' : `0 ${unit}`;
-  }
-  const sign = rounded > 0 ? '+' : '';
-  const formatted = `${sign}${String(rounded).replace('.', ',')}`;
-  return unit === '%' ? `${formatted}%` : `${formatted} ${unit}`;
 }
 
 function formatItalianShortDate(
@@ -242,7 +224,6 @@ export function BodyMeasurementsCard({
     nowMs: effectiveNowMs,
   });
 
-  const adaptiveMetrics = computeAdaptiveBodyMetrics(measurements, lengthUnit);
   const allTimelineEntries = buildUnifiedBodyTimeline(
     measurements,
     photos,
@@ -327,38 +308,6 @@ export function BodyMeasurementsCard({
                 Peso Corporeo
               </Text>
             </View>
-
-            <Pressable
-              onPress={() => {
-                triggerLightHaptic(hapticsEnabled);
-                onPressAddCheckIn({ expandCircumferences: false });
-              }}
-              accessibilityRole="button"
-              accessibilityLabel="Registra nuovo check-in corporeo"
-              style={({ pressed }) => [
-                styles.addButton,
-                {
-                  backgroundColor: theme.brand.primary,
-                  opacity: pressed ? 0.82 : 1,
-                },
-              ]}
-            >
-              <AppSymbol
-                name="plus"
-                size={14}
-                color={theme.brand.onPrimary}
-                weight="bold"
-              />
-              <Text
-                style={[
-                  typography.caption,
-                  styles.addButtonLabel,
-                  { color: theme.brand.onPrimary },
-                ]}
-              >
-                Check-in
-              </Text>
-            </Pressable>
           </View>
 
           {/* Selettore periodo 1M | 3M | 6M | 1A | Tutto */}
@@ -696,161 +645,7 @@ export function BodyMeasurementsCard({
           )}
         </SurfaceCard>
 
-        {/* 2. Card Circonferenze Adattive */}
-        <SurfaceCard>
-          <View style={styles.sectionHeaderRow}>
-            <View style={styles.headerTextBlock}>
-              <Text style={[typography.h2, { color: theme.text.primary }]}>
-                Circonferenze & Massa Grassa
-              </Text>
-            </View>
-
-            <Pressable
-              onPress={() => {
-                triggerLightHaptic(hapticsEnabled);
-                onPressAddCheckIn({ expandCircumferences: true });
-              }}
-              accessibilityRole="button"
-              accessibilityLabel="Aggiungi circonferenze corporee"
-              style={({ pressed }) => [
-                styles.compactActionButton,
-                {
-                  backgroundColor: theme.brand.soft,
-                  borderColor: theme.brand.border,
-                  borderWidth: theme.surface.borderWidth,
-                  opacity: pressed ? 0.72 : 1,
-                },
-              ]}
-            >
-              <AppSymbol
-                name="plus"
-                size={13}
-                color={theme.brand.primary}
-                weight="bold"
-              />
-              <Text
-                style={[
-                  typography.caption,
-                  styles.inlinePillLabel,
-                  { color: theme.brand.primary },
-                ]}
-              >
-                Aggiungi
-              </Text>
-            </Pressable>
-          </View>
-
-          {adaptiveMetrics.length === 0 ? (
-            <View style={[styles.emptyBoxCompact, subtleBoxStyle]}>
-              <View style={styles.emptyCompactText}>
-                <Text
-                  style={[
-                    typography.body,
-                    styles.emptyTitleLeft,
-                    { color: theme.text.primary },
-                  ]}
-                >
-                  Nessuna circonferenza registrata
-                </Text>
-                <Text
-                  style={[typography.caption, { color: theme.text.secondary }]}
-                >
-                  Traccia vita, petto, braccia, cosce o % massa grassa per
-                  confrontare le variazioni nel tempo.
-                </Text>
-              </View>
-              <Pressable
-                onPress={() => {
-                  triggerLightHaptic(hapticsEnabled);
-                  onPressAddCheckIn({ expandCircumferences: true });
-                }}
-                accessibilityRole="button"
-                accessibilityLabel="Aggiungi prima circonferenza"
-                style={({ pressed }) => [
-                  styles.inlinePrimaryPill,
-                  {
-                    backgroundColor: theme.brand.primary,
-                    opacity: pressed ? 0.82 : 1,
-                  },
-                ]}
-              >
-                <AppSymbol
-                  name="ruler"
-                  size={14}
-                  color={theme.brand.onPrimary}
-                  weight="semibold"
-                />
-                <Text
-                  style={[
-                    typography.caption,
-                    styles.addButtonLabel,
-                    { color: theme.brand.onPrimary },
-                  ]}
-                >
-                  Aggiungi circonferenze
-                </Text>
-              </Pressable>
-            </View>
-          ) : (
-            <View style={styles.circumferenceGrid}>
-              {adaptiveMetrics.map((metric) => {
-                const deltaColor =
-                  metric.delta === null || metric.delta === 0
-                    ? theme.text.muted
-                    : metric.delta > 0
-                      ? theme.accent.positive
-                      : theme.accent.warning;
-
-                return (
-                  <View
-                    key={metric.key}
-                    style={[styles.circumferenceChip, subtleBoxStyle]}
-                  >
-                    <View style={styles.circumferenceChipTop}>
-                      <Text
-                        numberOfLines={1}
-                        style={[
-                          typography.micro,
-                          { color: theme.text.secondary },
-                        ]}
-                      >
-                        {metric.label.toUpperCase()}
-                      </Text>
-                      <Text
-                        numberOfLines={1}
-                        style={[
-                          typography.microSubtle,
-                          { color: theme.text.muted },
-                        ]}
-                      >
-                        {formatItalianShortDate(
-                          metric.latestRecordedAtMs,
-                          effectiveNowMs,
-                        )}
-                      </Text>
-                    </View>
-
-                    <View style={styles.circumferenceChipBottom}>
-                      <MonoText variant="h2" color={theme.text.primary}>
-                        {metric.unit === '%'
-                          ? `${formatItalianNumber(metric.latestValue, 1)}%`
-                          : `${formatItalianNumber(metric.latestValue, 1)} ${metric.unit}`}
-                      </MonoText>
-
-                      {metric.delta !== null ? (
-                        <MonoText variant="micro" color={deltaColor}>
-                          {formatSignedMetricDelta(metric.delta, metric.unit)}
-                        </MonoText>
-                      ) : null}
-                    </View>
-                  </View>
-                );
-              })}
-            </View>
-          )}
-        </SurfaceCard>
-
-        {/* 3. Sezione Unificata: Registro Corporeo (Misure + Foto Progressi) */}
+        {/* 2. Sezione Unificata: Registro Corporeo (Misure + Foto Progressi) */}
         <SurfaceCard>
           <View style={styles.registryHeaderBlock}>
             <View style={styles.registryTitleRow}>
@@ -927,7 +722,7 @@ export function BodyMeasurementsCard({
               <Pressable
                 onPress={() => {
                   triggerLightHaptic(hapticsEnabled);
-                  onPressAddCheckIn({ expandCircumferences: false });
+                  onPressAddCheckIn();
                 }}
                 accessibilityRole="button"
                 accessibilityLabel="Aggiungi nuovo check-in corporeo"
@@ -1329,40 +1124,12 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     marginBottom: spacing.md,
   },
-  sectionHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.sm,
-    marginBottom: spacing.md,
-  },
   headerTextBlock: {
     flex: 1,
     gap: 2,
   },
-  addButton: {
-    minHeight: touchTargets.min,
-    minWidth: touchTargets.min,
-    paddingHorizontal: spacing.md,
-    borderRadius: radii.pill,
-    ...continuousCurve,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-  },
   addButtonLabel: {
     fontWeight: '700',
-  },
-  compactActionButton: {
-    minHeight: touchTargets.min,
-    paddingHorizontal: spacing.md,
-    borderRadius: radii.pill,
-    ...continuousCurve,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 5,
   },
   inlineSecondaryPill: {
     marginTop: spacing.xs,
@@ -1372,17 +1139,6 @@ const styles = StyleSheet.create({
     ...continuousCurve,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  inlinePrimaryPill: {
-    alignSelf: 'flex-start',
-    minHeight: touchTargets.min,
-    paddingHorizontal: spacing.md,
-    borderRadius: radii.pill,
-    ...continuousCurve,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
   },
   inlinePillLabel: {
     fontWeight: '700',
@@ -1419,23 +1175,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.xs,
   },
-  emptyBoxCompact: {
-    borderRadius: radii.cardCompact,
-    ...continuousCurve,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.md,
-    gap: spacing.md,
-  },
-  emptyCompactText: {
-    gap: 4,
-  },
   emptyTitle: {
     fontWeight: '600',
     marginTop: 2,
     textAlign: 'center',
-  },
-  emptyTitleLeft: {
-    fontWeight: '600',
   },
   emptySubtitle: {
     textAlign: 'center',
@@ -1494,32 +1237,6 @@ const styles = StyleSheet.create({
   },
   singlePointHint: {
     textAlign: 'left',
-  },
-  circumferenceGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
-  },
-  circumferenceChip: {
-    width: '48.4%',
-    flexGrow: 1,
-    borderRadius: radii.cardCompact,
-    ...continuousCurve,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm + 2,
-    gap: 4,
-  },
-  circumferenceChipTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.xs,
-  },
-  circumferenceChipBottom: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    justifyContent: 'space-between',
-    gap: spacing.xs,
   },
   // Unified Registro Corporeo section
   registryHeaderBlock: {

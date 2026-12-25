@@ -3,8 +3,10 @@ import { describe, expect, it } from 'vitest';
 import {
   getCompatibleEquipment,
   getCompatibleTrackingModes,
+  isIncompleteRepsRangeDraft,
   isTrackingEquipmentCompatible,
   parseNumericInput,
+  propagateRepsToFollowingSets,
   propagateWeightToFollowingSets,
   sanitizeDecimalInput,
   sanitizeIntegerInput,
@@ -294,8 +296,8 @@ describe('selectWeightCascadeTargetSetIds', () => {
   });
 });
 
-describe('propagateWeightToFollowingSets (R20B — inserimento e cancellamento kg)', () => {
-  it('sessione attiva: propaga sia inserimento sia cancellamento (null) verso il basso rispettando serie completate, W, D e personalizzate', () => {
+describe('propagateWeightToFollowingSets (R21 — propagazione istantanea KG e sovrascrittura serie sottostanti)', () => {
+  it('sessione attiva: propaga inserimento e cancellamento (null) sovrascrivendo anche serie sottostanti già valorizzate, rispettando solo completate, W e D', () => {
     const activeSets = [
       { id: 'w1', setOrder: 0, setType: 'W' as const, weightKg: 40, isCompleted: false },
       { id: 's1', setOrder: 1, setType: 'N' as const, weightKg: 80, isCompleted: false },
@@ -306,11 +308,9 @@ describe('propagateWeightToFollowingSets (R20B — inserimento e cancellamento k
       { id: 's5', setOrder: 6, setType: 'F' as const, weightKg: 95, isCompleted: false },
     ];
 
-    // Inserimento 85 kg su s1 -> propaga a s3 e s4 (salta w1 sopra, s2 completata, d1 drop, s5 personalizzata)
-    const afterInsert = propagateWeightToFollowingSets(activeSets, 's1', 85, {
-      manuallyEditedSetIds: ['s5'],
-    });
-    expect(afterInsert.cascadedSetIds).toEqual(['s3', 's4']);
+    // Inserimento 85 kg su s1 -> propaga a s3, s4 e s5 (sovrascrive anche s5 già valorizzata a 95; salta w1 sopra, s2 completata, d1 drop)
+    const afterInsert = propagateWeightToFollowingSets(activeSets, 's1', 85);
+    expect(afterInsert.cascadedSetIds).toEqual(['s3', 's4', 's5']);
     expect(afterInsert.sets.map((s) => [s.id, s.weightKg])).toEqual([
       ['w1', 40],
       ['s1', 85],
@@ -318,17 +318,16 @@ describe('propagateWeightToFollowingSets (R20B — inserimento e cancellamento k
       ['s3', 85],
       ['d1', 60],
       ['s4', 85],
-      ['s5', 95],
+      ['s5', 85],
     ]);
 
-    // Cancellamento (null) su s1 -> svuota s1, s3 e s4 preservando s2 completata, d1 drop e s5 personalizzata
+    // Cancellamento (null) su s1 -> svuota s1, s3, s4, s5 preservando s2 completata e d1 drop
     const afterClear = propagateWeightToFollowingSets(
       afterInsert.sets,
       's1',
       null,
-      { manuallyEditedSetIds: ['s5'] },
     );
-    expect(afterClear.cascadedSetIds).toEqual(['s3', 's4']);
+    expect(afterClear.cascadedSetIds).toEqual(['s3', 's4', 's5']);
     expect(afterClear.sets.map((s) => [s.id, s.weightKg])).toEqual([
       ['w1', 40],
       ['s1', null],
@@ -336,7 +335,36 @@ describe('propagateWeightToFollowingSets (R20B — inserimento e cancellamento k
       ['s3', null],
       ['d1', 60],
       ['s4', null],
-      ['s5', 95],
+      ['s5', null],
+    ]);
+  });
+
+  it('regressione R21 (KG): inserisco valore in serie 2 -> poi modifico serie 1 -> serie 2 non completata si aggiorna subito, poi svuoto serie 1 -> serie 2 si svuota', () => {
+    const initialSets = [
+      { id: 's1', setOrder: 0, setType: 'N' as const, weightKg: null, isCompleted: false },
+      { id: 's2', setOrder: 1, setType: 'N' as const, weightKg: null, isCompleted: false },
+      { id: 's3', setOrder: 2, setType: 'N' as const, weightKg: null, isCompleted: false },
+    ];
+
+    // 1. Utente compila prima serie 2 -> aggiorna serie 2 e 3 senza toccare serie 1
+    const afterSet2 = propagateWeightToFollowingSets(initialSets, 's2', 75);
+    expect(afterSet2.sets.map((s) => s.weightKg)).toEqual([null, 75, 75]);
+
+    // 2. Poi utente modifica serie 1 -> serie 2 e 3 si aggiornano immediatamente al nuovo valore di serie 1
+    const afterSet1 = propagateWeightToFollowingSets(afterSet2.sets, 's1', 90);
+    expect(afterSet1.cascadedSetIds).toEqual(['s2', 's3']);
+    expect(afterSet1.sets.map((s) => s.weightKg)).toEqual([90, 90, 90]);
+
+    // 3. Utente svuota serie 1 -> serie 2 e 3 si svuotano
+    const afterClearSet1 = propagateWeightToFollowingSets(
+      afterSet1.sets,
+      's1',
+      null,
+    );
+    expect(afterClearSet1.sets.map((s) => s.weightKg)).toEqual([
+      null,
+      null,
+      null,
     ]);
   });
 
@@ -355,6 +383,10 @@ describe('propagateWeightToFollowingSets (R20B — inserimento e cancellamento k
     // Modifica serie intermedia r2 -> aggiorna r2, r3, r4 lasciando intatta r1
     const midEdited = propagateWeightToFollowingSets(inserted.sets, 'r2', 70);
     expect(midEdited.sets.map((s) => s.weightKg)).toEqual([60, 70, 70, 70]);
+
+    // Torno su r1 e modifico -> sovrascrive r2, r3, r4
+    const reEditedR1 = propagateWeightToFollowingSets(midEdited.sets, 'r1', 80);
+    expect(reEditedR1.sets.map((s) => s.weightKg)).toEqual([80, 80, 80, 80]);
 
     // Cancellamento su r2 -> svuota r2, r3, r4 lasciando intatta r1
     const midCleared = propagateWeightToFollowingSets(midEdited.sets, 'r2', null);
@@ -381,6 +413,88 @@ describe('propagateWeightToFollowingSets (R20B — inserimento e cancellamento k
     const missing = propagateWeightToFollowingSets(sets, 'unknown', 100);
     expect(missing.cascadedSetIds).toEqual([]);
     expect(missing.sets).toEqual(sets);
+  });
+});
+
+describe('propagateRepsToFollowingSets (R21 — propagazione istantanea RIP in sessione e scheda)', () => {
+  it('regressione R21 (RIP in sessione attiva): compilo serie 2 -> modifico serie 1 -> serie 2 non completata si aggiorna subito; completata resta invariata; svuotamento svuota sotto', () => {
+    const sessionSets = [
+      { id: 's1', setOrder: 0, setType: 'N' as const, reps: null, isCompleted: false },
+      { id: 's2', setOrder: 1, setType: 'N' as const, reps: null, isCompleted: false },
+      { id: 's3', setOrder: 2, setType: 'N' as const, reps: null, isCompleted: false },
+    ];
+
+    // 1. Inserisco 12 rip in serie 2 -> propaga a serie 3 lasciando serie 1 intatta
+    const afterSet2 = propagateRepsToFollowingSets(sessionSets, 's2', 12);
+    expect(afterSet2.sets.map((s) => s.reps)).toEqual([null, 12, 12]);
+
+    // 2. Modifico serie 1 a 8 rip -> sovrascrive immediatamente serie 2 e 3
+    const afterSet1 = propagateRepsToFollowingSets(afterSet2.sets, 's1', 8);
+    expect(afterSet1.cascadedSetIds).toEqual(['s2', 's3']);
+    expect(afterSet1.sets.map((s) => s.reps)).toEqual([8, 8, 8]);
+
+    // 3. Svuoto serie 1 -> svuota serie 2 e 3
+    const afterClear = propagateRepsToFollowingSets(afterSet1.sets, 's1', null);
+    expect(afterClear.sets.map((s) => s.reps)).toEqual([null, null, null]);
+
+    // 4. Se serie 2 è completata in sessione, resta invariata mentre serie 3 si aggiorna
+    const withCompletedSet2 = [
+      { id: 's1', setOrder: 0, setType: 'N' as const, reps: 8, isCompleted: false },
+      { id: 's2', setOrder: 1, setType: 'N' as const, reps: 10, isCompleted: true },
+      { id: 's3', setOrder: 2, setType: 'N' as const, reps: 10, isCompleted: false },
+    ];
+    const afterEditWithCompleted = propagateRepsToFollowingSets(
+      withCompletedSet2,
+      's1',
+      6,
+    );
+    expect(afterEditWithCompleted.cascadedSetIds).toEqual(['s3']);
+    expect(afterEditWithCompleted.sets.map((s) => s.reps)).toEqual([6, 10, 6]);
+  });
+
+  it('nuova seduta / editor scheda: propaga istantaneamente rip singole, range (reps + repsMax) e svuotamento anche su serie già valorizzate', () => {
+    const routineSets = [
+      { id: 'r1', setOrder: 0, setType: 'W' as const, reps: 12, repsMax: null, isCompleted: false },
+      { id: 'r2', setOrder: 1, setType: 'N' as const, reps: 10, repsMax: null, isCompleted: false },
+      { id: 'r3', setOrder: 2, setType: 'N' as const, reps: 12, repsMax: 15, isCompleted: false },
+      { id: 'r4', setOrder: 3, setType: 'F' as const, reps: 8, repsMax: null, isCompleted: false },
+    ];
+
+    // Modifica serie r3 in autonomia -> aggiorna r3 e r4 senza toccare r1, r2
+    const afterR3 = propagateRepsToFollowingSets(routineSets, 'r3', 6, 8);
+    expect(afterR3.sets.map((s) => [s.reps, s.repsMax])).toEqual([
+      [12, null],
+      [10, null],
+      [6, 8],
+      [6, 8],
+    ]);
+
+    // Modifica serie r2 con range 8-10 -> sovrascrive subito r3 e r4 preservando r1 (W)
+    const afterR2 = propagateRepsToFollowingSets(afterR3.sets, 'r2', 8, 10);
+    expect(afterR2.cascadedSetIds).toEqual(['r3', 'r4']);
+    expect(afterR2.sets.map((s) => [s.reps, s.repsMax])).toEqual([
+      [12, null],
+      [8, 10],
+      [8, 10],
+      [8, 10],
+    ]);
+
+    // Svuotamento su r2 -> svuota r2, r3, r4
+    const cleared = propagateRepsToFollowingSets(afterR2.sets, 'r2', null, null);
+    expect(cleared.sets.map((s) => [s.reps, s.repsMax])).toEqual([
+      [12, null],
+      [null, null],
+      [null, null],
+      [null, null],
+    ]);
+  });
+
+  it('riconosce stati intermedi di range ripetizioni', () => {
+    expect(isIncompleteRepsRangeDraft('8-')).toBe(true);
+    expect(isIncompleteRepsRangeDraft('8–')).toBe(true);
+    expect(isIncompleteRepsRangeDraft('8-10')).toBe(false);
+    expect(isIncompleteRepsRangeDraft('10')).toBe(false);
+    expect(isIncompleteRepsRangeDraft('')).toBe(false);
   });
 });
 

@@ -122,7 +122,7 @@ describe('Blocco R7A — Copia peso live & stati intermedi di digitazione', () =
     expect(selectWeightCascadeTargetSetIds(sets, 'd1')).toEqual([]);
   });
 
-  it('non sovrascrive le serie sottostanti già personalizzate manualmente', () => {
+  it('include tutte le serie lavorative sottostanti non completate anche se già valorizzate o modificate in precedenza (R21)', () => {
     const sets: WeightCascadeCandidateSet[] = [
       { id: 's1', setOrder: 0, setType: 'N', isCompleted: false },
       { id: 's2', setOrder: 1, setType: 'N', isCompleted: false },
@@ -130,18 +130,14 @@ describe('Blocco R7A — Copia peso live & stati intermedi di digitazione', () =
       { id: 's4', setOrder: 3, setType: 'N', isCompleted: false },
     ];
 
-    // Utente personalizza manualmente s3 -> modifica live su s1 aggiorna s2 e s4 ma preserva s3
-    expect(
-      selectWeightCascadeTargetSetIds(sets, 's1', {
-        manuallyEditedSetIds: new Set(['s1', 's3']),
-      }),
-    ).toEqual(['s2', 's4']);
+    // Modificare s1 propaga sempre a s2, s3, s4 non completate
+    expect(selectWeightCascadeTargetSetIds(sets, 's1')).toEqual([
+      's2',
+      's3',
+      's4',
+    ]);
 
-    // Supporta anche array di ID personalizzati
-    expect(
-      selectWeightCascadeTargetSetIds(sets, 's1', {
-        manuallyEditedSetIds: ['s1', 's2', 's3'],
-      }),
-    ).toEqual(['s4']);
+    // Modificare s2 propaga a s3, s4 senza toccare s1
+    expect(selectWeightCascadeTargetSetIds(sets, 's2')).toEqual(['s3', 's4']);
   });
 });

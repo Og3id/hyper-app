@@ -37,10 +37,11 @@ import {
   type WeightUnit,
 } from '@/domain/units';
 import {
+  isIncompleteRepsRangeDraft,
   isIncompleteWeightDraft,
   sanitizeDecimalInput,
   sanitizeIntegerInput,
-  selectWeightCascadeTargetSetIds,
+  selectSetCascadeTargetSetIds,
 } from '@/domain/validation';
 import { useAppTheme } from '@/store/themeStore';
 import {
@@ -96,6 +97,11 @@ export interface RoutineExerciseEditorCardProps {
   onRemoveSet: (setId: string) => void;
   onUpdateSet: (setId: string, patch: Partial<RoutineTargetSet>) => void;
   onPropagateSetWeight?: (setId: string, weightKg: number | null) => void;
+  onPropagateSetReps?: (
+    setId: string,
+    reps: number | null,
+    repsMax: number | null,
+  ) => void;
   onFieldErrorChange?: (
     setId: string,
     field: RoutineSetInputField,
@@ -217,6 +223,7 @@ export function RoutineExerciseEditorCard({
   onRemoveSet,
   onUpdateSet,
   onPropagateSetWeight,
+  onPropagateSetReps,
   onFieldErrorChange,
 }: RoutineExerciseEditorCardProps) {
   const { theme } = useAppTheme();
@@ -329,7 +336,7 @@ export function RoutineExerciseEditorCard({
     setItem: RoutineTargetSet,
     nextWeightKg: number | null,
   ) => {
-    const cascadeTargetIds = selectWeightCascadeTargetSetIds(
+    const cascadeTargetIds = selectSetCascadeTargetSetIds(
       item.targetSets.map((s, idx) => ({
         id: s.id,
         setOrder: idx,
@@ -351,6 +358,36 @@ export function RoutineExerciseEditorCard({
     for (const targetId of cascadeTargetIds) {
       clearDraftKey(targetId, 'weight');
       setFieldValidationError(targetId, 'weight', '', null);
+    }
+  };
+
+  const commitAndPropagateReps = (
+    setItem: RoutineTargetSet,
+    nextReps: number | null,
+    nextRepsMax: number | null,
+  ) => {
+    const cascadeTargetIds = selectSetCascadeTargetSetIds(
+      item.targetSets.map((s, idx) => ({
+        id: s.id,
+        setOrder: idx,
+        setType: s.setType,
+        isCompleted: false,
+      })),
+      setItem.id,
+    );
+
+    if (onPropagateSetReps) {
+      onPropagateSetReps(setItem.id, nextReps, nextRepsMax);
+    } else {
+      onUpdateSet(setItem.id, { reps: nextReps, repsMax: nextRepsMax });
+      for (const targetId of cascadeTargetIds) {
+        onUpdateSet(targetId, { reps: nextReps, repsMax: nextRepsMax });
+      }
+    }
+
+    for (const targetId of cascadeTargetIds) {
+      clearDraftKey(targetId, 'reps');
+      setFieldValidationError(targetId, 'reps', '', null);
     }
   };
 
@@ -429,12 +466,20 @@ export function RoutineExerciseEditorCard({
     const key = makeDraftKey(setItem.id, 'reps');
     setDrafts((prev) => ({ ...prev, [key]: cleaned }));
 
+    if (cleaned.trim().length === 0) {
+      setFieldValidationError(setItem.id, 'reps', badgeLabel, null);
+      commitAndPropagateReps(setItem, null, null);
+      return;
+    }
+
+    if (isIncompleteRepsRangeDraft(cleaned)) {
+      setFieldValidationError(setItem.id, 'reps', badgeLabel, null);
+      return;
+    }
+
     const result = validateRoutineRepsRangeDraft(cleaned);
     if (result.ok) {
-      onUpdateSet(setItem.id, {
-        reps: result.value.reps,
-        repsMax: result.value.repsMax,
-      });
+      commitAndPropagateReps(setItem, result.value.reps, result.value.repsMax);
       setFieldValidationError(setItem.id, 'reps', badgeLabel, null);
     } else {
       setFieldValidationError(setItem.id, 'reps', badgeLabel, result.error);
@@ -446,12 +491,14 @@ export function RoutineExerciseEditorCard({
     if (!(key in drafts)) {
       return;
     }
-    const result = validateRoutineRepsRangeDraft(drafts[key]);
+    const raw = drafts[key];
+    const trimmed = raw.trim();
+    const effectiveRaw = isIncompleteRepsRangeDraft(trimmed)
+      ? trimmed.slice(0, -1)
+      : raw;
+    const result = validateRoutineRepsRangeDraft(effectiveRaw);
     if (result.ok) {
-      onUpdateSet(setItem.id, {
-        reps: result.value.reps,
-        repsMax: result.value.repsMax,
-      });
+      commitAndPropagateReps(setItem, result.value.reps, result.value.repsMax);
       clearDraftKey(setItem.id, 'reps');
       setFieldValidationError(setItem.id, 'reps', badgeLabel, null);
     } else {

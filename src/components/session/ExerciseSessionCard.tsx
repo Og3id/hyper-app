@@ -440,6 +440,7 @@ interface SetRowItemProps {
   onToggleSide: () => void;
   onUpdateFields: (patch: SetFieldPatch) => void;
   onCommitWeight: (weightKg: number | null, propagateDown: boolean) => void;
+  onCommitReps: (reps: number | null, propagateDown: boolean) => void;
   onToggleCompleted: () => void;
   onRequestDelete: () => void;
   onValidationError: (message: string) => void;
@@ -464,6 +465,7 @@ function SetRowItem({
   onToggleSide,
   onUpdateFields,
   onCommitWeight,
+  onCommitReps,
   onToggleCompleted,
   onRequestDelete,
   onValidationError,
@@ -514,6 +516,41 @@ function SetRowItem({
     Partial<Record<SessionInputField, { text: string; error: string }>>
   >({});
   const weightDirtyRef = useRef(false);
+  const repsDirtyRef = useRef(false);
+  const prevExternalWeightRef = useRef(setItem.weightKg);
+  const prevExternalRepsRef = useRef(setItem.reps);
+
+  useEffect(() => {
+    if (prevExternalWeightRef.current !== setItem.weightKg) {
+      prevExternalWeightRef.current = setItem.weightKg;
+      if (focusedField !== 'weight') {
+        setInvalidDrafts((prev) => {
+          if (!('weight' in prev)) {
+            return prev;
+          }
+          const next = { ...prev };
+          delete next.weight;
+          return next;
+        });
+      }
+    }
+  }, [setItem.weightKg, focusedField]);
+
+  useEffect(() => {
+    if (prevExternalRepsRef.current !== setItem.reps) {
+      prevExternalRepsRef.current = setItem.reps;
+      if (focusedField !== 'reps') {
+        setInvalidDrafts((prev) => {
+          if (!('reps' in prev)) {
+            return prev;
+          }
+          const next = { ...prev };
+          delete next.reps;
+          return next;
+        });
+      }
+    }
+  }, [setItem.reps, focusedField]);
 
   // Swipe-to-reveal trash action (delete ONLY on tap, zero auto-delete)
   const translateX = useSharedValue(0);
@@ -865,9 +902,7 @@ function SetRowItem({
 
     if (cleaned.trim().length === 0) {
       setFieldInvalidDraft('weight', null);
-      if (setItem.weightKg !== null) {
-        onCommitWeight(null, true);
-      }
+      onCommitWeight(null, true);
       weightDirtyRef.current = false;
       return;
     }
@@ -917,6 +952,7 @@ function SetRowItem({
 
   const handleRepsFocus = () => {
     closeAllOpenSwipeRows();
+    repsDirtyRef.current = false;
     const initialDraft = invalidDrafts.reps?.text ?? externalRepsText;
     setRepsDraftState({ text: initialDraft, baseSyncSeq: currentSyncSeq });
     setFocusedField('reps');
@@ -930,22 +966,34 @@ function SetRowItem({
 
   const handleRepsChange = (text: string) => {
     const cleaned = sanitizeIntegerInput(text);
+    repsDirtyRef.current = true;
     setRepsDraftState({ text: cleaned, baseSyncSeq: currentSyncSeq });
     onDraftChange(setItem.id, 'reps', cleaned);
     const validation = evaluateRepsDraft(cleaned);
     if (validation.ok) {
       setFieldInvalidDraft('reps', null);
-      onUpdateFields({ reps: validation.value });
+      onCommitReps(validation.value, true);
+      repsDirtyRef.current = false;
     } else {
       setFieldInvalidDraft('reps', { text: cleaned, error: validation.error });
     }
   };
 
   const handleRepsBlur = () => {
+    const toolbarEdited = Boolean(
+      toolbarSync &&
+        toolbarSync.setId === setItem.id &&
+        toolbarSync.field === 'reps' &&
+        toolbarSync.seq > repsDraftState.baseSyncSeq,
+    );
     const validation = evaluateRepsDraft(activeRepsDraft);
     if (validation.ok) {
       setFieldInvalidDraft('reps', null);
-      onUpdateFields({ reps: validation.value });
+      const valueChanged = validation.value !== setItem.reps;
+      if (repsDirtyRef.current || toolbarEdited || valueChanged) {
+        onCommitReps(validation.value, true);
+        repsDirtyRef.current = false;
+      }
     } else {
       setFieldInvalidDraft('reps', {
         text: activeRepsDraft,
@@ -1147,6 +1195,12 @@ function SetRowItem({
             baseSyncSeq: currentSyncSeq,
           });
         } else if (focusedField === 'reps') {
+          const toolbarEdited = Boolean(
+            toolbarSync &&
+              toolbarSync.setId === setItem.id &&
+              toolbarSync.field === 'reps' &&
+              toolbarSync.seq > repsDraftState.baseSyncSeq,
+          );
           const check = evaluateRepsDraft(activeRepsDraft);
           if (!check.ok) {
             setFieldInvalidDraft('reps', {
@@ -1159,7 +1213,14 @@ function SetRowItem({
             return;
           }
           setFieldInvalidDraft('reps', null);
-          onUpdateFields({ reps: check.value });
+          if (
+            repsDirtyRef.current ||
+            toolbarEdited ||
+            check.value !== setItem.reps
+          ) {
+            onCommitReps(check.value, true);
+            repsDirtyRef.current = false;
+          }
         } else if (focusedField === 'duration') {
           const check = evaluateDurationDraft(activeDurationDraft);
           if (!check.ok) {
@@ -2934,6 +2995,14 @@ export function ExerciseSessionCard({
                               setRow.id,
                               { weightKg },
                               { propagateWeightDown: propagateDown },
+                            )
+                          }
+                          onCommitReps={(reps, propagateDown) =>
+                            updateSetFieldsStore(
+                              item.id,
+                              setRow.id,
+                              { reps },
+                              { propagateRepsDown: propagateDown },
                             )
                           }
                           onToggleCompleted={() =>

@@ -2,9 +2,9 @@ import * as Haptics from 'expo-haptics';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { formatShortDateNumeric } from '@/components/history/historyHelpers';
+import { CollapsibleAnalysisCard } from '@/components/profile/CollapsibleAnalysisCard';
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { MonoText } from '@/components/ui/MonoText';
-import { SurfaceCard } from '@/components/ui/SurfaceCard';
 import {
   formatPrValueLabel,
   type PrBoardSelection,
@@ -50,41 +50,17 @@ export function PrBoardCard({
         ? 'Preferiti in cima e altri top PR · tocca per il trend'
         : 'Top esercizi · imposta i preferiti per fissarli in cima';
 
+  const collapsedSubtitle =
+    selection.entries.length > 0
+      ? `${selection.entries.length} ${selection.entries.length === 1 ? 'record personale' : 'record personali'}`
+      : 'Record personali';
+
   return (
-    <SurfaceCard>
-      <View style={styles.headerRow}>
-        <View style={styles.headerTextBlock}>
-          <Text style={[typography.micro, { color: theme.text.secondary }]}>
-            RECORD PERSONALI
-          </Text>
-          <Text style={[typography.h2, { color: theme.text.primary }]}>
-            Bacheca PR
-          </Text>
-          {selection.entries.length > 0 ? (
-            <Text
-              numberOfLines={1}
-              style={[typography.caption, { color: theme.text.secondary }]}
-            >
-              {subtitle}
-            </Text>
-          ) : null}
-        </View>
-
-        <View
-          style={[
-            styles.headerBadge,
-            { backgroundColor: theme.accent.prSoft },
-          ]}
-        >
-          <AppSymbol
-            name={selection.mode === 'favorites' ? 'star.fill' : 'trophy.fill'}
-            size={17}
-            color={theme.accent.pr}
-            weight="semibold"
-          />
-        </View>
-      </View>
-
+    <CollapsibleAnalysisCard
+      title="Bacheca PR"
+      subtitle={collapsedSubtitle}
+      hapticsEnabled={hapticsEnabled}
+    >
       {selection.entries.length === 0 ? (
         <View
           style={[
@@ -115,6 +91,16 @@ export function PrBoardCard({
         </View>
       ) : (
         <View style={styles.list}>
+          <Text
+            numberOfLines={1}
+            style={[
+              typography.caption,
+              styles.boardHintText,
+              { color: theme.text.secondary },
+            ]}
+          >
+            {subtitle}
+          </Text>
           {selection.entries.map((entry, index) => {
             const displayUnit = resolveExerciseWeightUnit(
               entry.weightUnitOverride,
@@ -220,32 +206,12 @@ export function PrBoardCard({
           })}
         </View>
       )}
-    </SurfaceCard>
+    </CollapsibleAnalysisCard>
   );
 }
 
 const styles = StyleSheet.create({
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    gap: spacing.md,
-    marginBottom: spacing.sm,
-  },
-  headerTextBlock: {
-    flex: 1,
-    gap: 2,
-  },
-  headerBadge: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    ...continuousCurve,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   emptyBox: {
-    marginTop: spacing.xs,
     borderRadius: radii.cardCompact,
     ...continuousCurve,
     paddingHorizontal: spacing.md,
@@ -259,7 +225,10 @@ const styles = StyleSheet.create({
     lineHeight: 19,
   },
   list: {
-    marginTop: spacing.xs,
+    gap: 0,
+  },
+  boardHintText: {
+    marginBottom: spacing.xs,
   },
   row: {
     minHeight: touchTargets.sessionControl + 8,

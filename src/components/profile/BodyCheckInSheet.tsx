@@ -25,6 +25,7 @@ import {
 } from '@/components/ui/RootSheetPortal';
 import {
   buildCheckInCalendarGrid,
+  canNavigateToNextDay,
   canNavigateToNextMonth,
   CHECKIN_CALENDAR_WEEKDAY_LABELS,
   collectCheckInDates,
@@ -34,6 +35,7 @@ import {
   resolveMeasurementTimestampForIsoDate,
   selectCheckInCalendarDate,
   shiftCheckInCalendarMonth,
+  shiftDateByDays,
   validateUnifiedCheckInInput,
   type BodyCheckInEntry,
   type CheckInCalendarCell,
@@ -320,6 +322,8 @@ function BodyCheckInSheetContent({
 
   const canSave = unifiedValidation.ok && !isSaving && !isPicking;
 
+  const canGoNextDay = canNavigateToNextDay(checkInDate, todayIso);
+
   const canGoNextMonth = canNavigateToNextMonth(
     calendarMonth.year,
     calendarMonth.month,
@@ -374,6 +378,25 @@ function BodyCheckInSheetContent({
     Keyboard.dismiss();
     triggerLightHaptic(hapticsEnabled);
     onClose();
+  };
+
+  const handleShiftCheckInDay = (deltaDays: number) => {
+    if (deltaDays > 0 && !canGoNextDay) {
+      return;
+    }
+    const nextDate = shiftDateByDays(checkInDate, deltaDays, todayIso);
+    if (nextDate === checkInDate) {
+      return;
+    }
+    triggerSelectionHaptic(hapticsEnabled);
+    setCheckInDate(nextDate);
+    const nextParts = parseIsoDateParts(nextDate);
+    if (nextParts) {
+      setCalendarMonth({ year: nextParts.year, month: nextParts.month });
+    }
+    if (errorMessage) {
+      setErrorMessage(null);
+    }
   };
 
   const handleToggleCalendar = () => {
@@ -926,69 +949,98 @@ function BodyCheckInSheetContent({
                   </View>
                 ) : null}
 
-                {/* 1. Data compatta con calendario mensile inline */}
+                {/* 1. Barra data `<  [icona] data  >` con calendario mensile inline */}
                 <View style={styles.fieldGroup}>
-                  <Pressable
-                    onPress={handleToggleCalendar}
-                    accessibilityRole="button"
-                    accessibilityState={{ expanded: calendarOpen }}
-                    accessibilityLabel={`Data check-in ${formattedCheckInDate}. Tocca per ${calendarOpen ? 'chiudere' : 'aprire'} il calendario`}
-                    style={({ pressed }) => [
-                      styles.datePickerRow,
+                  <View
+                    style={[
+                      styles.datePickerBar,
                       {
                         backgroundColor: theme.surface.cardSubtle,
                         borderColor: calendarOpen
                           ? theme.brand.border
                           : theme.surface.border,
                         borderWidth: theme.surface.borderWidth,
-                        opacity: pressed ? 0.78 : 1,
                       },
                     ]}
                   >
-                    <View style={styles.datePickerLeft}>
-                      <Text
-                        style={[
-                          typography.micro,
-                          { color: theme.text.secondary },
-                        ]}
-                      >
-                        DATA
-                      </Text>
-                      <MonoText
-                        variant="body"
+                    <Pressable
+                      onPress={() => handleShiftCheckInDay(-1)}
+                      accessibilityRole="button"
+                      accessibilityLabel="Giorno precedente"
+                      style={({ pressed }) => [
+                        styles.dateStepButton,
+                        { opacity: pressed ? 0.65 : 1 },
+                      ]}
+                    >
+                      <AppSymbol
+                        name="chevron.left"
+                        size={16}
                         color={theme.text.primary}
-                        style={styles.datePickerValue}
-                      >
-                        {formattedCheckInDate}
-                      </MonoText>
-                    </View>
+                        weight="semibold"
+                      />
+                    </Pressable>
 
-                    <View
-                      style={[
-                        styles.dateCalendarIconButton,
-                        {
-                          backgroundColor: calendarOpen
-                            ? theme.brand.primary
-                            : theme.brand.soft,
-                          borderColor: calendarOpen
-                            ? theme.brand.primary
-                            : theme.brand.border,
-                          borderWidth: theme.surface.borderWidth,
+                    <Pressable
+                      onPress={handleToggleCalendar}
+                      accessibilityRole="button"
+                      accessibilityState={{ expanded: calendarOpen }}
+                      accessibilityLabel={`Data check-in ${formattedCheckInDate}. Tocca per ${calendarOpen ? 'chiudere' : 'aprire'} il calendario`}
+                      style={({ pressed }) => [
+                        styles.dateCenterTrigger,
+                        calendarOpen && {
+                          backgroundColor: theme.brand.soft,
                         },
+                        { opacity: pressed ? 0.76 : 1 },
                       ]}
                     >
                       <AppSymbol
                         name="calendar"
-                        size={17}
+                        size={16}
                         color={
                           calendarOpen
-                            ? theme.brand.onPrimary
-                            : theme.brand.primary
+                            ? theme.brand.primary
+                            : theme.text.secondary
                         }
                         weight="semibold"
                       />
-                    </View>
-                  </Pressable>
+                      <MonoText
+                        variant="body"
+                        color={
+                          calendarOpen
+                            ? theme.brand.primary
+                            : theme.text.primary
+                        }
+                        style={styles.datePickerValue}
+                      >
+                        {formattedCheckInDate}
+                      </MonoText>
+                    </Pressable>
+
+                    <Pressable
+                      onPress={() => handleShiftCheckInDay(1)}
+                      disabled={!canGoNextDay}
+                      accessibilityRole="button"
+                      accessibilityState={{ disabled: !canGoNextDay }}
+                      accessibilityLabel="Giorno successivo"
+                      style={({ pressed }) => [
+                        styles.dateStepButton,
+                        {
+                          opacity: !canGoNextDay
+                            ? 0.28
+                            : pressed
+                              ? 0.65
+                              : 1,
+                        },
+                      ]}
+                    >
+                      <AppSymbol
+                        name="chevron.right"
+                        size={16}
+                        color={theme.text.primary}
+                        weight="semibold"
+                      />
+                    </Pressable>
+                  </View>
 
                   {calendarOpen ? (
                     <View style={[styles.inlineCalendarCard, subtleBoxStyle]}>
@@ -1423,8 +1475,6 @@ function BodyCheckInSheetContent({
                             value={bodyFatText}
                             onChangeText={makeDecimalHandler(setBodyFatText)}
                             keyboardType="decimal-pad"
-                            placeholder="14,5"
-                            placeholderTextColor={theme.text.muted}
                             accessibilityLabel="Percentuale massa grassa"
                             style={[
                               styles.numericInput,
@@ -1447,8 +1497,6 @@ function BodyCheckInSheetContent({
                             value={waistText}
                             onChangeText={makeDecimalHandler(setWaistText)}
                             keyboardType="decimal-pad"
-                            placeholder={lengthUnit === 'in' ? '31,5' : '80,0'}
-                            placeholderTextColor={theme.text.muted}
                             accessibilityLabel={`Circonferenza vita in ${lengthUnit === 'in' ? 'pollici' : 'centimetri'}`}
                             style={[
                               styles.numericInput,
@@ -1471,8 +1519,6 @@ function BodyCheckInSheetContent({
                             value={chestText}
                             onChangeText={makeDecimalHandler(setChestText)}
                             keyboardType="decimal-pad"
-                            placeholder={lengthUnit === 'in' ? '39,4' : '100,0'}
-                            placeholderTextColor={theme.text.muted}
                             accessibilityLabel={`Circonferenza petto in ${lengthUnit === 'in' ? 'pollici' : 'centimetri'}`}
                             style={[
                               styles.numericInput,
@@ -1495,8 +1541,6 @@ function BodyCheckInSheetContent({
                             value={shouldersText}
                             onChangeText={makeDecimalHandler(setShouldersText)}
                             keyboardType="decimal-pad"
-                            placeholder={lengthUnit === 'in' ? '46,5' : '118,0'}
-                            placeholderTextColor={theme.text.muted}
                             accessibilityLabel={`Circonferenza spalle in ${lengthUnit === 'in' ? 'pollici' : 'centimetri'}`}
                             style={[
                               styles.numericInput,
@@ -1519,8 +1563,6 @@ function BodyCheckInSheetContent({
                             value={hipsText}
                             onChangeText={makeDecimalHandler(setHipsText)}
                             keyboardType="decimal-pad"
-                            placeholder={lengthUnit === 'in' ? '37,4' : '95,0'}
-                            placeholderTextColor={theme.text.muted}
                             accessibilityLabel={`Circonferenza fianchi in ${lengthUnit === 'in' ? 'pollici' : 'centimetri'}`}
                             style={[
                               styles.numericInput,
@@ -1543,8 +1585,6 @@ function BodyCheckInSheetContent({
                             value={armText}
                             onChangeText={makeDecimalHandler(setArmText)}
                             keyboardType="decimal-pad"
-                            placeholder={lengthUnit === 'in' ? '14,4' : '36,5'}
-                            placeholderTextColor={theme.text.muted}
                             accessibilityLabel={`Circonferenza braccio in ${lengthUnit === 'in' ? 'pollici' : 'centimetri'}`}
                             style={[
                               styles.numericInput,
@@ -1567,8 +1607,6 @@ function BodyCheckInSheetContent({
                             value={thighText}
                             onChangeText={makeDecimalHandler(setThighText)}
                             keyboardType="decimal-pad"
-                            placeholder={lengthUnit === 'in' ? '22,8' : '58,0'}
-                            placeholderTextColor={theme.text.muted}
                             accessibilityLabel={`Circonferenza coscia in ${lengthUnit === 'in' ? 'pollici' : 'centimetri'}`}
                             style={[
                               styles.numericInput,
@@ -1778,35 +1816,37 @@ const styles = StyleSheet.create({
   fieldGroup: {
     gap: spacing.xs,
   },
-  datePickerRow: {
+  datePickerBar: {
     minHeight: touchTargets.sessionControl + 4,
     borderRadius: radii.cardCompact,
     ...continuousCurve,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingLeft: spacing.md,
-    paddingRight: spacing.xs,
+    paddingHorizontal: spacing.xs,
     paddingVertical: 4,
-    gap: spacing.sm,
+    gap: spacing.xs,
   },
-  datePickerLeft: {
+  dateStepButton: {
+    width: touchTargets.min,
+    height: touchTargets.min,
+    borderRadius: radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dateCenterTrigger: {
     flex: 1,
+    minHeight: touchTargets.min,
+    borderRadius: radii.cardCompact - 4,
+    ...continuousCurve,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.sm,
+    justifyContent: 'center',
+    paddingHorizontal: spacing.sm,
+    gap: spacing.xs + 2,
   },
   datePickerValue: {
     fontWeight: '600',
-  },
-  dateCalendarIconButton: {
-    width: touchTargets.min,
-    height: touchTargets.min,
-    borderRadius: radii.cardCompact - 4,
-    ...continuousCurve,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   inlineCalendarCard: {
     borderRadius: radii.cardCompact,

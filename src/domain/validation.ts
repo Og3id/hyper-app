@@ -440,7 +440,7 @@ export function sanitizeNumericText(
 }
 
 // ---------------------------------------------------------------------------
-// Copia automatica chili alle serie sottostanti
+// Propagazione istantanea KG e RIP alle serie sottostanti
 // ---------------------------------------------------------------------------
 
 export interface WeightCascadeCandidateSet {
@@ -450,11 +450,7 @@ export interface WeightCascadeCandidateSet {
   readonly isCompleted?: boolean;
 }
 
-export interface WeightCascadeOptions {
-  readonly manuallyEditedSetIds?: ReadonlySet<string> | readonly string[];
-}
-
-const WORKING_WEIGHT_CASCADE_TYPES: ReadonlySet<SetType> = new Set([
+const WORKING_SET_CASCADE_TYPES: ReadonlySet<SetType> = new Set([
   'N',
   'M',
   'F',
@@ -487,31 +483,38 @@ export function isIncompleteWeightDraft(raw: string): boolean {
 }
 
 /**
+ * Restituisce `true` se il draft di un range ripetizioni nell'editor scheda
+ * è in uno stato intermedio (es. `"8-"` o `"8–"` mentre l'utente sta ancora
+ * digitando il limite superiore).
+ */
+export function isIncompleteRepsRangeDraft(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) {
+    return false;
+  }
+  return trimmed.endsWith('-') || trimmed.endsWith('–') || trimmed.endsWith('—');
+}
+
+/**
  * Restituisce gli ID delle serie sottostanti dello stesso esercizio che devono
- * ricevere la copia (o cancellazione) automatica del carico inserito sulla serie sorgente:
+ * ricevere la propagazione istantanea di `KG` o `RIP` (valore o svuotamento `null`):
  * - Propaga solo se la serie sorgente è una serie di lavoro (`N`, `M`, `F`).
  * - Se la serie sorgente è `W` o `D`, non propaga nulla.
- * - Include solo serie con `setOrder > source.setOrder`, non completate
- *   (`isCompleted !== true`), non già personalizzate manualmente
- *   (`manuallyEditedSetIds`) e di tipo lavoro (`N`, `M`, `F`), saltando `W` e `D`.
+ * - Include TUTTE le serie sottostanti (`setOrder > source.setOrder`), non completate
+ *   (`isCompleted !== true`) e di tipo lavoro (`N`, `M`, `F`), saltando solo `W`, `D`
+ *   e le serie già spuntate/completate. Non salta mai serie già valorizzate o
+ *   modificate in precedenza.
  */
 export function selectWeightCascadeTargetSetIds<
   T extends WeightCascadeCandidateSet,
 >(
   sets: readonly T[],
   sourceSetId: string,
-  options?: WeightCascadeOptions,
 ): string[] {
   const source = sets.find((s) => s.id === sourceSetId);
-  if (!source || !WORKING_WEIGHT_CASCADE_TYPES.has(source.setType)) {
+  if (!source || !WORKING_SET_CASCADE_TYPES.has(source.setType)) {
     return [];
   }
-
-  const manualSet: ReadonlySet<string> | null = options?.manuallyEditedSetIds
-    ? options.manuallyEditedSetIds instanceof Set
-      ? options.manuallyEditedSetIds
-      : new Set(options.manuallyEditedSetIds)
-    : null;
 
   return sets
     .filter(
@@ -519,11 +522,13 @@ export function selectWeightCascadeTargetSetIds<
         candidate.id !== source.id &&
         candidate.setOrder > source.setOrder &&
         candidate.isCompleted !== true &&
-        WORKING_WEIGHT_CASCADE_TYPES.has(candidate.setType) &&
-        !(manualSet && manualSet.has(candidate.id)),
+        WORKING_SET_CASCADE_TYPES.has(candidate.setType),
     )
     .map((candidate) => candidate.id);
 }
+
+/** Alias semantico per selezionare le serie target di propagazione KG/RIP. */
+export const selectSetCascadeTargetSetIds = selectWeightCascadeTargetSetIds;
 
 export interface WeightPropagatableSet extends WeightCascadeCandidateSet {
   readonly weightKg: number | null;
@@ -537,11 +542,8 @@ export interface PropagateWeightResult<T extends WeightPropagatableSet> {
 /**
  * Propaga in modo puro e immutabile una modifica del carico (`number` oppure `null`
  * per cancellamento/svuotamento) dalla serie `sourceSetId` a tutte le serie sottostanti
- * eleggibili (`> source.setOrder`, non completate, di tipo lavoro `N`/`M`/`F` e non
- * personalizzate manualmente se `manuallyEditedSetIds` è passato).
- *
- * Funziona sia in sessione attiva (rispettando `isCompleted` e serie personalizzate)
- * sia nella creazione/modifica di una nuova seduta o scheda (dove nessuna serie è completata).
+ * eleggibili (`> source.setOrder`, non completate, di tipo lavoro `N`/`M`/`F`),
+ * sovrascrivendo sempre eventuali valori precedenti sulle serie sottostanti.
  */
 export function propagateWeightToFollowingSets<
   T extends WeightPropagatableSet,
@@ -549,7 +551,6 @@ export function propagateWeightToFollowingSets<
   sets: readonly T[],
   sourceSetId: string,
   nextWeightKg: number | null,
-  options?: WeightCascadeOptions,
 ): PropagateWeightResult<T> {
   const sourceExists = sets.some((s) => s.id === sourceSetId);
   if (!sourceExists) {
@@ -564,16 +565,69 @@ export function propagateWeightToFollowingSets<
       ? nextWeightKg
       : null;
 
-  const cascadedSetIds = selectWeightCascadeTargetSetIds(
-    sets,
-    sourceSetId,
-    options,
-  );
+  const cascadedSetIds = selectSetCascadeTargetSetIds(sets, sourceSetId);
   const targetSetIdLookup = new Set<string>([sourceSetId, ...cascadedSetIds]);
 
   const nextSets = sets.map((s) =>
     targetSetIdLookup.has(s.id) ? { ...s, weightKg: normalizedWeight } : s,
   );
+
+  return {
+    sets: nextSets,
+    cascadedSetIds,
+  };
+}
+
+export interface RepsPropagatableSet extends WeightCascadeCandidateSet {
+  readonly reps: number | null;
+  readonly repsMax?: number | null;
+}
+
+export interface PropagateRepsResult<T extends RepsPropagatableSet> {
+  readonly sets: T[];
+  readonly cascadedSetIds: string[];
+}
+
+/**
+ * Propaga in modo puro e immutabile una modifica delle ripetizioni (`reps`, e
+ * opzionalmente `repsMax` per i range in editor scheda, oppure `null` per svuotamento)
+ * dalla serie `sourceSetId` a tutte le serie sottostanti eleggibili
+ * (`> source.setOrder`, non completate, di tipo lavoro `N`/`M`/`F`),
+ * sovrascrivendo sempre eventuali valori precedenti sulle serie sottostanti.
+ */
+export function propagateRepsToFollowingSets<T extends RepsPropagatableSet>(
+  sets: readonly T[],
+  sourceSetId: string,
+  nextReps: number | null,
+  nextRepsMax?: number | null,
+): PropagateRepsResult<T> {
+  const sourceExists = sets.some((s) => s.id === sourceSetId);
+  if (!sourceExists) {
+    return {
+      sets: [...sets],
+      cascadedSetIds: [],
+    };
+  }
+
+  const normalizedReps =
+    nextReps !== null && Number.isFinite(nextReps) ? Math.trunc(nextReps) : null;
+  const includeRepsMax = nextRepsMax !== undefined;
+  const normalizedRepsMax =
+    includeRepsMax && nextRepsMax !== null && Number.isFinite(nextRepsMax)
+      ? Math.trunc(nextRepsMax)
+      : null;
+
+  const cascadedSetIds = selectSetCascadeTargetSetIds(sets, sourceSetId);
+  const targetSetIdLookup = new Set<string>([sourceSetId, ...cascadedSetIds]);
+
+  const nextSets = sets.map((s) => {
+    if (!targetSetIdLookup.has(s.id)) {
+      return s;
+    }
+    return includeRepsMax
+      ? { ...s, reps: normalizedReps, repsMax: normalizedRepsMax }
+      : { ...s, reps: normalizedReps };
+  });
 
   return {
     sets: nextSets,

@@ -13,10 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BodyHeatmapCard } from '@/components/profile/BodyHeatmapCard';
 import { BodyCheckInSheet } from '@/components/profile/BodyCheckInSheet';
-import {
-  BodyMeasurementsCard,
-  type OpenAddCheckInOptions,
-} from '@/components/profile/BodyMeasurementsCard';
+import { BodyMeasurementsCard } from '@/components/profile/BodyMeasurementsCard';
 import { MesocycleSheet } from '@/components/mesocycle/MesocycleSheet';
 import {
   ExercisePrPickerSheet,
@@ -185,6 +182,7 @@ export default function ProfileScreen() {
   const [prTrendSeries, setPrTrendSeries] = useState<ExercisePrTrendSeries>(
     EMPTY_PR_TREND_SERIES,
   );
+  const [prTrendExpanded, setPrTrendExpanded] = useState(false);
   const [exercisePickerOpen, setExercisePickerOpen] = useState(false);
 
   const [prBoardCandidates, setPrBoardCandidates] = useState<
@@ -195,8 +193,6 @@ export default function ProfileScreen() {
   const [checkInSheetOpen, setCheckInSheetOpen] = useState(false);
   const [editingCheckInEntry, setEditingCheckInEntry] =
     useState<BodyCheckInEntry | null>(null);
-  const [expandCircumferencesOnOpen, setExpandCircumferencesOnOpen] =
-    useState(false);
 
   const [photoCompareSheetOpen, setPhotoCompareSheetOpen] = useState(false);
   const [photoCompareInitialPose, setPhotoCompareInitialPose] = useState<
@@ -294,6 +290,7 @@ export default function ProfileScreen() {
 
   const handleSelectExerciseFromBoard = (exerciseId: string) => {
     handleSelectExercise(exerciseId);
+    setPrTrendExpanded(true);
     const targetY =
       analysisSectionOffsetYRef.current + prTrendOffsetYRef.current;
     if (targetY > 0) {
@@ -304,22 +301,19 @@ export default function ProfileScreen() {
     }
   };
 
-  const handleOpenAddCheckIn = (options?: OpenAddCheckInOptions) => {
+  const handleOpenAddCheckIn = () => {
     setEditingCheckInEntry(null);
-    setExpandCircumferencesOnOpen(options?.expandCircumferences === true);
     setCheckInSheetOpen(true);
   };
 
   const handleOpenEditCheckIn = (entry: BodyCheckInEntry) => {
     setEditingCheckInEntry(entry);
-    setExpandCircumferencesOnOpen(false);
     setCheckInSheetOpen(true);
   };
 
   const handleCloseCheckInSheet = () => {
     setCheckInSheetOpen(false);
     setEditingCheckInEntry(null);
-    setExpandCircumferencesOnOpen(false);
   };
 
   const handleSaveMeasurement = (
@@ -594,6 +588,7 @@ export default function ProfileScreen() {
             <MuscleBalanceCard
               ratios={muscleBalanceRatios}
               period={volumePeriod}
+              hapticsEnabled={hapticsEnabled}
             />
 
             <MuscleVolumeAnalysisCard
@@ -618,6 +613,8 @@ export default function ProfileScreen() {
                 referenceNowMs={referenceNowMs}
                 globalWeightUnit={weightUnit}
                 hapticsEnabled={hapticsEnabled}
+                expanded={prTrendExpanded}
+                onToggleExpanded={setPrTrendExpanded}
                 onOpenExercisePicker={() => setExercisePickerOpen(true)}
               />
             </View>
@@ -669,7 +666,6 @@ export default function ProfileScreen() {
         lengthUnit={lengthUnit}
         hapticsEnabled={hapticsEnabled}
         initialEntry={editingCheckInEntry}
-        initialCircumferencesExpanded={expandCircumferencesOnOpen}
         onClose={handleCloseCheckInSheet}
         onSaveMeasurement={handleSaveMeasurement}
         onSavePhoto={addProgressPhoto}

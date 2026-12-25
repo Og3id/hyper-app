@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 
+import { CollapsibleAnalysisCard } from '@/components/profile/CollapsibleAnalysisCard';
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { LineChart, type LineChartPoint } from '@/components/ui/LineChart';
 import { MonoText } from '@/components/ui/MonoText';
@@ -18,7 +19,6 @@ import {
   RootSheetDragHeader,
   RootSheetPortal,
 } from '@/components/ui/RootSheetPortal';
-import { SurfaceCard } from '@/components/ui/SurfaceCard';
 import {
   filterPrTrendSeriesByRange,
   resolveDefaultPrTrendRange,
@@ -66,6 +66,8 @@ export interface ExercisePrTrendCardProps {
   readonly referenceNowMs: number;
   readonly globalWeightUnit: WeightUnit;
   readonly hapticsEnabled: boolean;
+  readonly expanded?: boolean;
+  readonly onToggleExpanded?: (nextExpanded: boolean) => void;
   readonly onOpenExercisePicker: () => void;
 }
 
@@ -436,6 +438,8 @@ export function ExercisePrTrendCard({
   referenceNowMs,
   globalWeightUnit,
   hapticsEnabled,
+  expanded,
+  onToggleExpanded,
   onOpenExercisePicker,
 }: ExercisePrTrendCardProps) {
   const { theme } = useAppTheme();
@@ -548,32 +552,18 @@ export function ExercisePrTrendCard({
     borderWidth: theme.surface.borderWidth,
   };
 
-  return (
-    <SurfaceCard>
-      <View style={styles.headerRow}>
-        <View style={styles.headerTextBlock}>
-          <Text style={[typography.micro, { color: theme.text.secondary }]}>
-            PROGRESSIONE FORZA
-          </Text>
-          <Text style={[typography.h2, { color: theme.text.primary }]}>
-            Trend PR Esercizio
-          </Text>
-        </View>
-        <View
-          style={[
-            styles.headerBadge,
-            { backgroundColor: theme.accent.prSoft },
-          ]}
-        >
-          <AppSymbol
-            name="chart.line.uptrend.xyaxis"
-            size={18}
-            color={theme.accent.pr}
-            weight="semibold"
-          />
-        </View>
-      </View>
+  const collapsedSubtitle = selectedExercise
+    ? selectedExercise.exerciseName
+    : 'Progressione forza';
 
+  return (
+    <CollapsibleAnalysisCard
+      title="Trend PR Esercizio"
+      subtitle={collapsedSubtitle}
+      hapticsEnabled={hapticsEnabled}
+      expanded={expanded}
+      onToggleExpanded={onToggleExpanded}
+    >
       {exercises.length === 0 || !selectedExercise ? (
         <View style={[styles.emptyBox, subtleCardStyle]}>
           <AppSymbol
@@ -982,30 +972,11 @@ export function ExercisePrTrendCard({
           )}
         </View>
       )}
-    </SurfaceCard>
+    </CollapsibleAnalysisCard>
   );
 }
 
 const styles = StyleSheet.create({
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.md,
-    marginBottom: spacing.md,
-  },
-  headerTextBlock: {
-    flex: 1,
-    gap: 2,
-  },
-  headerBadge: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    ...continuousCurve,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   contentStack: {
     gap: spacing.md,
   },

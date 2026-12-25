@@ -1,7 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native';
 
+import { CollapsibleAnalysisCard } from '@/components/profile/CollapsibleAnalysisCard';
 import { MonoText } from '@/components/ui/MonoText';
-import { SurfaceCard } from '@/components/ui/SurfaceCard';
 import type {
   MuscleBalanceRatioItem,
   MuscleBalanceStatus,
@@ -19,16 +19,17 @@ import {
 export interface MuscleBalanceCardProps {
   readonly ratios: readonly MuscleBalanceRatioItem[];
   readonly period: MuscleVolumePeriod;
+  readonly hapticsEnabled?: boolean;
 }
 
-function getBalancePeriodSubtitle(period: MuscleVolumePeriod): string {
+function getBalancePeriodShortLabel(period: MuscleVolumePeriod): string {
   switch (period) {
     case 'week':
-      return 'EQUILIBRIO STRUTTURALE · LUN–DOM';
+      return 'Lun–Dom';
     case '7d':
-      return 'EQUILIBRIO STRUTTURALE · 7 GIORNI';
+      return '7 giorni';
     case '30d':
-      return 'EQUILIBRIO STRUTTURALE · 30 GIORNI';
+      return '30 giorni';
   }
 }
 
@@ -101,20 +102,24 @@ function formatItalianSetsCount(value: number): string {
 export function MuscleBalanceCard({
   ratios,
   period,
+  hapticsEnabled = true,
 }: MuscleBalanceCardProps) {
   const { theme } = useAppTheme();
 
-  return (
-    <SurfaceCard>
-      <View style={styles.headerBlock}>
-        <Text style={[typography.micro, { color: theme.text.secondary }]}>
-          {getBalancePeriodSubtitle(period)}
-        </Text>
-        <Text style={[typography.h2, { color: theme.text.primary }]}>
-          Indici di Bilanciamento
-        </Text>
-      </View>
+  const withDataCount = ratios.filter((item) => item.status !== 'no_data').length;
+  const balancedCount = ratios.filter((item) => item.status === 'balanced').length;
+  const periodShort = getBalancePeriodShortLabel(period);
+  const collapsedSubtitle =
+    withDataCount > 0
+      ? `${balancedCount}/${withDataCount} bilanciati · ${periodShort}`
+      : `Equilibrio strutturale · ${periodShort}`;
 
+  return (
+    <CollapsibleAnalysisCard
+      title="Indici di Bilanciamento"
+      subtitle={collapsedSubtitle}
+      hapticsEnabled={hapticsEnabled}
+    >
       <View style={styles.ratiosList}>
         {ratios.map((item, index) => {
           const visual = getStatusVisuals(item.status, theme);
@@ -269,16 +274,12 @@ export function MuscleBalanceCard({
           );
         })}
       </View>
-    </SurfaceCard>
+    </CollapsibleAnalysisCard>
   );
 }
 
 const styles = StyleSheet.create({
-  headerBlock: {
-    gap: 2,
-  },
   ratiosList: {
-    marginTop: spacing.md,
     gap: spacing.md,
   },
   ratioBlock: {

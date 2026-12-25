@@ -11,13 +11,13 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { formatCompactSetsNumber } from '@/components/history/historyHelpers';
+import { CollapsibleAnalysisCard } from '@/components/profile/CollapsibleAnalysisCard';
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { MonoText } from '@/components/ui/MonoText';
 import {
   RootSheetDragHeader,
   RootSheetPortal,
 } from '@/components/ui/RootSheetPortal';
-import { SurfaceCard } from '@/components/ui/SurfaceCard';
 import {
   formatVolumeCompact,
   type MuscleVolumeAnalysisItem,
@@ -107,14 +107,14 @@ function getZoneVisuals(
   }
 }
 
-function getPeriodHeaderSubtitle(period: MuscleVolumePeriod): string {
+function getPeriodShortLabel(period: MuscleVolumePeriod): string {
   switch (period) {
     case 'week':
-      return 'SERIE ALLENANTI · LUN–DOM';
+      return 'Lun–Dom';
     case '7d':
-      return 'SERIE ALLENANTI · ULTIMI 7 GIORNI';
+      return '7 giorni';
     case '30d':
-      return 'MEDIA SETTIMANALE · ULTIMI 30 GIORNI';
+      return '30 giorni';
   }
 }
 
@@ -452,54 +452,19 @@ export function MuscleVolumeAnalysisCard({
     ? `${formatCompactSetsNumber(analysis.weeklyAverageTotalSets)}/sett.`
     : `${formatCompactSetsNumber(analysis.totalWorkingSets)} serie`;
 
+  const periodShort = getPeriodShortLabel(period);
+  const collapsedSubtitle =
+    analysis.totalWorkingSets > 0
+      ? `${headerTotalBadgeText} · ${analysis.activeMuscles.length} ${analysis.activeMuscles.length === 1 ? 'muscolo' : 'muscoli'} · ${periodShort}`
+      : `0 serie · ${periodShort}`;
+
   return (
     <>
-      <SurfaceCard>
-        {/* Header titolo + pill totale */}
-        <View style={styles.headerBlock}>
-          <Text
-            numberOfLines={1}
-            adjustsFontSizeToFit
-            minimumFontScale={0.85}
-            ellipsizeMode="tail"
-            style={[
-              typography.micro,
-              styles.headerSubtitle,
-              { color: theme.text.secondary },
-            ]}
-          >
-            {getPeriodHeaderSubtitle(period)}
-          </Text>
-
-          <View style={styles.headerRow}>
-            <View style={styles.headerTitleBlock}>
-              <Text
-                numberOfLines={1}
-                style={[typography.h2, { color: theme.text.primary }]}
-              >
-                Volume per Muscolo
-              </Text>
-            </View>
-
-            {analysis.totalWorkingSets > 0 ? (
-              <View
-                style={[
-                  styles.totalPill,
-                  { backgroundColor: theme.brand.soft },
-                ]}
-              >
-                <MonoText
-                  variant="caption"
-                  color={theme.brand.primary}
-                  style={styles.totalPillText}
-                >
-                  {headerTotalBadgeText}
-                </MonoText>
-              </View>
-            ) : null}
-          </View>
-        </View>
-
+      <CollapsibleAnalysisCard
+        title="Volume per Muscolo"
+        subtitle={collapsedSubtitle}
+        hapticsEnabled={hapticsEnabled}
+      >
         {/* Selettore periodo compatto: Questa sett. | 7G | 30G */}
         {showPeriodSelector ? (
           <View
@@ -554,7 +519,12 @@ export function MuscleVolumeAnalysisCard({
         ) : null}
 
         {/* Legenda compatta zone MEV / MAV */}
-        <View style={styles.legendRow}>
+        <View
+          style={[
+            styles.legendRow,
+            showPeriodSelector && styles.legendRowWithPeriod,
+          ]}
+        >
           <View style={styles.legendItem}>
             <View
               style={[
@@ -907,7 +877,7 @@ export function MuscleVolumeAnalysisCard({
             ) : null}
           </View>
         ) : null}
-      </SurfaceCard>
+      </CollapsibleAnalysisCard>
 
       {onSelectMuscle === undefined ? (
         <MuscleVolumeDrilldownSheet
@@ -924,36 +894,7 @@ export function MuscleVolumeAnalysisCard({
 }
 
 const styles = StyleSheet.create({
-  headerBlock: {
-    gap: 2,
-  },
-  headerSubtitle: {
-    flexShrink: 1,
-    minWidth: 0,
-  },
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.sm,
-  },
-  headerTitleBlock: {
-    flex: 1,
-    flexShrink: 1,
-    minWidth: 0,
-  },
-  totalPill: {
-    flexShrink: 0,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: radii.pill,
-    ...continuousCurve,
-  },
-  totalPillText: {
-    fontWeight: '700',
-  },
   periodTrack: {
-    marginTop: spacing.md,
     flexDirection: 'row',
     alignItems: 'center',
     borderRadius: radii.pill,
@@ -974,11 +915,13 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   legendRow: {
-    marginTop: spacing.md,
     flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'wrap',
     gap: spacing.md,
+  },
+  legendRowWithPeriod: {
+    marginTop: spacing.md,
   },
   legendItem: {
     flexDirection: 'row',

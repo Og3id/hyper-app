@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildCheckInCalendarGrid,
   buildUnifiedBodyTimeline,
+  canNavigateToNextDay,
   canNavigateToNextMonth,
   CHECKIN_CALENDAR_WEEKDAY_LABELS,
   collectCheckInDates,
@@ -13,6 +14,7 @@ import {
   resolveMeasurementTimestampForIsoDate,
   selectCheckInCalendarDate,
   shiftCheckInCalendarMonth,
+  shiftDateByDays,
   validateUnifiedCheckInInput,
 } from '@/domain/bodyCheckIn';
 import type { BodyMeasurement } from '@/domain/bodyMeasurements';
@@ -528,5 +530,38 @@ describe('buildCheckInCalendarGrid & calendar helpers', () => {
     expect(dates.has('2026-12-20')).toBe(true);
     expect(dates.has('2026-12-22')).toBe(true);
     expect(dates.has('2026-12-24')).toBe(false);
+  });
+
+  it('shifts dates by days (< / >) across month, year, leap-year, and DST boundaries with clamp on today', () => {
+    const todayIso = '2026-12-25';
+
+    // Previous day (<) and next day (>)
+    expect(shiftDateByDays('2026-12-25', -1, todayIso)).toBe('2026-12-24');
+    expect(shiftDateByDays('2026-12-24', 1, todayIso)).toBe('2026-12-25');
+
+    // Clamp at today (no future dates)
+    expect(shiftDateByDays('2026-12-25', 1, todayIso)).toBe('2026-12-25');
+    expect(shiftDateByDays('2026-12-24', 5, todayIso)).toBe('2026-12-25');
+    expect(canNavigateToNextDay('2026-12-25', todayIso)).toBe(false);
+    expect(canNavigateToNextDay('2026-12-24', todayIso)).toBe(true);
+
+    // Month, leap-year, and year boundaries
+    expect(shiftDateByDays('2026-03-01', -1, todayIso)).toBe('2026-02-28');
+    expect(shiftDateByDays('2024-03-01', -1, todayIso)).toBe('2024-02-29');
+    expect(shiftDateByDays('2024-02-29', 1, todayIso)).toBe('2024-03-01');
+    expect(shiftDateByDays('2026-01-01', -1, todayIso)).toBe('2025-12-31');
+    expect(shiftDateByDays('2025-12-31', 1, todayIso)).toBe('2026-01-01');
+
+    // DST transition days (Europe/Rome spring forward 2026-03-29 & fall back 2026-10-25)
+    expect(shiftDateByDays('2026-03-29', -1, todayIso)).toBe('2026-03-28');
+    expect(shiftDateByDays('2026-03-29', 1, todayIso)).toBe('2026-03-30');
+    expect(shiftDateByDays('2026-03-28', 1, todayIso)).toBe('2026-03-29');
+    expect(shiftDateByDays('2026-10-25', -1, todayIso)).toBe('2026-10-24');
+    expect(shiftDateByDays('2026-10-25', 1, todayIso)).toBe('2026-10-26');
+    expect(shiftDateByDays('2026-10-24', 1, todayIso)).toBe('2026-10-25');
+
+    // Invalid date returns unchanged
+    expect(shiftDateByDays('2026-02-30', -1, todayIso)).toBe('2026-02-30');
+    expect(canNavigateToNextDay('2026-02-30', todayIso)).toBe(false);
   });
 });

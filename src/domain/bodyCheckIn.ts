@@ -404,6 +404,53 @@ export function isFutureIsoDate(isoDate: string, todayIso: string): boolean {
 }
 
 /**
+ * Returns `true` when stepping forward by one day stays on or before `todayIso`.
+ */
+export function canNavigateToNextDay(
+  isoDate: string,
+  todayIso: string,
+): boolean {
+  const currentDay = parseIsoDateToDayNumber(isoDate);
+  const todayDay = parseIsoDateToDayNumber(todayIso);
+  if (currentDay === null || todayDay === null) {
+    return false;
+  }
+  return currentDay < todayDay;
+}
+
+/**
+ * Shifts a local calendar `YYYY-MM-DD` string by `deltaDays` using DST-immune
+ * UTC calendar arithmetic, optionally clamping so it never exceeds `maxTodayIso`.
+ */
+export function shiftDateByDays(
+  isoDate: string,
+  deltaDays: number,
+  maxTodayIso?: string,
+): string {
+  const parts = parseIsoDateParts(isoDate);
+  if (!parts) {
+    return isoDate;
+  }
+  const safeDelta = Number.isFinite(deltaDays) ? Math.trunc(deltaDays) : 0;
+  const shiftedUtc = new Date(
+    Date.UTC(parts.year, parts.month - 1, parts.day + safeDelta),
+  );
+  const nextIso = `${String(shiftedUtc.getUTCFullYear()).padStart(4, '0')}-${String(shiftedUtc.getUTCMonth() + 1).padStart(2, '0')}-${String(shiftedUtc.getUTCDate()).padStart(2, '0')}`;
+
+  if (maxTodayIso) {
+    const trimmedMax = maxTodayIso.trim();
+    if (
+      parseIsoDateToDayNumber(trimmedMax) !== null &&
+      isFutureIsoDate(nextIso, trimmedMax)
+    ) {
+      return trimmedMax;
+    }
+  }
+
+  return nextIso;
+}
+
+/**
  * Returns `true` when navigating forward by one month stays within or before `todayIso`'s month.
  */
 export function canNavigateToNextMonth(
