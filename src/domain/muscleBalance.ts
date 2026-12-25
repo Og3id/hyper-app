@@ -27,6 +27,8 @@ export interface HeatmapZoneVisualSpec {
   readonly level: HeatmapZoneLevel;
   readonly tokenKey: MuscleVolumeTokenKey;
   readonly fill: string;
+  readonly gradientCenter: string;
+  readonly gradientEdge: string;
   readonly fillOpacity: number;
   readonly stroke: string;
   readonly strokeOpacity: number;
@@ -242,13 +244,14 @@ export function getMuscleVolumeZoneColors(
 }
 
 /**
- * Resolves calibrated SVG/3D overlay fill, opacity, and stroke for each
- * heatmap zone level on the progressive 3-tone blue scale:
- * - `none`: neutral transparent (base anatomy fibers)
- * - `below_mev`: light blue at lighter wash opacity
- * - `productive`: brand cobalt blue (`theme.brand.primary`) at medium opacity
- * - `above_mav`: deep saturated dark blue at high opacity so it reads clearly
- *   darker than cobalt without appearing grey or black on OLED dark surfaces
+ * Resolves calibrated SVG/3D overlay gradient stops, high-saturation fill opacity,
+ * and contour stroke for the 3-layer anatomical rendering stack (base clay ->
+ * saturated blue RadialGradient fills -> 3D muscle fiber shading PNG on top):
+ * - `none`: neutral transparent (untouched base clay anatomy)
+ * - `below_mev`: luminous light blue (`fillOpacity` ~ 0.78)
+ * - `productive`: brand cobalt blue (`theme.brand.primary`, `fillOpacity` ~ 0.82)
+ * - `above_mav`: deep saturated dark blue (`fillOpacity` ~ 0.86) that reads
+ *   clearly darker than cobalt without appearing grey or black on OLED dark surfaces
  */
 export function resolveHeatmapZoneOverlayVisual(
   level: HeatmapZoneLevel,
@@ -264,44 +267,52 @@ export function resolveHeatmapZoneOverlayVisual(
         level,
         tokenKey,
         fill: colors.fill,
-        fillOpacity: theme.isDark ? 0.44 : 0.48,
-        stroke: isSelected ? theme.text.primary : colors.fill,
-        strokeOpacity: isSelected ? 0.88 : 0.24,
-        strokeWidth: isSelected ? 2 : 0.8,
+        gradientCenter: colors.gradientCenter,
+        gradientEdge: colors.gradientEdge,
+        fillOpacity: 0.78,
+        stroke: isSelected ? theme.text.primary : colors.gradientEdge,
+        strokeOpacity: isSelected ? 0.92 : 0.3,
+        strokeWidth: isSelected ? 2.5 : 1,
       };
     case 'productive':
       return {
         level,
         tokenKey,
         fill: colors.fill,
-        fillOpacity: theme.isDark ? 0.56 : 0.58,
-        stroke: isSelected ? theme.text.primary : colors.fill,
-        strokeOpacity: isSelected ? 0.88 : 0.28,
-        strokeWidth: isSelected ? 2 : 0.8,
+        gradientCenter: colors.gradientCenter,
+        gradientEdge: colors.gradientEdge,
+        fillOpacity: 0.82,
+        stroke: isSelected ? theme.text.primary : colors.gradientEdge,
+        strokeOpacity: isSelected ? 0.92 : 0.34,
+        strokeWidth: isSelected ? 2.5 : 1,
       };
     case 'above_mav':
       return {
         level,
         tokenKey,
         fill: colors.fill,
-        fillOpacity: theme.isDark ? 0.72 : 0.74,
+        gradientCenter: colors.gradientCenter,
+        gradientEdge: colors.gradientEdge,
+        fillOpacity: 0.86,
         stroke: isSelected
           ? theme.text.primary
           : theme.isDark
             ? colors.border
-            : colors.fill,
-        strokeOpacity: isSelected ? 0.9 : theme.isDark ? 0.42 : 0.34,
-        strokeWidth: isSelected ? 2 : 0.9,
+            : colors.gradientEdge,
+        strokeOpacity: isSelected ? 0.94 : theme.isDark ? 0.42 : 0.36,
+        strokeWidth: isSelected ? 2.5 : 1,
       };
     case 'none':
       return {
         level,
         tokenKey,
         fill: colors.fill,
-        fillOpacity: 1,
+        gradientCenter: colors.gradientCenter,
+        gradientEdge: colors.gradientEdge,
+        fillOpacity: 0,
         stroke: isSelected ? theme.text.primary : 'transparent',
-        strokeOpacity: isSelected ? 0.85 : 0,
-        strokeWidth: isSelected ? 2 : 0,
+        strokeOpacity: isSelected ? 0.9 : 0,
+        strokeWidth: isSelected ? 2.5 : 0,
       };
   }
 }

@@ -18,6 +18,8 @@ export interface SideBadgeColors {
 
 export interface MuscleVolumeZoneColorTokens {
   readonly fill: string;
+  readonly gradientCenter: string;
+  readonly gradientEdge: string;
   readonly swatch: string;
   readonly badgeBg: string;
   readonly badgeText: string;
@@ -311,6 +313,8 @@ export const obsidianTheme: ThemeTokens = {
   muscleVolume: {
     none: {
       fill: 'transparent',
+      gradientCenter: 'transparent',
+      gradientEdge: 'transparent',
       swatch: '#1C1C1F',
       badgeBg: '#1C1C1F',
       badgeText: '#71717A',
@@ -319,6 +323,8 @@ export const obsidianTheme: ThemeTokens = {
     },
     belowMev: {
       fill: '#7DD3FC',
+      gradientCenter: '#A5E3FF',
+      gradientEdge: '#5EB8F5',
       swatch: '#7DD3FC',
       badgeBg: 'rgba(125, 211, 252, 0.16)',
       badgeText: '#7DD3FC',
@@ -327,6 +333,8 @@ export const obsidianTheme: ThemeTokens = {
     },
     productive: {
       fill: '#0A84FF',
+      gradientCenter: '#3B9EFF',
+      gradientEdge: '#086AE0',
       swatch: '#0A84FF',
       badgeBg: 'rgba(10, 132, 255, 0.16)',
       badgeText: '#0A84FF',
@@ -335,11 +343,13 @@ export const obsidianTheme: ThemeTokens = {
     },
     aboveMav: {
       fill: '#1E40AF',
+      gradientCenter: '#2E5CD6',
+      gradientEdge: '#183494',
       swatch: '#1E40AF',
       badgeBg: '#1E40AF',
       badgeText: '#FFFFFF',
       metricText: '#FFFFFF',
-      border: 'rgba(96, 165, 250, 0.55)',
+      border: 'rgba(147, 197, 253, 0.62)',
     },
   },
 };
@@ -440,6 +450,8 @@ export const highContrastTheme: ThemeTokens = {
   muscleVolume: {
     none: {
       fill: 'transparent',
+      gradientCenter: 'transparent',
+      gradientEdge: 'transparent',
       swatch: '#EAEAEE',
       badgeBg: '#EAEAEE',
       badgeText: '#71717A',
@@ -448,6 +460,8 @@ export const highContrastTheme: ThemeTokens = {
     },
     belowMev: {
       fill: '#60A5FA',
+      gradientCenter: '#8CC5FD',
+      gradientEdge: '#4794F0',
       swatch: '#60A5FA',
       badgeBg: 'rgba(96, 165, 250, 0.20)',
       badgeText: '#0284C7',
@@ -456,6 +470,8 @@ export const highContrastTheme: ThemeTokens = {
     },
     productive: {
       fill: '#0066FF',
+      gradientCenter: '#2E86FF',
+      gradientEdge: '#0052D6',
       swatch: '#0066FF',
       badgeBg: 'rgba(0, 102, 255, 0.12)',
       badgeText: '#0066FF',
@@ -464,6 +480,8 @@ export const highContrastTheme: ThemeTokens = {
     },
     aboveMav: {
       fill: '#1E3A8A',
+      gradientCenter: '#294DB8',
+      gradientEdge: '#162C70',
       swatch: '#1E3A8A',
       badgeBg: '#1E3A8A',
       badgeText: '#FFFFFF',

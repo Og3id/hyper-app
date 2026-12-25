@@ -1,11 +1,29 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  ANATOMICAL_BANDS_Y,
+  ANATOMY_ASPECT_RATIO,
+  ANATOMY_CENTER_X,
+  ANATOMY_IMAGE_HEIGHT,
+  ANATOMY_IMAGE_WIDTH,
+  ANATOMY_VIEWBOX,
+  BACK_ANATOMY_PATHS,
+  BACK_BODY_CLIP_PATH,
+  BACK_REGION_SEEDS,
+  FRONT_ANATOMY_PATHS,
+  FRONT_BODY_CLIP_PATH,
+  FRONT_REGION_SEEDS,
+  buildActiveMusclesClipPath,
+  mirrorSvgPathX,
+} from '@/components/profile/bodyHeatmapPaths';
+import anatomyGeometry from '../../../assets/anatomy/anatomy_geometry.json';
+import {
   computeMuscleBalanceRatios,
   getMuscleVolumeTokenKey,
   getMuscleVolumeZoneColors,
   resolveHeatmapZoneLevels,
   resolveHeatmapZoneOverlayVisual,
+  type HeatmapMuscleKey,
   type MuscleVolumeRowInput,
 } from '../muscleBalance';
 import { highContrastTheme, obsidianTheme } from '@/theme/tokens';
@@ -274,11 +292,20 @@ describe('Monochrome 3-tone blue muscle volume scale & heatmap overlay visuals',
       // All 3 active blue tones are distinct hex colors
       expect(new Set([below.fill, productive.fill, above.fill]).size).toBe(3);
 
-      // Every active tone is unmistakably blue (blue channel strictly dominates red and green)
-      for (const hex of [below.fill, productive.fill, above.fill]) {
-        const [r, g, b] = parseHexRgb(hex);
-        expect(b).toBeGreaterThan(r);
-        expect(b).toBeGreaterThan(g);
+      // Every active tone (fill + radial gradient center & edge) is unmistakably blue
+      for (const zone of [below, productive, above]) {
+        for (const hex of [zone.fill, zone.gradientCenter, zone.gradientEdge]) {
+          const [r, g, b] = parseHexRgb(hex);
+          expect(b).toBeGreaterThan(r);
+          expect(b).toBeGreaterThan(g);
+        }
+        // Radial gradient highlight center is brighter than outer edge
+        expect(relativeLuminance(zone.gradientCenter)).toBeGreaterThan(
+          relativeLuminance(zone.fill),
+        );
+        expect(relativeLuminance(zone.fill)).toBeGreaterThan(
+          relativeLuminance(zone.gradientEdge),
+        );
       }
 
       // Strictly decreasing luminance: light blue (< MEV) > cobalt (MEV–MAV) > dark blue (> MAV)
@@ -296,7 +323,7 @@ describe('Monochrome 3-tone blue muscle volume scale & heatmap overlay visuals',
     }
   });
 
-  it('calibrates overlay fillOpacity progressively across the 3 blue zones and highlights selection', () => {
+  it('calibrates high-saturation 3-layer overlay fillOpacity progressively and highlights selection', () => {
     for (const theme of [obsidianTheme, highContrastTheme]) {
       const noneVisual = resolveHeatmapZoneOverlayVisual('none', false, theme);
       const belowVisual = resolveHeatmapZoneOverlayVisual(
@@ -316,14 +343,23 @@ describe('Monochrome 3-tone blue muscle volume scale & heatmap overlay visuals',
       );
 
       expect(noneVisual.fill).toBe('transparent');
+      expect(noneVisual.fillOpacity).toBe(0);
       expect(noneVisual.stroke).toBe('transparent');
       expect(noneVisual.strokeWidth).toBe(0);
 
       expect(belowVisual.fill).toBe(theme.muscleVolume.belowMev.fill);
+      expect(belowVisual.gradientCenter).toBe(
+        theme.muscleVolume.belowMev.gradientCenter,
+      );
+      expect(belowVisual.gradientEdge).toBe(
+        theme.muscleVolume.belowMev.gradientEdge,
+      );
       expect(productiveVisual.fill).toBe(theme.brand.primary);
       expect(aboveVisual.fill).toBe(theme.muscleVolume.aboveMav.fill);
 
-      // Progressive opacity so light, cobalt, and dark blue separate cleanly over 3D fibers
+      // High-saturation fillOpacity (0.78–0.86) works with the 3D fiber shading layer on top
+      expect(belowVisual.fillOpacity).toBeGreaterThanOrEqual(0.76);
+      expect(aboveVisual.fillOpacity).toBeLessThanOrEqual(0.88);
       expect(belowVisual.fillOpacity).toBeLessThan(productiveVisual.fillOpacity);
       expect(productiveVisual.fillOpacity).toBeLessThan(
         aboveVisual.fillOpacity,
@@ -335,7 +371,196 @@ describe('Monochrome 3-tone blue muscle volume scale & heatmap overlay visuals',
         theme,
       );
       expect(selectedAbove.stroke).toBe(theme.text.primary);
-      expect(selectedAbove.strokeWidth).toBe(2);
+      expect(selectedAbove.strokeWidth).toBeGreaterThan(aboveVisual.strokeWidth);
     }
+  });
+});
+
+function extractSvgPathPoints(
+  d: string,
+): readonly (readonly [number, number])[] {
+  const tokens = d.match(/[MLCZ]|-?\d+(?:\.\d+)?/g);
+  if (!tokens) {
+    return [];
+  }
+  const points: [number, number][] = [];
+  let i = 0;
+  while (i < tokens.length) {
+    const cmd = tokens[i++];
+    const pairCount = cmd === 'M' || cmd === 'L' ? 1 : cmd === 'C' ? 3 : 0;
+    for (let pair = 0; pair < pairCount; pair++) {
+      points.push([Number(tokens[i++]), Number(tokens[i++])]);
+    }
+  }
+  return points;
+}
+
+describe('600x1100 anatomical heatmap geometry and 16-muscle calibration', () => {
+  it('uses exact 600x1100 geometry, aspect ratio, centerX, and silhouette clip paths from anatomy_geometry.json', () => {
+    expect(ANATOMY_IMAGE_WIDTH).toBe(600);
+    expect(ANATOMY_IMAGE_HEIGHT).toBe(1100);
+    expect(ANATOMY_ASPECT_RATIO).toBeCloseTo(600 / 1100, 6);
+    expect(ANATOMY_VIEWBOX).toBe('0 0 600 1100');
+    expect(ANATOMY_CENTER_X).toBe(300);
+    expect(FRONT_BODY_CLIP_PATH).toBe(anatomyGeometry.silhouetteClipPathFront);
+    expect(BACK_BODY_CLIP_PATH).toBe(anatomyGeometry.silhouetteClipPathBack);
+    expect(FRONT_BODY_CLIP_PATH.startsWith('M')).toBe(true);
+    expect(FRONT_BODY_CLIP_PATH.endsWith('Z')).toBe(true);
+    expect(BACK_BODY_CLIP_PATH.startsWith('M')).toBe(true);
+    expect(BACK_BODY_CLIP_PATH.endsWith('Z')).toBe(true);
+  });
+
+  it('maps all 16 canonical HeatmapMuscleKey values across front and back with valid in-bounds coordinates', () => {
+    const expected16 = CANONICAL_MUSCLE_KEYS.filter(
+      (key): key is HeatmapMuscleKey => key !== 'full_body',
+    );
+    expect(expected16).toHaveLength(16);
+
+    const allPaths = [...FRONT_ANATOMY_PATHS, ...BACK_ANATOMY_PATHS];
+    const coveredMuscles = new Set(allPaths.map((p) => p.muscleKey));
+
+    expect(coveredMuscles.size).toBe(16);
+    for (const key of expected16) {
+      expect(coveredMuscles.has(key), `Missing anatomy path for "${key}"`).toBe(
+        true,
+      );
+    }
+
+    // All path IDs must be unique and every coordinate must stay inside 0..600 x 0..1100
+    const seenIds = new Set<string>();
+    for (const region of allPaths) {
+      expect(seenIds.has(region.id)).toBe(false);
+      seenIds.add(region.id);
+      expect(region.d.startsWith('M ')).toBe(true);
+      expect(region.d.endsWith(' Z')).toBe(true);
+
+      const points = extractSvgPathPoints(region.d);
+      expect(points.length).toBeGreaterThanOrEqual(4);
+      for (const [x, y] of points) {
+        expect(Number.isFinite(x)).toBe(true);
+        expect(Number.isFinite(y)).toBe(true);
+        expect(x).toBeGreaterThanOrEqual(0);
+        expect(x).toBeLessThanOrEqual(ANATOMY_IMAGE_WIDTH);
+        expect(y).toBeGreaterThanOrEqual(0);
+        expect(y).toBeLessThanOrEqual(ANATOMY_IMAGE_HEIGHT);
+      }
+    }
+  });
+
+  it('mirrors paired left/right regions symmetrically around centerX = 300', () => {
+    for (const seeds of [FRONT_REGION_SEEDS, BACK_REGION_SEEDS]) {
+      for (const seed of seeds) {
+        if (!seed.mirror) {
+          continue;
+        }
+        const leftPoints = extractSvgPathPoints(seed.d);
+        const rightPoints = extractSvgPathPoints(
+          mirrorSvgPathX(seed.d, ANATOMY_CENTER_X),
+        );
+        expect(rightPoints).toHaveLength(leftPoints.length);
+        for (let i = 0; i < leftPoints.length; i++) {
+          expect(leftPoints[i][0] + rightPoints[i][0]).toBeCloseTo(
+            2 * ANATOMY_CENTER_X,
+            1,
+          );
+          expect(rightPoints[i][1]).toBe(leftPoints[i][1]);
+        }
+      }
+    }
+  });
+
+  it('aligns key front and back muscle vertical centroids with anatomicalBandsY', () => {
+    const bandMidpoint = (band: readonly number[]) => (band[0] + band[1]) / 2;
+    const regionMidY = (d: string) => {
+      const ys = extractSvgPathPoints(d).map(([, y]) => y);
+      return (Math.min(...ys) + Math.max(...ys)) / 2;
+    };
+
+    const frontById = Object.fromEntries(
+      FRONT_REGION_SEEDS.map((s) => [s.id, s]),
+    );
+    const backById = Object.fromEntries(
+      BACK_REGION_SEEDS.map((s) => [s.id, s]),
+    );
+
+    const checks: readonly [string, string, readonly number[]][] = [
+      ['f-chest', frontById['f-chest'].d, ANATOMICAL_BANDS_Y.chest_pecs],
+      [
+        'f-shoulders',
+        frontById['f-shoulders'].d,
+        ANATOMICAL_BANDS_Y.shoulders_delts,
+      ],
+      [
+        'f-biceps',
+        frontById['f-biceps'].d,
+        ANATOMICAL_BANDS_Y.biceps_triceps_upper_arm,
+      ],
+      ['f-forearms', frontById['f-forearms'].d, ANATOMICAL_BANDS_Y.forearms],
+      ['f-abs-rectus', frontById['f-abs-rectus'].d, ANATOMICAL_BANDS_Y.abs_core],
+      ['f-quads', frontById['f-quads'].d, ANATOMICAL_BANDS_Y.quads_front],
+      [
+        'f-adductors',
+        frontById['f-adductors'].d,
+        ANATOMICAL_BANDS_Y.adductors_inner_thigh,
+      ],
+      ['f-calves', frontById['f-calves'].d, ANATOMICAL_BANDS_Y.calves],
+      ['b-traps', backById['b-traps'].d, ANATOMICAL_BANDS_Y.upper_back_traps],
+      ['b-lats', backById['b-lats'].d, ANATOMICAL_BANDS_Y.lats],
+      [
+        'b-lower-back',
+        backById['b-lower-back'].d,
+        ANATOMICAL_BANDS_Y.lower_back,
+      ],
+      ['b-glutes', backById['b-glutes'].d, ANATOMICAL_BANDS_Y.glutes],
+      [
+        'b-hamstrings',
+        backById['b-hamstrings'].d,
+        ANATOMICAL_BANDS_Y.hamstrings_back,
+      ],
+      ['b-calves', backById['b-calves'].d, ANATOMICAL_BANDS_Y.calves],
+    ];
+
+    for (const [label, d, band] of checks) {
+      const midY = regionMidY(d);
+      expect(
+        Math.abs(midY - bandMidpoint(band)),
+        `${label} midY=${midY} should align with band [${band[0]}, ${band[1]}]`,
+      ).toBeLessThanOrEqual(25);
+    }
+  });
+
+  it('builds active-muscle shading clip paths strictly for muscles with sets > 0', () => {
+    const emptyLevels = resolveHeatmapZoneLevels([], 'week');
+    const emptyClip = buildActiveMusclesClipPath(
+      FRONT_ANATOMY_PATHS,
+      emptyLevels,
+    );
+    expect(emptyClip.activeCount).toBe(0);
+    expect(emptyClip.pathD).toBe('');
+    expect(emptyClip.signature).toBe('');
+
+    const partialLevels = resolveHeatmapZoneLevels(
+      [
+        { muscleKey: 'chest', workingSets: 10 },
+        { muscleKey: 'quads', workingSets: 20 },
+      ],
+      'week',
+    );
+    const activeClip = buildActiveMusclesClipPath(
+      FRONT_ANATOMY_PATHS,
+      partialLevels,
+    );
+    // chest (L+R) + quads (L+R) = 4 active paths on front
+    expect(activeClip.activeCount).toBe(4);
+    expect(activeClip.signature).toBe('f-chest-l_f-chest-r_f-quads-l_f-quads-r');
+    expect(activeClip.pathD.length).toBeGreaterThan(0);
+
+    // Back has neither chest nor quads -> 0 active paths so back receives zero shading overlay
+    const backClip = buildActiveMusclesClipPath(
+      BACK_ANATOMY_PATHS,
+      partialLevels,
+    );
+    expect(backClip.activeCount).toBe(0);
+    expect(backClip.pathD).toBe('');
   });
 });
