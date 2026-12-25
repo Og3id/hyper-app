@@ -10,7 +10,6 @@ import {
   ROOT_SHEET_KEYBOARD_METRICS,
 } from '@/domain/rootSheetPresentation';
 import {
-  borderWidths,
   highContrastTheme,
   obsidianTheme,
   radii,
@@ -36,7 +35,7 @@ describe('rootSheetPresentation', () => {
     expect(center.centerOffsetY).toBe(12);
   });
 
-  it('resolves 3-sided anchored border + top continuous radii for variant="sheet"', () => {
+  it('resolves a borderless surface + top continuous radii for variant="sheet"', () => {
     const darkSpec = resolveRootSheetSurfaceSpec('sheet', obsidianTheme);
     const lightSpec = resolveRootSheetSurfaceSpec('sheet', highContrastTheme);
 
@@ -45,12 +44,13 @@ describe('rootSheetPresentation', () => {
       [lightSpec, highContrastTheme],
     ] as const) {
       expect(spec.backgroundColor).toBe(theme.overlay.sheetSurface);
-      expect(spec.borderColor).toBe(theme.overlay.sheetBorder);
       expect(spec.borderCurve).toBe('continuous');
-      expect(spec.borderTopWidth).toBe(borderWidths.sheet);
-      expect(spec.borderLeftWidth).toBe(borderWidths.sheet);
-      expect(spec.borderRightWidth).toBe(borderWidths.sheet);
-      expect(spec.borderBottomWidth).toBe(0);
+      expect(spec.borderWidth).toBe(0);
+      expect(spec).not.toHaveProperty('borderColor');
+      expect(spec).not.toHaveProperty('borderTopWidth');
+      expect(spec).not.toHaveProperty('borderLeftWidth');
+      expect(spec).not.toHaveProperty('borderRightWidth');
+      expect(spec).not.toHaveProperty('borderBottomWidth');
       expect(spec.borderTopLeftRadius).toBe(radii.cardLarge);
       expect(spec.borderTopRightRadius).toBe(radii.cardLarge);
       expect(spec.borderBottomLeftRadius).toBe(0);
@@ -58,7 +58,7 @@ describe('rootSheetPresentation', () => {
     }
   });
 
-  it('resolves 4-sided full border + uniform continuous radii for variant="center"', () => {
+  it('resolves a borderless surface + uniform continuous radii for variant="center"', () => {
     const darkSpec = resolveRootSheetSurfaceSpec('center', obsidianTheme);
     const lightSpec = resolveRootSheetSurfaceSpec('center', highContrastTheme);
 
@@ -67,12 +67,13 @@ describe('rootSheetPresentation', () => {
       [lightSpec, highContrastTheme],
     ] as const) {
       expect(spec.backgroundColor).toBe(theme.overlay.sheetSurface);
-      expect(spec.borderColor).toBe(theme.overlay.sheetBorder);
       expect(spec.borderCurve).toBe('continuous');
-      expect(spec.borderTopWidth).toBe(borderWidths.sheet);
-      expect(spec.borderLeftWidth).toBe(borderWidths.sheet);
-      expect(spec.borderRightWidth).toBe(borderWidths.sheet);
-      expect(spec.borderBottomWidth).toBe(borderWidths.sheet);
+      expect(spec.borderWidth).toBe(0);
+      expect(spec).not.toHaveProperty('borderColor');
+      expect(spec).not.toHaveProperty('borderTopWidth');
+      expect(spec).not.toHaveProperty('borderLeftWidth');
+      expect(spec).not.toHaveProperty('borderRightWidth');
+      expect(spec).not.toHaveProperty('borderBottomWidth');
       expect(spec.borderTopLeftRadius).toBe(ROOT_SHEET_DEFAULTS.centerRadius);
       expect(spec.borderTopRightRadius).toBe(ROOT_SHEET_DEFAULTS.centerRadius);
       expect(spec.borderBottomLeftRadius).toBe(
@@ -91,20 +92,14 @@ describe('rootSheetPresentation', () => {
 
       expect({
         borderCurve: darkSpec.borderCurve,
-        borderTopWidth: darkSpec.borderTopWidth,
-        borderLeftWidth: darkSpec.borderLeftWidth,
-        borderRightWidth: darkSpec.borderRightWidth,
-        borderBottomWidth: darkSpec.borderBottomWidth,
+        borderWidth: darkSpec.borderWidth,
         borderTopLeftRadius: darkSpec.borderTopLeftRadius,
         borderTopRightRadius: darkSpec.borderTopRightRadius,
         borderBottomLeftRadius: darkSpec.borderBottomLeftRadius,
         borderBottomRightRadius: darkSpec.borderBottomRightRadius,
       }).toEqual({
         borderCurve: lightSpec.borderCurve,
-        borderTopWidth: lightSpec.borderTopWidth,
-        borderLeftWidth: lightSpec.borderLeftWidth,
-        borderRightWidth: lightSpec.borderRightWidth,
-        borderBottomWidth: lightSpec.borderBottomWidth,
+        borderWidth: lightSpec.borderWidth,
         borderTopLeftRadius: lightSpec.borderTopLeftRadius,
         borderTopRightRadius: lightSpec.borderTopRightRadius,
         borderBottomLeftRadius: lightSpec.borderBottomLeftRadius,

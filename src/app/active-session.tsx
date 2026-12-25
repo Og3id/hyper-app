@@ -676,13 +676,24 @@ export default function ActiveSessionScreen() {
     }
   }, [session, lastFinishedSummary, exitSessionScreen]);
 
+  const closeAllSecondarySheets = () => {
+    setRestPickerExerciseId(null);
+    setSupersetSourceExerciseId(null);
+    setSetTypeSheetTarget(null);
+    setNoteTypeSheetTarget(null);
+    noteTypeSelectCallbackRef.current = null;
+    setFinishConfirmState(null);
+  };
+
   const handleMinimize = () => {
     Keyboard.dismiss();
+    closeAllSecondarySheets();
     exitSessionScreen();
   };
 
   const handleOpenPicker = () => {
     Keyboard.dismiss();
+    closeAllSecondarySheets();
     triggerLightHaptic();
     router.push('/exercise-picker-modal');
   };
@@ -693,11 +704,7 @@ export default function ActiveSessionScreen() {
     }
     Keyboard.dismiss();
     clearFocusedInputNow();
-    setRestPickerExerciseId(null);
-    setSupersetSourceExerciseId(null);
-    setSetTypeSheetTarget(null);
-    setNoteTypeSheetTarget(null);
-    setFinishConfirmState(null);
+    closeAllSecondarySheets();
     setReorderDraftIds(session.exercises.map((ex) => ex.id));
     triggerLightHaptic();
     setIsReorderMode(true);
@@ -720,6 +727,7 @@ export default function ActiveSessionScreen() {
     replaceNavLockRef.current = now;
     Keyboard.dismiss();
     clearFocusedInputNow();
+    closeAllSecondarySheets();
     triggerLightHaptic();
     router.push({
       pathname: '/exercise-picker-modal',
@@ -732,6 +740,7 @@ export default function ActiveSessionScreen() {
 
   const handleOpenExerciseDetail = (exerciseId: string) => {
     Keyboard.dismiss();
+    closeAllSecondarySheets();
     router.push({
       pathname: '/exercise-detail-modal',
       params: { id: exerciseId },
@@ -743,6 +752,7 @@ export default function ActiveSessionScreen() {
     setId?: string,
   ) => {
     Keyboard.dismiss();
+    closeAllSecondarySheets();
     router.push({
       pathname: '/plate-calculator-modal',
       params: setId ? { sessionExerciseId, setId } : { sessionExerciseId },
@@ -790,6 +800,7 @@ export default function ActiveSessionScreen() {
 
   const handleOpenWarmupGenerator = (sessionExerciseId: string) => {
     Keyboard.dismiss();
+    closeAllSecondarySheets();
     router.push({
       pathname: '/warmup-generator-modal',
       params: { sessionExerciseId },
@@ -798,6 +809,7 @@ export default function ActiveSessionScreen() {
 
   const handleOpenRestPicker = (sessionExerciseId: string) => {
     Keyboard.dismiss();
+    closeAllSecondarySheets();
     setRestPickerExerciseId(sessionExerciseId);
   };
 
@@ -806,6 +818,7 @@ export default function ActiveSessionScreen() {
     setId: string,
   ) => {
     Keyboard.dismiss();
+    closeAllSecondarySheets();
     setSetTypeSheetTarget({ sessionExerciseId, setId });
   };
 
@@ -816,6 +829,7 @@ export default function ActiveSessionScreen() {
     onSelectScope: (nextScope: ExerciseNoteScope) => void,
   ) => {
     Keyboard.dismiss();
+    closeAllSecondarySheets();
     noteTypeSelectCallbackRef.current = onSelectScope;
     setNoteTypeSheetTarget({ sessionExerciseId, noteId, currentScope });
   };
@@ -864,6 +878,7 @@ export default function ActiveSessionScreen() {
       linkSuperset(sourceExerciseId, candidates[0].id);
       return;
     }
+    closeAllSecondarySheets();
     setSupersetSourceExerciseId(sourceExerciseId);
   };
 
@@ -968,6 +983,7 @@ export default function ActiveSessionScreen() {
       }
     }
 
+    closeAllSecondarySheets();
     setFinishConfirmState({ completedCount, incompleteCount });
   };
 
@@ -1908,7 +1924,10 @@ export default function ActiveSessionScreen() {
         currentScope={noteTypeSheetTarget?.currentScope ?? 'session'}
         canUseTemplateScope={noteTypeSheetCanUseTemplate}
         onSelectScope={handleSelectNoteScope}
-        onClose={() => setNoteTypeSheetTarget(null)}
+        onClose={() => {
+          noteTypeSelectCallbackRef.current = null;
+          setNoteTypeSheetTarget(null);
+        }}
       />
 
       {/* Centered Finish Confirmation Dialog (Zero Alert->Modal conflict) */}

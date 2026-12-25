@@ -199,7 +199,8 @@ export default function RootLayout() {
               sheetExpandsWhenScrolledToEdge: false,
               sheetCornerRadius: 32,
               headerShown: false,
-              contentStyle: { backgroundColor: theme.bg.canvas },
+              // R21.1: native sheet background matches the single opaque window surface
+              contentStyle: { backgroundColor: theme.overlay.sheetSurface },
             }}
           />
           </Stack>

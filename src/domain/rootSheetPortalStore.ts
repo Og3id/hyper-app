@@ -9,6 +9,10 @@ export interface RootSheetPortalStore<TNode = unknown> {
   clear: () => void;
   getSnapshot: () => readonly RootSheetPortalEntry<TNode>[];
   subscribe: (listener: () => void) => () => void;
+  /** Primitive boolean snapshot (`entries.length > 0`) immune to upsert re-renders. */
+  getHasEntriesSnapshot: () => boolean;
+  /** Fires ONLY when `entries.length > 0` actually flips `false <-> true`. */
+  subscribeHasEntries: (listener: () => void) => () => void;
 }
 
 /**
@@ -33,12 +37,22 @@ export function createRootSheetPortalStore<
 >(): RootSheetPortalStore<TNode> {
   const emptyEntries: readonly RootSheetPortalEntry<TNode>[] = [];
   let entries: RootSheetPortalEntry<TNode>[] = [];
+  let hasEntries = false;
   const listeners = new Set<() => void>();
+  const hasEntriesListeners = new Set<() => void>();
 
   const emit = () => {
     listeners.forEach((listener) => {
       listener();
     });
+
+    const nextHasEntries = entries.length > 0;
+    if (nextHasEntries !== hasEntries) {
+      hasEntries = nextHasEntries;
+      hasEntriesListeners.forEach((listener) => {
+        listener();
+      });
+    }
   };
 
   return {
@@ -82,6 +96,17 @@ export function createRootSheetPortalStore<
       listeners.add(listener);
       return () => {
         listeners.delete(listener);
+      };
+    },
+
+    getHasEntriesSnapshot() {
+      return entries.length > 0;
+    },
+
+    subscribeHasEntries(listener) {
+      hasEntriesListeners.add(listener);
+      return () => {
+        hasEntriesListeners.delete(listener);
       };
     },
   };

@@ -60,6 +60,38 @@ describe('createRootSheetPortalStore', () => {
     store.clear();
     expect(store.getSnapshot()).toEqual([]);
   });
+
+  it('notifies subscribeHasEntries ONLY on 0 <-> >=1 transitions, never on in-place upserts while open', () => {
+    const store = createRootSheetPortalStore<string>();
+    const hasEntriesListener = vi.fn();
+    const unsubscribe = store.subscribeHasEntries(hasEntriesListener);
+
+    expect(store.getHasEntriesSnapshot()).toBe(false);
+
+    // 0 -> 1 fires once
+    store.upsert('sheet-1', 'v1');
+    expect(store.getHasEntriesSnapshot()).toBe(true);
+    expect(hasEntriesListener).toHaveBeenCalledTimes(1);
+
+    // Repeated upserts of new node references while open fire ZERO times
+    store.upsert('sheet-1', 'v2');
+    store.upsert('sheet-1', 'v3');
+    store.upsert('sheet-2', 'other');
+    expect(store.getHasEntriesSnapshot()).toBe(true);
+    expect(hasEntriesListener).toHaveBeenCalledTimes(1);
+
+    // 2 -> 1 stays open -> fires ZERO times
+    store.remove('sheet-2');
+    expect(store.getHasEntriesSnapshot()).toBe(true);
+    expect(hasEntriesListener).toHaveBeenCalledTimes(1);
+
+    // 1 -> 0 closes -> fires once (total 2)
+    store.remove('sheet-1');
+    expect(store.getHasEntriesSnapshot()).toBe(false);
+    expect(hasEntriesListener).toHaveBeenCalledTimes(2);
+
+    unsubscribe();
+  });
 });
 
 describe('shouldClosePortalOnRouteChange', () => {

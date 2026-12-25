@@ -9,6 +9,7 @@ import {
   useEffect,
   useId,
   useLayoutEffect,
+  useReducer,
   useRef,
   useState,
   useSyncExternalStore,
@@ -32,6 +33,7 @@ import {
   GestureDetector,
 } from 'react-native-gesture-handler';
 import Animated, {
+  cancelAnimation,
   Easing,
   Extrapolation,
   interpolate,
@@ -45,6 +47,14 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppSymbol } from '@/components/ui/AppSymbol';
+import {
+  computeRootSheetExitFallbackDelayMs,
+  createRootSheetCloseRunTracker,
+  createRootSheetLifecycleState,
+  reduceRootSheetLifecycle,
+  shouldMountRootSheet,
+  type RootSheetCloseRunTracker,
+} from '@/domain/rootSheetLifecycle';
 import {
   createRootSheetPortalStore,
   shouldClosePortalOnRouteChange,
@@ -149,23 +159,25 @@ export function useKeyboardVisible(): boolean {
   return keyboardVisible;
 }
 
-const emptyPortalEntries: readonly unknown[] = [];
 const noopPortalSubscribe = () => () => {};
-const getEmptyPortalSnapshot = () => emptyPortalEntries;
+const getFalsePortalSnapshot = () => false;
 
 /**
  * Returns true while at least one `RootSheetPortal` window is currently mounted
  * in the nearest `RootSheetPortalProvider`. Used by `active-session.tsx` to
  * guarantee `SessionKeyboardAccessory` never appears over secondary sheets.
+ *
+ * Subscribes strictly to the primitive boolean open/closed transition
+ * (`subscribeHasEntries` / `getHasEntriesSnapshot`) so `store.upsert` updates
+ * while a sheet is open NEVER re-render parent screens or trigger update loops.
  */
 export function useHasOpenRootSheet(): boolean {
   const store = useContext(RootSheetPortalContext);
-  const entries = useSyncExternalStore(
-    store ? store.subscribe : noopPortalSubscribe,
-    store ? store.getSnapshot : getEmptyPortalSnapshot,
-    store ? store.getSnapshot : getEmptyPortalSnapshot,
+  return useSyncExternalStore(
+    store ? store.subscribeHasEntries : noopPortalSubscribe,
+    store ? store.getHasEntriesSnapshot : getFalsePortalSnapshot,
+    store ? store.getHasEntriesSnapshot : getFalsePortalSnapshot,
   );
-  return entries.length > 0;
 }
 
 /**
@@ -301,7 +313,7 @@ function resolveNumericMaxHeightPx(
 
 /**
  * Returns a header-only swipe-down PanGesture bound directly to the parent
- * `RootSheetPortal` surface container so dragging moves the entire bordered sheet
+ * `RootSheetPortal` surface container so dragging moves the entire sheet window
  * seamlessly and hands off to the smooth slide-down exit animation.
  */
 export function useRootSheetSwipeDismiss(
@@ -315,6 +327,9 @@ export function useRootSheetSwipeDismiss(
   return Gesture.Pan()
     .enabled(enabled)
     .activeOffsetY(10)
+    .onBegin(() => {
+      cancelAnimation(activeDragY);
+    })
     .onUpdate((event) => {
       activeDragY.value = Math.max(0, event.translationY);
     })
@@ -433,7 +448,7 @@ interface KeyboardAwareSheetBodyProps {
 
 /**
  * Centralized Reanimated keyboard dock for `variant="sheet"` windows with `<TextInput>`.
- * - Keeps the opaque sheet surface (`theme.overlay.sheetSurface` + left/right borders) permanently
+ * - Keeps the opaque borderless sheet surface (`theme.overlay.sheetSurface`) permanently
  *   anchored to `bottom: 0` behind the keyboard — never detaching it into mid-air — so zero dark gap
  *   or rounded-corner seam can ever appear in any frame.
  * - Applies `useAnimatedKeyboard().height` directly as `paddingBottom` inside the opaque sheet
@@ -529,7 +544,7 @@ function KeyboardAwareSheetBody({
         styles.sheetKeyboardWrap,
         { paddingTop: topSafePadding },
       ]}
-      pointerEvents="box-none"
+      pointerEvents={visible ? 'box-none' : 'none'}
     >
       <Animated.View
         style={[
@@ -537,7 +552,7 @@ function KeyboardAwareSheetBody({
           positionerMaxHeightStyle,
           sheetAnimatedStyle,
         ]}
-        pointerEvents="box-none"
+        pointerEvents={visible ? 'box-none' : 'none'}
       >
         <Animated.View
           style={[styles.sheetDoneBar, doneBarAnimatedStyle]}
@@ -703,6 +718,7 @@ function KeyboardAwareCenterFrame({
           { backgroundColor: backdropColor },
           backdropAnimatedStyle,
         ]}
+        pointerEvents={visible ? 'auto' : 'none'}
       >
         <Pressable
           style={StyleSheet.absoluteFill}
@@ -720,7 +736,7 @@ function KeyboardAwareCenterFrame({
           positionerMaxHeightStyle,
           centerAnimatedStyle,
         ]}
-        pointerEvents="box-none"
+        pointerEvents={visible ? 'box-none' : 'none'}
       >
         <Animated.View
           style={[styles.centerDoneBar, doneBarAnimatedStyle]}
@@ -792,24 +808,53 @@ function RootSheetOverlayFrame({
     Math.round(windowHeight * 0.55),
   );
 
+  const [closeTracker] = useState<RootSheetCloseRunTracker>(() =>
+    createRootSheetCloseRunTracker(),
+  );
+  const visibleRef = useRef(visible);
   const onExitCompleteRef = useRef(onExitComplete);
   const onBackdropPressRef = useRef(onBackdropPress);
+  const fallbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearFallbackTimer = useCallback(() => {
+    if (fallbackTimerRef.current !== null) {
+      clearTimeout(fallbackTimerRef.current);
+      fallbackTimerRef.current = null;
+    }
+  }, []);
+
+  useLayoutEffect(() => {
+    visibleRef.current = visible;
+  }, [visible]);
 
   useEffect(() => {
     onExitCompleteRef.current = onExitComplete;
     onBackdropPressRef.current = onBackdropPress;
   }, [onExitComplete, onBackdropPress]);
 
-  const invokeExitComplete = () => {
-    onExitCompleteRef.current();
-  };
+  const finishCloseRun = useCallback(
+    (runId: number) => {
+      if (!closeTracker.tryCompleteClose(runId, visibleRef.current)) {
+        return;
+      }
+      clearFallbackTimer();
+      onExitCompleteRef.current();
+    },
+    [closeTracker, clearFallbackTimer],
+  );
 
   useEffect(() => {
     reduceMotionSv.value = reduceMotion ? 1 : 0;
   }, [reduceMotion, reduceMotionSv]);
 
   useEffect(() => {
+    visibleRef.current = visible;
+    clearFallbackTimer();
+
     if (visible) {
+      closeTracker.beginOpen();
+      cancelAnimation(progress);
+      cancelAnimation(dragY);
       isClosing.value = 0;
       dragY.value = 0;
       progress.value = withTiming(1, {
@@ -819,18 +864,33 @@ function RootSheetOverlayFrame({
         easing: Easing.out(Easing.cubic),
       });
     } else {
+      const runId = closeTracker.beginClose();
+      cancelAnimation(progress);
       isClosing.value = 1;
+
+      const closeDurationMs = reduceMotion
+        ? animSpec.reduceMotionDurationMs
+        : animSpec.closeDurationMs;
+      const fallbackDelayMs = computeRootSheetExitFallbackDelayMs({
+        closeDurationMs: animSpec.closeDurationMs,
+        reduceMotion,
+        reduceMotionDurationMs: animSpec.reduceMotionDurationMs,
+      });
+
+      fallbackTimerRef.current = setTimeout(() => {
+        fallbackTimerRef.current = null;
+        finishCloseRun(runId);
+      }, fallbackDelayMs);
+
       progress.value = withTiming(
         0,
         {
-          duration: reduceMotion
-            ? animSpec.reduceMotionDurationMs
-            : animSpec.closeDurationMs,
+          duration: closeDurationMs,
           easing: Easing.out(Easing.cubic),
         },
         (finished) => {
           if (finished) {
-            runOnJS(invokeExitComplete)();
+            runOnJS(finishCloseRun)(runId);
           }
         },
       );
@@ -844,7 +904,19 @@ function RootSheetOverlayFrame({
     progress,
     dragY,
     isClosing,
+    closeTracker,
+    clearFallbackTimer,
+    finishCloseRun,
   ]);
+
+  useEffect(() => {
+    return () => {
+      clearFallbackTimer();
+      closeTracker.beginOpen();
+      cancelAnimation(progress);
+      cancelAnimation(dragY);
+    };
+  }, [clearFallbackTimer, closeTracker, progress, dragY]);
 
   useEffect(() => {
     if (!visible || !backdropDismissible) {
@@ -990,6 +1062,7 @@ function RootSheetOverlayFrame({
             { backgroundColor: backdropColor },
             backdropAnimatedStyle,
           ]}
+          pointerEvents={visible ? 'auto' : 'none'}
         >
           <Pressable
             style={StyleSheet.absoluteFill}
@@ -1006,6 +1079,7 @@ function RootSheetOverlayFrame({
             { maxWidth, maxHeight },
             centerAnimatedStyle,
           ]}
+          pointerEvents={visible ? 'box-none' : 'none'}
         >
           <View
             style={[
@@ -1033,6 +1107,7 @@ function RootSheetOverlayFrame({
           { backgroundColor: backdropColor },
           backdropAnimatedStyle,
         ]}
+        pointerEvents={visible ? 'auto' : 'none'}
       >
         <Pressable
           style={StyleSheet.absoluteFill}
@@ -1066,6 +1141,7 @@ function RootSheetOverlayFrame({
             { maxHeight },
             sheetAnimatedStyle,
           ]}
+          pointerEvents={visible ? 'box-none' : 'none'}
         >
           <View
             onLayout={handleSurfaceLayout}
@@ -1100,21 +1176,19 @@ export interface RootSheetPortalProps {
   readonly children: ReactNode;
 }
 
+interface RootSheetPortalInnerProps extends RootSheetPortalProps {
+  readonly store: ReactPortalStore;
+  readonly onExitComplete: () => void;
+  readonly onForceUnmount: () => void;
+}
+
 /**
- * Universal in-tree secondary window portal with:
- * - Real native-driver open AND close animations (`isRendered` stays mounted until
- *   the exit animation finishes, never snapping away abruptly).
- * - Centralized `useAnimatedKeyboard()` positioning with 0px keyboard gap: the opaque
- *   sheet surface stays anchored to `bottom: 0` behind the keyboard, absorbing keyboard height
- *   as internal `paddingBottom` while collapsing `insets.bottom` to `0`, paired with a single
- *   compact "Fine" pill anchored ABOVE the window (never between sheet & keyboard).
- * - Two presentation variants:
- *   - `variant="sheet"` (default): smooth bottom slide + crisp top/left/right 1pt border.
- *   - `variant="center"`: centered compact modal card with scale (0.94->1 / 1->0.95) +
- *     subtle translateY (12->0) + crisp 4-sided 1pt border + uniform continuous radius.
- * - Automatic route-change dismissal when active pathname changes while visible.
+ * Inner mounted instance of `RootSheetPortal`. Mounted ONLY while `visible || isRendered`,
+ * so closed portals never subscribe to pathname changes, never upsert into the portal store,
+ * and never mount keyboard listeners, gesture handlers, or Reanimated overlay frames.
  */
-export function RootSheetPortal({
+function RootSheetPortalInner({
+  store,
   visible,
   variant = 'sheet',
   onRequestClose,
@@ -1126,26 +1200,25 @@ export function RootSheetPortal({
   maxHeight,
   zIndex = ROOT_SHEET_DEFAULTS.baseZIndex,
   surfaceStyle,
+  onExitComplete,
+  onForceUnmount,
   children,
-}: RootSheetPortalProps) {
-  const store = useContext(RootSheetPortalContext);
+}: RootSheetPortalInnerProps) {
   const id = useId();
   const pathname = usePathname();
 
-  const [isRendered, setIsRendered] = useState(visible);
   const prevPathnameRef = useRef<string>(pathname);
-  const visibleRef = useRef(visible);
   const cachedChildrenRef = useRef<ReactNode>(null);
   const onRequestCloseRef = useRef(onRequestClose);
-
-  // Synchronously flip mounted flag on open so the opening animation starts on frame 0.
-  if (visible && !isRendered) {
-    setIsRendered(true);
-  }
+  const onForceUnmountRef = useRef(onForceUnmount);
 
   useEffect(() => {
     onRequestCloseRef.current = onRequestClose;
   }, [onRequestClose]);
+
+  useEffect(() => {
+    onForceUnmountRef.current = onForceUnmount;
+  }, [onForceUnmount]);
 
   useEffect(() => {
     const previousPathname = prevPathnameRef.current;
@@ -1167,12 +1240,6 @@ export function RootSheetPortal({
     }
   }, [backdropDismissible]);
 
-  const handleExitComplete = useCallback(() => {
-    if (!visibleRef.current) {
-      setIsRendered(false);
-    }
-  }, []);
-
   const resolvedMaxHeight: ViewStyle['maxHeight'] =
     maxHeight ??
     (variant === 'center'
@@ -1180,25 +1247,15 @@ export function RootSheetPortal({
       : ROOT_SHEET_DEFAULTS.sheetMaxHeightPercent);
 
   useLayoutEffect(() => {
-    visibleRef.current = visible;
     if (visible && children !== null && children !== undefined) {
       cachedChildrenRef.current = children;
     }
 
-    if (!store) {
-      return;
-    }
-
-    if (!isRendered) {
-      cachedChildrenRef.current = null;
-      store.remove(id);
-      return;
-    }
-
     const contentToRender = visible ? children : cachedChildrenRef.current;
     if (contentToRender === null || contentToRender === undefined) {
+      store.remove(id);
       if (!visible) {
-        store.remove(id);
+        onForceUnmountRef.current();
       }
       return;
     }
@@ -1217,7 +1274,7 @@ export function RootSheetPortal({
         zIndex={zIndex}
         surfaceStyle={surfaceStyle}
         onBackdropPress={handleBackdropPress}
-        onExitComplete={handleExitComplete}
+        onExitComplete={onExitComplete}
       >
         {contentToRender}
       </RootSheetOverlayFrame>,
@@ -1225,7 +1282,6 @@ export function RootSheetPortal({
   }, [
     store,
     id,
-    isRendered,
     visible,
     variant,
     backdropDismissible,
@@ -1237,26 +1293,78 @@ export function RootSheetPortal({
     zIndex,
     surfaceStyle,
     handleBackdropPress,
-    handleExitComplete,
+    onExitComplete,
     children,
   ]);
 
   useLayoutEffect(() => {
-    if (!store) {
-      return;
-    }
     return () => {
       cachedChildrenRef.current = null;
       store.remove(id);
     };
   }, [store, id]);
 
+  return null;
+}
+
+/**
+ * Universal in-tree secondary window portal with:
+ * - Two-layer architecture: lightweight outer wrapper manages ONLY mount/unmount state
+ *   (`visible || isRendered`) and returns `null` when closed — zero overlay frames,
+ *   zero `useAnimatedKeyboard()`, zero gesture detectors or store writes when idle.
+ * - Real native-driver open AND close animations (`isRendered` stays mounted until
+ *   the exit animation finishes or the guaranteed fallback timeout fires).
+ * - Immediate `pointerEvents="none"` on close so the underlying screen stays 100% responsive.
+ * - Centralized `useAnimatedKeyboard()` positioning with 0px keyboard gap: the opaque
+ *   sheet surface stays anchored to `bottom: 0` behind the keyboard, absorbing keyboard height
+ *   as internal `paddingBottom` while collapsing `insets.bottom` to `0`, paired with a single
+ *   compact "Fine" pill anchored ABOVE the window (never between sheet & keyboard).
+ * - Two presentation variants:
+ *   - `variant="sheet"` (default): smooth bottom slide, borderless opaque surface with
+ *     continuous top corners (no outer contour line on any edge).
+ *   - `variant="center"`: centered compact modal card with scale (0.94->1 / 1->0.95) +
+ *     subtle translateY (12->0) + borderless opaque surface + uniform continuous radius.
+ * - Automatic route-change dismissal when active pathname changes while visible.
+ */
+export function RootSheetPortal(props: RootSheetPortalProps) {
+  const store = useContext(RootSheetPortalContext);
+  const [lifecycle, dispatch] = useReducer(
+    reduceRootSheetLifecycle,
+    props.visible,
+    createRootSheetLifecycleState,
+  );
+  const visibleRef = useRef(props.visible);
+
+  useLayoutEffect(() => {
+    visibleRef.current = props.visible;
+    dispatch({ type: 'sync_visible', visible: props.visible });
+  }, [props.visible]);
+
+  const handleExitComplete = useCallback(() => {
+    dispatch({ type: 'exit_complete', visible: visibleRef.current });
+  }, []);
+
+  const handleForceUnmount = useCallback(() => {
+    dispatch({ type: 'force_unmount' });
+  }, []);
+
   // Graceful fallback if rendered outside any provider (e.g. isolated preview).
   if (!store) {
-    return visible ? <>{children}</> : null;
+    return props.visible ? <>{props.children}</> : null;
   }
 
-  return null;
+  if (!shouldMountRootSheet(props.visible, lifecycle)) {
+    return null;
+  }
+
+  return (
+    <RootSheetPortalInner
+      {...props}
+      store={store}
+      onExitComplete={handleExitComplete}
+      onForceUnmount={handleForceUnmount}
+    />
+  );
 }
 
 const styles = StyleSheet.create({

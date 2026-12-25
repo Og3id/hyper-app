@@ -1,9 +1,4 @@
-import {
-  borderWidths,
-  radii,
-  spacing,
-  type ThemeTokens,
-} from '@/theme/tokens';
+import { radii, spacing, type ThemeTokens } from '@/theme/tokens';
 
 export type RootSheetVariant = 'sheet' | 'center';
 
@@ -61,12 +56,9 @@ export const ROOT_SHEET_KEYBOARD_METRICS = {
 
 export interface RootSheetSurfaceStyleSpec {
   readonly backgroundColor: string;
-  readonly borderColor: string;
   readonly borderCurve: 'continuous';
-  readonly borderTopWidth: number;
-  readonly borderLeftWidth: number;
-  readonly borderRightWidth: number;
-  readonly borderBottomWidth: number;
+  /** R21.1: secondary windows never draw an outer hairline/contour on any edge. */
+  readonly borderWidth: 0;
   readonly borderTopLeftRadius: number;
   readonly borderTopRightRadius: number;
   readonly borderBottomLeftRadius: number;
@@ -74,28 +66,23 @@ export interface RootSheetSurfaceStyleSpec {
 }
 
 /**
- * Pure geometric + color specification for the bordered secondary window container.
+ * Pure geometric + color specification for the borderless secondary window container.
  * Guarantees 100% pixel parity between `obsidian` and `highContrast` themes:
- * - `sheet`: 1pt crisp border on top + left + right, 0 on bottom (anchored flush),
- *   28pt continuous top corners and 0 bottom corners.
- * - `center`: 1pt crisp border on all 4 sides, uniform 24pt continuous radius.
+ * - Zero outer contour on every edge (`borderWidth: 0`, no `borderColor`): separation from the
+ *   underlying screen comes only from the opaque `sheetSurface`, the scrim and the soft shadow.
+ * - `sheet`: 28pt continuous top corners and 0 bottom corners (anchored flush to `bottom: 0`).
+ * - `center`: uniform 24pt continuous radius.
  */
 export function resolveRootSheetSurfaceSpec(
   variant: RootSheetVariant,
   theme: ThemeTokens,
 ): RootSheetSurfaceStyleSpec {
-  const bw = borderWidths.sheet;
-
   if (variant === 'center') {
     const r = ROOT_SHEET_DEFAULTS.centerRadius;
     return {
       backgroundColor: theme.overlay.sheetSurface,
-      borderColor: theme.overlay.sheetBorder,
       borderCurve: 'continuous',
-      borderTopWidth: bw,
-      borderLeftWidth: bw,
-      borderRightWidth: bw,
-      borderBottomWidth: bw,
+      borderWidth: 0,
       borderTopLeftRadius: r,
       borderTopRightRadius: r,
       borderBottomLeftRadius: r,
@@ -106,12 +93,8 @@ export function resolveRootSheetSurfaceSpec(
   const topR = ROOT_SHEET_DEFAULTS.sheetTopRadius;
   return {
     backgroundColor: theme.overlay.sheetSurface,
-    borderColor: theme.overlay.sheetBorder,
     borderCurve: 'continuous',
-    borderTopWidth: bw,
-    borderLeftWidth: bw,
-    borderRightWidth: bw,
-    borderBottomWidth: 0,
+    borderWidth: 0,
     borderTopLeftRadius: topR,
     borderTopRightRadius: topR,
     borderBottomLeftRadius: 0,
@@ -141,7 +124,7 @@ export interface SheetKeyboardOffsetResult {
 
 /**
  * Pure keyboard layout calculator for `variant="sheet"` bottom sheets and formSheet footers.
- * - Keeps the opaque sheet surface (`sheetSurface` + left/right borders) permanently anchored at
+ * - Keeps the opaque borderless sheet surface (`sheetSurface`) permanently anchored at
  *   `bottom: 0` behind the keyboard so zero gap or corner seam can ever appear in any frame.
  * - Keyboard closed (`keyboardHeight = 0`, `insetsBottom = 34`): `surfaceBottomAnchor = 0`,
  *   `effectiveSafeAreaBottom = 34`, `contentBottomPadding = 34`, `surfacePaddingBottom = 34`.
