@@ -4,9 +4,8 @@ import {
   isLiquidGlassAvailable,
   type GlassStyle,
 } from 'expo-glass-effect';
-import { useEffect, useState, type ReactNode } from 'react';
+import { type ReactNode } from 'react';
 import {
-  AccessibilityInfo,
   Platform,
   StyleSheet,
   View,
@@ -15,6 +14,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 
+import { useReduceTransparency } from '@/components/ui/RootSheetPortal';
 import { useAppTheme } from '@/store/themeStore';
 import { borderWidths, continuousCurve, radii } from '@/theme/tokens';
 
@@ -40,31 +40,7 @@ export function LiquidGlassSurface({
   contentStyle,
 }: LiquidGlassSurfaceProps) {
   const { theme } = useAppTheme();
-  const [reduceTransparency, setReduceTransparency] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-
-    AccessibilityInfo.isReduceTransparencyEnabled()
-      .then((enabled) => {
-        if (active) {
-          setReduceTransparency(enabled);
-        }
-      })
-      .catch(() => {});
-
-    const subscription = AccessibilityInfo.addEventListener(
-      'reduceTransparencyChanged',
-      (enabled) => {
-        setReduceTransparency(enabled);
-      },
-    );
-
-    return () => {
-      active = false;
-      subscription.remove();
-    };
-  }, []);
+  const reduceTransparency = useReduceTransparency();
 
   const canUseNativeLiquidGlass =
     Platform.OS === 'ios' && isLiquidGlassAvailable() && !reduceTransparency;
@@ -131,8 +107,8 @@ export function LiquidGlassSurface({
               StyleSheet.absoluteFill,
               {
                 backgroundColor: theme.isDark
-                  ? theme.glass.fallbackSurface
-                  : 'rgba(255, 255, 255, 0.72)',
+                  ? 'rgba(26, 26, 30, 0.42)'
+                  : 'rgba(244, 245, 248, 0.42)',
               },
             ]}
           />

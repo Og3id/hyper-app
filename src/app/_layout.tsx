@@ -1,8 +1,16 @@
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
+import * as SystemUI from 'expo-system-ui';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Appearance,
+  Platform,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
@@ -29,6 +37,17 @@ export default function RootLayout() {
   const { theme } = useAppTheme();
   const [dbReady, setDbReady] = useState(false);
   const [bootError, setBootError] = useState<string | null>(null);
+
+  // Keep native iOS 26 UIKit chromes (NativeTabs Liquid Glass Tab Bar,
+  // native formSheet grabbers/shadows, and system glass materials) synced
+  // with the active in-app theme (`obsidian` -> dark, `highContrast` -> light).
+  useEffect(() => {
+    if (Platform.OS === 'web') {
+      return;
+    }
+    Appearance.setColorScheme(theme.isDark ? 'dark' : 'light');
+    SystemUI.setBackgroundColorAsync(theme.bg.canvas).catch(() => {});
+  }, [theme.isDark, theme.bg.canvas]);
 
   useEffect(() => {
     try {

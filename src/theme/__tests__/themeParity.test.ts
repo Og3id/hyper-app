@@ -123,4 +123,41 @@ describe('Theme mathematical dimension parity (obsidian vs highContrast)', () =>
       expect(theme.sideBadges.bgRight).not.toBe(theme.sideBadges.bgLeft);
     }
   });
+
+  it('maintains calibrated translucent Liquid Glass parity across obsidian and highContrast', () => {
+    expect(highContrastTheme.glass.blurIntensity).toBe(
+      obsidianTheme.glass.blurIntensity,
+    );
+    expect(Object.keys(highContrastTheme.glass.semanticTints).sort()).toEqual(
+      Object.keys(obsidianTheme.glass.semanticTints).sort(),
+    );
+
+    // Ensure highContrast glass neutral tint stays subtly translucent (<= 0.30 alpha)
+    // so iOS 26 UIGlassEffect refraction is never washed out by opaque white.
+    const alphaMatch = highContrastTheme.glass.tintColor?.match(
+      /rgba\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*,\s*([0-9.]+)\s*\)/,
+    );
+    expect(alphaMatch).not.toBeNull();
+    expect(Number(alphaMatch?.[1])).toBeLessThanOrEqual(0.3);
+    expect(highContrastTheme.glass.semanticTints.neutral).toBe(
+      highContrastTheme.glass.tintColor,
+    );
+  });
+
+  it('anchors muscleVolume productive zone to brand cobalt primary across both themes', () => {
+    for (const theme of [obsidianTheme, highContrastTheme]) {
+      expect(theme.muscleVolume.none.fill).toBe('transparent');
+      expect(theme.muscleVolume.productive.fill).toBe(theme.brand.primary);
+      expect(theme.muscleVolume.productive.swatch).toBe(theme.brand.primary);
+      expect(theme.muscleVolume.belowMev.fill).not.toBe(
+        theme.muscleVolume.productive.fill,
+      );
+      expect(theme.muscleVolume.aboveMav.fill).not.toBe(
+        theme.muscleVolume.productive.fill,
+      );
+      expect(theme.muscleVolume.belowMev.fill).not.toBe(
+        theme.muscleVolume.aboveMav.fill,
+      );
+    }
+  });
 });

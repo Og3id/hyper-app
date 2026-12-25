@@ -1,9 +1,8 @@
+import { BlurView } from 'expo-blur';
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import * as Haptics from 'expo-haptics';
 import type { SymbolWeight } from 'expo-symbols';
-import { useEffect, useState } from 'react';
 import {
-  AccessibilityInfo,
   Platform,
   Pressable,
   StyleSheet,
@@ -16,6 +15,7 @@ import type { SFSymbol } from 'sf-symbols-typescript';
 
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { MonoText } from '@/components/ui/MonoText';
+import { useReduceTransparency } from '@/components/ui/RootSheetPortal';
 import { useAppTheme } from '@/store/themeStore';
 import {
   borderWidths,
@@ -124,7 +124,7 @@ function getFallbackSurfaceColors(
     return { bg: theme.accent.dangerSoft, border: theme.accent.danger };
   }
   return {
-    bg: theme.isDark ? theme.surface.cardSubtle : theme.glass.fallbackSurface,
+    bg: theme.glass.fallbackSurface,
     border: theme.glass.border,
   };
 }
@@ -147,34 +147,11 @@ export function LiquidGlassButton({
   style,
 }: LiquidGlassButtonProps) {
   const { theme } = useAppTheme();
-  const [reduceTransparency, setReduceTransparency] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-
-    AccessibilityInfo.isReduceTransparencyEnabled()
-      .then((enabled) => {
-        if (active) {
-          setReduceTransparency(enabled);
-        }
-      })
-      .catch(() => {});
-
-    const subscription = AccessibilityInfo.addEventListener(
-      'reduceTransparencyChanged',
-      (enabled) => {
-        setReduceTransparency(enabled);
-      },
-    );
-
-    return () => {
-      active = false;
-      subscription.remove();
-    };
-  }, []);
+  const reduceTransparency = useReduceTransparency();
 
   const useNativeGlass =
     Platform.OS === 'ios' && isLiquidGlassAvailable() && !reduceTransparency;
+  const useBlurFallback = Platform.OS === 'ios' && !reduceTransparency;
 
   const resolvedSize = size ?? (variant === 'compact' ? 'md' : 'lg');
   const circleDim =
@@ -307,10 +284,35 @@ export function LiquidGlassButton({
             styles.fallbackSurface,
             shapeStyle,
             {
-              backgroundColor: fallbackColors.bg,
+              backgroundColor: useBlurFallback
+                ? 'transparent'
+                : fallbackColors.bg,
             },
           ]}
         >
+          {useBlurFallback ? (
+            <>
+              <BlurView
+                intensity={theme.glass.blurIntensity}
+                tint={theme.isDark ? 'dark' : 'light'}
+                style={StyleSheet.absoluteFill}
+              />
+              <View
+                pointerEvents="none"
+                style={[
+                  StyleSheet.absoluteFill,
+                  {
+                    backgroundColor:
+                      tone === 'neutral'
+                        ? theme.isDark
+                          ? 'rgba(26, 26, 30, 0.42)'
+                          : 'rgba(244, 245, 248, 0.42)'
+                        : fallbackColors.bg,
+                  },
+                ]}
+              />
+            </>
+          ) : null}
           {content}
           <View
             pointerEvents="none"

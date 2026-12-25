@@ -22,6 +22,7 @@ import {
   SlidingSegmentedControl,
   type SlidingSegmentedOption,
 } from '@/components/ui/SlidingSegmentedControl';
+import { getMuscleVolumeZoneColors } from '@/domain/muscleBalance';
 import {
   formatVolumeCompact,
   type MuscleVolumeAnalysisItem,
@@ -83,33 +84,35 @@ function getZoneVisuals(
   zone: MuscleVolumeZone,
   theme: ThemeTokens,
 ): {
-  readonly color: string;
-  readonly softBg: string;
+  readonly fill: string;
+  readonly swatch: string;
+  readonly badgeBg: string;
+  readonly badgeText: string;
+  readonly metricText: string;
+  readonly border: string;
   readonly label: string;
 } {
+  const colors = getMuscleVolumeZoneColors(zone, theme);
+
   switch (zone) {
     case 'productive':
       return {
-        color: theme.accent.positive,
-        softBg: theme.accent.positiveSoft,
+        ...colors,
         label: 'MEV–MAV',
       };
     case 'above_mav':
       return {
-        color: theme.accent.warning,
-        softBg: theme.accent.warningSoft,
+        ...colors,
         label: 'Sopra MAV',
       };
     case 'below_mev':
       return {
-        color: theme.brand.primary,
-        softBg: theme.brand.soft,
+        ...colors,
         label: 'Sotto MEV',
       };
     case 'zero':
       return {
-        color: theme.text.muted,
-        softBg: theme.surface.cardSubtle,
+        ...colors,
         label: '0 serie',
       };
   }
@@ -252,12 +255,27 @@ export function MuscleVolumeDrilldownSheet({
                       },
                     ]}
                   >
-                    <Text
-                      style={[typography.micro, { color: theme.text.secondary }]}
-                    >
-                      {isWeeklyAverage ? 'MEDIA / SETT.' : 'SERIE ALLENANTI'}
-                    </Text>
-                    <MonoText variant="h2" color={zoneVisual.color}>
+                    <View style={styles.sheetSummaryLabelRow}>
+                      <View
+                        style={[
+                          styles.sheetZoneDot,
+                          {
+                            backgroundColor: zoneVisual.swatch,
+                            borderColor: zoneVisual.border,
+                            borderWidth: theme.surface.borderWidth,
+                          },
+                        ]}
+                      />
+                      <Text
+                        style={[
+                          typography.micro,
+                          { color: theme.text.secondary },
+                        ]}
+                      >
+                        {isWeeklyAverage ? 'MEDIA / SETT.' : 'SERIE ALLENANTI'}
+                      </Text>
+                    </View>
+                    <MonoText variant="h2" color={zoneVisual.metricText}>
                       {isWeeklyAverage
                         ? `${formatCompactSetsNumber(item.weeklyEquivalentSets)}/sett.`
                         : `${formatCompactSetsNumber(item.workingSets)} serie`}
@@ -287,11 +305,26 @@ export function MuscleVolumeDrilldownSheet({
                     <MonoText variant="h2" color={theme.text.primary}>
                       {item.target.mev}–{item.target.mav}
                     </MonoText>
-                    <Text
-                      style={[typography.micro, { color: zoneVisual.color }]}
+                    <View
+                      style={[
+                        styles.sheetZoneBadge,
+                        {
+                          backgroundColor: zoneVisual.badgeBg,
+                          borderColor: zoneVisual.border,
+                          borderWidth: theme.surface.borderWidth,
+                        },
+                      ]}
                     >
-                      {zoneVisual.label}
-                    </Text>
+                      <Text
+                        style={[
+                          typography.micro,
+                          styles.sheetZoneBadgeText,
+                          { color: zoneVisual.badgeText },
+                        ]}
+                      >
+                        {zoneVisual.label}
+                      </Text>
+                    </View>
                   </View>
                 </View>
 
@@ -486,7 +519,11 @@ export function MuscleVolumeAnalysisCard({
             <View
               style={[
                 styles.legendDot,
-                { backgroundColor: theme.brand.primary },
+                {
+                  backgroundColor: theme.muscleVolume.belowMev.swatch,
+                  borderColor: theme.muscleVolume.belowMev.border,
+                  borderWidth: theme.surface.borderWidth,
+                },
               ]}
             />
             <Text style={[typography.microSubtle, { color: theme.text.secondary }]}>
@@ -497,7 +534,11 @@ export function MuscleVolumeAnalysisCard({
             <View
               style={[
                 styles.legendDot,
-                { backgroundColor: theme.accent.positive },
+                {
+                  backgroundColor: theme.muscleVolume.productive.swatch,
+                  borderColor: theme.muscleVolume.productive.border,
+                  borderWidth: theme.surface.borderWidth,
+                },
               ]}
             />
             <Text style={[typography.microSubtle, { color: theme.text.secondary }]}>
@@ -508,7 +549,11 @@ export function MuscleVolumeAnalysisCard({
             <View
               style={[
                 styles.legendDot,
-                { backgroundColor: theme.accent.warning },
+                {
+                  backgroundColor: theme.muscleVolume.aboveMav.swatch,
+                  borderColor: theme.muscleVolume.aboveMav.border,
+                  borderWidth: theme.surface.borderWidth,
+                },
               ]}
             />
             <Text style={[typography.microSubtle, { color: theme.text.secondary }]}>
@@ -602,12 +647,16 @@ export function MuscleVolumeAnalysisCard({
                       <View
                         style={[
                           styles.zonePill,
-                          { backgroundColor: zoneVisual.softBg },
+                          {
+                            backgroundColor: zoneVisual.badgeBg,
+                            borderColor: zoneVisual.border,
+                            borderWidth: theme.surface.borderWidth,
+                          },
                         ]}
                       >
                         <MonoText
                           variant="caption"
-                          color={zoneVisual.color}
+                          color={zoneVisual.badgeText}
                           style={styles.setsValue}
                         >
                           {primaryMetricLabel}
@@ -636,7 +685,8 @@ export function MuscleVolumeAnalysisCard({
                         {
                           left: `${mevPercent}%`,
                           width: `${Math.max(2, mavPercent - mevPercent)}%`,
-                          backgroundColor: theme.accent.positiveSoft,
+                          backgroundColor:
+                            theme.muscleVolume.productive.badgeBg,
                         },
                       ]}
                     />
@@ -645,7 +695,12 @@ export function MuscleVolumeAnalysisCard({
                         styles.barFill,
                         {
                           width: `${fillPercent}%`,
-                          backgroundColor: zoneVisual.color,
+                          backgroundColor: zoneVisual.fill,
+                          borderColor:
+                            item.zone === 'above_mav'
+                              ? zoneVisual.border
+                              : 'transparent',
+                          borderWidth: theme.surface.borderWidth,
                         },
                       ]}
                     />
@@ -866,9 +921,9 @@ const styles = StyleSheet.create({
     gap: 5,
   },
   legendDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 3.5,
+    width: 9,
+    height: 9,
+    borderRadius: 4.5,
   },
   legendAverageTag: {
     marginLeft: 'auto',
@@ -1086,7 +1141,27 @@ const styles = StyleSheet.create({
     ...continuousCurve,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
-    gap: 3,
+    gap: 4,
+  },
+  sheetSummaryLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  sheetZoneDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  sheetZoneBadge: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: radii.pill,
+    ...continuousCurve,
+  },
+  sheetZoneBadgeText: {
+    fontWeight: '700',
   },
   sheetListHeader: {
     flexDirection: 'row',

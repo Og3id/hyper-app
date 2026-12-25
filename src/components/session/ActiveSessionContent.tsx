@@ -39,6 +39,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AnimatedVolumeCounter } from '@/components/session/AnimatedVolumeCounter';
 import { ExerciseSessionCard } from '@/components/session/ExerciseSessionCard';
 import { NoteTypeSheet } from '@/components/session/NoteTypeSheet';
 import { ReorderExercisesList } from '@/components/session/ReorderExercisesList';
@@ -80,7 +81,6 @@ import {
   computeSupersetBadgeMap,
   formatRestDurationCompact,
 } from '@/domain/sessionTools';
-import { formatWeight } from '@/domain/units';
 import {
   useActiveSessionStore,
   type DeletedSetUndoSnapshot,
@@ -1492,9 +1492,11 @@ export const ActiveSessionContent = memo(function ActiveSessionContent({
                       { backgroundColor: theme.surface.borderHighlight },
                     ]}
                   />
-                  <MonoText variant="caption" color={theme.text.secondary}>
-                    {formatWeight(metrics.totalVolumeKg, globalWeightUnit, 0)}
-                  </MonoText>
+                  <AnimatedVolumeCounter
+                    valueKg={metrics.totalVolumeKg}
+                    unit={globalWeightUnit}
+                    color={theme.text.secondary}
+                  />
                 </View>
                 <Text
                   numberOfLines={1}

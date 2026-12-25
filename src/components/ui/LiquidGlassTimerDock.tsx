@@ -1,3 +1,4 @@
+import { BlurView } from 'expo-blur';
 import {
   GlassContainer,
   GlassView,
@@ -151,6 +152,7 @@ export function LiquidGlassTimerDock({
 
   const useNativeGlass =
     Platform.OS === 'ios' && isLiquidGlassAvailable() && !reduceTransparency;
+  const useBlurFallback = Platform.OS === 'ios' && !reduceTransparency;
 
   const handleModeSwitch = (nextMode: DockClockMode) => {
     if (nextMode === clock.mode) {
@@ -439,10 +441,14 @@ export function LiquidGlassTimerDock({
   );
 
   const fallbackBorder = theme.glass.border;
+  const adaptiveShadow = { shadowOpacity: theme.isDark ? 0.34 : 0.14 };
 
   if (useNativeGlass) {
     return (
-      <GlassContainer spacing={8} style={[styles.containerShadow, style]}>
+      <GlassContainer
+        spacing={8}
+        style={[styles.containerShadow, adaptiveShadow, style]}
+      >
         <GlassView
           glassEffectStyle="regular"
           isInteractive
@@ -473,15 +479,36 @@ export function LiquidGlassTimerDock({
     <View
       style={[
         styles.containerShadow,
+        adaptiveShadow,
         styles.dockFallback,
         {
-          backgroundColor: theme.isDark
-            ? theme.overlay.sheetSurface
+          backgroundColor: useBlurFallback
+            ? 'transparent'
             : theme.glass.fallbackSurface,
         },
         style,
       ]}
     >
+      {useBlurFallback ? (
+        <>
+          <BlurView
+            intensity={theme.glass.blurIntensity}
+            tint={theme.isDark ? 'dark' : 'light'}
+            style={StyleSheet.absoluteFill}
+          />
+          <View
+            pointerEvents="none"
+            style={[
+              StyleSheet.absoluteFill,
+              {
+                backgroundColor: theme.isDark
+                  ? 'rgba(26, 26, 30, 0.42)'
+                  : 'rgba(244, 245, 248, 0.42)',
+              },
+            ]}
+          />
+        </>
+      ) : null}
       {dockBody}
       <View
         pointerEvents="none"

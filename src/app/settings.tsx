@@ -56,7 +56,6 @@ import { getCurrentEntitlement } from '@/services/entitlements';
 import {
   cancelRestTimerNotification,
   requestTimerNotificationPermission,
-  testTimerSound,
 } from '@/services/timerFeedback';
 import { useActiveSessionStore } from '@/store/activeSessionStore';
 import {
@@ -196,10 +195,8 @@ export default function SettingsScreen() {
   const [csvExportSheetOpen, setCsvExportSheetOpen] = useState(false);
   const [bodyWeightEditorOpen, setBodyWeightEditorOpen] = useState(false);
   const [busyAction, setBusyAction] = useState<BusyDataAction>(null);
-  const [testingSound, setTestingSound] = useState(false);
 
   const dataActionLockRef = useRef(false);
-  const soundTestLockRef = useRef(false);
   const entitlement = getCurrentEntitlement();
 
   const closeLockRef = useRef(false);
@@ -332,31 +329,6 @@ export default function SettingsScreen() {
     }
 
     setNotificationsEnabled(true);
-  };
-
-  const handleTestSound = async () => {
-    if (soundTestLockRef.current) {
-      return;
-    }
-    soundTestLockRef.current = true;
-    setTestingSound(true);
-    try {
-      const played = await testTimerSound({
-        audioDuckingEnabled: settings.audio_ducking_enabled,
-        hapticsEnabled: settings.haptics_enabled,
-      });
-      if (!played && Platform.OS !== 'web') {
-        showToast({
-          title: 'Audio non disponibile',
-          subtitle: 'Verifica il volume del dispositivo.',
-          symbol: 'speaker.slash.fill',
-          tone: 'neutral',
-        });
-      }
-    } finally {
-      soundTestLockRef.current = false;
-      setTestingSound(false);
-    }
   };
 
   const handleExportJson = async () => {
@@ -1103,51 +1075,15 @@ export default function SettingsScreen() {
                 style={[styles.divider, { backgroundColor: dividerColor }]}
               />
 
-              <View style={styles.soundRowWrapper}>
-                <SettingSwitchRow
-                  icon="speaker.wave.2.fill"
-                  title="Suono fine recupero"
-                  subtitle="Audio ducking non distruttivo: non mette in pausa la musica"
-                  value={settings.sound_enabled}
-                  onValueChange={setSoundEnabled}
-                  trackColor={switchTrackColor}
-                  secondaryTextColor={secondaryTextColor}
-                  subtleBg={subtleSurfaceBg}
-                />
-                <View style={styles.soundTestRow}>
-                  <Pressable
-                    onPress={handleTestSound}
-                    disabled={testingSound}
-                    accessibilityRole="button"
-                    accessibilityLabel="Prova il suono di fine recupero con audio ducking"
-                    style={({ pressed }) => [
-                      styles.testSoundPill,
-                      {
-                        backgroundColor: subtleSurfaceBg,
-                        borderColor: subtleSurfaceBorder,
-                        borderWidth: theme.surface.borderWidth,
-                        opacity: pressed || testingSound ? 0.65 : 1,
-                      },
-                    ]}
-                  >
-                    <AppSymbol
-                      name="play.fill"
-                      size={12}
-                      color={theme.accent.positive}
-                      weight="semibold"
-                    />
-                    <Text
-                      style={[
-                        typography.caption,
-                        styles.testSoundLabel,
-                        { color: theme.text.primary },
-                      ]}
-                    >
-                      {testingSound ? 'Riproduzione…' : 'Test suono'}
-                    </Text>
-                  </Pressable>
-                </View>
-              </View>
+              <SettingSwitchRow
+                icon="speaker.wave.2.fill"
+                title="Suono a fine recupero"
+                value={settings.sound_enabled}
+                onValueChange={setSoundEnabled}
+                trackColor={switchTrackColor}
+                secondaryTextColor={secondaryTextColor}
+                subtleBg={subtleSurfaceBg}
+              />
 
               <View
                 style={[styles.divider, { backgroundColor: dividerColor }]}
@@ -1432,7 +1368,7 @@ export default function SettingsScreen() {
 interface SettingSwitchRowProps {
   readonly icon: SFSymbol;
   readonly title: string;
-  readonly subtitle: string;
+  readonly subtitle?: string;
   readonly value: boolean;
   readonly onValueChange: (value: boolean) => void;
   readonly trackColor: { readonly false: string; readonly true: string };
@@ -1473,9 +1409,11 @@ function SettingSwitchRow({
         <Text style={[typography.body, { color: theme.text.primary }]}>
           {title}
         </Text>
-        <Text style={[typography.caption, { color: secondaryTextColor }]}>
-          {subtitle}
-        </Text>
+        {subtitle ? (
+          <Text style={[typography.caption, { color: secondaryTextColor }]}>
+            {subtitle}
+          </Text>
+        ) : null}
       </View>
       <Switch
         value={value}
@@ -1845,24 +1783,6 @@ const styles = StyleSheet.create({
     ...continuousCurve,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  soundRowWrapper: {
-    gap: spacing.sm,
-  },
-  soundTestRow: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-  },
-  testSoundPill: {
-    minHeight: touchTargets.min,
-    paddingHorizontal: spacing.md + 2,
-    borderRadius: radii.pill,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  testSoundLabel: {
-    fontWeight: '600',
   },
   planHeaderRow: {
     flexDirection: 'row',

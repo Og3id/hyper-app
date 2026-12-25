@@ -1,3 +1,8 @@
+import type {
+  MuscleVolumeTokens,
+  MuscleVolumeZoneColorTokens,
+  ThemeTokens,
+} from '@/theme/tokens';
 import {
   CANONICAL_MUSCLE_KEYS,
   normalizeMuscleKey,
@@ -10,10 +15,23 @@ import {
   getMuscleVolumeTarget,
   type MuscleVolumePeriod,
   type MuscleVolumeTarget,
+  type MuscleVolumeZone,
 } from './profileStats';
 import { roundClean } from './units';
 
 export type HeatmapZoneLevel = 'none' | 'below_mev' | 'productive' | 'above_mav';
+
+export type MuscleVolumeTokenKey = keyof MuscleVolumeTokens;
+
+export interface HeatmapZoneVisualSpec {
+  readonly level: HeatmapZoneLevel;
+  readonly tokenKey: MuscleVolumeTokenKey;
+  readonly fill: string;
+  readonly fillOpacity: number;
+  readonly stroke: string;
+  readonly strokeOpacity: number;
+  readonly strokeWidth: number;
+}
 
 export type HeatmapMuscleKey = Exclude<MuscleKey, 'full_body'>;
 
@@ -190,6 +208,102 @@ export function resolveHeatmapZoneLevels(
   }
 
   return levels;
+}
+
+/**
+ * Maps a domain muscle volume zone (`HeatmapZoneLevel` or `MuscleVolumeZone`)
+ * to its corresponding monochrome blue-scale token key on `theme.muscleVolume`.
+ */
+export function getMuscleVolumeTokenKey(
+  level: HeatmapZoneLevel | MuscleVolumeZone,
+): MuscleVolumeTokenKey {
+  switch (level) {
+    case 'below_mev':
+      return 'belowMev';
+    case 'productive':
+      return 'productive';
+    case 'above_mav':
+      return 'aboveMav';
+    case 'none':
+    case 'zero':
+      return 'none';
+  }
+}
+
+/**
+ * Returns the reusable theme color tokens for a muscle volume zone across
+ * the 2D/3D body heatmap, volume analysis bars, legends, and drill-down sheets.
+ */
+export function getMuscleVolumeZoneColors(
+  level: HeatmapZoneLevel | MuscleVolumeZone,
+  theme: ThemeTokens,
+): MuscleVolumeZoneColorTokens {
+  return theme.muscleVolume[getMuscleVolumeTokenKey(level)];
+}
+
+/**
+ * Resolves calibrated SVG/3D overlay fill, opacity, and stroke for each
+ * heatmap zone level on the progressive 3-tone blue scale:
+ * - `none`: neutral transparent (base anatomy fibers)
+ * - `below_mev`: light blue at lighter wash opacity
+ * - `productive`: brand cobalt blue (`theme.brand.primary`) at medium opacity
+ * - `above_mav`: deep saturated dark blue at high opacity so it reads clearly
+ *   darker than cobalt without appearing grey or black on OLED dark surfaces
+ */
+export function resolveHeatmapZoneOverlayVisual(
+  level: HeatmapZoneLevel,
+  isSelected: boolean,
+  theme: ThemeTokens,
+): HeatmapZoneVisualSpec {
+  const tokenKey = getMuscleVolumeTokenKey(level);
+  const colors = theme.muscleVolume[tokenKey];
+
+  switch (level) {
+    case 'below_mev':
+      return {
+        level,
+        tokenKey,
+        fill: colors.fill,
+        fillOpacity: theme.isDark ? 0.44 : 0.48,
+        stroke: isSelected ? theme.text.primary : colors.fill,
+        strokeOpacity: isSelected ? 0.88 : 0.24,
+        strokeWidth: isSelected ? 2 : 0.8,
+      };
+    case 'productive':
+      return {
+        level,
+        tokenKey,
+        fill: colors.fill,
+        fillOpacity: theme.isDark ? 0.56 : 0.58,
+        stroke: isSelected ? theme.text.primary : colors.fill,
+        strokeOpacity: isSelected ? 0.88 : 0.28,
+        strokeWidth: isSelected ? 2 : 0.8,
+      };
+    case 'above_mav':
+      return {
+        level,
+        tokenKey,
+        fill: colors.fill,
+        fillOpacity: theme.isDark ? 0.72 : 0.74,
+        stroke: isSelected
+          ? theme.text.primary
+          : theme.isDark
+            ? colors.border
+            : colors.fill,
+        strokeOpacity: isSelected ? 0.9 : theme.isDark ? 0.42 : 0.34,
+        strokeWidth: isSelected ? 2 : 0.9,
+      };
+    case 'none':
+      return {
+        level,
+        tokenKey,
+        fill: colors.fill,
+        fillOpacity: 1,
+        stroke: isSelected ? theme.text.primary : 'transparent',
+        strokeOpacity: isSelected ? 0.85 : 0,
+        strokeWidth: isSelected ? 2 : 0,
+      };
+  }
 }
 
 /**

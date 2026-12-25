@@ -362,8 +362,8 @@ function SessionPillCapsule() {
               StyleSheet.absoluteFill,
               {
                 backgroundColor: theme.isDark
-                  ? 'rgba(28, 28, 30, 0.35)'
-                  : 'rgba(255, 255, 255, 0.72)',
+                  ? 'rgba(28, 28, 30, 0.38)'
+                  : 'rgba(244, 245, 248, 0.42)',
               },
             ]}
           />
@@ -389,6 +389,7 @@ function SessionPillCapsule() {
 
 export function FloatingSessionPill() {
   const insets = useSafeAreaInsets();
+  const { theme } = useAppTheme();
   const { openProgress } = useActiveSessionOverlay();
   const sessionId = useActiveSessionStore((state) => state.session?.id ?? null);
   const isMinimized = useActiveSessionStore((state) => state.isMinimized);
@@ -460,7 +461,10 @@ export function FloatingSessionPill() {
       importantForAccessibility={isMinimized ? 'auto' : 'no-hide-descendants'}
       style={[
         styles.floatingWrapper,
-        { bottom: bottomOffset },
+        {
+          bottom: bottomOffset,
+          shadowOpacity: theme.isDark ? 0.28 : 0.14,
+        },
         animatedPillStyle,
       ]}
     >

@@ -323,17 +323,5 @@ export function playTimerCompleteFeedback(options: {
   }
 }
 
-export async function testTimerSound(options: {
-  audioDuckingEnabled: boolean;
-  hapticsEnabled: boolean;
-}): Promise<boolean> {
-  if (options.hapticsEnabled && Platform.OS !== 'web') {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-  }
-  return playRestCompleteChime({
-    audioDuckingEnabled: options.audioDuckingEnabled,
-  });
-}
-
 // Configure foreground notification behavior immediately on import.
 ensureNotificationHandlerConfigured();

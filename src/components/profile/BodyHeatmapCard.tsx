@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/SlidingSegmentedControl';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
 import {
+  resolveHeatmapZoneOverlayVisual,
   type HeatmapMuscleKey,
   type HeatmapZoneLevel,
 } from '@/domain/muscleBalance';
@@ -286,57 +287,6 @@ function getHeatmapPeriodDescription(period: MuscleVolumePeriod): string {
     : 'Media settimanale · ultimi 30 giorni';
 }
 
-interface ZoneOverlayStyle {
-  readonly fill: string;
-  readonly fillOpacity: number;
-  readonly stroke: string;
-  readonly strokeOpacity: number;
-  readonly strokeWidth: number;
-}
-
-function getZoneOverlayStyle(
-  level: HeatmapZoneLevel,
-  isSelected: boolean,
-  theme: ThemeTokens,
-): ZoneOverlayStyle {
-  const activeFillOpacity = theme.isDark ? 0.46 : 0.5;
-
-  switch (level) {
-    case 'productive':
-      return {
-        fill: theme.accent.positive,
-        fillOpacity: activeFillOpacity,
-        stroke: isSelected ? theme.text.primary : theme.accent.positive,
-        strokeOpacity: isSelected ? 0.88 : 0.22,
-        strokeWidth: isSelected ? 2 : 0.8,
-      };
-    case 'above_mav':
-      return {
-        fill: theme.accent.warning,
-        fillOpacity: activeFillOpacity,
-        stroke: isSelected ? theme.text.primary : theme.accent.warning,
-        strokeOpacity: isSelected ? 0.88 : 0.22,
-        strokeWidth: isSelected ? 2 : 0.8,
-      };
-    case 'below_mev':
-      return {
-        fill: theme.brand.primary,
-        fillOpacity: activeFillOpacity,
-        stroke: isSelected ? theme.text.primary : theme.brand.primary,
-        strokeOpacity: isSelected ? 0.88 : 0.22,
-        strokeWidth: isSelected ? 2 : 0.8,
-      };
-    case 'none':
-      return {
-        fill: 'transparent',
-        fillOpacity: 1,
-        stroke: isSelected ? theme.text.primary : 'transparent',
-        strokeOpacity: isSelected ? 0.85 : 0,
-        strokeWidth: isSelected ? 2 : 0,
-      };
-  }
-}
-
 function getZoneLevelAccessibilityLabel(level: HeatmapZoneLevel): string {
   switch (level) {
     case 'productive':
@@ -413,7 +363,11 @@ function AnatomicalFigure({
             {paths.map((region) => {
               const level = zoneLevels[region.muscleKey] ?? 'none';
               const isSelected = selectedMuscleKey === region.muscleKey;
-              const visual = getZoneOverlayStyle(level, isSelected, theme);
+              const visual = resolveHeatmapZoneOverlayVisual(
+                level,
+                isSelected,
+                theme,
+              );
               const label = getMuscleLabel(region.muscleKey);
 
               return (
@@ -571,8 +525,8 @@ export function BodyHeatmapCard({
               style={[
                 styles.legendSwatch,
                 {
-                  backgroundColor: theme.surface.cardSubtle,
-                  borderColor: theme.surface.borderHighlight,
+                  backgroundColor: theme.muscleVolume.none.swatch,
+                  borderColor: theme.muscleVolume.none.border,
                   borderWidth: theme.surface.borderWidth,
                 },
               ]}
@@ -587,8 +541,8 @@ export function BodyHeatmapCard({
               style={[
                 styles.legendSwatch,
                 {
-                  backgroundColor: theme.brand.soft,
-                  borderColor: theme.brand.primary,
+                  backgroundColor: theme.muscleVolume.belowMev.swatch,
+                  borderColor: theme.muscleVolume.belowMev.border,
                   borderWidth: theme.surface.borderWidth,
                 },
               ]}
@@ -605,8 +559,8 @@ export function BodyHeatmapCard({
               style={[
                 styles.legendSwatch,
                 {
-                  backgroundColor: theme.accent.positive,
-                  borderColor: theme.accent.positive,
+                  backgroundColor: theme.muscleVolume.productive.swatch,
+                  borderColor: theme.muscleVolume.productive.border,
                   borderWidth: theme.surface.borderWidth,
                 },
               ]}
@@ -623,8 +577,8 @@ export function BodyHeatmapCard({
               style={[
                 styles.legendSwatch,
                 {
-                  backgroundColor: theme.accent.warning,
-                  borderColor: theme.accent.warning,
+                  backgroundColor: theme.muscleVolume.aboveMav.swatch,
+                  borderColor: theme.muscleVolume.aboveMav.border,
                   borderWidth: theme.surface.borderWidth,
                 },
               ]}

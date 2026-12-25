@@ -2,9 +2,13 @@ import { describe, expect, it } from 'vitest';
 
 import {
   computeMuscleBalanceRatios,
+  getMuscleVolumeTokenKey,
+  getMuscleVolumeZoneColors,
   resolveHeatmapZoneLevels,
+  resolveHeatmapZoneOverlayVisual,
   type MuscleVolumeRowInput,
 } from '../muscleBalance';
+import { highContrastTheme, obsidianTheme } from '@/theme/tokens';
 import { CANONICAL_MUSCLE_KEYS } from '@/types/domain';
 
 describe('resolveHeatmapZoneLevels', () => {
@@ -225,5 +229,113 @@ describe('computeMuscleBalanceRatios', () => {
     expect(upperLower.ratioText).toBe('1,4 : 1');
     expect(upperLower.status).toBe('skew_left');
     expect(upperLower.statusLabel).toBe('Prevalenza Parte Alta');
+  });
+});
+
+function parseHexRgb(hex: string): readonly [number, number, number] {
+  const match = /^#([0-9a-f]{6})$/i.exec(hex);
+  if (!match) {
+    throw new Error(`Expected 6-digit hex color, received: ${hex}`);
+  }
+  const intVal = Number.parseInt(match[1], 16);
+  return [(intVal >> 16) & 255, (intVal >> 8) & 255, intVal & 255];
+}
+
+function relativeLuminance(hex: string): number {
+  const [r, g, b] = parseHexRgb(hex).map((channel) => {
+    const srgb = channel / 255;
+    return srgb <= 0.03928
+      ? srgb / 12.92
+      : Math.pow((srgb + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+describe('Monochrome 3-tone blue muscle volume scale & heatmap overlay visuals', () => {
+  it('maps both HeatmapZoneLevel and MuscleVolumeZone aliases to the right token keys', () => {
+    expect(getMuscleVolumeTokenKey('none')).toBe('none');
+    expect(getMuscleVolumeTokenKey('zero')).toBe('none');
+    expect(getMuscleVolumeTokenKey('below_mev')).toBe('belowMev');
+    expect(getMuscleVolumeTokenKey('productive')).toBe('productive');
+    expect(getMuscleVolumeTokenKey('above_mav')).toBe('aboveMav');
+  });
+
+  it('uses a strictly progressive 3-tone blue scale with brand cobalt for MEV–MAV in both themes', () => {
+    for (const theme of [obsidianTheme, highContrastTheme]) {
+      const none = getMuscleVolumeZoneColors('none', theme);
+      const below = getMuscleVolumeZoneColors('below_mev', theme);
+      const productive = getMuscleVolumeZoneColors('productive', theme);
+      const above = getMuscleVolumeZoneColors('above_mav', theme);
+
+      expect(none.fill).toBe('transparent');
+      expect(productive.fill).toBe(theme.brand.primary);
+      expect(productive.swatch).toBe(theme.brand.primary);
+
+      // All 3 active blue tones are distinct hex colors
+      expect(new Set([below.fill, productive.fill, above.fill]).size).toBe(3);
+
+      // Every active tone is unmistakably blue (blue channel strictly dominates red and green)
+      for (const hex of [below.fill, productive.fill, above.fill]) {
+        const [r, g, b] = parseHexRgb(hex);
+        expect(b).toBeGreaterThan(r);
+        expect(b).toBeGreaterThan(g);
+      }
+
+      // Strictly decreasing luminance: light blue (< MEV) > cobalt (MEV–MAV) > dark blue (> MAV)
+      expect(relativeLuminance(below.fill)).toBeGreaterThan(
+        relativeLuminance(productive.fill),
+      );
+      expect(relativeLuminance(productive.fill)).toBeGreaterThan(
+        relativeLuminance(above.fill),
+      );
+
+      // > MAV remains saturated deep blue (not near-grey/black)
+      const [aboveR, aboveG, aboveB] = parseHexRgb(above.fill);
+      expect(aboveB - aboveR).toBeGreaterThanOrEqual(100);
+      expect(aboveB - aboveG).toBeGreaterThanOrEqual(75);
+    }
+  });
+
+  it('calibrates overlay fillOpacity progressively across the 3 blue zones and highlights selection', () => {
+    for (const theme of [obsidianTheme, highContrastTheme]) {
+      const noneVisual = resolveHeatmapZoneOverlayVisual('none', false, theme);
+      const belowVisual = resolveHeatmapZoneOverlayVisual(
+        'below_mev',
+        false,
+        theme,
+      );
+      const productiveVisual = resolveHeatmapZoneOverlayVisual(
+        'productive',
+        false,
+        theme,
+      );
+      const aboveVisual = resolveHeatmapZoneOverlayVisual(
+        'above_mav',
+        false,
+        theme,
+      );
+
+      expect(noneVisual.fill).toBe('transparent');
+      expect(noneVisual.stroke).toBe('transparent');
+      expect(noneVisual.strokeWidth).toBe(0);
+
+      expect(belowVisual.fill).toBe(theme.muscleVolume.belowMev.fill);
+      expect(productiveVisual.fill).toBe(theme.brand.primary);
+      expect(aboveVisual.fill).toBe(theme.muscleVolume.aboveMav.fill);
+
+      // Progressive opacity so light, cobalt, and dark blue separate cleanly over 3D fibers
+      expect(belowVisual.fillOpacity).toBeLessThan(productiveVisual.fillOpacity);
+      expect(productiveVisual.fillOpacity).toBeLessThan(
+        aboveVisual.fillOpacity,
+      );
+
+      const selectedAbove = resolveHeatmapZoneOverlayVisual(
+        'above_mav',
+        true,
+        theme,
+      );
+      expect(selectedAbove.stroke).toBe(theme.text.primary);
+      expect(selectedAbove.strokeWidth).toBe(2);
+    }
   });
 });

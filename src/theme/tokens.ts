@@ -16,6 +16,22 @@ export interface SideBadgeColors {
   readonly bgRight: string;
 }
 
+export interface MuscleVolumeZoneColorTokens {
+  readonly fill: string;
+  readonly swatch: string;
+  readonly badgeBg: string;
+  readonly badgeText: string;
+  readonly metricText: string;
+  readonly border: string;
+}
+
+export interface MuscleVolumeTokens {
+  readonly none: MuscleVolumeZoneColorTokens;
+  readonly belowMev: MuscleVolumeZoneColorTokens;
+  readonly productive: MuscleVolumeZoneColorTokens;
+  readonly aboveMav: MuscleVolumeZoneColorTokens;
+}
+
 export type SemanticTone =
   | 'neutral'
   | 'primary'
@@ -91,6 +107,7 @@ export interface ThemeTokens {
   };
   readonly setBadges: Record<SetType, SetBadgeColors>;
   readonly sideBadges: SideBadgeColors;
+  readonly muscleVolume: MuscleVolumeTokens;
 }
 
 export const spacing = {
@@ -291,6 +308,40 @@ export const obsidianTheme: ThemeTokens = {
     bgLeft: '#1C1C1F',
     bgRight: '#0E0E11',
   },
+  muscleVolume: {
+    none: {
+      fill: 'transparent',
+      swatch: '#1C1C1F',
+      badgeBg: '#1C1C1F',
+      badgeText: '#71717A',
+      metricText: '#71717A',
+      border: 'rgba(255, 255, 255, 0.18)',
+    },
+    belowMev: {
+      fill: '#7DD3FC',
+      swatch: '#7DD3FC',
+      badgeBg: 'rgba(125, 211, 252, 0.16)',
+      badgeText: '#7DD3FC',
+      metricText: '#7DD3FC',
+      border: 'rgba(125, 211, 252, 0.45)',
+    },
+    productive: {
+      fill: '#0A84FF',
+      swatch: '#0A84FF',
+      badgeBg: 'rgba(10, 132, 255, 0.16)',
+      badgeText: '#0A84FF',
+      metricText: '#0A84FF',
+      border: 'rgba(10, 132, 255, 0.45)',
+    },
+    aboveMav: {
+      fill: '#1E40AF',
+      swatch: '#1E40AF',
+      badgeBg: '#1E40AF',
+      badgeText: '#FFFFFF',
+      metricText: '#FFFFFF',
+      border: 'rgba(96, 165, 250, 0.55)',
+    },
+  },
 };
 
 export const highContrastTheme: ThemeTokens = {
@@ -309,18 +360,18 @@ export const highContrastTheme: ThemeTokens = {
     borderWidth: borderWidths.surface,
   },
   glass: {
-    fallbackSurface: 'rgba(255, 255, 255, 0.92)',
-    border: 'rgba(0, 0, 0, 0.14)',
-    blurIntensity: 40,
-    tintColor: 'rgba(255, 255, 255, 0.58)',
+    fallbackSurface: 'rgba(244, 245, 248, 0.86)',
+    border: 'rgba(9, 9, 11, 0.12)',
+    blurIntensity: 48,
+    tintColor: 'rgba(242, 244, 248, 0.22)',
     semanticTints: {
-      neutral: 'rgba(255, 255, 255, 0.58)',
-      primary: 'rgba(0, 102, 255, 0.12)',
-      rest: 'rgba(21, 128, 61, 0.14)',
-      success: 'rgba(21, 128, 61, 0.14)',
-      warning: 'rgba(234, 88, 12, 0.16)',
-      pr: 'rgba(180, 83, 9, 0.14)',
-      danger: 'rgba(220, 38, 38, 0.14)',
+      neutral: 'rgba(242, 244, 248, 0.22)',
+      primary: 'rgba(0, 102, 255, 0.14)',
+      rest: 'rgba(21, 128, 61, 0.16)',
+      success: 'rgba(21, 128, 61, 0.16)',
+      warning: 'rgba(234, 88, 12, 0.18)',
+      pr: 'rgba(180, 83, 9, 0.16)',
+      danger: 'rgba(220, 38, 38, 0.16)',
     },
   },
   overlay: {
@@ -385,6 +436,40 @@ export const highContrastTheme: ThemeTokens = {
     border: 'rgba(0, 0, 0, 0.10)',
     bgLeft: '#EAEAEE',
     bgRight: '#D8D8DF',
+  },
+  muscleVolume: {
+    none: {
+      fill: 'transparent',
+      swatch: '#EAEAEE',
+      badgeBg: '#EAEAEE',
+      badgeText: '#71717A',
+      metricText: '#71717A',
+      border: 'rgba(0, 0, 0, 0.18)',
+    },
+    belowMev: {
+      fill: '#60A5FA',
+      swatch: '#60A5FA',
+      badgeBg: 'rgba(96, 165, 250, 0.20)',
+      badgeText: '#0284C7',
+      metricText: '#0284C7',
+      border: 'rgba(96, 165, 250, 0.55)',
+    },
+    productive: {
+      fill: '#0066FF',
+      swatch: '#0066FF',
+      badgeBg: 'rgba(0, 102, 255, 0.12)',
+      badgeText: '#0066FF',
+      metricText: '#0066FF',
+      border: 'rgba(0, 102, 255, 0.38)',
+    },
+    aboveMav: {
+      fill: '#1E3A8A',
+      swatch: '#1E3A8A',
+      badgeBg: '#1E3A8A',
+      badgeText: '#FFFFFF',
+      metricText: '#1E3A8A',
+      border: 'rgba(30, 58, 138, 0.45)',
+    },
   },
 };
 

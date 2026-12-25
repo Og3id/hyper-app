@@ -26,6 +26,7 @@ import {
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { LiquidGlassButton } from '@/components/ui/LiquidGlassButton';
 import { MonoText } from '@/components/ui/MonoText';
+import { useReduceTransparency } from '@/components/ui/RootSheetPortal';
 import { ScreenBackground } from '@/components/ui/ScreenBackground';
 import {
   SlidingSegmentedControl,
@@ -110,7 +111,9 @@ export default function ExerciseDetailModal() {
     }, [exerciseId]),
   );
 
-  const usesNativeGlass = Platform.OS === 'ios' && isLiquidGlassAvailable();
+  const reduceTransparency = useReduceTransparency();
+  const usesNativeGlass =
+    Platform.OS === 'ios' && isLiquidGlassAvailable() && !reduceTransparency;
 
   const handleClose = () => {
     router.back();
