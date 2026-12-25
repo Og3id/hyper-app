@@ -1,11 +1,12 @@
 import * as Haptics from 'expo-haptics';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
   Alert,
   BackHandler,
   Keyboard,
   KeyboardAvoidingView,
+  LayoutAnimation,
   Platform,
   Pressable,
   ScrollView,
@@ -14,6 +15,17 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import Animated, {
+  cancelAnimation,
+  Easing,
+  Extrapolation,
+  interpolate,
+  runOnJS,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { FolderEditorOverlay } from '@/components/routines/FolderEditorOverlay';
@@ -38,7 +50,10 @@ import {
 import { ScreenBackground } from '@/components/ui/ScreenBackground';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
 import { validateRoutineExercisesForSave } from '@/domain/routines';
-import { normalizeReorderedExercises } from '@/domain/sessionReorder';
+import {
+  clampScrollOffsetForViewport,
+  normalizeReorderedExercises,
+} from '@/domain/sessionReorder';
 import {
   computeSupersetBadgeMap,
   formatRestDurationCompact,
@@ -109,10 +124,31 @@ function cleanupOrphanSupersets(
   });
 }
 
+function configureReorderModeLayoutAnimation(reduceMotion: boolean): void {
+  if (reduceMotion || Platform.OS === 'web') {
+    return;
+  }
+  LayoutAnimation.configureNext({
+    duration: 220,
+    update: {
+      type: LayoutAnimation.Types.easeInEaseOut,
+    },
+    create: {
+      type: LayoutAnimation.Types.easeInEaseOut,
+      property: LayoutAnimation.Properties.opacity,
+    },
+    delete: {
+      type: LayoutAnimation.Types.easeInEaseOut,
+      property: LayoutAnimation.Properties.opacity,
+    },
+  });
+}
+
 export default function RoutineEditorScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { theme } = useAppTheme();
+  const reduceMotion = useReducedMotion();
   const params = useLocalSearchParams<{ id?: string; folderId?: string }>();
 
   const editingId = typeof params.id === 'string' ? params.id : undefined;
@@ -154,9 +190,12 @@ export default function RoutineEditorScreen() {
   >(null);
   const [folderOverlayVisible, setFolderOverlayVisible] = useState(false);
   const [isReorderMode, setIsReorderMode] = useState(false);
-  const [reorderDraftIds, setReorderDraftIds] = useState<
-    readonly string[] | null
-  >(null);
+  const [isReorderOverlayMounted, setIsReorderOverlayMounted] = useState(false);
+  const reorderProgress = useSharedValue(0);
+  const normalScrollViewRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const normalScrollYRef = useRef(0);
+  const normalViewportHeightRef = useRef(0);
+  const normalContentHeightRef = useRef(0);
 
   const closePartnerOverlay = () => {
     if (Platform.OS !== 'web') {
@@ -230,6 +269,107 @@ export default function RoutineEditorScreen() {
     );
   };
 
+  useEffect(() => {
+    cancelAnimation(reorderProgress);
+    if (isReorderMode) {
+      if (reduceMotion) {
+        reorderProgress.set(1);
+      } else {
+        reorderProgress.set(
+          withTiming(1, {
+            duration: 220,
+            easing: Easing.out(Easing.cubic),
+          }),
+        );
+      }
+      return;
+    }
+
+    if (!isReorderOverlayMounted) {
+      reorderProgress.set(0);
+      return;
+    }
+
+    if (reduceMotion) {
+      reorderProgress.set(0);
+      return;
+    }
+
+    reorderProgress.set(
+      withTiming(
+        0,
+        {
+          duration: 200,
+          easing: Easing.out(Easing.cubic),
+        },
+        (finished) => {
+          if (finished) {
+            runOnJS(setIsReorderOverlayMounted)(false);
+          }
+        },
+      ),
+    );
+  }, [isReorderMode, isReorderOverlayMounted, reduceMotion, reorderProgress]);
+
+  const animatedNormalLayerStyle = useAnimatedStyle(() => {
+    const progress = reorderProgress.get();
+    return {
+      opacity: interpolate(
+        progress,
+        [0, 0.72, 1],
+        [1, 0.12, 0],
+        Extrapolation.CLAMP,
+      ),
+      transform: [
+        {
+          scale: interpolate(
+            progress,
+            [0, 1],
+            [1, 0.985],
+            Extrapolation.CLAMP,
+          ),
+        },
+      ],
+    };
+  });
+
+  const animatedReorderLayerStyle = useAnimatedStyle(() => {
+    const progress = reorderProgress.get();
+    return {
+      opacity: interpolate(
+        progress,
+        [0, 0.25, 1],
+        [0, 0.45, 1],
+        Extrapolation.CLAMP,
+      ),
+      transform: [
+        {
+          translateY: interpolate(
+            progress,
+            [0, 1],
+            [8, 0],
+            Extrapolation.CLAMP,
+          ),
+        },
+      ],
+    };
+  });
+
+  const clampNormalScrollIfNeeded = () => {
+    const clamped = clampScrollOffsetForViewport(
+      normalScrollYRef.current,
+      normalContentHeightRef.current,
+      normalViewportHeightRef.current,
+    );
+    if (clamped < normalScrollYRef.current - 1) {
+      normalScrollYRef.current = clamped;
+      normalScrollViewRef.current?.scrollTo({
+        y: clamped,
+        animated: !reduceMotion,
+      });
+    }
+  };
+
   const handleEnterReorderMode = () => {
     if (exercises.length < 2) {
       return;
@@ -237,57 +377,67 @@ export default function RoutineEditorScreen() {
     Keyboard.dismiss();
     setRestPickerExerciseId(null);
     setSupersetSourceExerciseId(null);
-    setReorderDraftIds(exercises.map((ex) => ex.id));
+    configureReorderModeLayoutAnimation(reduceMotion);
     if (Platform.OS !== 'web') {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     }
+    setIsReorderOverlayMounted(true);
     setIsReorderMode(true);
+  };
+
+  const handleCommitReorder = (targetIds: readonly string[]) => {
+    if (targetIds.length === 0) {
+      return;
+    }
+    updateEditorDraft((prev) => {
+      const normalized = normalizeReorderedExercises(
+        prev.exercises.map((ex) => ({
+          id: ex.id,
+          supersetGroupId: ex.supersetGroupId,
+        })),
+        targetIds,
+      );
+      const byId = new Map(prev.exercises.map((ex) => [ex.id, ex]));
+      const nextExercises: RoutineDraftExercise[] = [];
+      for (const entry of normalized.entries) {
+        const found = byId.get(entry.id);
+        if (found) {
+          nextExercises.push({
+            ...found,
+            supersetGroupId: entry.supersetGroupId,
+          });
+        }
+      }
+      const orderChanged =
+        nextExercises.length !== prev.exercises.length ||
+        nextExercises.some(
+          (ex, idx) =>
+            ex.id !== prev.exercises[idx]?.id ||
+            ex.supersetGroupId !== prev.exercises[idx]?.supersetGroupId,
+        );
+      if (!orderChanged) {
+        return prev;
+      }
+      return {
+        ...prev,
+        exercises: nextExercises,
+        isDirty: true,
+      };
+    });
   };
 
   const handleFinishReorderMode = () => {
     if (Platform.OS !== 'web') {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     }
-    if (reorderDraftIds && reorderDraftIds.length > 0) {
-      const targetIds = reorderDraftIds;
-      updateEditorDraft((prev) => {
-        const normalized = normalizeReorderedExercises(
-          prev.exercises.map((ex) => ({
-            id: ex.id,
-            supersetGroupId: ex.supersetGroupId,
-          })),
-          targetIds,
-        );
-        const byId = new Map(prev.exercises.map((ex) => [ex.id, ex]));
-        const nextExercises: RoutineDraftExercise[] = [];
-        for (const entry of normalized.entries) {
-          const found = byId.get(entry.id);
-          if (found) {
-            nextExercises.push({
-              ...found,
-              supersetGroupId: entry.supersetGroupId,
-            });
-          }
-        }
-        const orderChanged =
-          nextExercises.length !== prev.exercises.length ||
-          nextExercises.some(
-            (ex, idx) =>
-              ex.id !== prev.exercises[idx]?.id ||
-              ex.supersetGroupId !== prev.exercises[idx]?.supersetGroupId,
-          );
-        if (!orderChanged) {
-          return prev;
-        }
-        return {
-          ...prev,
-          exercises: nextExercises,
-          isDirty: true,
-        };
-      });
-    }
-    setReorderDraftIds(null);
+    configureReorderModeLayoutAnimation(reduceMotion);
     setIsReorderMode(false);
+    if (reduceMotion) {
+      cancelAnimation(reorderProgress);
+      reorderProgress.set(0);
+      setIsReorderOverlayMounted(false);
+    }
+    clampNormalScrollIfNeeded();
   };
 
   useEffect(() => {
@@ -809,13 +959,19 @@ export default function RoutineEditorScreen() {
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        {/* Top Navigation Bar (Normal vs Apple Reorder Mode) */}
+        {/* Top Navigation Bar (Normal vs Reorder Mode) */}
         {isReorderMode ? (
           <View
             style={[
               styles.headerBar,
               {
                 paddingTop: insets.top + spacing.sm,
+                minHeight:
+                  insets.top +
+                  spacing.sm +
+                  touchTargets.min +
+                  spacing.sm +
+                  2,
                 borderBottomColor: theme.surface.border,
                 borderBottomWidth: theme.surface.borderWidth,
               },
@@ -855,7 +1011,7 @@ export default function RoutineEditorScreen() {
                   { color: theme.button.primaryText },
                 ]}
               >
-                Fine riordino
+                Fine
               </Text>
             </Pressable>
           </View>
@@ -865,6 +1021,12 @@ export default function RoutineEditorScreen() {
               styles.headerBar,
               {
                 paddingTop: insets.top + spacing.sm,
+                minHeight:
+                  insets.top +
+                  spacing.sm +
+                  touchTargets.min +
+                  spacing.sm +
+                  2,
                 borderBottomColor: theme.surface.border,
                 borderBottomWidth: theme.surface.borderWidth,
               },
@@ -919,24 +1081,40 @@ export default function RoutineEditorScreen() {
           </View>
         )}
 
-        {isReorderMode ? (
-          <ReorderExercisesList
-            items={exercises}
-            bottomPadding={Math.max(insets.bottom, spacing.xl) + spacing.lg}
-            onOrderChange={setReorderDraftIds}
-          />
-        ) : (
-        <ScrollView
-          bounces={false}
-          alwaysBounceVertical={false}
-          overScrollMode="never"
-          contentContainerStyle={[
-            styles.scrollContent,
-            { paddingBottom: Math.max(insets.bottom, 12) },
-          ]}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-        >
+        <View style={styles.contentStage}>
+          <Animated.View
+            pointerEvents={isReorderMode ? 'none' : 'auto'}
+            accessibilityElementsHidden={isReorderMode}
+            importantForAccessibility={
+              isReorderMode ? 'no-hide-descendants' : 'auto'
+            }
+            style={[styles.stageLayer, animatedNormalLayerStyle]}
+          >
+            <ScrollView
+              ref={normalScrollViewRef}
+              bounces={false}
+              alwaysBounceVertical={false}
+              overScrollMode="never"
+              contentContainerStyle={[
+                styles.scrollContent,
+                { paddingBottom: Math.max(insets.bottom, 12) },
+              ]}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+              scrollEventThrottle={32}
+              onScroll={(event) => {
+                normalScrollYRef.current = event.nativeEvent.contentOffset.y;
+              }}
+              onLayout={(event) => {
+                normalViewportHeightRef.current =
+                  event.nativeEvent.layout.height;
+                clampNormalScrollIfNeeded();
+              }}
+              onContentSizeChange={(_w, h) => {
+                normalContentHeightRef.current = h;
+                clampNormalScrollIfNeeded();
+              }}
+            >
           {/* Routine Header Metadata Card */}
           <SurfaceCard>
             <View style={styles.formStack}>
@@ -1249,8 +1427,22 @@ export default function RoutineEditorScreen() {
               </Text>
             </Pressable>
           </View>
-        </ScrollView>
-        )}
+            </ScrollView>
+          </Animated.View>
+
+          {isReorderOverlayMounted ? (
+            <Animated.View
+              pointerEvents={isReorderMode ? 'auto' : 'none'}
+              style={[styles.reorderOverlayLayer, animatedReorderLayerStyle]}
+            >
+              <ReorderExercisesList
+                items={exercises}
+                bottomPadding={Math.max(insets.bottom, spacing.xl) + spacing.lg}
+                onOrderChange={handleCommitReorder}
+              />
+            </Animated.View>
+          ) : null}
+        </View>
       </KeyboardAvoidingView>
 
       {/* Per-Exercise Rest Picker Drawer */}
@@ -1426,6 +1618,16 @@ export default function RoutineEditorScreen() {
 const styles = StyleSheet.create({
   flex: {
     flex: 1,
+  },
+  contentStage: {
+    flex: 1,
+    position: 'relative',
+  },
+  stageLayer: {
+    flex: 1,
+  },
+  reorderOverlayLayer: {
+    ...StyleSheet.absoluteFill,
   },
   headerBar: {
     flexDirection: 'row',

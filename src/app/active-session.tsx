@@ -4,12 +4,13 @@ import {
   deactivateKeepAwake,
 } from 'expo-keep-awake';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
   ActionSheetIOS,
   Alert,
   Dimensions,
   Keyboard,
+  LayoutAnimation,
   Platform,
   Pressable,
   ScrollView,
@@ -21,6 +22,8 @@ import {
 import Animated, {
   cancelAnimation,
   Easing,
+  Extrapolation,
+  interpolate,
   LinearTransition,
   runOnJS,
   useAnimatedStyle,
@@ -66,6 +69,7 @@ import {
   applyFocusTransition,
   resolveSessionScrollBottomPadding,
 } from '@/domain/sessionKeyboard';
+import { clampScrollOffsetForViewport } from '@/domain/sessionReorder';
 import {
   RIR_QUICK_OPTIONS,
   computeSupersetBadgeMap,
@@ -123,6 +127,26 @@ function triggerLightHaptic(): void {
   if (Platform.OS !== 'web') {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
   }
+}
+
+function configureReorderModeLayoutAnimation(reduceMotion: boolean): void {
+  if (reduceMotion || Platform.OS === 'web') {
+    return;
+  }
+  LayoutAnimation.configureNext({
+    duration: 220,
+    update: {
+      type: LayoutAnimation.Types.easeInEaseOut,
+    },
+    create: {
+      type: LayoutAnimation.Types.easeInEaseOut,
+      property: LayoutAnimation.Properties.opacity,
+    },
+    delete: {
+      type: LayoutAnimation.Types.easeInEaseOut,
+      property: LayoutAnimation.Properties.opacity,
+    },
+  });
 }
 
 const UNDO_BANNER_AUTO_DISMISS_MS = 3000;
@@ -492,9 +516,12 @@ export default function ActiveSessionScreen() {
   const [undoDeleteSnapshot, setUndoDeleteSnapshot] =
     useState<DeletedSetUndoSnapshot | null>(null);
   const [isReorderMode, setIsReorderMode] = useState(false);
-  const [reorderDraftIds, setReorderDraftIds] = useState<
-    readonly string[] | null
-  >(null);
+  const [isReorderOverlayMounted, setIsReorderOverlayMounted] = useState(false);
+  const reorderProgress = useSharedValue(0);
+  const normalScrollViewRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const normalScrollYRef = useRef(0);
+  const normalViewportHeightRef = useRef(0);
+  const normalContentHeightRef = useRef(0);
   const [finishConfirmState, setFinishConfirmState] = useState<{
     readonly completedCount: number;
     readonly incompleteCount: number;
@@ -698,6 +725,107 @@ export default function ActiveSessionScreen() {
     router.push('/exercise-picker-modal');
   };
 
+  useEffect(() => {
+    cancelAnimation(reorderProgress);
+    if (isReorderMode) {
+      if (reduceMotion) {
+        reorderProgress.set(1);
+      } else {
+        reorderProgress.set(
+          withTiming(1, {
+            duration: 220,
+            easing: Easing.out(Easing.cubic),
+          }),
+        );
+      }
+      return;
+    }
+
+    if (!isReorderOverlayMounted) {
+      reorderProgress.set(0);
+      return;
+    }
+
+    if (reduceMotion) {
+      reorderProgress.set(0);
+      return;
+    }
+
+    reorderProgress.set(
+      withTiming(
+        0,
+        {
+          duration: 200,
+          easing: Easing.out(Easing.cubic),
+        },
+        (finished) => {
+          if (finished) {
+            runOnJS(setIsReorderOverlayMounted)(false);
+          }
+        },
+      ),
+    );
+  }, [isReorderMode, isReorderOverlayMounted, reduceMotion, reorderProgress]);
+
+  const animatedNormalLayerStyle = useAnimatedStyle(() => {
+    const progress = reorderProgress.get();
+    return {
+      opacity: interpolate(
+        progress,
+        [0, 0.72, 1],
+        [1, 0.12, 0],
+        Extrapolation.CLAMP,
+      ),
+      transform: [
+        {
+          scale: interpolate(
+            progress,
+            [0, 1],
+            [1, 0.985],
+            Extrapolation.CLAMP,
+          ),
+        },
+      ],
+    };
+  });
+
+  const animatedReorderLayerStyle = useAnimatedStyle(() => {
+    const progress = reorderProgress.get();
+    return {
+      opacity: interpolate(
+        progress,
+        [0, 0.25, 1],
+        [0, 0.45, 1],
+        Extrapolation.CLAMP,
+      ),
+      transform: [
+        {
+          translateY: interpolate(
+            progress,
+            [0, 1],
+            [8, 0],
+            Extrapolation.CLAMP,
+          ),
+        },
+      ],
+    };
+  });
+
+  const clampNormalScrollIfNeeded = () => {
+    const clamped = clampScrollOffsetForViewport(
+      normalScrollYRef.current,
+      normalContentHeightRef.current,
+      normalViewportHeightRef.current,
+    );
+    if (clamped < normalScrollYRef.current - 1) {
+      normalScrollYRef.current = clamped;
+      normalScrollViewRef.current?.scrollTo({
+        y: clamped,
+        animated: !reduceMotion,
+      });
+    }
+  };
+
   const handleEnterReorderMode = () => {
     if (!session || session.exercises.length < 2) {
       return;
@@ -705,18 +833,28 @@ export default function ActiveSessionScreen() {
     Keyboard.dismiss();
     clearFocusedInputNow();
     closeAllSecondarySheets();
-    setReorderDraftIds(session.exercises.map((ex) => ex.id));
+    configureReorderModeLayoutAnimation(reduceMotion);
     triggerLightHaptic();
+    setIsReorderOverlayMounted(true);
     setIsReorderMode(true);
+  };
+
+  const handleCommitReorder = (orderedIds: readonly string[]) => {
+    if (orderedIds.length > 0) {
+      reorderExercises(orderedIds);
+    }
   };
 
   const handleFinishReorderMode = () => {
     triggerLightHaptic();
-    if (reorderDraftIds && reorderDraftIds.length > 0) {
-      reorderExercises(reorderDraftIds);
-    }
-    setReorderDraftIds(null);
+    configureReorderModeLayoutAnimation(reduceMotion);
     setIsReorderMode(false);
+    if (reduceMotion) {
+      cancelAnimation(reorderProgress);
+      reorderProgress.set(0);
+      setIsReorderOverlayMounted(false);
+    }
+    clampNormalScrollIfNeeded();
   };
 
   const handleReplaceExercise = (sessionExerciseId: string) => {
@@ -1214,7 +1352,7 @@ export default function ActiveSessionScreen() {
                     { color: theme.button.primaryText },
                   ]}
                 >
-                  Fine riordino
+                  Fine
                 </Text>
               </Pressable>
             </View>
@@ -1293,32 +1431,48 @@ export default function ActiveSessionScreen() {
             </View>
           )}
 
-          {/* Reorder Mode (Apple Wiggle + Long-Press Drag & Drop) vs Normal Exercise List */}
-          {isReorderMode ? (
-            <ReorderExercisesList
-              items={session.exercises}
-              bottomPadding={Math.max(insets.bottom, spacing.xl) + spacing.lg}
-              onOrderChange={setReorderDraftIds}
-            />
-          ) : (
-            <ScrollView
-              contentInsetAdjustmentBehavior="never"
-              automaticallyAdjustContentInsets={false}
-              contentContainerStyle={[
-                styles.scrollContent,
-                {
-                  paddingBottom: resolveSessionScrollBottomPadding({
-                    baseBottomPadding: scrollBottomPadding,
-                    keyboardVisible,
-                    keyboardHeight,
-                  }),
-                },
-              ]}
-              keyboardShouldPersistTaps="always"
-              showsVerticalScrollIndicator={false}
+          {/* Smooth Dual-Layer Stage: Full Session Cards vs Compact Title-Only Reorder List */}
+          <View style={styles.contentStage}>
+            <Animated.View
+              pointerEvents={isReorderMode ? 'none' : 'auto'}
+              accessibilityElementsHidden={isReorderMode}
+              importantForAccessibility={
+                isReorderMode ? 'no-hide-descendants' : 'auto'
+              }
+              style={[styles.stageLayer, animatedNormalLayerStyle]}
             >
+              <ScrollView
+                ref={normalScrollViewRef}
+                contentInsetAdjustmentBehavior="never"
+                automaticallyAdjustContentInsets={false}
+                contentContainerStyle={[
+                  styles.scrollContent,
+                  {
+                    paddingBottom: resolveSessionScrollBottomPadding({
+                      baseBottomPadding: scrollBottomPadding,
+                      keyboardVisible,
+                      keyboardHeight,
+                    }),
+                  },
+                ]}
+                keyboardShouldPersistTaps="always"
+                showsVerticalScrollIndicator={false}
+                scrollEventThrottle={32}
+                onScroll={(event) => {
+                  normalScrollYRef.current = event.nativeEvent.contentOffset.y;
+                }}
+                onLayout={(event) => {
+                  normalViewportHeightRef.current =
+                    event.nativeEvent.layout.height;
+                  clampNormalScrollIfNeeded();
+                }}
+                onContentSizeChange={(_w, h) => {
+                  normalContentHeightRef.current = h;
+                  clampNormalScrollIfNeeded();
+                }}
+              >
             {/* Compact Active Mesocycle Live Banner (visible only when a mesocycle is active) */}
-            {!isReorderMode && activeMesocycle && activeMesocycleWeekState ? (
+            {activeMesocycle && activeMesocycleWeekState ? (
               <View
                 style={[
                   styles.mesocycleBanner,
@@ -1544,19 +1698,17 @@ export default function ActiveSessionScreen() {
                   <Animated.View
                     key={item.id}
                     layout={
-                      reduceMotion
+                      reduceMotion || isReorderMode
                         ? undefined
                         : LinearTransition.duration(220).easing(
                             Easing.out(Easing.cubic),
                           )
                     }
                     style={
-                      !isReorderMode && isLinkedMember
-                        ? styles.supersetGroupRow
-                        : undefined
+                      isLinkedMember ? styles.supersetGroupRow : undefined
                     }
                   >
-                    {!isReorderMode && isLinkedMember ? (
+                    {isLinkedMember ? (
                       <View
                         style={[
                           styles.supersetRail,
@@ -1628,9 +1780,8 @@ export default function ActiveSessionScreen() {
               })
             )}
 
-            {/* Footer Session Actions (hidden during inline reorder mode) */}
-            {!isReorderMode ? (
-              <View style={styles.footerActions}>
+            {/* Footer Session Actions */}
+            <View style={styles.footerActions}>
                 {session.exercises.length > 0 ? (
                   <Pressable
                     onPress={handleOpenPicker}
@@ -1693,9 +1844,24 @@ export default function ActiveSessionScreen() {
                   </Text>
                 </Pressable>
               </View>
+              </ScrollView>
+            </Animated.View>
+
+            {isReorderOverlayMounted ? (
+              <Animated.View
+                pointerEvents={isReorderMode ? 'auto' : 'none'}
+                style={[styles.reorderOverlayLayer, animatedReorderLayerStyle]}
+              >
+                <ReorderExercisesList
+                  items={session.exercises}
+                  bottomPadding={
+                    Math.max(insets.bottom, spacing.xl) + spacing.lg
+                  }
+                  onOrderChange={handleCommitReorder}
+                />
+              </Animated.View>
             ) : null}
-            </ScrollView>
-          )}
+          </View>
 
           {/* Discrete 3s Bottom Undo Toast for Swipe-to-Delete (animated downward exit) */}
           <UndoDeleteSetBanner
@@ -2160,6 +2326,16 @@ export default function ActiveSessionScreen() {
 const styles = StyleSheet.create({
   flex: {
     flex: 1,
+  },
+  contentStage: {
+    flex: 1,
+    position: 'relative',
+  },
+  stageLayer: {
+    flex: 1,
+  },
+  reorderOverlayLayer: {
+    ...StyleSheet.absoluteFill,
   },
   headerBar: {
     flexDirection: 'row',

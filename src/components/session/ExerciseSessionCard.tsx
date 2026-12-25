@@ -137,11 +137,6 @@ export interface ExerciseSessionCardProps {
   canLinkSuperset: boolean;
   supersetBadge?: SupersetBadgeInfo;
   progressionHint?: ExerciseProgressionHint | null;
-  isReorderMode?: boolean;
-  reorderIndex?: number;
-  reorderTotal?: number;
-  onMoveUp?: () => void;
-  onMoveDown?: () => void;
   globalWeightUnit: WeightUnit;
   globalDistanceUnit: DistanceUnit;
   userBodyWeightKg: number | null;
@@ -1939,11 +1934,6 @@ export function ExerciseSessionCard({
   canLinkSuperset,
   supersetBadge,
   progressionHint = null,
-  isReorderMode = false,
-  reorderIndex = 0,
-  reorderTotal = 1,
-  onMoveUp,
-  onMoveDown,
   globalWeightUnit,
   globalDistanceUnit,
   userBodyWeightKg,
@@ -2055,15 +2045,6 @@ export function ExerciseSessionCard({
     item.sets.every((s) => s.isCompleted);
 
   const completionFill = useSharedValue(isExerciseCompleted ? 1 : 0);
-  const [measuredBodyHeight, setMeasuredBodyHeight] = useState(0);
-  const bodyMeasuredHeight = useSharedValue(0);
-  const collapseProgress = useSharedValue(isReorderMode ? 1 : 0);
-
-  useEffect(() => {
-    if (measuredBodyHeight > 0) {
-      bodyMeasuredHeight.value = measuredBodyHeight;
-    }
-  }, [measuredBodyHeight, bodyMeasuredHeight]);
 
   useEffect(() => {
     const target = isExerciseCompleted ? 1 : 0;
@@ -2075,16 +2056,6 @@ export function ExerciseSessionCard({
         });
   }, [isExerciseCompleted, reduceMotion, completionFill]);
 
-  useEffect(() => {
-    const target = isReorderMode ? 1 : 0;
-    collapseProgress.value = reduceMotion
-      ? target
-      : withTiming(target, {
-          duration: 240,
-          easing: Easing.out(Easing.cubic),
-        });
-  }, [isReorderMode, reduceMotion, collapseProgress]);
-
   const animatedCompletionWashStyle = useAnimatedStyle(() => ({
     height: `${completionFill.value * 100}%`,
     opacity: interpolate(
@@ -2094,32 +2065,6 @@ export function ExerciseSessionCard({
       Extrapolation.CLAMP,
     ),
   }));
-
-  const animatedBodyCollapseStyle = useAnimatedStyle(() => {
-    const progress = collapseProgress.value;
-    if (progress <= 0.001) {
-      return {
-        opacity: 1,
-        maxHeight: 4000,
-      };
-    }
-    const measured =
-      bodyMeasuredHeight.value > 0 ? bodyMeasuredHeight.value : 320;
-    return {
-      opacity: interpolate(
-        progress,
-        [0, 0.5, 1],
-        [1, 0.15, 0],
-        Extrapolation.CLAMP,
-      ),
-      maxHeight: interpolate(
-        progress,
-        [0, 1],
-        [measured, 0],
-        Extrapolation.CLAMP,
-      ),
-    };
-  });
 
   const completionWashColor = theme.accent.positiveSoft;
 
@@ -2397,8 +2342,6 @@ export function ExerciseSessionCard({
 
   const displayIndices = computeDisplayIndices(item.sets);
   const matchedPreviousSets = matchPreviousSets(item.sets, item.previousSets);
-  const canMoveUp = reorderIndex > 0;
-  const canMoveDown = reorderIndex < reorderTotal - 1;
 
   return (
     <View
@@ -2428,15 +2371,10 @@ export function ExerciseSessionCard({
       <SurfaceCard
         style={[
           styles.cardOverflow,
-          isReorderMode && {
-            borderColor: theme.surface.borderHighlight,
-            borderWidth: 1,
+          isExerciseCompleted && {
+            borderColor: theme.accent.positive,
+            borderWidth: 1.25,
           },
-          !isReorderMode &&
-            isExerciseCompleted && {
-              borderColor: theme.accent.positive,
-              borderWidth: 1.25,
-            },
           item.isSkipped && styles.skippedCard,
         ]}
         contentStyle={styles.cardInner}
@@ -2449,32 +2387,31 @@ export function ExerciseSessionCard({
               {
                 backgroundColor: completionWashColor,
                 borderTopColor: theme.accent.positive,
-                borderTopWidth: !isReorderMode && isExerciseCompleted ? 1.5 : 0,
+                borderTopWidth: isExerciseCompleted ? 1.5 : 0,
               },
               animatedCompletionWashStyle,
             ]}
           />
         </View>
 
-        {/* Compact Gym Header (remains visible in inline reorder mode) */}
+        {/* Compact Gym Header */}
         <View style={styles.headerRow}>
           <Pressable
             onPress={() => {
               triggerLightHaptic();
               onOpenExerciseDetail(item.exerciseId);
             }}
-            disabled={isReorderMode}
             accessibilityRole="button"
             accessibilityLabel={`Apri dettagli ${item.exercise.name}`}
             style={({ pressed }) => [
               styles.titlePressable,
-              { opacity: !isReorderMode && pressed ? 0.72 : 1 },
+              { opacity: pressed ? 0.72 : 1 },
             ]}
           >
             <ExerciseThumbnail exercise={item.exercise} size={36} />
             <View style={styles.titleTextCluster}>
               <Text
-                numberOfLines={isReorderMode ? 1 : 2}
+                numberOfLines={2}
                 style={[
                   styles.exerciseTitleText,
                   item.isSkipped && styles.skippedTitle,
@@ -2526,132 +2463,57 @@ export function ExerciseSessionCard({
             </View>
           </Pressable>
 
-          {isReorderMode ? (
-            <View style={styles.reorderControlsCluster}>
-              <Pressable
-                onPress={() => {
-                  if (canMoveUp) {
-                    onMoveUp?.();
-                  }
-                }}
-                disabled={!canMoveUp}
-                hitSlop={{ top: 5, bottom: 5, left: 4, right: 4 }}
-                accessibilityRole="button"
-                accessibilityLabel={`Sposta su ${item.exercise.name}`}
-                style={({ pressed }) => [
-                  styles.reorderArrowButton,
-                  {
-                    backgroundColor: theme.surface.cardSubtle,
-                    borderColor: theme.surface.border,
-                    opacity: !canMoveUp ? 0.3 : pressed ? 0.7 : 1,
-                  },
-                ]}
-              >
-                <AppSymbol
-                  name="chevron.up"
-                  size={16}
-                  color={theme.text.primary}
-                  weight="bold"
-                />
-              </Pressable>
+          <View style={styles.headerActionsCluster}>
+            <Pressable
+              onPress={() => {
+                triggerLightHaptic();
+                onOpenWarmupGenerator(item.id);
+              }}
+              hitSlop={{ top: 5, bottom: 5, left: 4, right: 4 }}
+              accessibilityRole="button"
+              accessibilityLabel={`Genera riscaldamento per ${item.exercise.name}`}
+              style={({ pressed }) => [
+                styles.headerActionButton,
+                {
+                  backgroundColor: theme.accent.warningSoft,
+                  opacity: pressed ? 0.72 : 1,
+                },
+              ]}
+            >
+              <AppSymbol
+                name={hasWarmupSets ? 'flame.fill' : 'flame'}
+                size={17}
+                color={theme.accent.warning}
+                weight="semibold"
+              />
+            </Pressable>
 
-              <Pressable
-                onPress={() => {
-                  if (canMoveDown) {
-                    onMoveDown?.();
-                  }
-                }}
-                disabled={!canMoveDown}
-                hitSlop={{ top: 5, bottom: 5, left: 4, right: 4 }}
-                accessibilityRole="button"
-                accessibilityLabel={`Sposta giù ${item.exercise.name}`}
-                style={({ pressed }) => [
-                  styles.reorderArrowButton,
-                  {
-                    backgroundColor: theme.surface.cardSubtle,
-                    borderColor: theme.surface.border,
-                    opacity: !canMoveDown ? 0.3 : pressed ? 0.7 : 1,
-                  },
-                ]}
-              >
-                <AppSymbol
-                  name="chevron.down"
-                  size={16}
-                  color={theme.text.primary}
-                  weight="bold"
-                />
-              </Pressable>
-            </View>
-          ) : (
-            <View style={styles.headerActionsCluster}>
-              <Pressable
-                onPress={() => {
-                  triggerLightHaptic();
-                  onOpenWarmupGenerator(item.id);
-                }}
-                hitSlop={{ top: 5, bottom: 5, left: 4, right: 4 }}
-                accessibilityRole="button"
-                accessibilityLabel={`Genera riscaldamento per ${item.exercise.name}`}
-                style={({ pressed }) => [
-                  styles.headerActionButton,
-                  {
-                    backgroundColor: theme.accent.warningSoft,
-                    opacity: pressed ? 0.72 : 1,
-                  },
-                ]}
-              >
-                <AppSymbol
-                  name={hasWarmupSets ? 'flame.fill' : 'flame'}
-                  size={17}
-                  color={theme.accent.warning}
-                  weight="semibold"
-                />
-              </Pressable>
-
-              <Pressable
-                onPress={openExerciseMenu}
-                hitSlop={{ top: 5, bottom: 5, left: 4, right: 4 }}
-                accessibilityRole="button"
-                accessibilityLabel={`Azioni per ${item.exercise.name}`}
-                style={({ pressed }) => [
-                  styles.headerActionButton,
-                  {
-                    backgroundColor: theme.surface.cardSubtle,
-                    opacity: pressed ? 0.72 : 1,
-                  },
-                ]}
-              >
-                <AppSymbol
-                  name="ellipsis"
-                  size={17}
-                  color={theme.text.primary}
-                  weight="bold"
-                />
-              </Pressable>
-            </View>
-          )}
+            <Pressable
+              onPress={openExerciseMenu}
+              hitSlop={{ top: 5, bottom: 5, left: 4, right: 4 }}
+              accessibilityRole="button"
+              accessibilityLabel={`Azioni per ${item.exercise.name}`}
+              style={({ pressed }) => [
+                styles.headerActionButton,
+                {
+                  backgroundColor: theme.surface.cardSubtle,
+                  opacity: pressed ? 0.72 : 1,
+                },
+              ]}
+            >
+              <AppSymbol
+                name="ellipsis"
+                size={17}
+                color={theme.text.primary}
+                weight="bold"
+              />
+            </Pressable>
+          </View>
         </View>
 
-        {/* Collapsible Body (compresses smoothly to 0 in inline reorder mode) */}
-        <Animated.View
-          pointerEvents={isReorderMode ? 'none' : 'auto'}
-          style={[styles.collapsibleBodyClip, animatedBodyCollapseStyle]}
-        >
-          <View
-            onLayout={(event) => {
-              const nextHeight = Math.round(event.nativeEvent.layout.height);
-              if (
-                !isReorderMode &&
-                nextHeight > 0 &&
-                nextHeight !== measuredBodyHeight
-              ) {
-                setMeasuredBodyHeight(nextHeight);
-              }
-            }}
-            style={styles.collapsibleBodyInner}
-          >
-            {/* Compact Mesocycle Progression Hint Pill (Zero SQLite reads in render) */}
-            {progressionHint && !item.isSkipped ? (
+        <View style={styles.cardBody}>
+          {/* Compact Mesocycle Progression Hint Pill (Zero SQLite reads in render) */}
+          {progressionHint && !item.isSkipped ? (
               <View
                 style={[
                   styles.progressionHintPill,
@@ -2808,7 +2670,7 @@ export function ExerciseSessionCard({
                     swipeKey={`note:${item.id}:${slot.id}`}
                     slot={slot}
                     noteIndex={noteIdx}
-                    disabled={isReorderMode}
+                    disabled={false}
                     inputRef={(ref) => {
                       noteInputRefs.current[slot.id] = ref;
                     }}
@@ -3060,8 +2922,7 @@ export function ExerciseSessionCard({
                 </Pressable>
               </>
             ) : null}
-          </View>
-        </Animated.View>
+        </View>
       </SurfaceCard>
     </View>
   );
@@ -3153,24 +3014,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  reorderControlsCluster: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  reorderArrowButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    ...continuousCurve,
-    borderWidth: 0.5,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  collapsibleBodyClip: {
-    overflow: 'hidden',
-  },
-  collapsibleBodyInner: {
+  cardBody: {
     paddingTop: 6,
     gap: 7,
   },

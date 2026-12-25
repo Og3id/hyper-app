@@ -3,9 +3,11 @@ import { describe, expect, it } from 'vitest';
 import type { SessionSet } from '@/types/domain';
 import {
   areTrackingModesCompatible,
+  clampScrollOffsetForViewport,
   moveArrayItem,
   normalizeReorderedExercises,
   reorderExercises,
+  resolveDragTargetIndex,
   sanitizeSetsForExerciseReplacement,
 } from '../sessionReorder';
 
@@ -158,6 +160,150 @@ describe('sessionReorder domain logic', () => {
     expect(reorderExercises(original, Number.NaN, 1)).toEqual(original);
     expect(reorderExercises(original, 0, Number.POSITIVE_INFINITY)).toEqual(original);
     expect(reorderExercises(original, 0.5, 2)).toEqual(original);
+  });
+
+  it('resolves uniform-row drag target index with half-slot swap threshold and boundary clamping', () => {
+    const slotHeight = 64; // 56px row + 8px gap
+
+    // Stay in place while below half-slot threshold
+    expect(
+      resolveDragTargetIndex({
+        fromIndex: 1,
+        translationY: 31,
+        itemCount: 4,
+        slotHeight,
+      }),
+    ).toBe(1);
+    expect(
+      resolveDragTargetIndex({
+        fromIndex: 1,
+        translationY: -31,
+        itemCount: 4,
+        slotHeight,
+      }),
+    ).toBe(1);
+
+    // Swap down once passing half of next slot
+    expect(
+      resolveDragTargetIndex({
+        fromIndex: 0,
+        translationY: 32,
+        itemCount: 4,
+        slotHeight,
+      }),
+    ).toBe(1);
+    expect(
+      resolveDragTargetIndex({
+        fromIndex: 0,
+        translationY: 130,
+        itemCount: 4,
+        slotHeight,
+      }),
+    ).toBe(2);
+
+    // Swap up once passing half of previous slot
+    expect(
+      resolveDragTargetIndex({
+        fromIndex: 3,
+        translationY: -33,
+        itemCount: 4,
+        slotHeight,
+      }),
+    ).toBe(2);
+    expect(
+      resolveDragTargetIndex({
+        fromIndex: 3,
+        translationY: -128,
+        itemCount: 4,
+        slotHeight,
+      }),
+    ).toBe(1);
+
+    // Top & bottom clamping
+    expect(
+      resolveDragTargetIndex({
+        fromIndex: 0,
+        translationY: -300,
+        itemCount: 4,
+        slotHeight,
+      }),
+    ).toBe(0);
+    expect(
+      resolveDragTargetIndex({
+        fromIndex: 2,
+        translationY: -999,
+        itemCount: 4,
+        slotHeight,
+      }),
+    ).toBe(0);
+    expect(
+      resolveDragTargetIndex({
+        fromIndex: 3,
+        translationY: 300,
+        itemCount: 4,
+        slotHeight,
+      }),
+    ).toBe(3);
+    expect(
+      resolveDragTargetIndex({
+        fromIndex: 0,
+        translationY: 999,
+        itemCount: 4,
+        slotHeight,
+      }),
+    ).toBe(3);
+
+    // Single-element and empty list edge cases
+    expect(
+      resolveDragTargetIndex({
+        fromIndex: 0,
+        translationY: 120,
+        itemCount: 1,
+        slotHeight,
+      }),
+    ).toBe(0);
+    expect(
+      resolveDragTargetIndex({
+        fromIndex: 0,
+        translationY: -120,
+        itemCount: 1,
+        slotHeight,
+      }),
+    ).toBe(0);
+    expect(
+      resolveDragTargetIndex({
+        fromIndex: 0,
+        translationY: 50,
+        itemCount: 0,
+        slotHeight,
+      }),
+    ).toBe(0);
+
+    // Defensive non-finite / invalid slotHeight
+    expect(
+      resolveDragTargetIndex({
+        fromIndex: 2,
+        translationY: Number.NaN,
+        itemCount: 4,
+        slotHeight,
+      }),
+    ).toBe(2);
+    expect(
+      resolveDragTargetIndex({
+        fromIndex: 2,
+        translationY: 80,
+        itemCount: 4,
+        slotHeight: 0,
+      }),
+    ).toBe(2);
+  });
+
+  it('clamps scroll offset cleanly into visible viewport bounds when list shrinks', () => {
+    expect(clampScrollOffsetForViewport(1200, 300, 600)).toBe(0);
+    expect(clampScrollOffsetForViewport(1200, 750, 600)).toBe(150);
+    expect(clampScrollOffsetForViewport(120, 750, 600)).toBe(120);
+    expect(clampScrollOffsetForViewport(-40, 750, 600)).toBe(0);
+    expect(clampScrollOffsetForViewport(Number.NaN, 750, 600)).toBe(0);
   });
 });
 

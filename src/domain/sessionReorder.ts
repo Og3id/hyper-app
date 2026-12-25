@@ -63,6 +63,73 @@ export function reorderExercises<T>(
   return moveArrayItem(list, fromIndex, toIndex);
 }
 
+export interface ResolveDragTargetIndexParams {
+  /** Starting slot index of the dragged item (0..itemCount - 1) */
+  readonly fromIndex: number;
+  /** Vertical finger translation in points since drag started */
+  readonly translationY: number;
+  /** Total number of items in the list */
+  readonly itemCount: number;
+  /** Uniform slot pitch (rowHeight + rowGap) in points */
+  readonly slotHeight: number;
+}
+
+/**
+ * Pure target-slot calculation for uniform-height vertical drag & drop.
+ * Triggers a swap as soon as the dragged row crosses half of an adjacent slot
+ * and strictly clamps within `[0, itemCount - 1]`.
+ * Marked as a Reanimated worklet so the UI thread runs the exact same tested logic.
+ */
+export function resolveDragTargetIndex(
+  params: ResolveDragTargetIndexParams,
+): number {
+  'worklet';
+  const { fromIndex, translationY, itemCount, slotHeight } = params;
+  if (!Number.isFinite(itemCount) || itemCount <= 1) {
+    return 0;
+  }
+  const safeCount = Math.floor(itemCount);
+  const clampedFrom = Number.isFinite(fromIndex)
+    ? Math.max(0, Math.min(safeCount - 1, Math.round(fromIndex)))
+    : 0;
+  if (
+    !Number.isFinite(slotHeight) ||
+    slotHeight <= 0 ||
+    !Number.isFinite(translationY)
+  ) {
+    return clampedFrom;
+  }
+  const startTop = clampedFrom * slotHeight;
+  const maxTop = (safeCount - 1) * slotHeight;
+  const clampedTop = Math.max(0, Math.min(maxTop, startTop + translationY));
+  return Math.max(
+    0,
+    Math.min(safeCount - 1, Math.round(clampedTop / slotHeight)),
+  );
+}
+
+/**
+ * Clamps a vertical scroll offset safely inside the scrollable range
+ * `[0, max(0, contentHeight - viewportHeight)]` when a list shrinks or resizes.
+ */
+export function clampScrollOffsetForViewport(
+  currentOffsetY: number,
+  contentHeight: number,
+  viewportHeight: number,
+): number {
+  if (!Number.isFinite(currentOffsetY) || currentOffsetY <= 0) {
+    return 0;
+  }
+  const safeContent = Number.isFinite(contentHeight)
+    ? Math.max(0, contentHeight)
+    : 0;
+  const safeViewport = Number.isFinite(viewportHeight)
+    ? Math.max(0, viewportHeight)
+    : 0;
+  const maxOffset = Math.max(0, safeContent - safeViewport);
+  return Math.min(currentOffsetY, maxOffset);
+}
+
 /**
  * Validates and normalizes a new exercise ordering in a session:
  * - Produces clean sequential sortOrder (0..N-1) while ignoring duplicates/unknown IDs

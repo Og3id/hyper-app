@@ -1,5 +1,5 @@
 import * as Haptics from 'expo-haptics';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
   Platform,
   ScrollView,
@@ -10,24 +10,20 @@ import {
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   Easing,
-  cancelAnimation,
   runOnJS,
   useAnimatedReaction,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
-  withDelay,
-  withRepeat,
-  withSequence,
   withTiming,
   type SharedValue,
 } from 'react-native-reanimated';
 
-import { ExerciseThumbnail } from '@/components/catalog/ExerciseThumbnail';
 import { AppSymbol } from '@/components/ui/AppSymbol';
-import { MonoText } from '@/components/ui/MonoText';
-import { normalizeReorderedExercises } from '@/domain/sessionReorder';
-import { computeSupersetBadgeMap } from '@/domain/sessionTools';
+import {
+  clampScrollOffsetForViewport,
+  resolveDragTargetIndex,
+} from '@/domain/sessionReorder';
 import { useAppTheme } from '@/store/themeStore';
 import {
   continuousCurve,
@@ -39,16 +35,19 @@ import {
 } from '@/theme/tokens';
 import type { Exercise } from '@/types/domain';
 
-export const REORDER_ROW_HEIGHT = 64;
-const REORDER_ROW_GAP = 10;
-const REORDER_SLOT_HEIGHT = REORDER_ROW_HEIGHT + REORDER_ROW_GAP;
-const LONG_PRESS_ACTIVATE_MS = 200;
-const WIGGLE_ANGLE_DEG = 0.9;
+export const REORDER_ROW_HEIGHT = 56;
+export const REORDER_ROW_GAP = 8;
+export const REORDER_SLOT_HEIGHT = REORDER_ROW_HEIGHT + REORDER_ROW_GAP;
+
+const LONG_PRESS_ACTIVATE_MS = 180;
+const SIBLING_SHIFT_DURATION_MS = 140;
+const DROP_SNAP_DURATION_MS = 150;
+const LIFT_SCALE_DURATION_MS = 140;
 
 export interface ReorderableExerciseItem {
   readonly id: string;
   readonly exercise: Exercise;
-  readonly supersetGroupId: string | null;
+  readonly supersetGroupId?: string | null;
 }
 
 export interface ReorderExercisesListProps {
@@ -79,6 +78,21 @@ function positionsToOrderedIds(
   return entries.map(([id]) => id);
 }
 
+function areIdOrdersEqual(
+  a: readonly string[],
+  b: readonly string[],
+): boolean {
+  if (a.length !== b.length) {
+    return false;
+  }
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) {
+      return false;
+    }
+  }
+  return true;
+}
+
 function triggerGripHaptic(): void {
   if (Platform.OS !== 'web') {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
@@ -93,131 +107,91 @@ function triggerSwapHaptic(): void {
 
 interface ReorderRowProps {
   readonly item: ReorderableExerciseItem;
-  readonly initialIndex: number;
+  readonly initialSlot: number;
   readonly itemCount: number;
-  readonly supersetLabel: string | null;
   readonly positions: SharedValue<Record<string, number>>;
   readonly activeId: SharedValue<string | null>;
   readonly reducedMotion: boolean;
   readonly onDragStart: () => void;
-  readonly onPositionsChanged: (nextPositions: Record<string, number>) => void;
+  readonly onSwap: () => void;
   readonly onDragEnd: (finalPositions: Record<string, number>) => void;
 }
 
 function ReorderExerciseRow({
   item,
-  initialIndex,
+  initialSlot,
   itemCount,
-  supersetLabel,
   positions,
   activeId,
   reducedMotion,
   onDragStart,
-  onPositionsChanged,
+  onSwap,
   onDragEnd,
 }: ReorderRowProps) {
   const { theme } = useAppTheme();
   const id = item.id;
 
-  const translateY = useSharedValue(initialIndex * REORDER_SLOT_HEIGHT);
-  const startTop = useSharedValue(initialIndex * REORDER_SLOT_HEIGHT);
-  const wiggleDeg = useSharedValue(0);
-
-  useEffect(() => {
-    const slot = positions.value[id] ?? initialIndex;
-    translateY.value = slot * REORDER_SLOT_HEIGHT;
-  }, [id, initialIndex, positions, translateY]);
-
-  useEffect(() => {
-    if (reducedMotion) {
-      cancelAnimation(wiggleDeg);
-      wiggleDeg.value = 0;
-      return;
-    }
-
-    const direction = initialIndex % 2 === 0 ? 1 : -1;
-    const startDelayMs = (initialIndex % 4) * 38;
-    const halfPeriodMs = 135 + (initialIndex % 3) * 14;
-
-    wiggleDeg.value = 0;
-    wiggleDeg.value = withDelay(
-      startDelayMs,
-      withSequence(
-        withTiming(WIGGLE_ANGLE_DEG * direction, {
-          duration: Math.round(halfPeriodMs * 0.5),
-          easing: Easing.out(Easing.sin),
-        }),
-        withRepeat(
-          withSequence(
-            withTiming(-WIGGLE_ANGLE_DEG * direction, {
-              duration: halfPeriodMs,
-              easing: Easing.inOut(Easing.sin),
-            }),
-            withTiming(WIGGLE_ANGLE_DEG * direction, {
-              duration: halfPeriodMs,
-              easing: Easing.inOut(Easing.sin),
-            }),
-          ),
-          -1,
-          false,
-        ),
-      ),
-    );
-
-    return () => {
-      cancelAnimation(wiggleDeg);
-      wiggleDeg.value = 0;
-    };
-  }, [initialIndex, reducedMotion, wiggleDeg]);
+  const translateY = useSharedValue(initialSlot * REORDER_SLOT_HEIGHT);
+  const startSlot = useSharedValue(initialSlot);
+  const startTop = useSharedValue(initialSlot * REORDER_SLOT_HEIGHT);
 
   useAnimatedReaction(
-    () => positions.value[id],
+    () => positions.get()[id],
     (nextSlot, prevSlot) => {
       if (
         nextSlot !== undefined &&
         nextSlot !== prevSlot &&
-        activeId.value !== id
+        activeId.get() !== id
       ) {
-        translateY.value = withTiming(nextSlot * REORDER_SLOT_HEIGHT, {
-          duration: 180,
-          easing: Easing.out(Easing.cubic),
-        });
+        const targetY = nextSlot * REORDER_SLOT_HEIGHT;
+        translateY.set(
+          reducedMotion
+            ? targetY
+            : withTiming(targetY, {
+                duration: SIBLING_SHIFT_DURATION_MS,
+                easing: Easing.out(Easing.cubic),
+              }),
+        );
       }
     },
-    [id],
+    [id, reducedMotion],
   );
 
   const handleDragStartWorklet = () => {
     'worklet';
-    activeId.value = id;
-    const currentSlot = positions.value[id] ?? initialIndex;
+    activeId.set(id);
+    const currentSlot = positions.get()[id] ?? initialSlot;
     const currentTop = currentSlot * REORDER_SLOT_HEIGHT;
-    startTop.value = currentTop;
-    translateY.value = currentTop;
+    startSlot.set(currentSlot);
+    startTop.set(currentTop);
+    translateY.set(currentTop);
     runOnJS(onDragStart)();
   };
 
   const handleDragUpdateWorklet = (translationY: number) => {
     'worklet';
-    if (activeId.value !== id) {
+    if (activeId.get() !== id) {
       return;
     }
 
     const maxTop = Math.max(0, (itemCount - 1) * REORDER_SLOT_HEIGHT);
     const clampedTop = Math.max(
       0,
-      Math.min(maxTop, startTop.value + translationY),
+      Math.min(maxTop, startTop.get() + translationY),
     );
-    translateY.value = clampedTop;
+    translateY.set(clampedTop);
 
-    const currentSlot = positions.value[id] ?? initialIndex;
-    const targetSlot = Math.max(
-      0,
-      Math.min(itemCount - 1, Math.round(clampedTop / REORDER_SLOT_HEIGHT)),
-    );
+    const currentPositions = positions.get();
+    const currentSlot = currentPositions[id] ?? startSlot.get();
+    const targetSlot = resolveDragTargetIndex({
+      fromIndex: startSlot.get(),
+      translationY,
+      itemCount,
+      slotHeight: REORDER_SLOT_HEIGHT,
+    });
 
     if (targetSlot !== currentSlot) {
-      const nextPositions: Record<string, number> = { ...positions.value };
+      const nextPositions: Record<string, number> = { ...currentPositions };
       const keys = Object.keys(nextPositions);
       for (let i = 0; i < keys.length; i += 1) {
         const key = keys[i];
@@ -238,27 +212,33 @@ function ReorderExerciseRow({
           nextPositions[key] = pos + 1;
         }
       }
-      positions.value = nextPositions;
-      runOnJS(onPositionsChanged)(nextPositions);
+      positions.set(nextPositions);
+      runOnJS(onSwap)();
     }
   };
 
   const handleDragFinalizeWorklet = () => {
     'worklet';
-    if (activeId.value === id) {
-      const finalSlot = positions.value[id] ?? initialIndex;
-      activeId.value = null;
-      translateY.value = withTiming(finalSlot * REORDER_SLOT_HEIGHT, {
-        duration: 180,
-        easing: Easing.out(Easing.cubic),
-      });
-      runOnJS(onDragEnd)(positions.value);
+    if (activeId.get() === id) {
+      const finalPositions = positions.get();
+      const finalSlot = finalPositions[id] ?? startSlot.get();
+      const finalY = finalSlot * REORDER_SLOT_HEIGHT;
+      activeId.set(null);
+      translateY.set(
+        reducedMotion
+          ? finalY
+          : withTiming(finalY, {
+              duration: DROP_SNAP_DURATION_MS,
+              easing: Easing.out(Easing.cubic),
+            }),
+      );
+      runOnJS(onDragEnd)(finalPositions);
     }
   };
 
-  // Instant drag when grabbing the left handle (>= 48x64 pt)
-  const handlePanGesture = Gesture.Pan()
-    .minDistance(2)
+  // Long-press drag (~180ms) anywhere on the compact title row
+  const bodyPanGesture = Gesture.Pan()
+    .activateAfterLongPress(LONG_PRESS_ACTIVATE_MS)
     .shouldCancelWhenOutside(false)
     .onStart(() => {
       handleDragStartWorklet();
@@ -270,9 +250,9 @@ function ReorderExerciseRow({
       handleDragFinalizeWorklet();
     });
 
-  // Long-press drag (~200ms) anywhere on the card body (quick vertical swipe still scrolls long lists)
-  const bodyPanGesture = Gesture.Pan()
-    .activateAfterLongPress(LONG_PRESS_ACTIVATE_MS)
+  // Immediate drag when grabbing the right grip icon (>= 48x56 pt)
+  const handlePanGesture = Gesture.Pan()
+    .minDistance(2)
     .shouldCancelWhenOutside(false)
     .onStart(() => {
       handleDragStartWorklet();
@@ -287,21 +267,22 @@ function ReorderExerciseRow({
   const activeBorderColor = theme.brand.primary;
   const idleBorderColor = theme.surface.border;
   const idleBorderWidth = theme.surface.borderWidth;
-  const activeShadowOpacity = theme.isDark ? 0.48 : 0.22;
+  const activeShadowOpacity = theme.isDark ? 0.46 : 0.2;
 
   const animatedStyle = useAnimatedStyle(() => {
-    const isActive = activeId.value === id;
-    const scale = withTiming(isActive ? 1.02 : 1, { duration: 140 });
-    const rotateDeg = isActive || reducedMotion ? 0 : wiggleDeg.value;
+    const isActive = activeId.get() === id;
+    const targetScale = isActive ? 1.02 : 1;
+    const scale = reducedMotion
+      ? targetScale
+      : withTiming(targetScale, {
+          duration: LIFT_SCALE_DURATION_MS,
+          easing: Easing.out(Easing.cubic),
+        });
 
     return {
-      transform: [
-        { translateY: translateY.value },
-        { scale },
-        { rotate: `${rotateDeg}deg` },
-      ],
+      transform: [{ translateY: translateY.get() }, { scale }],
       zIndex: isActive ? 100 : 1,
-      elevation: isActive ? 12 : 0,
+      elevation: isActive ? 10 : 0,
       borderColor: isActive ? activeBorderColor : idleBorderColor,
       borderWidth: isActive ? 1.5 : idleBorderWidth,
       shadowOpacity: isActive ? activeShadowOpacity : 0,
@@ -326,6 +307,28 @@ function ReorderExerciseRow({
         animatedStyle,
       ]}
     >
+      <GestureDetector gesture={bodyPanGesture}>
+        <View
+          collapsable={false}
+          accessible
+          accessibilityRole="adjustable"
+          accessibilityLabel={`Tieni premuto per spostare ${item.exercise.name}`}
+          style={styles.rowTitleZone}
+        >
+          <Text
+            numberOfLines={1}
+            ellipsizeMode="tail"
+            style={[
+              typography.body,
+              styles.exerciseTitle,
+              { color: theme.text.primary },
+            ]}
+          >
+            {item.exercise.name}
+          </Text>
+        </View>
+      </GestureDetector>
+
       <GestureDetector gesture={handlePanGesture}>
         <View
           collapsable={false}
@@ -336,42 +339,10 @@ function ReorderExerciseRow({
         >
           <AppSymbol
             name="line.3.horizontal"
-            size={18}
-            color={theme.text.secondary}
+            size={17}
+            color={theme.text.muted}
             weight="semibold"
           />
-        </View>
-      </GestureDetector>
-
-      <GestureDetector gesture={bodyPanGesture}>
-        <View collapsable={false} style={styles.rowBody}>
-          <ExerciseThumbnail exercise={item.exercise} size={38} />
-          <Text
-            numberOfLines={1}
-            style={[
-              typography.body,
-              styles.exerciseTitle,
-              { color: theme.text.primary },
-            ]}
-          >
-            {item.exercise.name}
-          </Text>
-
-          {supersetLabel ? (
-            <View
-              style={[
-                styles.supersetBadge,
-                {
-                  backgroundColor: theme.accent.restSoft,
-                  borderColor: theme.accent.rest,
-                },
-              ]}
-            >
-              <MonoText variant="micro" color={theme.accent.rest}>
-                {supersetLabel}
-              </MonoText>
-            </View>
-          ) : null}
         </View>
       </GestureDetector>
     </Animated.View>
@@ -383,11 +354,15 @@ export function ReorderExercisesList({
   bottomPadding,
   onOrderChange,
 }: ReorderExercisesListProps) {
-  const { theme } = useAppTheme();
   const reducedMotion = useReducedMotion();
 
   const [isDragging, setIsDragging] = useState(false);
-  const [liveOrderedIds, setLiveOrderedIds] = useState<readonly string[]>(() =>
+
+  const scrollViewRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const scrollOffsetYRef = useRef(0);
+  const viewportHeightRef = useRef(0);
+  const contentHeightRef = useRef(0);
+  const lastCommittedIdsRef = useRef<readonly string[]>(
     items.map((item) => item.id),
   );
 
@@ -396,16 +371,31 @@ export function ReorderExercisesList({
   );
   const activeId = useSharedValue<string | null>(null);
 
-  // Use sorted ID membership signature so live parent order updates never reset active drag state
+  // Sorted ID membership key so store updates after a drop never reset active slot positions
   const itemsMembershipKey = [...items.map((item) => item.id)]
     .sort()
     .join('|');
 
   useEffect(() => {
-    const nextPositions = buildInitialPositions(items);
-    positions.value = nextPositions;
-    setLiveOrderedIds(items.map((item) => item.id));
+    const nextIds = items.map((item) => item.id);
+    positions.set(buildInitialPositions(items));
+    lastCommittedIdsRef.current = nextIds;
   }, [itemsMembershipKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const clampScrollIfNeeded = () => {
+    const clamped = clampScrollOffsetForViewport(
+      scrollOffsetYRef.current,
+      contentHeightRef.current,
+      viewportHeightRef.current,
+    );
+    if (clamped < scrollOffsetYRef.current - 1) {
+      scrollOffsetYRef.current = clamped;
+      scrollViewRef.current?.scrollTo({
+        y: clamped,
+        animated: !reducedMotion,
+      });
+    }
+  };
 
   const fallbackIds = items.map((item) => item.id);
 
@@ -414,29 +404,18 @@ export function ReorderExercisesList({
     setIsDragging(true);
   };
 
-  const handlePositionsChanged = (nextPositions: Record<string, number>) => {
+  const handleSwap = () => {
     triggerSwapHaptic();
-    const orderedIds = positionsToOrderedIds(nextPositions, fallbackIds);
-    setLiveOrderedIds(orderedIds);
-    onOrderChange(orderedIds);
   };
 
   const handleDragEnd = (finalPositions: Record<string, number>) => {
     setIsDragging(false);
     const orderedIds = positionsToOrderedIds(finalPositions, fallbackIds);
-    setLiveOrderedIds(orderedIds);
-    onOrderChange(orderedIds);
+    if (!areIdOrdersEqual(lastCommittedIdsRef.current, orderedIds)) {
+      lastCommittedIdsRef.current = orderedIds;
+      onOrderChange(orderedIds);
+    }
   };
-
-  // Compute live superset preview badges using pure adjacency normalization
-  const normalizedPreview = normalizeReorderedExercises(
-    items.map((item) => ({
-      id: item.id,
-      supersetGroupId: item.supersetGroupId,
-    })),
-    liveOrderedIds,
-  );
-  const supersetBadges = computeSupersetBadgeMap(normalizedPreview.entries);
 
   const totalHeight =
     items.length > 0
@@ -445,25 +424,8 @@ export function ReorderExercisesList({
 
   return (
     <View style={styles.root}>
-      {/* Synchronous fixed instruction header mounted on frame 1 (zero layout shift) */}
-      <View
-        collapsable={false}
-        style={[
-          styles.instructionsHeader,
-          {
-            borderBottomColor: theme.surface.border,
-            borderBottomWidth: theme.surface.borderWidth,
-          },
-        ]}
-      >
-        <Text style={[typography.caption, { color: theme.text.secondary }]}>
-          Tieni premuto su un esercizio o trascina dalla maniglia a sinistra per
-          spostarlo. Separando due esercizi in superserie il collegamento verrà
-          scollegato.
-        </Text>
-      </View>
-
       <ScrollView
+        ref={scrollViewRef}
         style={styles.scrollView}
         scrollEnabled={!isDragging}
         contentInsetAdjustmentBehavior="never"
@@ -474,20 +436,31 @@ export function ReorderExercisesList({
           { paddingBottom: bottomPadding },
         ]}
         showsVerticalScrollIndicator={false}
+        scrollEventThrottle={32}
+        onScroll={(event) => {
+          scrollOffsetYRef.current = event.nativeEvent.contentOffset.y;
+        }}
+        onLayout={(event) => {
+          viewportHeightRef.current = event.nativeEvent.layout.height;
+          clampScrollIfNeeded();
+        }}
+        onContentSizeChange={(_w, h) => {
+          contentHeightRef.current = h;
+          clampScrollIfNeeded();
+        }}
       >
         <View style={[styles.listContainer, { height: totalHeight }]}>
           {items.map((item, idx) => (
             <ReorderExerciseRow
               key={item.id}
               item={item}
-              initialIndex={idx}
+              initialSlot={idx}
               itemCount={items.length}
-              supersetLabel={supersetBadges[item.id]?.label ?? null}
               positions={positions}
               activeId={activeId}
               reducedMotion={reducedMotion}
               onDragStart={handleDragStart}
-              onPositionsChanged={handlePositionsChanged}
+              onSwap={handleSwap}
               onDragEnd={handleDragEnd}
             />
           ))}
@@ -500,11 +473,6 @@ export function ReorderExercisesList({
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-  },
-  instructionsHeader: {
-    flexShrink: 0,
-    paddingHorizontal: layoutMetrics.screenPaddingHorizontal,
-    paddingVertical: spacing.sm + 2,
   },
   scrollView: {
     flex: 1,
@@ -523,37 +491,26 @@ const styles = StyleSheet.create({
     right: 0,
     top: 0,
     height: REORDER_ROW_HEIGHT,
-    borderRadius: radii.card - 4,
+    borderRadius: radii.card - 6,
     ...continuousCurve,
     flexDirection: 'row',
     alignItems: 'center',
-    shadowOffset: { width: 0, height: 10 },
-    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 8 },
+    shadowRadius: 16,
   },
-  dragHandleZone: {
-    width: touchTargets.sessionControl + 4,
-    height: REORDER_ROW_HEIGHT,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  rowBody: {
+  rowTitleZone: {
     flex: 1,
     height: REORDER_ROW_HEIGHT,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm + 2,
-    paddingRight: spacing.md,
+    justifyContent: 'center',
+    paddingLeft: spacing.md + 2,
+    paddingRight: spacing.xs,
   },
   exerciseTitle: {
-    flex: 1,
     fontWeight: '600',
   },
-  supersetBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: radii.badge,
-    ...continuousCurve,
-    borderWidth: 0.75,
+  dragHandleZone: {
+    width: touchTargets.sessionControl,
+    height: REORDER_ROW_HEIGHT,
     alignItems: 'center',
     justifyContent: 'center',
   },
