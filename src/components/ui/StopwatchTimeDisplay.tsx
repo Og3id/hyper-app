@@ -13,6 +13,8 @@ export interface StopwatchTimeDisplayProps {
   readonly status: StopwatchStatus;
   readonly startedAtMs: number | null;
   readonly accumulatedMs: number;
+  /** When false (e.g. session minimized offscreen), freezes the 50ms display tick. */
+  readonly isActive?: boolean;
   readonly color: string;
   readonly style?: StyleProp<TextStyle>;
 }
@@ -26,6 +28,7 @@ export function StopwatchTimeDisplay({
   status,
   startedAtMs,
   accumulatedMs,
+  isActive = true,
   color,
   style,
 }: StopwatchTimeDisplayProps) {
@@ -37,19 +40,22 @@ export function StopwatchTimeDisplay({
     Number.isFinite(startedAtMs);
 
   useEffect(() => {
-    if (!isRunning) {
+    if (!isActive || !isRunning) {
       return;
     }
 
-    setNowMs(Date.now());
+    const rafId = requestAnimationFrame(() => {
+      setNowMs(Date.now());
+    });
     const interval = setInterval(() => {
       setNowMs(Date.now());
     }, STOPWATCH_TICK_MS);
 
     return () => {
+      cancelAnimationFrame(rafId);
       clearInterval(interval);
     };
-  }, [isRunning, startedAtMs]);
+  }, [isActive, isRunning, startedAtMs]);
 
   const safeAccumulated =
     Number.isFinite(accumulatedMs) && accumulatedMs > 0 ? accumulatedMs : 0;

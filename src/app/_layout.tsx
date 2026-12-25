@@ -7,6 +7,10 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { ActiveClockWatcher } from '@/components/ActiveClockWatcher';
+import {
+  ActiveSessionHost,
+  ActiveSessionOverlayProvider,
+} from '@/components/session/ActiveSessionHost';
 import { LiquidGlassToast } from '@/components/ui/LiquidGlassToast';
 import { RootSheetPortalProvider } from '@/components/ui/RootSheetPortal';
 import { initializeDatabase } from '@/db/seed';
@@ -77,12 +81,13 @@ export default function RootLayout() {
       <SafeAreaProvider>
         <StatusBar style={theme.isDark ? 'light' : 'dark'} />
         <RootSheetPortalProvider>
-          <Stack
-            screenOptions={{
-              headerShown: false,
-              contentStyle: { backgroundColor: theme.bg.canvas },
-            }}
-          >
+          <ActiveSessionOverlayProvider>
+            <Stack
+              screenOptions={{
+                headerShown: false,
+                contentStyle: { backgroundColor: theme.bg.canvas },
+              }}
+            >
           <Stack.Screen name="(tabs)" />
           <Stack.Screen
             name="history"
@@ -110,8 +115,7 @@ export default function RootLayout() {
             name="active-session"
             options={{
               headerShown: false,
-              animation: 'slide_from_bottom',
-              animationDuration: 200,
+              animation: 'none',
               gestureEnabled: false,
               contentStyle: { backgroundColor: theme.bg.canvas },
             }}
@@ -204,7 +208,9 @@ export default function RootLayout() {
               contentStyle: { backgroundColor: theme.overlay.sheetSurface },
             }}
           />
-          </Stack>
+            </Stack>
+            <ActiveSessionHost />
+          </ActiveSessionOverlayProvider>
         </RootSheetPortalProvider>
         <ActiveClockWatcher />
         <LiquidGlassToast />

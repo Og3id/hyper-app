@@ -177,6 +177,8 @@ interface ActiveSessionState {
   metrics: SessionMetrics;
   isHydrated: boolean;
   isSessionScreenOpen: boolean;
+  isMinimized: boolean;
+  isSessionExiting: boolean;
   recentSessions: CompletedSessionSummary[];
   weeklySummary: WeeklySummaryStats;
   weeklyMuscleVolume: WeeklyMuscleVolumeItem[];
@@ -195,6 +197,8 @@ interface ActiveSessionState {
   hydrateActiveSession: () => void;
   refreshHistorySummary: () => void;
   setSessionScreenOpen: (open: boolean) => void;
+  setMinimized: (minimized: boolean) => void;
+  setSessionExiting: (exiting: boolean) => void;
   applyDeloadToActiveSession: (
     loadModifier?: number,
     setDelta?: number,
@@ -702,6 +706,8 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
     metrics: EMPTY_METRICS,
     isHydrated: false,
     isSessionScreenOpen: false,
+    isMinimized: true,
+    isSessionExiting: false,
     recentSessions: [],
     weeklySummary: EMPTY_WEEKLY,
     weeklyMuscleVolume: [],
@@ -813,10 +819,57 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
     },
 
     setSessionScreenOpen: (open) => {
-      if (get().isSessionScreenOpen === open) {
+      const state = get();
+      const nextMinimized = !open;
+      const nextExiting = open ? false : state.isSessionExiting;
+      if (
+        state.isSessionScreenOpen === open &&
+        state.isMinimized === nextMinimized &&
+        state.isSessionExiting === nextExiting
+      ) {
         return;
       }
-      set({ isSessionScreenOpen: open });
+      set({
+        isSessionScreenOpen: open,
+        isMinimized: nextMinimized,
+        isSessionExiting: nextExiting,
+      });
+    },
+
+    setMinimized: (minimized) => {
+      const state = get();
+      const nextOpen = !minimized;
+      const nextExiting = !minimized ? false : state.isSessionExiting;
+      if (
+        state.isMinimized === minimized &&
+        state.isSessionScreenOpen === nextOpen &&
+        state.isSessionExiting === nextExiting
+      ) {
+        return;
+      }
+      set({
+        isMinimized: minimized,
+        isSessionScreenOpen: nextOpen,
+        isSessionExiting: nextExiting,
+      });
+    },
+
+    setSessionExiting: (exiting) => {
+      const state = get();
+      const nextMinimized = exiting ? true : state.isMinimized;
+      const nextOpen = exiting ? false : state.isSessionScreenOpen;
+      if (
+        state.isSessionExiting === exiting &&
+        state.isMinimized === nextMinimized &&
+        state.isSessionScreenOpen === nextOpen
+      ) {
+        return;
+      }
+      set({
+        isSessionExiting: exiting,
+        isMinimized: nextMinimized,
+        isSessionScreenOpen: nextOpen,
+      });
     },
 
     applyDeloadToActiveSession: (loadModifier, setDelta) => {
@@ -888,6 +941,7 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
         clock: hydrated.clock,
         metrics,
         userBodyWeightKg,
+        isSessionExiting: false,
         lastFinishedSummary: null,
         lastFinishedRoutineDiff: null,
         lastFinishedRoutineName: null,
@@ -910,6 +964,7 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
         clock: hydrated.clock,
         metrics,
         userBodyWeightKg,
+        isSessionExiting: false,
         lastFinishedSummary: null,
         lastFinishedRoutineDiff: null,
         lastFinishedRoutineName: null,
@@ -932,6 +987,7 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
         clock: hydrated.clock,
         metrics,
         userBodyWeightKg,
+        isSessionExiting: false,
         lastFinishedSummary: null,
         lastFinishedRoutineDiff: null,
         lastFinishedRoutineName: null,
@@ -2472,6 +2528,9 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
         session: null,
         clock: createInitialClockState({ defaultTimerSec: defaultRestSec }),
         metrics: EMPTY_METRICS,
+        isSessionScreenOpen: false,
+        isMinimized: true,
+        isSessionExiting: false,
         lastFinishedSummary: null,
         lastFinishedRoutineDiff: null,
         lastFinishedRoutineName: null,

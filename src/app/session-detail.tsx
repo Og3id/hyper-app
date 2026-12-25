@@ -27,6 +27,7 @@ import {
   isSessionLaunchLocked,
   showNativeActionMenu,
 } from '@/components/routines/routineHelpers';
+import { useActiveSessionOverlay } from '@/components/session/ActiveSessionHost';
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { LiquidGlassButton } from '@/components/ui/LiquidGlassButton';
 import { MonoText } from '@/components/ui/MonoText';
@@ -180,6 +181,8 @@ export default function SessionDetailScreen() {
     }
   };
 
+  const { openSession } = useActiveSessionOverlay();
+
   const navigateToActiveSession = () => {
     if (
       useActiveSessionStore.getState().isSessionScreenOpen ||
@@ -191,7 +194,7 @@ export default function SessionDetailScreen() {
     setTimeout(() => {
       navLockRef.current = false;
     }, 600);
-    router.navigate('/active-session');
+    openSession();
   };
 
   const handleRepeatWorkout = () => {

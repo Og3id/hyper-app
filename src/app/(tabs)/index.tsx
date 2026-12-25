@@ -18,6 +18,7 @@ import {
   releaseSessionLaunchLock,
   tryAcquireSessionLaunchLock,
 } from '@/components/routines/routineHelpers';
+import { useActiveSessionOverlay } from '@/components/session/ActiveSessionHost';
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { MonoText } from '@/components/ui/MonoText';
 import { ScreenBackground } from '@/components/ui/ScreenBackground';
@@ -89,12 +90,10 @@ export default function WorkoutScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { theme } = useAppTheme();
+  const { openSession } = useActiveSessionOverlay();
 
   const session = useActiveSessionStore((state) => state.session);
   const metrics = useActiveSessionStore((state) => state.metrics);
-  const isSessionScreenOpen = useActiveSessionStore(
-    (state) => state.isSessionScreenOpen,
-  );
   const recentSessions = useActiveSessionStore((state) => state.recentSessions);
   const refreshHistorySummary = useActiveSessionStore(
     (state) => state.refreshHistorySummary,
@@ -124,6 +123,9 @@ export default function WorkoutScreen() {
       return;
     }
     const interval = setInterval(() => {
+      if (useActiveSessionStore.getState().isSessionScreenOpen) {
+        return;
+      }
       setNowMs(Date.now());
     }, 1000);
     return () => {
@@ -131,7 +133,7 @@ export default function WorkoutScreen() {
     };
   }, [session]);
 
-  const pillVisible = session !== null && !isSessionScreenOpen;
+  const pillVisible = session !== null;
   const bottomPadding =
     insets.bottom +
     layoutMetrics.nativeTabBarClearance +
@@ -171,7 +173,7 @@ export default function WorkoutScreen() {
     setTimeout(() => {
       navLockRef.current = false;
     }, 600);
-    router.navigate('/active-session');
+    openSession();
   };
 
   const handleStartFreeSession = () => {
@@ -179,15 +181,15 @@ export default function WorkoutScreen() {
       return;
     }
     try {
-      if (Platform.OS !== 'web') {
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-      }
       startEmptySession('Allenamento Libero');
       navLockRef.current = true;
       setTimeout(() => {
         navLockRef.current = false;
       }, 600);
-      router.navigate('/active-session');
+      openSession();
+      if (Platform.OS !== 'web') {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+      }
       releaseSessionLaunchLock(750);
     } catch {
       releaseSessionLaunchLock(0);
@@ -195,10 +197,10 @@ export default function WorkoutScreen() {
   };
 
   const handleResumeSession = () => {
+    navigateToActiveSession();
     if (Platform.OS !== 'web') {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     }
-    navigateToActiveSession();
   };
 
   const handleQuickStartRoutine = (routineId: string, routineName: string) => {

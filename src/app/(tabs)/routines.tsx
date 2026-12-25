@@ -27,6 +27,7 @@ import {
   showNativeActionMenu,
   type ActionSheetOption,
 } from '@/components/routines/routineHelpers';
+import { useActiveSessionOverlay } from '@/components/session/ActiveSessionHost';
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { LiquidGlassButton } from '@/components/ui/LiquidGlassButton';
 import { MonoText } from '@/components/ui/MonoText';
@@ -116,9 +117,8 @@ export default function RoutinesScreen() {
   const activeMesocycle = useMesocycleStore((state) => state.activeMesocycle);
   const showToast = useUiPreviewStore((state) => state.showToast);
 
-  const pillVisible = useActiveSessionStore(
-    (state) => state.session !== null && !state.isSessionScreenOpen,
-  );
+  const { openSession } = useActiveSessionOverlay();
+  const pillVisible = useActiveSessionStore((state) => state.session !== null);
   const navLockRef = useRef(false);
   const pushLockRef = useRef(false);
 
@@ -209,7 +209,7 @@ export default function RoutinesScreen() {
     setTimeout(() => {
       navLockRef.current = false;
     }, 600);
-    router.navigate('/active-session');
+    openSession();
   };
 
   const handleOpenCreateExercise = () => {

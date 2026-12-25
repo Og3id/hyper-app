@@ -1,8 +1,7 @@
 import { BlurView } from 'expo-blur';
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import * as Haptics from 'expo-haptics';
-import { useRouter } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Platform,
   Pressable,
@@ -10,16 +9,26 @@ import {
   Text,
   View,
 } from 'react-native';
-import Animated, { FadeInDown, FadeOutDown } from 'react-native-reanimated';
+import Animated, {
+  Extrapolation,
+  interpolate,
+  useAnimatedStyle,
+  useSharedValue,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { SFSymbol } from 'sf-symbols-typescript';
 
+import { useActiveSessionOverlay } from '@/components/session/ActiveSessionHost';
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { MonoText } from '@/components/ui/MonoText';
 import {
   useReduceMotion,
   useReduceTransparency,
 } from '@/components/ui/RootSheetPortal';
+import {
+  ACTIVE_SESSION_OVERLAY_ANIMATION,
+  shouldMountFloatingSessionPill,
+} from '@/domain/activeSessionOverlay';
 import {
   getTimerSnapshot,
   resolveMiniBarTimerColorState,
@@ -85,6 +94,7 @@ function resolveMiniBarRestDurationSec(session: ActiveWorkoutSession): number {
 
 function useLiveSessionPillState() {
   const session = useActiveSessionStore((state) => state.session);
+  const isMinimized = useActiveSessionStore((state) => state.isMinimized);
   const clock = useActiveSessionStore((state) => state.clock);
   const metrics = useActiveSessionStore((state) => state.metrics);
   const restWarningSec = useSettingsStore(
@@ -101,19 +111,23 @@ function useLiveSessionPillState() {
     clock.timerStatus === 'running' || clock.timerStatus === 'paused';
 
   useEffect(() => {
-    if (!session) {
+    if (!session || !isMinimized) {
       return;
     }
 
+    const rafId = requestAnimationFrame(() => {
+      setNowMs(Date.now());
+    });
     const tickMs = clock.timerStatus === 'running' ? 250 : 1000;
     const interval = setInterval(() => {
       setNowMs(Date.now());
     }, tickMs);
 
     return () => {
+      cancelAnimationFrame(rafId);
       clearInterval(interval);
     };
-  }, [session, clock.timerStatus]);
+  }, [session, isMinimized, clock.timerStatus]);
 
   if (!session) {
     return null;
@@ -157,10 +171,9 @@ function useLiveSessionPillState() {
 }
 
 function SessionPillCapsule() {
-  const router = useRouter();
+  const { openSession } = useActiveSessionOverlay();
   const { theme } = useAppTheme();
   const state = useLiveSessionPillState();
-  const lastNavigateAtRef = useRef(0);
   const reduceTransparency = useReduceTransparency();
 
   if (!state) {
@@ -191,23 +204,14 @@ function SessionPillCapsule() {
     ? 'pause.fill'
     : 'play.fill';
 
-  const navigateToActiveSession = () => {
-    const now = Date.now();
-    if (
-      useActiveSessionStore.getState().isSessionScreenOpen ||
-      now - lastNavigateAtRef.current < 400
-    ) {
-      return false;
-    }
-    lastNavigateAtRef.current = now;
-    router.navigate('/active-session');
-    return true;
-  };
-
   const handleOpenSession = () => {
-    // Dispatch navigation immediately on tap before any async haptic bridge call.
-    const navigated = navigateToActiveSession();
-    if (navigated && Platform.OS !== 'web') {
+    if (!useActiveSessionStore.getState().isMinimized) {
+      return;
+    }
+    // 0ms input lag: launches the Reanimated SharedValue on Frame 1 before
+    // any async haptic bridge call or React re-render.
+    openSession();
+    if (Platform.OS !== 'web') {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     }
   };
@@ -385,12 +389,65 @@ function SessionPillCapsule() {
 
 export function FloatingSessionPill() {
   const insets = useSafeAreaInsets();
-  const showPill = useActiveSessionStore(
-    (state) => state.session !== null && !state.isSessionScreenOpen,
+  const { openProgress } = useActiveSessionOverlay();
+  const sessionId = useActiveSessionStore((state) => state.session?.id ?? null);
+  const isMinimized = useActiveSessionStore((state) => state.isMinimized);
+  const isSessionExiting = useActiveSessionStore(
+    (state) => state.isSessionExiting,
   );
   const reduceMotion = useReduceMotion();
+  const reduceMotionSv = useSharedValue(reduceMotion ? 1 : 0);
 
-  if (!showPill) {
+  const [armedSessionId, setArmedSessionId] = useState<string | null>(() =>
+    sessionId !== null && isMinimized ? sessionId : null,
+  );
+  const nextArmedSessionId =
+    sessionId === null || isSessionExiting
+      ? null
+      : isMinimized
+        ? sessionId
+        : armedSessionId === sessionId
+          ? sessionId
+          : null;
+  if (nextArmedSessionId !== armedSessionId) {
+    setArmedSessionId(nextArmedSessionId);
+  }
+
+  useEffect(() => {
+    reduceMotionSv.set(reduceMotion ? 1 : 0);
+  }, [reduceMotion, reduceMotionSv]);
+
+  const animatedPillStyle = useAnimatedStyle(() => {
+    const p = openProgress.value;
+    const opacity = interpolate(
+      p,
+      [0, ACTIVE_SESSION_OVERLAY_ANIMATION.pillFadeOutEndProgress],
+      [1, 0],
+      Extrapolation.CLAMP,
+    );
+    const translateY =
+      reduceMotionSv.value === 1
+        ? 0
+        : interpolate(
+            p,
+            [0, ACTIVE_SESSION_OVERLAY_ANIMATION.pillFadeOutEndProgress],
+            [0, ACTIVE_SESSION_OVERLAY_ANIMATION.pillSlideOffsetPx],
+            Extrapolation.CLAMP,
+          );
+    return {
+      opacity,
+      transform: [{ translateY }],
+    };
+  });
+
+  const shouldMount = shouldMountFloatingSessionPill({
+    sessionId,
+    isMinimized,
+    isSessionExiting,
+    armedSessionId,
+  });
+
+  if (!shouldMount) {
     return null;
   }
 
@@ -398,9 +455,14 @@ export function FloatingSessionPill() {
 
   return (
     <Animated.View
-      entering={reduceMotion ? undefined : FadeInDown.duration(200)}
-      exiting={reduceMotion ? undefined : FadeOutDown.duration(160)}
-      style={[styles.floatingWrapper, { bottom: bottomOffset }]}
+      pointerEvents={isMinimized ? 'auto' : 'none'}
+      accessibilityElementsHidden={!isMinimized}
+      importantForAccessibility={isMinimized ? 'auto' : 'no-hide-descendants'}
+      style={[
+        styles.floatingWrapper,
+        { bottom: bottomOffset },
+        animatedPillStyle,
+      ]}
     >
       <SessionPillCapsule />
     </Animated.View>

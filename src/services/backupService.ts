@@ -957,6 +957,8 @@ export function restoreBackupPayload(payload: HyperBackupPayload): void {
     session: initialSessionState.session,
     clock: { ...initialSessionState.clock },
     isSessionScreenOpen: false,
+    isMinimized: true,
+    isSessionExiting: false,
   });
   useActiveSessionStore.getState().hydrateActiveSession();
 }

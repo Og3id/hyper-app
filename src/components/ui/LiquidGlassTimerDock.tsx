@@ -38,6 +38,8 @@ export type DockClockMode = ClockMode;
 
 export interface LiquidGlassTimerDockProps {
   initialTimerSec?: number;
+  /** When false (e.g. session minimized offscreen), freezes internal timer/stopwatch intervals. */
+  isActive?: boolean;
   style?: StyleProp<ViewStyle>;
 }
 
@@ -53,6 +55,7 @@ function formatClockMs(ms: number, ceilForCountdown: boolean): string {
 
 export function LiquidGlassTimerDock({
   initialTimerSec = 90,
+  isActive = true,
   style,
 }: LiquidGlassTimerDockProps) {
   const { theme } = useAppTheme();
@@ -80,18 +83,22 @@ export function LiquidGlassTimerDock({
   const isTimerRunning = clock.timerStatus === 'running';
 
   useEffect(() => {
-    if (!isTimerRunning) {
+    if (!isActive || !isTimerRunning) {
       return;
     }
 
+    const rafId = requestAnimationFrame(() => {
+      setNowMs(Date.now());
+    });
     const interval = setInterval(() => {
       setNowMs(Date.now());
     }, 150);
 
     return () => {
+      cancelAnimationFrame(rafId);
       clearInterval(interval);
     };
-  }, [isTimerRunning]);
+  }, [isActive, isTimerRunning]);
 
   const warningWindow = Math.max(0, Math.round(restWarningSec));
   const timerSnapshot = getTimerSnapshot(clock, nowMs, warningWindow);
@@ -378,6 +385,7 @@ export function LiquidGlassTimerDock({
                 status={clock.stopwatchStatus}
                 startedAtMs={clock.stopwatchStartedAtMs}
                 accumulatedMs={clock.stopwatchAccumulatedMs}
+                isActive={isActive}
                 color={theme.text.primary}
               />
             </View>

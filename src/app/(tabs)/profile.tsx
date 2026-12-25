@@ -124,9 +124,7 @@ export default function ProfileScreen() {
   const trainingFocus = useSettingsStore(
     (state) => state.settings.training_focus,
   );
-  const pillVisible = useActiveSessionStore(
-    (state) => state.session !== null && !state.isSessionScreenOpen,
-  );
+  const pillVisible = useActiveSessionStore((state) => state.session !== null);
   const refreshHistorySummary = useActiveSessionStore(
     (state) => state.refreshHistorySummary,
   );
