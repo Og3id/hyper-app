@@ -3,7 +3,6 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import {
   Alert,
-  InputAccessoryView,
   Keyboard,
   KeyboardAvoidingView,
   Platform,
@@ -65,7 +64,6 @@ import {
   type SessionSet,
 } from '@/types/domain';
 
-const DURATION_EDITOR_ACCESSORY_ID = 'hyper-session-duration-accessory';
 const DURATION_QUICK_PRESETS_MIN: readonly number[] = [45, 60, 75, 90];
 
 function buildSupersetLabelMap(
@@ -1135,7 +1133,6 @@ export default function SessionDetailScreen() {
           <DurationEditorSheetContent
             value={durationMinutesInput}
             error={durationError}
-            bottomPadding={Math.max(insets.bottom, 12)}
             onChangeText={(text) => {
               const digitsOnly = text.replace(/[^0-9]/g, '').slice(0, 3);
               setDurationMinutesInput(digitsOnly);
@@ -1164,7 +1161,6 @@ export default function SessionDetailScreen() {
 interface DurationEditorSheetContentProps {
   readonly value: string;
   readonly error: string | null;
-  readonly bottomPadding: number;
   readonly onChangeText: (text: string) => void;
   readonly onSelectPreset: (minutes: number) => void;
   readonly onSave: () => void;
@@ -1174,7 +1170,6 @@ interface DurationEditorSheetContentProps {
 function DurationEditorSheetContent({
   value,
   error,
-  bottomPadding,
   onChangeText,
   onSelectPreset,
   onSave,
@@ -1183,7 +1178,7 @@ function DurationEditorSheetContent({
   const { theme, isHighContrast } = useAppTheme();
 
   return (
-    <View style={[styles.sheetInner, { paddingBottom: bottomPadding }]}>
+    <View style={styles.sheetInner}>
       <RootSheetDragHeader
         onDismiss={onClose}
         style={[
@@ -1258,11 +1253,6 @@ function DurationEditorSheetContent({
                 placeholder="Es. 60"
                 placeholderTextColor={theme.text.muted}
                 keyboardType="number-pad"
-                inputAccessoryViewID={
-                  Platform.OS === 'ios'
-                    ? DURATION_EDITOR_ACCESSORY_ID
-                    : undefined
-                }
                 autoFocus
                 onSubmitEditing={onSave}
                 style={[
@@ -1314,40 +1304,6 @@ function DurationEditorSheetContent({
                 );
               })}
             </View>
-
-            {Platform.OS === 'ios' ? (
-              <InputAccessoryView nativeID={DURATION_EDITOR_ACCESSORY_ID}>
-                <View
-                  style={[
-                    styles.keyboardAccessoryBar,
-                    {
-                      backgroundColor: theme.overlay.sheetSurface,
-                      borderTopColor: theme.surface.border,
-                    },
-                  ]}
-                >
-                  <Pressable
-                    onPress={() => Keyboard.dismiss()}
-                    accessibilityRole="button"
-                    accessibilityLabel="Chiudi tastiera"
-                    style={({ pressed }) => [
-                      styles.keyboardAccessoryDoneBtn,
-                      { opacity: pressed ? 0.65 : 1 },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        typography.body,
-                        styles.keyboardAccessoryDoneLabel,
-                        { color: theme.text.primary },
-                      ]}
-                    >
-                      Fatto
-                    </Text>
-                  </Pressable>
-                </View>
-              </InputAccessoryView>
-            ) : null}
 
             {error ? (
               <Text
@@ -1733,24 +1689,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   sheetPrimaryLabel: {
-    fontWeight: '700',
-  },
-  keyboardAccessoryBar: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    alignItems: 'center',
-    paddingHorizontal: spacing.lg,
-    minHeight: 44,
-    borderTopWidth: 1,
-  },
-  keyboardAccessoryDoneBtn: {
-    minHeight: touchTargets.min,
-    minWidth: touchTargets.min,
-    paddingHorizontal: spacing.sm,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  keyboardAccessoryDoneLabel: {
     fontWeight: '700',
   },
 });

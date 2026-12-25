@@ -10,7 +10,6 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { LineChart, type LineChartPoint } from '@/components/ui/LineChart';
@@ -138,7 +137,6 @@ export function ExercisePrPickerSheet({
   onClose,
 }: ExercisePrPickerSheetProps) {
   const { theme, isHighContrast } = useAppTheme();
-  const insets = useSafeAreaInsets();
   const [searchQuery, setSearchQuery] = useState('');
 
   useEffect(() => {
@@ -167,7 +165,6 @@ export function ExercisePrPickerSheet({
   );
 
   const sheetBg = theme.overlay.sheetSurface;
-  const bottomPadding = Math.max(insets.bottom, spacing.md);
 
   return (
     <RootSheetPortal
@@ -180,7 +177,7 @@ export function ExercisePrPickerSheet({
       maxHeight="86%"
     >
       {visible ? (
-        <View style={{ paddingBottom: bottomPadding }}>
+        <View style={styles.pickerSheetInner}>
           {/* 1 solo grabber + header area swipe-down */}
           <RootSheetDragHeader
             onDismiss={handleClose}
@@ -1260,12 +1257,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  pickerSheetInner: {
+    width: '100%',
+    maxHeight: '100%',
+  },
   pickerList: {
+    flexGrow: 0,
+    flexShrink: 1,
     maxHeight: 340,
   },
   pickerListContent: {
     paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.sm,
+    paddingBottom: spacing.xs,
   },
   sheetRowSeparator: {
     height: 0.5,

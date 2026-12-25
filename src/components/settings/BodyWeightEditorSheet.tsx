@@ -1,7 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import { type ComponentRef, memo, useEffect, useRef, useState } from 'react';
 import {
-  InputAccessoryView,
   Keyboard,
   Platform,
   Pressable,
@@ -10,7 +9,6 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { MonoText } from '@/components/ui/MonoText';
@@ -33,7 +31,6 @@ import {
   typography,
 } from '@/theme/tokens';
 
-const BODYWEIGHT_ACCESSORY_ID = 'hyper-settings-bodyweight-accessory';
 const FOCUS_DEFER_MS = 140;
 
 export interface BodyWeightEditorSheetProps {
@@ -70,7 +67,6 @@ function BodyWeightSheetBody({
   onClose,
 }: BodyWeightSheetBodyProps) {
   const { theme, isHighContrast } = useAppTheme();
-  const insets = useSafeAreaInsets();
   const inputRef = useRef<ComponentRef<typeof TextInput> | null>(null);
 
   const [value, setValue] = useState(initialDisplayValue);
@@ -127,10 +123,8 @@ function BodyWeightSheetBody({
     onClose();
   };
 
-  const bottomPadding = Math.max(insets.bottom, 12);
-
   return (
-    <View style={[styles.sheetInner, { paddingBottom: bottomPadding }]}>
+    <View style={styles.sheetInner}>
       <RootSheetDragHeader
         onDismiss={handleDismiss}
         style={[
@@ -209,9 +203,6 @@ function BodyWeightSheetBody({
             placeholder={unit === 'lb' ? 'Es. 170,5' : 'Es. 77,5'}
             placeholderTextColor={theme.text.muted}
             keyboardType="decimal-pad"
-            inputAccessoryViewID={
-              Platform.OS === 'ios' ? BODYWEIGHT_ACCESSORY_ID : undefined
-            }
             onSubmitEditing={handleConfirmSave}
             style={[
               styles.textInput,
@@ -226,40 +217,6 @@ function BodyWeightSheetBody({
             {unit}
           </MonoText>
         </View>
-
-        {Platform.OS === 'ios' ? (
-          <InputAccessoryView nativeID={BODYWEIGHT_ACCESSORY_ID}>
-            <View
-              style={[
-                styles.keyboardAccessoryBar,
-                {
-                  backgroundColor: theme.overlay.sheetSurface,
-                  borderTopColor: theme.surface.border,
-                },
-              ]}
-            >
-              <Pressable
-                onPress={() => Keyboard.dismiss()}
-                accessibilityRole="button"
-                accessibilityLabel="Chiudi tastiera"
-                style={({ pressed }) => [
-                  styles.keyboardAccessoryDoneBtn,
-                  { opacity: pressed ? 0.65 : 1 },
-                ]}
-              >
-                <Text
-                  style={[
-                    typography.body,
-                    styles.keyboardAccessoryDoneLabel,
-                    { color: theme.text.primary },
-                  ]}
-                >
-                  Fatto
-                </Text>
-              </Pressable>
-            </View>
-          </InputAccessoryView>
-        ) : null}
 
         {error ? (
           <Text style={[typography.caption, { color: theme.accent.danger }]}>
@@ -443,24 +400,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   primaryLabel: {
-    fontWeight: '700',
-  },
-  keyboardAccessoryBar: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    alignItems: 'center',
-    paddingHorizontal: spacing.lg,
-    minHeight: 44,
-    borderTopWidth: 0.5,
-  },
-  keyboardAccessoryDoneBtn: {
-    minHeight: touchTargets.min,
-    minWidth: touchTargets.min,
-    paddingHorizontal: spacing.sm,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  keyboardAccessoryDoneLabel: {
     fontWeight: '700',
   },
 });

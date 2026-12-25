@@ -3,7 +3,6 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import {
   Keyboard,
-  KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
@@ -12,11 +11,16 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { LiquidGlassButton } from '@/components/ui/LiquidGlassButton';
 import { MonoText } from '@/components/ui/MonoText';
+import {
+  SheetKeyboardDismissPill,
+  useFormSheetKeyboardStyles,
+} from '@/components/ui/RootSheetPortal';
 import { ScreenBackground } from '@/components/ui/ScreenBackground';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
 import {
@@ -166,6 +170,8 @@ function triggerLightHaptic(): void {
 export default function PlateCalculatorModal() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { isKeyboardOpen, containerStyle, footerStyle } =
+    useFormSheetKeyboardStyles(insets.bottom);
   const { theme } = useAppTheme();
   const params = useLocalSearchParams<{
     sessionExerciseId?: string;
@@ -306,14 +312,9 @@ export default function PlateCalculatorModal() {
     }
   }
 
-  const footerBottomPadding = Math.max(insets.bottom, 12);
-
   return (
     <ScreenBackground glowPlacement="none">
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
+      <Animated.View style={[styles.flex, containerStyle]}>
         <View style={styles.topHeader}>
           <View style={styles.titleBlock}>
             <Text style={[typography.micro, { color: theme.text.secondary }]}>
@@ -336,15 +337,21 @@ export default function PlateCalculatorModal() {
             ) : null}
           </View>
 
-          <LiquidGlassButton
-            variant="circle"
-            tone="neutral"
-            icon="xmark"
-            iconSize={16}
-            iconWeight="bold"
-            accessibilityLabel="Chiudi calcolatore dischi"
-            onPress={() => router.back()}
-          />
+          <View style={styles.headerActions}>
+            {isKeyboardOpen ? <SheetKeyboardDismissPill /> : null}
+            <LiquidGlassButton
+              variant="circle"
+              tone="neutral"
+              icon="xmark"
+              iconSize={16}
+              iconWeight="bold"
+              accessibilityLabel="Chiudi calcolatore dischi"
+              onPress={() => {
+                Keyboard.dismiss();
+                router.back();
+              }}
+            />
+          </View>
         </View>
 
         <ScrollView
@@ -355,7 +362,11 @@ export default function PlateCalculatorModal() {
             styles.scrollContent,
             {
               paddingBottom:
-                exerciseItem && targetSet ? 12 : Math.max(insets.bottom, 12),
+                exerciseItem && targetSet
+                  ? 12
+                  : isKeyboardOpen
+                    ? 12
+                    : Math.max(insets.bottom, 12),
             },
           ]}
           keyboardShouldPersistTaps="handled"
@@ -399,7 +410,6 @@ export default function PlateCalculatorModal() {
                   value={targetWeightText}
                   onChangeText={setTargetWeightText}
                   keyboardType="decimal-pad"
-                  returnKeyType="done"
                   selectTextOnFocus
                   placeholder="0"
                   placeholderTextColor={theme.text.muted}
@@ -758,15 +768,15 @@ export default function PlateCalculatorModal() {
 
         {/* Bottom Apply Footer */}
         {exerciseItem && targetSet ? (
-          <View
+          <Animated.View
             style={[
               styles.footerBar,
               {
-                paddingBottom: footerBottomPadding,
                 backgroundColor: theme.bg.canvas,
                 borderTopColor: theme.surface.border,
                 borderTopWidth: theme.surface.borderWidth,
               },
+              footerStyle,
             ]}
           >
             <Pressable
@@ -797,9 +807,9 @@ export default function PlateCalculatorModal() {
                 {`Applica alla serie (${result.achievableWeightKg} ${activeUnit})`}
               </Text>
             </Pressable>
-          </View>
+          </Animated.View>
         ) : null}
-      </KeyboardAvoidingView>
+      </Animated.View>
     </ScreenBackground>
   );
 }
@@ -816,6 +826,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: layoutMetrics.screenPaddingHorizontal,
     paddingTop: spacing.xl,
     paddingBottom: spacing.md,
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
   },
   titleBlock: {
     flex: 1,

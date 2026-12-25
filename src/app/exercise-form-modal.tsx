@@ -3,7 +3,6 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import {
   Keyboard,
-  KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
@@ -14,6 +13,7 @@ import {
   View,
 } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { SFSymbol } from 'sf-symbols-typescript';
 
@@ -25,7 +25,11 @@ import {
   PickerDrawer,
   type MultiSelectOption,
 } from '@/components/ui/PickerDrawer';
-import { RootSheetPortalProvider } from '@/components/ui/RootSheetPortal';
+import {
+  RootSheetPortalProvider,
+  SheetKeyboardDismissPill,
+  useFormSheetKeyboardStyles,
+} from '@/components/ui/RootSheetPortal';
 import { ScreenBackground } from '@/components/ui/ScreenBackground';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
 import {
@@ -311,6 +315,8 @@ function SelectorRow({
 export default function ExerciseFormModal() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { isKeyboardOpen, containerStyle, footerStyle } =
+    useFormSheetKeyboardStyles(insets.bottom);
   const { theme } = useAppTheme();
   const params = useLocalSearchParams<{ id?: string }>();
 
@@ -554,11 +560,7 @@ export default function ExerciseFormModal() {
       <Stack.Screen options={{ gestureEnabled: activePicker === null }} />
       <RootSheetPortalProvider>
         <ScreenBackground glowPlacement="modalBottom">
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        keyboardVerticalOffset={Platform.OS === 'ios' ? 12 : 0}
-      >
+      <Animated.View style={[styles.flex, containerStyle]}>
         <View style={styles.container}>
           {/* Header */}
           <View style={styles.topBar}>
@@ -579,18 +581,21 @@ export default function ExerciseFormModal() {
               </Text>
             </View>
 
-            <LiquidGlassButton
-              variant="circle"
-              tone="neutral"
-              icon="xmark"
-              iconSize={16}
-              iconWeight="bold"
-              accessibilityLabel="Chiudi modulo"
-              onPress={() => {
-                Keyboard.dismiss();
-                router.back();
-              }}
-            />
+            <View style={styles.topBarActions}>
+              {isKeyboardOpen ? <SheetKeyboardDismissPill /> : null}
+              <LiquidGlassButton
+                variant="circle"
+                tone="neutral"
+                icon="xmark"
+                iconSize={16}
+                iconWeight="bold"
+                accessibilityLabel="Chiudi modulo"
+                onPress={() => {
+                  Keyboard.dismiss();
+                  router.back();
+                }}
+              />
+            </View>
           </View>
 
           <ScrollView
@@ -948,12 +953,7 @@ export default function ExerciseFormModal() {
           </ScrollView>
 
           {/* Bottom Primary White Pill Button */}
-          <View
-            style={[
-              styles.footer,
-              { paddingBottom: Math.max(insets.bottom, 12) },
-            ]}
-          >
+          <Animated.View style={[styles.footer, footerStyle]}>
             <Pressable
               onPress={handleSave}
               accessibilityRole="button"
@@ -981,9 +981,9 @@ export default function ExerciseFormModal() {
                 {isEditing ? 'Salva Modifiche' : 'Salva Esercizio'}
               </Text>
             </Pressable>
-          </View>
+          </Animated.View>
         </View>
-      </KeyboardAvoidingView>
+      </Animated.View>
 
       {/* Bottom Overlay PickerDrawers (inside formSheet, zero nested native modals) */}
       <PickerDrawer
@@ -1072,6 +1072,11 @@ const styles = StyleSheet.create({
   titleBlock: {
     flex: 1,
     gap: 2,
+  },
+  topBarActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
   },
   modalTitle: {
     fontSize: 24,

@@ -15,7 +15,6 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ProgressPhotoImage } from '@/components/profile/ProgressPhotoImage';
 import { AppSymbol } from '@/components/ui/AppSymbol';
@@ -166,7 +165,6 @@ function BodyCheckInSheetContent({
   onDeletePhoto,
   onDeleteMeasurement,
 }: Omit<BodyCheckInSheetProps, 'visible'>) {
-  const insets = useSafeAreaInsets();
   const { theme, isHighContrast } = useAppTheme();
 
   const [nowAnchorMs] = useState<number>(() => Date.now());
@@ -778,7 +776,8 @@ function BodyCheckInSheetContent({
   };
 
   const sheetBg = theme.overlay.sheetSurface;
-  const bottomPadding = Math.max(insets.bottom, 12) + extraBottomPadding;
+  const bottomPadding =
+    extraBottomPadding > 0 ? extraBottomPadding : spacing.xs;
   const subtleBoxStyle = {
     backgroundColor: theme.surface.cardSubtle,
     borderColor: theme.surface.border,
@@ -1175,7 +1174,6 @@ function BodyCheckInSheetContent({
                     value={weightText}
                     onChangeText={makeDecimalHandler(setWeightText)}
                     keyboardType="decimal-pad"
-                    returnKeyType="done"
                     placeholder={weightUnit === 'lb' ? 'Es. 165,0' : 'Es. 75,0'}
                     placeholderTextColor={theme.text.muted}
                     accessibilityLabel={`Peso corporeo in ${weightUnit} opzionale`}
@@ -1425,7 +1423,6 @@ function BodyCheckInSheetContent({
                             value={bodyFatText}
                             onChangeText={makeDecimalHandler(setBodyFatText)}
                             keyboardType="decimal-pad"
-                            returnKeyType="done"
                             placeholder="14,5"
                             placeholderTextColor={theme.text.muted}
                             accessibilityLabel="Percentuale massa grassa"
@@ -1450,7 +1447,6 @@ function BodyCheckInSheetContent({
                             value={waistText}
                             onChangeText={makeDecimalHandler(setWaistText)}
                             keyboardType="decimal-pad"
-                            returnKeyType="done"
                             placeholder={lengthUnit === 'in' ? '31,5' : '80,0'}
                             placeholderTextColor={theme.text.muted}
                             accessibilityLabel={`Circonferenza vita in ${lengthUnit === 'in' ? 'pollici' : 'centimetri'}`}
@@ -1475,7 +1471,6 @@ function BodyCheckInSheetContent({
                             value={chestText}
                             onChangeText={makeDecimalHandler(setChestText)}
                             keyboardType="decimal-pad"
-                            returnKeyType="done"
                             placeholder={lengthUnit === 'in' ? '39,4' : '100,0'}
                             placeholderTextColor={theme.text.muted}
                             accessibilityLabel={`Circonferenza petto in ${lengthUnit === 'in' ? 'pollici' : 'centimetri'}`}
@@ -1500,7 +1495,6 @@ function BodyCheckInSheetContent({
                             value={shouldersText}
                             onChangeText={makeDecimalHandler(setShouldersText)}
                             keyboardType="decimal-pad"
-                            returnKeyType="done"
                             placeholder={lengthUnit === 'in' ? '46,5' : '118,0'}
                             placeholderTextColor={theme.text.muted}
                             accessibilityLabel={`Circonferenza spalle in ${lengthUnit === 'in' ? 'pollici' : 'centimetri'}`}
@@ -1525,7 +1519,6 @@ function BodyCheckInSheetContent({
                             value={hipsText}
                             onChangeText={makeDecimalHandler(setHipsText)}
                             keyboardType="decimal-pad"
-                            returnKeyType="done"
                             placeholder={lengthUnit === 'in' ? '37,4' : '95,0'}
                             placeholderTextColor={theme.text.muted}
                             accessibilityLabel={`Circonferenza fianchi in ${lengthUnit === 'in' ? 'pollici' : 'centimetri'}`}
@@ -1550,7 +1543,6 @@ function BodyCheckInSheetContent({
                             value={armText}
                             onChangeText={makeDecimalHandler(setArmText)}
                             keyboardType="decimal-pad"
-                            returnKeyType="done"
                             placeholder={lengthUnit === 'in' ? '14,4' : '36,5'}
                             placeholderTextColor={theme.text.muted}
                             accessibilityLabel={`Circonferenza braccio in ${lengthUnit === 'in' ? 'pollici' : 'centimetri'}`}
@@ -1575,7 +1567,6 @@ function BodyCheckInSheetContent({
                             value={thighText}
                             onChangeText={makeDecimalHandler(setThighText)}
                             keyboardType="decimal-pad"
-                            returnKeyType="done"
                             placeholder={lengthUnit === 'in' ? '22,8' : '58,0'}
                             placeholderTextColor={theme.text.muted}
                             accessibilityLabel={`Circonferenza coscia in ${lengthUnit === 'in' ? 'pollici' : 'centimetri'}`}

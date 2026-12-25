@@ -9,7 +9,6 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { LiquidGlassButton } from '@/components/ui/LiquidGlassButton';
@@ -52,7 +51,6 @@ function FolderEditorContent({
   onCancel,
   onSubmit,
 }: FolderEditorContentProps) {
-  const insets = useSafeAreaInsets();
   const { theme, isHighContrast } = useAppTheme();
   const nameInputRef = useRef<ComponentRef<typeof TextInput> | null>(null);
 
@@ -104,10 +102,9 @@ function FolderEditorContent({
   };
 
   const sheetBg = theme.overlay.sheetSurface;
-  const bottomPadding = Math.max(insets.bottom, 12);
 
   return (
-    <View style={[styles.sheetInner, { paddingBottom: bottomPadding }]}>
+    <View style={styles.sheetInner}>
       <RootSheetDragHeader
         onDismiss={handleDismiss}
         style={[styles.dragHeaderArea, { backgroundColor: sheetBg }]}

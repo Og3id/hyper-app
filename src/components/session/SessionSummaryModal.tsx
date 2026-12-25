@@ -9,7 +9,6 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { MonoText } from '@/components/ui/MonoText';
@@ -101,7 +100,6 @@ export function SessionSummaryModal({
   onClose,
 }: SessionSummaryModalProps) {
   const { theme, isHighContrast } = useAppTheme();
-  const insets = useSafeAreaInsets();
   const [savedRoutineForSessionId, setSavedRoutineForSessionId] = useState<
     string | null
   >(null);
@@ -277,7 +275,6 @@ export function SessionSummaryModal({
   };
 
   const sheetBg = theme.overlay.sheetSurface;
-  const bottomPadding = Math.max(insets.bottom, 12);
 
   return (
     <RootSheetPortal
@@ -363,7 +360,7 @@ export function SessionSummaryModal({
                   style={styles.summaryScroll}
                   contentContainerStyle={[
                     styles.summaryScrollContent,
-                    { paddingBottom: bottomPadding },
+                    { paddingBottom: spacing.xs },
                   ]}
                   keyboardShouldPersistTaps="handled"
                   showsVerticalScrollIndicator={false}

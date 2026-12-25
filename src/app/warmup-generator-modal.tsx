@@ -3,7 +3,6 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import {
   Keyboard,
-  KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
@@ -32,6 +31,10 @@ import {
   DRAWER_DISMISS_DISTANCE_PT,
   DRAWER_DISMISS_VELOCITY,
 } from '@/components/ui/PickerDrawer';
+import {
+  SheetKeyboardDismissPill,
+  useFormSheetKeyboardStyles,
+} from '@/components/ui/RootSheetPortal';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
 import {
   formatWeightInputDisplay,
@@ -330,6 +333,8 @@ function triggerLightHaptic(): void {
 export default function WarmupGeneratorModal() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { isKeyboardOpen, containerStyle, footerStyle } =
+    useFormSheetKeyboardStyles(insets.bottom);
   const { theme } = useAppTheme();
   const params = useLocalSearchParams<{ sessionExerciseId?: string }>();
 
@@ -614,7 +619,6 @@ export default function WarmupGeneratorModal() {
     router.back();
   };
 
-  const footerBottomPadding = Math.max(insets.bottom, 12);
   const isBarbell = exerciseItem?.exercise.equipment === 'barbell';
   const opaqueSheetBg = theme.overlay.sheetSurface;
 
@@ -630,10 +634,7 @@ export default function WarmupGeneratorModal() {
           sheetDragStyle,
         ]}
       >
-        <KeyboardAvoidingView
-          style={styles.flex}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        >
+        <Animated.View style={[styles.flex, containerStyle]}>
           {/* Swipe-down ONLY from top header strip */}
           <GestureDetector gesture={headerPanGesture}>
             <View
@@ -679,15 +680,18 @@ export default function WarmupGeneratorModal() {
                   </Text>
                 </View>
 
-                <LiquidGlassButton
-                  variant="circle"
-                  tone="neutral"
-                  icon="xmark"
-                  iconSize={16}
-                  iconWeight="bold"
-                  accessibilityLabel="Chiudi generatore riscaldamento"
-                  onPress={handleClose}
-                />
+                <View style={styles.headerActions}>
+                  {isKeyboardOpen ? <SheetKeyboardDismissPill /> : null}
+                  <LiquidGlassButton
+                    variant="circle"
+                    tone="neutral"
+                    icon="xmark"
+                    iconSize={16}
+                    iconWeight="bold"
+                    accessibilityLabel="Chiudi generatore riscaldamento"
+                    onPress={handleClose}
+                  />
+                </View>
               </View>
             </View>
           </GestureDetector>
@@ -749,7 +753,6 @@ export default function WarmupGeneratorModal() {
                           )
                         }
                         keyboardType="decimal-pad"
-                        returnKeyType="done"
                         selectTextOnFocus
                         placeholder="80"
                         placeholderTextColor={theme.text.muted}
@@ -796,7 +799,6 @@ export default function WarmupGeneratorModal() {
                       value={repsText}
                       onChangeText={(t) => setRepsText(sanitizeIntegerInput(t))}
                       keyboardType="number-pad"
-                      returnKeyType="done"
                       selectTextOnFocus
                       placeholder="8"
                       placeholderTextColor={theme.text.muted}
@@ -866,7 +868,6 @@ export default function WarmupGeneratorModal() {
                           setRepsText(sanitizeIntegerInput(t))
                         }
                         keyboardType="number-pad"
-                        returnKeyType="done"
                         selectTextOnFocus
                         placeholder="10"
                         placeholderTextColor={theme.text.muted}
@@ -920,7 +921,6 @@ export default function WarmupGeneratorModal() {
                           ? 'numbers-and-punctuation'
                           : 'decimal-pad'
                       }
-                      returnKeyType="done"
                       selectTextOnFocus
                       placeholder="0"
                       placeholderTextColor={theme.text.muted}
@@ -984,7 +984,6 @@ export default function WarmupGeneratorModal() {
                           setDurationText(sanitizeIntegerInput(t))
                         }
                         keyboardType="number-pad"
-                        returnKeyType="done"
                         selectTextOnFocus
                         placeholder="60"
                         placeholderTextColor={theme.text.muted}
@@ -1038,7 +1037,6 @@ export default function WarmupGeneratorModal() {
                           ? 'numbers-and-punctuation'
                           : 'decimal-pad'
                       }
-                      returnKeyType="done"
                       selectTextOnFocus
                       placeholder="0"
                       placeholderTextColor={theme.text.muted}
@@ -1102,7 +1100,6 @@ export default function WarmupGeneratorModal() {
                             ? 'numbers-and-punctuation'
                             : 'default'
                         }
-                        returnKeyType="done"
                         selectTextOnFocus
                         placeholder="20:00"
                         placeholderTextColor={theme.text.muted}
@@ -1151,7 +1148,6 @@ export default function WarmupGeneratorModal() {
                         )
                       }
                       keyboardType="decimal-pad"
-                      returnKeyType="done"
                       selectTextOnFocus
                       placeholder="—"
                       placeholderTextColor={theme.text.muted}
@@ -1365,15 +1361,15 @@ export default function WarmupGeneratorModal() {
             ) : null}
           </ScrollView>
 
-          <View
+          <Animated.View
             style={[
               styles.footerBar,
               {
-                paddingBottom: footerBottomPadding,
                 backgroundColor: opaqueSheetBg,
                 borderTopColor: theme.surface.border,
                 borderTopWidth: theme.surface.borderWidth,
               },
+              footerStyle,
             ]}
           >
             <Pressable
@@ -1407,8 +1403,8 @@ export default function WarmupGeneratorModal() {
                 Inserisci riscaldamento
               </Text>
             </Pressable>
-          </View>
-        </KeyboardAvoidingView>
+          </Animated.View>
+        </Animated.View>
       </Animated.View>
     </GestureHandlerRootView>
   );
@@ -1440,6 +1436,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: layoutMetrics.screenPaddingHorizontal,
     paddingTop: spacing.sm,
     paddingBottom: spacing.md,
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
   },
   titleBlock: {
     flex: 1,

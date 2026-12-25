@@ -54,6 +54,7 @@ import {
 import {
   RootSheetDragHeader,
   RootSheetPortal,
+  useHasOpenRootSheet,
 } from '@/components/ui/RootSheetPortal';
 import { ScreenBackground } from '@/components/ui/ScreenBackground';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
@@ -405,6 +406,7 @@ export default function ActiveSessionScreen() {
   const lastFinishedRoutineName = useActiveSessionStore(
     (state) => state.lastFinishedRoutineName,
   );
+  const hasOpenPortalSheet = useHasOpenRootSheet();
 
   const setSessionScreenOpen = useActiveSessionStore(
     (state) => state.setSessionScreenOpen,
@@ -1702,8 +1704,10 @@ export default function ActiveSessionScreen() {
 
       {/* Floating Liquid Glass Keyboard Capsule (direct child of full-screen root, 8pt gap above keyboard) */}
       <SessionKeyboardAccessory
-        focusedInput={isReorderMode ? null : focusedInput}
-        keyboardVisible={!isReorderMode && keyboardVisible}
+        focusedInput={isReorderMode || hasOpenPortalSheet ? null : focusedInput}
+        keyboardVisible={
+          !isReorderMode && !hasOpenPortalSheet && keyboardVisible
+        }
         keyboardHeight={keyboardHeight}
         onSyncDraft={handleSyncDraft}
         onOpenPlateCalculator={handleOpenPlateCalculator}

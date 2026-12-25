@@ -12,7 +12,6 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { MesocycleReportSheet } from '@/components/mesocycle/MesocycleReportSheet';
 import { AppSymbol } from '@/components/ui/AppSymbol';
@@ -84,7 +83,6 @@ function MesocycleSheetContent({
   onClose,
   onOpenReport,
 }: MesocycleSheetContentProps) {
-  const insets = useSafeAreaInsets();
   const { theme, isHighContrast } = useAppTheme();
 
   const mesocycles = useMesocycleStore((state) => state.mesocycles);
@@ -321,7 +319,6 @@ function MesocycleSheetContent({
     : null;
 
   const sheetBg = theme.overlay.sheetSurface;
-  const bottomPadding = Math.max(insets.bottom, 14);
 
   const headerEyebrow =
     effectiveMode === 'create'
@@ -477,7 +474,7 @@ function MesocycleSheetContent({
   };
 
   return (
-    <View style={[styles.sheetInner, { paddingBottom: bottomPadding }]}>
+    <View style={styles.sheetInner}>
       {/* Single grabber + header pan area */}
       <RootSheetDragHeader
         onDismiss={handleDismiss}
@@ -537,6 +534,7 @@ function MesocycleSheetContent({
                 bounces={false}
                 showsVerticalScrollIndicator={false}
                 keyboardShouldPersistTaps="handled"
+                style={styles.scrollView}
                 contentContainerStyle={styles.scrollBody}
               >
                 {effectiveMode === 'overview' &&
@@ -1316,9 +1314,13 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: 2,
   },
+  scrollView: {
+    flexGrow: 0,
+    flexShrink: 1,
+  },
   scrollBody: {
     paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.sm,
+    paddingBottom: spacing.xs,
   },
   sectionStack: {
     gap: spacing.lg,
