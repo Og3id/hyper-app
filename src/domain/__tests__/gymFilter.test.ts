@@ -385,3 +385,101 @@ describe('zero mock/invented gyms guarantee', () => {
     );
   });
 });
+
+describe('searchGymsByQuery network error handling and cache hygiene', () => {
+  it('throws a network error and does NOT cache an empty result when nearCoords is null and all providers fail', async () => {
+    const query = 'Virgin Active Offline Probe R35';
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockRejectedValue(new Error('Network request failed'));
+
+    try {
+      await expect(
+        gymSearchServiceModule.searchGymsByQuery(query, null),
+      ).rejects.toThrow(/Impossibile caricare le palestre reali/i);
+
+      // Both Photon and Nominatim were attempted (no Overpass call without nearCoords)
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+
+      // Subsequent retry once network returns MUST hit the network (not serve a stale empty cache)
+      fetchSpy.mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            features: [
+              {
+                geometry: { coordinates: [9.19, 45.4642] },
+                properties: {
+                  osm_id: 9001,
+                  osm_type: 'N',
+                  osm_key: 'leisure',
+                  osm_value: 'fitness_centre',
+                  name: 'Virgin Active Corso Como',
+                  street: 'Corso Como',
+                  housenumber: '15',
+                  city: 'Milano',
+                },
+              },
+            ],
+          }),
+          {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          },
+        ),
+      );
+
+      const retried = await gymSearchServiceModule.searchGymsByQuery(query, null);
+      expect(fetchSpy).toHaveBeenCalledTimes(3);
+      expect(retried.gyms).toHaveLength(1);
+      expect(retried.gyms[0]?.name).toBe('Virgin Active Corso Como');
+      expect(retried.centerCoords).toEqual({
+        latitude: 45.4642,
+        longitude: 9.19,
+      });
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it('falls back to Nominatim when nearCoords is null and Photon fails', async () => {
+    const query = 'McFIT Nominatim Fallback R35';
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockRejectedValueOnce(new Error('Photon timeout'))
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify([
+            {
+              place_id: 42,
+              osm_type: 'way',
+              osm_id: 4242,
+              lat: '45.4720',
+              lon: '9.1880',
+              class: 'leisure',
+              type: 'fitness_centre',
+              name: 'McFIT Milano Garibaldi',
+              address: {
+                road: 'Viale Fulvio Testi',
+                house_number: '29',
+                city: 'Milano',
+              },
+            },
+          ]),
+          {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          },
+        ),
+      );
+
+    try {
+      const result = await gymSearchServiceModule.searchGymsByQuery(query, null);
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+      expect(result.gyms).toHaveLength(1);
+      expect(result.gyms[0]?.name).toBe('McFIT Milano Garibaldi');
+      expect(result.gyms[0]?.address).toBe('Viale Fulvio Testi 29, Milano');
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+});

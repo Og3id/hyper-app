@@ -533,15 +533,21 @@ export async function searchGymsByQuery(
   let localityMatch: GeoCoords | null = null;
   let hadAnySuccess = false;
 
+  const hasNearCoords = Boolean(nearCoords);
+
   // 1. Primary text search via Photon + optional Overpass local name match in parallel
   const [photonSettled, overpassSettled] = await Promise.allSettled([
     queryPhotonRaw(trimmed, nearCoords),
     nearCoords
       ? searchOverpassGymsByNameNear(trimmed, nearCoords)
-      : Promise.resolve<GymPlace[]>([]),
+      : Promise.resolve<GymPlace[] | null>(null),
   ]);
 
-  if (overpassSettled.status === 'fulfilled') {
+  if (
+    hasNearCoords &&
+    overpassSettled.status === 'fulfilled' &&
+    overpassSettled.value !== null
+  ) {
     hadAnySuccess = true;
     collected.push(...overpassSettled.value);
   }

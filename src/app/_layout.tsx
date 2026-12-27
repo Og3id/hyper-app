@@ -32,7 +32,7 @@ import { useRoutineStore } from '@/store/routineStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useSocialStore } from '@/store/socialStore';
 import { useAppTheme } from '@/store/themeStore';
-import { spacing, typography } from '@/theme/tokens';
+import { spacing, themes, typography } from '@/theme/tokens';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -265,7 +265,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   bootErrorBody: {
-    color: '#9A9AA3',
+    color: themes.obsidian.text.secondary,
     textAlign: 'center',
   },
 });

@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "hyper-app",
+    "name": "HYPER",
     "slug": "hyper-app",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -8,7 +8,7 @@
     "scheme": "hyperapp",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/expo.icon"
+      "icon": "./assets/images/icon.png"
     },
     "android": {
       "adaptiveIcon": {
@@ -35,7 +35,21 @@
       ],
       "expo-sqlite",
       "expo-audio",
-      "expo-sharing"
+      "expo-sharing",
+      "expo-asset",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "HYPER usa la tua posizione solo quando cerchi palestre verificate nelle vicinanze o sulla mappa."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "HYPER accede alla libreria foto solo quando scegli una foto per il profilo, un allenamento, un check-in o un post.",
+          "cameraPermission": "HYPER usa la fotocamera solo quando scatti una foto per il profilo, un allenamento, un check-in o un post."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

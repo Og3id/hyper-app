@@ -39,6 +39,7 @@ import {
   normalizeSessionPhotoUri,
   normalizeSessionVisibility,
 } from '@/domain/sessionMetadata';
+import { parseWorkoutPayload } from '@/domain/socialFeed';
 import {
   kgToLb,
   resolveExerciseWeightUnit,
@@ -59,8 +60,10 @@ import { useActiveSessionStore } from '@/store/activeSessionStore';
 import { useExerciseStore } from '@/store/exerciseStore';
 import { useMesocycleStore } from '@/store/mesocycleStore';
 import { useProfileStore } from '@/store/profileStore';
+import { useProgressPhotoStore } from '@/store/progressPhotoStore';
 import { useRoutineStore } from '@/store/routineStore';
 import { useSettingsStore } from '@/store/settingsStore';
+import { useSocialStore } from '@/store/socialStore';
 import { DEFAULT_APP_SETTINGS, type AppSettingKey } from '@/types/domain';
 
 export type PickBackupResult =
@@ -977,6 +980,29 @@ export function restoreBackupPayload(payload: HyperBackupPayload): void {
         ],
       );
     }
+
+    // Prune non-sample workout social posts that reference sessions no longer
+    // present after restore (leaves standalone/sample posts and disk files intact).
+    const restoredSessionIds = new Set<string>(
+      payload.data.workout_sessions.map((ws) => ws.id),
+    );
+    const workoutPostRows = db.getAllSync<{
+      id: string;
+      payload_json: string | null;
+    }>(
+      `SELECT id, payload_json
+       FROM social_posts
+       WHERE post_type = 'workout' AND is_sample = 0;`,
+    );
+    for (const postRow of workoutPostRows) {
+      const parsedPayload = parseWorkoutPayload(postRow.payload_json);
+      if (
+        parsedPayload?.sessionId &&
+        !restoredSessionIds.has(parsedPayload.sessionId)
+      ) {
+        db.runSync('DELETE FROM social_posts WHERE id = ?;', [postRow.id]);
+      }
+    }
   });
 
   void cancelRestTimerNotification();
@@ -986,7 +1012,9 @@ export function restoreBackupPayload(payload: HyperBackupPayload): void {
   useExerciseStore.getState().refreshExercises();
   useRoutineStore.getState().hydrateRoutines();
   useMesocycleStore.getState().loadMesocycles();
+  useProgressPhotoStore.getState().loadProgressPhotos();
   void useProfileStore.getState().hydrateProfile();
+  void useSocialStore.getState().hydrateSocialFeed();
   const initialSessionState = useActiveSessionStore.getInitialState();
   useActiveSessionStore.setState({
     session: initialSessionState.session,

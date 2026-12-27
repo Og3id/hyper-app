@@ -174,23 +174,21 @@ export function DraggableFramedPhoto({
   };
 
   const panResponder = useMemo(() => {
-    const canPinch = Boolean(onScaleChange);
-    const canPan = effectiveScale > 1;
-    const canInteract =
+    const hasFrame = frameSize.width > 0 && frameSize.height > 0;
+    const canInteractNow = (): boolean =>
       enabled &&
-      (canPan || canPinch) &&
-      frameSize.width > 0 &&
-      frameSize.height > 0;
+      hasFrame &&
+      (latestScaleRef.current > 1 || Boolean(onScaleChangeRef.current));
 
     return PanResponder.create({
-      onStartShouldSetPanResponder: () => canInteract,
-      onStartShouldSetPanResponderCapture: () => canInteract,
-      onMoveShouldSetPanResponder: () => canInteract,
-      onMoveShouldSetPanResponderCapture: () => canInteract,
+      onStartShouldSetPanResponder: () => canInteractNow(),
+      onStartShouldSetPanResponderCapture: () => canInteractNow(),
+      onMoveShouldSetPanResponder: () => canInteractNow(),
+      onMoveShouldSetPanResponderCapture: () => canInteractNow(),
       onPanResponderTerminationRequest: () => false,
-      onShouldBlockNativeResponder: () => canInteract,
+      onShouldBlockNativeResponder: () => canInteractNow(),
       onPanResponderGrant: (evt) => {
-        if (!canInteract) {
+        if (!canInteractNow()) {
           return;
         }
         lockSegmentedGesture(instanceId);
@@ -200,7 +198,7 @@ export function DraggableFramedPhoto({
         panAnchorDyRef.current = 0;
 
         const dist = getTouchDistance(evt);
-        if (dist !== null && canPinch) {
+        if (dist !== null && Boolean(onScaleChangeRef.current)) {
           pinchStartDistanceRef.current = dist;
           pinchStartScaleRef.current = latestScaleRef.current;
         } else {
@@ -208,12 +206,12 @@ export function DraggableFramedPhoto({
         }
       },
       onPanResponderMove: (evt, gestureState) => {
-        if (!canInteract) {
+        if (!canInteractNow()) {
           return;
         }
 
         const touchDistance = getTouchDistance(evt);
-        if (touchDistance !== null && canPinch) {
+        if (touchDistance !== null && Boolean(onScaleChangeRef.current)) {
           if (pinchStartDistanceRef.current === null) {
             pinchStartDistanceRef.current = touchDistance;
             pinchStartScaleRef.current = latestScaleRef.current;
@@ -298,11 +296,9 @@ export function DraggableFramedPhoto({
     });
   }, [
     enabled,
-    effectiveScale,
     frameSize.height,
     frameSize.width,
     instanceId,
-    onScaleChange,
     safePreviewScale,
     usesNormalizedRatio,
   ]);
