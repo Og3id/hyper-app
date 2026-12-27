@@ -128,6 +128,7 @@ const NON_IOS_FALLBACK_MAP: Partial<Record<SFSymbol, FallbackGlyph>> = {
   ruler: 'resize-outline',
   scalemass: 'scale-outline',
   'rectangle.split.2x1': 'albums-outline',
+  'rectangle.split.1x2': 'albums-outline',
   safari: 'compass-outline',
   'safari.fill': 'compass',
   pencil: 'pencil-outline',

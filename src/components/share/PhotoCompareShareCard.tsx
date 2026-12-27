@@ -30,6 +30,8 @@ export interface PhotoCompareShareCardProps {
   readonly afterScale?: number;
   readonly onBeforeScaleChange?: (nextScale: number) => void;
   readonly onAfterScaleChange?: (nextScale: number) => void;
+  readonly onBeforeInteractStart?: () => void;
+  readonly onAfterInteractStart?: () => void;
   readonly previewScale?: number;
   readonly interactive?: boolean;
   readonly disableFade?: boolean;
@@ -50,6 +52,8 @@ export function PhotoCompareShareCard({
   afterScale = DEFAULT_PHOTO_FRAME_SCALE,
   onBeforeScaleChange,
   onAfterScaleChange,
+  onBeforeInteractStart,
+  onAfterInteractStart,
   previewScale = 1,
   interactive = true,
   disableFade = false,
@@ -57,6 +61,7 @@ export function PhotoCompareShareCard({
   const { theme } = useAppTheme();
   const isStory = format === '9:16';
   const formatted = formatPhotoCompareShareCard(data);
+  const isVertical = formatted.layout === 'vertical';
 
   const deltaColor =
     formatted.weightDeltaDirection === 'down'
@@ -102,21 +107,6 @@ export function PhotoCompareShareCard({
             >
               PRIMA / DOPO
             </Text>
-            <View
-              style={[
-                styles.sepDot,
-                { backgroundColor: theme.text.muted },
-              ]}
-            />
-            <Text
-              style={[
-                typography.microSubtle,
-                styles.poseText,
-                { color: theme.text.secondary },
-              ]}
-            >
-              {formatted.poseLabel.toUpperCase()}
-            </Text>
           </View>
 
           <View style={styles.brandBadge}>
@@ -145,8 +135,8 @@ export function PhotoCompareShareCard({
           </View>
         </View>
 
-        {/* Side-by-side Prima / Dopo Photos */}
-        <View style={styles.photosRow}>
+        {/* Prima / Dopo Photos (Horizontal side-by-side or Vertical stacked) */}
+        <View style={isVertical ? styles.photosColumn : styles.photosRow}>
           {/* Prima */}
           <View
             style={[
@@ -166,6 +156,7 @@ export function PhotoCompareShareCard({
               onOffsetChange={onBeforeOffsetChange}
               scale={beforeScale}
               onScaleChange={onBeforeScaleChange}
+              onInteractStart={onBeforeInteractStart}
               previewScale={previewScale}
               enabled={
                 interactive &&
@@ -237,6 +228,7 @@ export function PhotoCompareShareCard({
               onOffsetChange={onAfterOffsetChange}
               scale={afterScale}
               onScaleChange={onAfterScaleChange}
+              onInteractStart={onAfterInteractStart}
               previewScale={previewScale}
               enabled={
                 interactive &&
@@ -381,7 +373,7 @@ export function PhotoCompareShareCard({
                   { color: theme.text.secondary },
                 ]}
               >
-                PROGRESSO · {formatted.poseLabel.toUpperCase()}
+                {formatted.fallbackSummaryLabel}
               </Text>
             ) : null}
           </View>
@@ -450,16 +442,6 @@ const styles = StyleSheet.create({
     letterSpacing: 1,
     fontWeight: '800',
   },
-  sepDot: {
-    width: 3,
-    height: 3,
-    borderRadius: 1.5,
-  },
-  poseText: {
-    fontWeight: '700',
-    fontSize: 10,
-    letterSpacing: 0.8,
-  },
   brandBadge: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -479,6 +461,11 @@ const styles = StyleSheet.create({
   photosRow: {
     flex: 1,
     flexDirection: 'row',
+    gap: 6,
+  },
+  photosColumn: {
+    flex: 1,
+    flexDirection: 'column',
     gap: 6,
   },
   photoPane: {

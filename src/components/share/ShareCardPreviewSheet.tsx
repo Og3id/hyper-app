@@ -28,18 +28,24 @@ import {
 import {
   clampPhotoOffsetRatio,
   clampPhotoScale,
+  DEFAULT_PHOTO_COMPARE_LAYOUT,
   DEFAULT_PHOTO_FRAME_SCALE,
   formatPhotoZoomLabel,
   getPopulatedCheckInMeasurementOptions,
   hasCheckInBodyFat,
+  isCompareSlotFramingModified,
   isPhotoFramingModified,
   MAX_PHOTO_FRAME_SCALE,
   MIN_PHOTO_FRAME_SCALE,
   PHOTO_ZOOM_STEP,
+  resetCompareSlotFraming,
+  resolvePhotoCompareLayout,
   SHARE_CARD_FORMAT_OPTIONS,
   ZERO_PHOTO_OFFSET,
   type CheckInMeasurementKey,
   type CheckInShareCardInput,
+  type ComparePhotoSlot,
+  type PhotoCompareLayout,
   type PhotoCompareShareCardInput,
   type PhotoFrameOffset,
   type ShareCardFormat,
@@ -97,7 +103,9 @@ interface ShareToggleChipProps {
     | 'photo'
     | 'mappin.and.ellipse'
     | 'waveform.path'
-    | 'ruler';
+    | 'ruler'
+    | 'rectangle.split.2x1'
+    | 'rectangle.split.1x2';
   readonly active: boolean;
   readonly disabled: boolean;
   readonly onPress: () => void;
@@ -165,6 +173,7 @@ interface ShareCardStateSnapshot {
   readonly visibleMeasurementKeys: readonly CheckInMeasurementKey[] | undefined;
   readonly showPhoto: boolean;
   readonly showGym: boolean;
+  readonly compareLayout: PhotoCompareLayout;
   readonly photoOffsetRatio: PhotoFrameOffset;
   readonly photoScale: number;
   readonly beforeOffsetRatio: PhotoFrameOffset;
@@ -185,6 +194,8 @@ function renderShareCardNode({
   onBeforeScaleChange,
   onAfterOffsetRatioChange,
   onAfterScaleChange,
+  onBeforeInteractStart,
+  onAfterInteractStart,
 }: {
   readonly payload: ShareCardPayload;
   readonly state: ShareCardStateSnapshot;
@@ -197,6 +208,8 @@ function renderShareCardNode({
   readonly onBeforeScaleChange?: (nextScale: number) => void;
   readonly onAfterOffsetRatioChange?: (nextRatio: PhotoFrameOffset) => void;
   readonly onAfterScaleChange?: (nextScale: number) => void;
+  readonly onBeforeInteractStart?: () => void;
+  readonly onAfterInteractStart?: () => void;
 }) {
   if (payload.kind === 'workout') {
     return (
@@ -247,6 +260,7 @@ function renderShareCardNode({
         ...payload.data,
         showDate: state.showDate,
         showWeight: state.showWeight,
+        layout: state.compareLayout,
       }}
       format={state.format}
       beforeOffsetRatio={state.beforeOffsetRatio}
@@ -257,6 +271,8 @@ function renderShareCardNode({
       afterScale={state.afterScale}
       onBeforeScaleChange={onBeforeScaleChange}
       onAfterScaleChange={onAfterScaleChange}
+      onBeforeInteractStart={onBeforeInteractStart}
+      onAfterInteractStart={onAfterInteractStart}
       previewScale={previewScale}
       interactive={interactive}
       disableFade={disableFade}
@@ -285,6 +301,9 @@ export function ShareCardPreviewSheet({
   >({});
   const [showPhoto, setShowPhoto] = useState(true);
   const [showGym, setShowGym] = useState(true);
+  const [compareLayout, setCompareLayout] = useState<PhotoCompareLayout>(
+    DEFAULT_PHOTO_COMPARE_LAYOUT,
+  );
 
   const [photoOffsetRatio, setPhotoOffsetRatio] =
     useState<PhotoFrameOffset>(ZERO_PHOTO_OFFSET);
@@ -301,9 +320,8 @@ export function ShareCardPreviewSheet({
   const [afterScale, setAfterScale] = useState<number>(
     DEFAULT_PHOTO_FRAME_SCALE,
   );
-  const [activeCompareSlot, setActiveCompareSlot] = useState<
-    'before' | 'after'
-  >('before');
+  const [activeCompareSlot, setActiveCompareSlot] =
+    useState<ComparePhotoSlot>('before');
 
   const [isExporting, setIsExporting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -321,6 +339,11 @@ export function ShareCardPreviewSheet({
     };
   }, []);
 
+  const initialCompareLayout =
+    payload?.kind === 'compare'
+      ? resolvePhotoCompareLayout(payload.data.layout)
+      : DEFAULT_PHOTO_COMPARE_LAYOUT;
+
   // Reset controls cleanly each time the sheet opens on a fresh payload
   useEffect(() => {
     if (isOpen && !wasOpenRef.current) {
@@ -331,6 +354,7 @@ export function ShareCardPreviewSheet({
       setHiddenMeasurementKeys({});
       setShowPhoto(true);
       setShowGym(true);
+      setCompareLayout(initialCompareLayout);
       setPhotoOffsetRatio(ZERO_PHOTO_OFFSET);
       setPhotoScale(DEFAULT_PHOTO_FRAME_SCALE);
       setBeforeOffsetRatio(ZERO_PHOTO_OFFSET);
@@ -341,7 +365,7 @@ export function ShareCardPreviewSheet({
       setErrorMessage(null);
     }
     wasOpenRef.current = isOpen;
-  }, [isOpen]);
+  }, [initialCompareLayout, isOpen]);
 
   const canonicalHeight =
     format === '9:16' ? CANONICAL_STORY_HEIGHT : CANONICAL_POST_HEIGHT;
@@ -382,10 +406,14 @@ export function ShareCardPreviewSheet({
       payload.data.photoUri.trim().length > 0) ||
     (payload?.kind === 'workout' && hasWorkoutPhoto && showPhoto);
 
-  const hasAnyPhotoModified =
+  const compareFramingState = {
+    before: { offsetRatio: beforeOffsetRatio, scale: beforeScale },
+    after: { offsetRatio: afterOffsetRatio, scale: afterScale },
+  };
+
+  const isActivePhotoModified =
     payload?.kind === 'compare'
-      ? isPhotoFramingModified(beforeOffsetRatio, beforeScale) ||
-        isPhotoFramingModified(afterOffsetRatio, afterScale)
+      ? isCompareSlotFramingModified(compareFramingState, activeCompareSlot)
       : hasVisibleDraggablePhoto &&
         isPhotoFramingModified(photoOffsetRatio, photoScale);
 
@@ -453,12 +481,19 @@ export function ShareCardPreviewSheet({
       return;
     }
     triggerLightHaptic(hapticsEnabled);
+    if (payload?.kind === 'compare') {
+      const next = resetCompareSlotFraming(
+        compareFramingState,
+        activeCompareSlot,
+      );
+      setBeforeOffsetRatio(next.before.offsetRatio);
+      setBeforeScale(next.before.scale);
+      setAfterOffsetRatio(next.after.offsetRatio);
+      setAfterScale(next.after.scale);
+      return;
+    }
     setPhotoOffsetRatio(ZERO_PHOTO_OFFSET);
     setPhotoScale(DEFAULT_PHOTO_FRAME_SCALE);
-    setBeforeOffsetRatio(ZERO_PHOTO_OFFSET);
-    setBeforeScale(DEFAULT_PHOTO_FRAME_SCALE);
-    setAfterOffsetRatio(ZERO_PHOTO_OFFSET);
-    setAfterScale(DEFAULT_PHOTO_FRAME_SCALE);
   };
 
   const handleToggleMeasurementKey = (key: CheckInMeasurementKey) => {
@@ -543,6 +578,7 @@ export function ShareCardPreviewSheet({
     visibleMeasurementKeys,
     showPhoto,
     showGym,
+    compareLayout,
     photoOffsetRatio,
     photoScale,
     beforeOffsetRatio,
@@ -558,17 +594,19 @@ export function ShareCardPreviewSheet({
   return (
     <>
       {/* Dedicated Offscreen Full-Density Export Node (zero CSS scale transform,
-          always captures crisp 1080×1350 on 4:5 and 1080×1920 on 9:16) */}
+          unclipped container, renderToHardwareTextureAndroid={false}) */}
       {isOpen && payload ? (
         <View
           pointerEvents="none"
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
+          renderToHardwareTextureAndroid={false}
           style={styles.offscreenExportHost}
         >
           <View
             ref={exportViewRef}
             collapsable={false}
+            renderToHardwareTextureAndroid={false}
             style={{
               width: CANONICAL_CARD_WIDTH,
               height: canonicalHeight,
@@ -818,6 +856,26 @@ export function ShareCardPreviewSheet({
                         }}
                       />
                     ) : null}
+                    <ShareToggleChip
+                      label={
+                        compareLayout === 'vertical'
+                          ? 'Impilate'
+                          : 'Affiancate'
+                      }
+                      icon={
+                        compareLayout === 'vertical'
+                          ? 'rectangle.split.1x2'
+                          : 'rectangle.split.2x1'
+                      }
+                      active={compareLayout === 'vertical'}
+                      disabled={isExporting}
+                      onPress={() => {
+                        triggerSelectionHaptic(hapticsEnabled);
+                        setCompareLayout((prev) =>
+                          prev === 'horizontal' ? 'vertical' : 'horizontal',
+                        );
+                      }}
+                    />
                   </>
                 )}
               </ScrollView>
@@ -861,6 +919,10 @@ export function ShareCardPreviewSheet({
                         onBeforeScaleChange: applyBeforeScale,
                         onAfterOffsetRatioChange: setAfterOffsetRatio,
                         onAfterScaleChange: applyAfterScale,
+                        onBeforeInteractStart: () =>
+                          setActiveCompareSlot('before'),
+                        onAfterInteractStart: () =>
+                          setActiveCompareSlot('after'),
                       })}
                     </View>
                   </View>
@@ -913,7 +975,7 @@ export function ShareCardPreviewSheet({
                             },
                           ]}
                         >
-                          Foto Prima
+                          Prima
                         </Text>
                       </Pressable>
 
@@ -948,7 +1010,7 @@ export function ShareCardPreviewSheet({
                             },
                           ]}
                         >
-                          Foto Dopo
+                          Dopo
                         </Text>
                       </Pressable>
                     </View>
@@ -974,6 +1036,47 @@ export function ShareCardPreviewSheet({
                   )}
 
                   <View style={styles.zoomRightCluster}>
+                    {isActivePhotoModified ? (
+                      <Pressable
+                        onPress={handleResetPhotoFraming}
+                        disabled={isExporting}
+                        hitSlop={6}
+                        accessibilityRole="button"
+                        accessibilityLabel={
+                          payload.kind === 'compare'
+                            ? activeCompareSlot === 'before'
+                              ? 'Centra inquadratura Foto Prima'
+                              : 'Centra inquadratura Foto Dopo'
+                            : 'Centra inquadratura e ripristina zoom'
+                        }
+                        style={({ pressed }) => [
+                          styles.recenterButton,
+                          {
+                            backgroundColor: theme.surface.cardSubtle,
+                            borderColor: theme.surface.border,
+                            borderWidth: theme.surface.borderWidth,
+                            opacity: pressed || isExporting ? 0.68 : 1,
+                          },
+                        ]}
+                      >
+                        <AppSymbol
+                          name="arrow.counterclockwise"
+                          size={11}
+                          color={theme.text.primary}
+                          weight="semibold"
+                        />
+                        <Text
+                          style={[
+                            typography.micro,
+                            styles.recenterLabel,
+                            { color: theme.text.primary },
+                          ]}
+                        >
+                          Centra
+                        </Text>
+                      </Pressable>
+                    ) : null}
+
                     <View
                       style={[
                         styles.zoomStepperPill,
@@ -1050,41 +1153,6 @@ export function ShareCardPreviewSheet({
                         />
                       </Pressable>
                     </View>
-
-                    {hasAnyPhotoModified ? (
-                      <Pressable
-                        onPress={handleResetPhotoFraming}
-                        disabled={isExporting}
-                        hitSlop={6}
-                        accessibilityRole="button"
-                        accessibilityLabel="Centra inquadratura e ripristina zoom"
-                        style={({ pressed }) => [
-                          styles.recenterButton,
-                          {
-                            backgroundColor: theme.surface.cardSubtle,
-                            borderColor: theme.surface.border,
-                            borderWidth: theme.surface.borderWidth,
-                            opacity: pressed || isExporting ? 0.68 : 1,
-                          },
-                        ]}
-                      >
-                        <AppSymbol
-                          name="arrow.counterclockwise"
-                          size={11}
-                          color={theme.text.primary}
-                          weight="semibold"
-                        />
-                        <Text
-                          style={[
-                            typography.micro,
-                            styles.recenterLabel,
-                            { color: theme.text.primary },
-                          ]}
-                        >
-                          Centra
-                        </Text>
-                      </Pressable>
-                    ) : null}
                   </View>
                 </View>
               ) : null}
@@ -1206,6 +1274,7 @@ const styles = StyleSheet.create({
     left: -9999,
     top: 0,
     opacity: 1,
+    overflow: 'visible',
   },
   sheetInner: {
     width: '100%',

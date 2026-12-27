@@ -1,7 +1,7 @@
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import type { ComponentRef, RefObject } from 'react';
-import { PixelRatio, Platform, type View } from 'react-native';
+import { Image, Platform, type View } from 'react-native';
 import { captureRef, releaseCapture } from 'react-native-view-shot';
 
 import {
@@ -43,26 +43,41 @@ export const SHARE_EXPORT_PIXEL_SIZE = {
   '9:16': { width: 1080, height: 1920 },
 } as const;
 
+const MIN_HD_EXPORT_WIDTH_PX = 900;
+
 function resolveExportSize(format: ShareCardFormat): {
   readonly width: number;
   readonly height: number;
 } {
   const target = SHARE_EXPORT_PIXEL_SIZE[format];
-  // On iOS, UIGraphicsImageRenderer uses device pixelRatio (`rendererFormat.scale = 0`),
-  // so dividing the target pixel dimensions by `PixelRatio.get()` guarantees exact
-  // 1080×1350 (4:5) and 1080×1920 (9:16) crisp PNGs on both 2x and 3x Retina displays.
-  // On Android, captureRef takes target pixel dimensions directly.
-  if (Platform.OS === 'ios') {
-    const deviceRatio = Math.max(1, PixelRatio.get() || 3);
-    return {
-      width: Math.round(target.width / deviceRatio),
-      height: Math.round(target.height / deviceRatio),
-    };
-  }
   return {
     width: target.width,
     height: target.height,
   };
+}
+
+function getCapturedImageSize(
+  uri: string,
+): Promise<{ readonly width: number; readonly height: number } | null> {
+  const probeUri = uri.startsWith('/') ? `file://${uri}` : uri;
+  return new Promise((resolve) => {
+    Image.getSize(
+      probeUri,
+      (width, height) => {
+        if (
+          Number.isFinite(width) &&
+          Number.isFinite(height) &&
+          width > 0 &&
+          height > 0
+        ) {
+          resolve({ width, height });
+        } else {
+          resolve(null);
+        }
+      },
+      () => resolve(null),
+    );
+  });
 }
 
 function waitForRenderFrame(): Promise<void> {
@@ -124,15 +139,16 @@ export async function exportAndShareCardImage({
     // format, toggle, zoom, and image layout before native snapshot capture.
     await waitForRenderFrame();
 
-    const { width, height } = resolveExportSize(format);
+    // 2-step HD capture: first capture offscreen canonical node natively without
+    // PixelRatio-divided dimensions; then verify actual PNG pixel width via Image.getSize
+    // and re-capture at explicit 1080x1350 / 1080x1920 if Fabric rasterized at 1x (< 900px).
+    const target = resolveExportSize(format);
     rawCapturedUri = await captureRef(
       viewRef as unknown as Parameters<typeof captureRef>[0],
       {
         format: 'png',
         quality: 1,
         result: 'tmpfile',
-        width,
-        height,
       },
     );
 
@@ -141,6 +157,28 @@ export async function exportAndShareCardImage({
         status: 'error',
         message: 'Generazione immagine non riuscita.',
       };
+    }
+
+    const measuredSize = await getCapturedImageSize(rawCapturedUri);
+    if (!measuredSize || measuredSize.width < MIN_HD_EXPORT_WIDTH_PX) {
+      const hiResUri = await captureRef(
+        viewRef as unknown as Parameters<typeof captureRef>[0],
+        {
+          format: 'png',
+          quality: 1,
+          result: 'tmpfile',
+          width: target.width,
+          height: target.height,
+        },
+      );
+      if (hiResUri && hiResUri.trim().length > 0) {
+        try {
+          releaseCapture(rawCapturedUri);
+        } catch {
+          // Safe to ignore native temp cleanup failure
+        }
+        rawCapturedUri = hiResUri;
+      }
     }
 
     // Remove previous cached share file before creating the new one

@@ -1,6 +1,6 @@
+import { Image as ExpoImage } from 'expo-image';
 import { useEffect, useState } from 'react';
 import {
-  Image,
   StyleSheet,
   Text,
   View,
@@ -19,10 +19,17 @@ export interface ProgressPhotoImageProps {
   readonly fallbackCompact?: boolean;
   readonly resizeMode?: 'cover' | 'contain';
   readonly fadeDuration?: number;
+  /**
+   * Controls whether `expo-image` may downsample decoded bitmaps to container size.
+   * Defaults to `true` for thumbnails; pass `false` for zoomable frames, share cards,
+   * full-screen views, and feed posts to preserve full sharpness.
+   */
+  readonly allowDownscaling?: boolean;
 }
 
 /**
  * Renders a local progress photo with graceful missing-file / decode-error fallback.
+ * Uses `expo-image` for sharp full-resolution decoding when `allowDownscaling={false}`.
  * Never performs synchronous SQLite or file-system I/O inside the render path.
  */
 export function ProgressPhotoImage({
@@ -31,6 +38,7 @@ export function ProgressPhotoImage({
   fallbackCompact = false,
   resizeMode = 'cover',
   fadeDuration,
+  allowDownscaling = true,
 }: ProgressPhotoImageProps) {
   const { theme } = useAppTheme();
   const [missingUri, setMissingUri] = useState<string | null>(null);
@@ -80,10 +88,11 @@ export function ProgressPhotoImage({
   }
 
   return (
-    <Image
+    <ExpoImage
       source={{ uri }}
-      resizeMode={resizeMode}
-      fadeDuration={fadeDuration}
+      contentFit={resizeMode}
+      allowDownscaling={allowDownscaling}
+      transition={fadeDuration === 0 ? 0 : 120}
       onError={() => setMissingUri(uri)}
       style={style}
     />

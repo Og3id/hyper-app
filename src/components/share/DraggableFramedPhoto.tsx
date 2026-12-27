@@ -15,6 +15,8 @@ import {
   clampPhotoOffsetRatio,
   clampPhotoScale,
   DEFAULT_PHOTO_FRAME_SCALE,
+  MAX_PHOTO_FRAME_SCALE,
+  MIN_PHOTO_FRAME_SCALE,
   photoOffsetRatioToPixels,
   ZERO_PHOTO_OFFSET,
   type PhotoFrameOffset,
@@ -33,10 +35,14 @@ export interface DraggableFramedPhotoProps {
   readonly offset?: PhotoFrameOffset;
   readonly onOffsetChange?: (nextOffset: PhotoFrameOffset) => void;
   readonly scale?: number;
+  readonly maxScale?: number;
   readonly onScaleChange?: (nextScale: number) => void;
+  readonly onInteractStart?: () => void;
   readonly previewScale?: number;
   readonly enabled?: boolean;
   readonly disableFade?: boolean;
+  readonly allowDownscaling?: boolean;
+  readonly resizeMode?: 'cover' | 'contain';
   readonly fallbackCompact?: boolean;
   readonly accessibilityLabel?: string;
   readonly style?: StyleProp<ViewStyle>;
@@ -72,10 +78,14 @@ export function DraggableFramedPhoto({
   offset = ZERO_PHOTO_OFFSET,
   onOffsetChange,
   scale = DEFAULT_PHOTO_FRAME_SCALE,
+  maxScale = MAX_PHOTO_FRAME_SCALE,
   onScaleChange,
+  onInteractStart,
   previewScale = 1,
   enabled = true,
   disableFade = false,
+  allowDownscaling = false,
+  resizeMode = 'cover',
   fallbackCompact = false,
   accessibilityLabel = 'Foto trascinabile e ingrandibile per regolare l’inquadratura',
   style,
@@ -86,7 +96,11 @@ export function DraggableFramedPhoto({
     readonly height: number;
   }>({ width: 0, height: 0 });
 
-  const effectiveScale = clampPhotoScale(scale);
+  const safeMaxScale =
+    Number.isFinite(maxScale) && maxScale >= MIN_PHOTO_FRAME_SCALE
+      ? maxScale
+      : MAX_PHOTO_FRAME_SCALE;
+  const effectiveScale = clampPhotoScale(scale, safeMaxScale);
   const safePreviewScale =
     Number.isFinite(previewScale) && previewScale > 0.1 ? previewScale : 1;
 
@@ -97,6 +111,7 @@ export function DraggableFramedPhoto({
         offsetXRatio: offsetRatio.x,
         offsetYRatio: offsetRatio.y,
         scale: effectiveScale,
+        maxScale: safeMaxScale,
       })
     : ZERO_PHOTO_OFFSET;
 
@@ -106,6 +121,7 @@ export function DraggableFramedPhoto({
         frameSize.width,
         frameSize.height,
         effectiveScale,
+        safeMaxScale,
       )
     : clampPhotoOffset({
         offsetX: offset.x,
@@ -113,6 +129,7 @@ export function DraggableFramedPhoto({
         frameWidth: frameSize.width,
         frameHeight: frameSize.height,
         scale: effectiveScale,
+        maxScale: safeMaxScale,
       });
 
   // Refs updated strictly in effects/callbacks (React Compiler compliant)
@@ -131,6 +148,7 @@ export function DraggableFramedPhoto({
   const onOffsetRatioChangeRef = useRef(onOffsetRatioChange);
   const onOffsetChangeRef = useRef(onOffsetChange);
   const onScaleChangeRef = useRef(onScaleChange);
+  const onInteractStartRef = useRef(onInteractStart);
 
   useEffect(() => {
     latestRatioRef.current = clampedRatio;
@@ -148,7 +166,13 @@ export function DraggableFramedPhoto({
     onOffsetRatioChangeRef.current = onOffsetRatioChange;
     onOffsetChangeRef.current = onOffsetChange;
     onScaleChangeRef.current = onScaleChange;
-  }, [onOffsetRatioChange, onOffsetChange, onScaleChange]);
+    onInteractStartRef.current = onInteractStart;
+  }, [
+    onOffsetRatioChange,
+    onOffsetChange,
+    onScaleChange,
+    onInteractStart,
+  ]);
 
   // Guaranteed lock release on unmount or disable
   useEffect(() => {
@@ -191,6 +215,7 @@ export function DraggableFramedPhoto({
         if (!canInteractNow()) {
           return;
         }
+        onInteractStartRef.current?.();
         lockSegmentedGesture(instanceId);
         startRatioRef.current = latestRatioRef.current;
         startPixelRef.current = latestPixelRef.current;
@@ -219,6 +244,7 @@ export function DraggableFramedPhoto({
           const scaleFactor = touchDistance / pinchStartDistanceRef.current;
           const nextScale = clampPhotoScale(
             pinchStartScaleRef.current * scaleFactor,
+            safeMaxScale,
           );
           latestScaleRef.current = nextScale;
           onScaleChangeRef.current?.(nextScale);
@@ -228,6 +254,7 @@ export function DraggableFramedPhoto({
               offsetXRatio: latestRatioRef.current.x,
               offsetYRatio: latestRatioRef.current.y,
               scale: nextScale,
+              maxScale: safeMaxScale,
             });
             latestRatioRef.current = reclampedRatio;
             onOffsetRatioChangeRef.current?.(reclampedRatio);
@@ -238,6 +265,7 @@ export function DraggableFramedPhoto({
               frameWidth: frameSize.width,
               frameHeight: frameSize.height,
               scale: nextScale,
+              maxScale: safeMaxScale,
             });
             latestPixelRef.current = reclampedPx;
             onOffsetChangeRef.current?.(reclampedPx);
@@ -270,6 +298,7 @@ export function DraggableFramedPhoto({
             offsetXRatio: startRatioRef.current.x + deltaX / frameSize.width,
             offsetYRatio: startRatioRef.current.y + deltaY / frameSize.height,
             scale: activeScale,
+            maxScale: safeMaxScale,
           });
           latestRatioRef.current = nextRatio;
           onOffsetRatioChangeRef.current?.(nextRatio);
@@ -280,6 +309,7 @@ export function DraggableFramedPhoto({
             frameWidth: frameSize.width,
             frameHeight: frameSize.height,
             scale: activeScale,
+            maxScale: safeMaxScale,
           });
           latestPixelRef.current = nextPx;
           onOffsetChangeRef.current?.(nextPx);
@@ -299,6 +329,7 @@ export function DraggableFramedPhoto({
     frameSize.height,
     frameSize.width,
     instanceId,
+    safeMaxScale,
     safePreviewScale,
     usesNormalizedRatio,
   ]);
@@ -313,7 +344,8 @@ export function DraggableFramedPhoto({
     >
       <ProgressPhotoImage
         uri={uri}
-        resizeMode="cover"
+        resizeMode={resizeMode}
+        allowDownscaling={allowDownscaling}
         fadeDuration={disableFade ? 0 : undefined}
         fallbackCompact={fallbackCompact}
         style={[

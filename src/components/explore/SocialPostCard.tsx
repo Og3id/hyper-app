@@ -345,6 +345,7 @@ export function SocialPostCard({
               <ProgressPhotoImage
                 uri={post.photoUri}
                 resizeMode="cover"
+                allowDownscaling={false}
                 style={styles.postPhoto}
               />
             </View>
@@ -850,6 +851,7 @@ export function SocialPostCard({
               <ProgressPhotoImage
                 uri={post.photoUri}
                 resizeMode="cover"
+                allowDownscaling={false}
                 style={styles.postPhoto}
               />
             </View>
@@ -897,6 +899,7 @@ export function SocialPostCard({
               <ProgressPhotoImage
                 uri={post.photoUri}
                 resizeMode="cover"
+                allowDownscaling={false}
                 style={styles.postPhoto}
               />
             </View>

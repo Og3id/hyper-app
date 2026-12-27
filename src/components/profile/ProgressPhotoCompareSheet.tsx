@@ -12,6 +12,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ProgressPhotoImage } from '@/components/profile/ProgressPhotoImage';
+import { DraggableFramedPhoto } from '@/components/share/DraggableFramedPhoto';
 import {
   ShareCardPreviewSheet,
   type ShareCardPayload,
@@ -37,6 +38,23 @@ import {
   type ProgressPhoto,
   type ProgressPhotoPose,
 } from '@/domain/progressPhotos';
+import {
+  clampPhotoOffsetRatio,
+  clampPhotoScale,
+  COMPARE_DEFAULT_PHOTO_SCALE,
+  COMPARE_MAX_PHOTO_SCALE,
+  COMPARE_ZOOM_STEP,
+  createDefaultCompareFramingState,
+  DEFAULT_PHOTO_COMPARE_LAYOUT,
+  formatPhotoZoomLabel,
+  isCompareSlotFramingModified,
+  MIN_PHOTO_FRAME_SCALE,
+  resetCompareSlotFraming,
+  type ComparePhotoFramingState,
+  type ComparePhotoSlot,
+  type PhotoCompareLayout,
+  type PhotoFrameOffset,
+} from '@/domain/shareCardFormat';
 import type { WeightUnit } from '@/domain/units';
 import { useIsSegmentedInteracting } from '@/store/gestureLockStore';
 import { useAppTheme } from '@/store/themeStore';
@@ -111,6 +129,18 @@ function ProgressPhotoCompareSheetContent({
     useState<ActiveSlotPicker>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [shareSheetOpen, setShareSheetOpen] = useState(false);
+  const [compareLayout, setCompareLayout] = useState<PhotoCompareLayout>(
+    DEFAULT_PHOTO_COMPARE_LAYOUT,
+  );
+  const [activeCompareSlot, setActiveCompareSlot] =
+    useState<ComparePhotoSlot>('before');
+  const [compareFraming, setCompareFraming] =
+    useState<ComparePhotoFramingState>(() =>
+      createDefaultCompareFramingState(
+        COMPARE_DEFAULT_PHOTO_SCALE,
+        COMPARE_MAX_PHOTO_SCALE,
+      ),
+    );
 
   const posePhotos = filterAndSortProgressPhotos(photos, selectedPose);
   const comparison = buildComparisonPair(
@@ -120,6 +150,92 @@ function ProgressPhotoCompareSheetContent({
     rightId,
     weightUnit,
   );
+
+  const activeScale =
+    activeCompareSlot === 'before'
+      ? compareFraming.before.scale
+      : compareFraming.after.scale;
+  const canZoomOut = activeScale > MIN_PHOTO_FRAME_SCALE + 0.005;
+  const canZoomIn = activeScale < COMPARE_MAX_PHOTO_SCALE - 0.005;
+  const isActiveSlotModified = isCompareSlotFramingModified(
+    compareFraming,
+    activeCompareSlot,
+    COMPARE_DEFAULT_PHOTO_SCALE,
+    COMPARE_MAX_PHOTO_SCALE,
+  );
+
+  const updateSlotOffsetRatio = (
+    slot: ComparePhotoSlot,
+    nextRatio: PhotoFrameOffset,
+  ) => {
+    setCompareFraming((prev) => {
+      const current = slot === 'before' ? prev.before : prev.after;
+      const clamped = clampPhotoOffsetRatio({
+        offsetXRatio: nextRatio.x,
+        offsetYRatio: nextRatio.y,
+        scale: current.scale,
+        maxScale: COMPARE_MAX_PHOTO_SCALE,
+      });
+      if (slot === 'before') {
+        return {
+          before: { ...prev.before, offsetRatio: clamped },
+          after: prev.after,
+        };
+      }
+      return {
+        before: prev.before,
+        after: { ...prev.after, offsetRatio: clamped },
+      };
+    });
+  };
+
+  const updateSlotScale = (slot: ComparePhotoSlot, nextRawScale: number) => {
+    const nextScale = clampPhotoScale(nextRawScale, COMPARE_MAX_PHOTO_SCALE);
+    setCompareFraming((prev) => {
+      const current = slot === 'before' ? prev.before : prev.after;
+      const clampedRatio = clampPhotoOffsetRatio({
+        offsetXRatio: current.offsetRatio.x,
+        offsetYRatio: current.offsetRatio.y,
+        scale: nextScale,
+        maxScale: COMPARE_MAX_PHOTO_SCALE,
+      });
+      if (slot === 'before') {
+        return {
+          before: { offsetRatio: clampedRatio, scale: nextScale },
+          after: prev.after,
+        };
+      }
+      return {
+        before: prev.before,
+        after: { offsetRatio: clampedRatio, scale: nextScale },
+      };
+    });
+  };
+
+  const handleStepZoom = (delta: number) => {
+    triggerSelectionHaptic(hapticsEnabled);
+    updateSlotScale(activeCompareSlot, activeScale + delta);
+  };
+
+  const handleRecenterActiveSlot = () => {
+    triggerLightHaptic(hapticsEnabled);
+    setCompareFraming((prev) =>
+      resetCompareSlotFraming(
+        prev,
+        activeCompareSlot,
+        COMPARE_DEFAULT_PHOTO_SCALE,
+        COMPARE_MAX_PHOTO_SCALE,
+      ),
+    );
+  };
+
+  const handleSelectLayout = (nextLayout: PhotoCompareLayout) => {
+    if (nextLayout === compareLayout) {
+      return;
+    }
+    triggerSelectionHaptic(hapticsEnabled);
+    setCompareLayout(nextLayout);
+  };
 
   const handleClose = () => {
     setIsFullscreen(false);
@@ -159,14 +275,37 @@ function ProgressPhotoCompareSheetContent({
     setLeftId(null);
     setRightId(null);
     setActiveSlotPicker(null);
+    setActiveCompareSlot('before');
+    setCompareFraming(
+      createDefaultCompareFramingState(
+        COMPARE_DEFAULT_PHOTO_SCALE,
+        COMPARE_MAX_PHOTO_SCALE,
+      ),
+    );
   };
 
   const handleSelectPhotoForSlot = (photoId: string) => {
     triggerSelectionHaptic(hapticsEnabled);
     if (activeSlotPicker === 'left') {
       setLeftId(photoId);
+      setCompareFraming((prev) =>
+        resetCompareSlotFraming(
+          prev,
+          'before',
+          COMPARE_DEFAULT_PHOTO_SCALE,
+          COMPARE_MAX_PHOTO_SCALE,
+        ),
+      );
     } else if (activeSlotPicker === 'right') {
       setRightId(photoId);
+      setCompareFraming((prev) =>
+        resetCompareSlotFraming(
+          prev,
+          'after',
+          COMPARE_DEFAULT_PHOTO_SCALE,
+          COMPARE_MAX_PHOTO_SCALE,
+        ),
+      );
     }
     setActiveSlotPicker(null);
   };
@@ -357,16 +496,141 @@ function ProgressPhotoCompareSheetContent({
                 </View>
               ) : (
                 <View style={styles.compareStack}>
-                  {/* Due riquadri affiancati 3:4 identici */}
-                  <View style={styles.sideBySideRow}>
-                    {/* Slot Sinistra: PRIMA */}
-                    <View style={styles.compareColumn}>
-                      <View style={[styles.comparePhotoFrame, subtleBoxStyle]}>
-                        <ProgressPhotoImage
-                          uri={comparison.left.file_uri}
-                          style={styles.comparePhotoImage}
+                  {/* Selettore compatto orientamento: Orizzontale | Verticale */}
+                  <View style={styles.layoutToggleRow}>
+                    <View style={[styles.layoutTogglePill, subtleBoxStyle]}>
+                      <Pressable
+                        onPress={() => handleSelectLayout('horizontal')}
+                        accessibilityRole="tab"
+                        accessibilityState={{
+                          selected: compareLayout === 'horizontal',
+                        }}
+                        accessibilityLabel="Layout orizzontale affiancato"
+                        style={[
+                          styles.layoutToggleOption,
+                          compareLayout === 'horizontal' && {
+                            backgroundColor: theme.brand.soft,
+                          },
+                        ]}
+                      >
+                        <AppSymbol
+                          name="rectangle.split.2x1"
+                          size={13}
+                          color={
+                            compareLayout === 'horizontal'
+                              ? theme.brand.accentText
+                              : theme.text.secondary
+                          }
+                          weight="semibold"
                         />
-                        <View style={styles.slotCornerBadge}>
+                        <Text
+                          numberOfLines={1}
+                          style={[
+                            typography.micro,
+                            styles.layoutToggleLabel,
+                            {
+                              color:
+                                compareLayout === 'horizontal'
+                                  ? theme.brand.accentText
+                                  : theme.text.secondary,
+                            },
+                          ]}
+                        >
+                          Orizzontale
+                        </Text>
+                      </Pressable>
+
+                      <Pressable
+                        onPress={() => handleSelectLayout('vertical')}
+                        accessibilityRole="tab"
+                        accessibilityState={{
+                          selected: compareLayout === 'vertical',
+                        }}
+                        accessibilityLabel="Layout verticale impilato"
+                        style={[
+                          styles.layoutToggleOption,
+                          compareLayout === 'vertical' && {
+                            backgroundColor: theme.brand.soft,
+                          },
+                        ]}
+                      >
+                        <AppSymbol
+                          name="rectangle.split.1x2"
+                          size={13}
+                          color={
+                            compareLayout === 'vertical'
+                              ? theme.brand.accentText
+                              : theme.text.secondary
+                          }
+                          weight="semibold"
+                        />
+                        <Text
+                          numberOfLines={1}
+                          style={[
+                            typography.micro,
+                            styles.layoutToggleLabel,
+                            {
+                              color:
+                                compareLayout === 'vertical'
+                                  ? theme.brand.accentText
+                                  : theme.text.secondary,
+                            },
+                          ]}
+                        >
+                          Verticale
+                        </Text>
+                      </Pressable>
+                    </View>
+                  </View>
+
+                  {/* Due riquadri zoomabili & trascinabili (Orizzontale o Verticale) */}
+                  <View
+                    style={
+                      compareLayout === 'vertical'
+                        ? styles.stackedColumn
+                        : styles.sideBySideRow
+                    }
+                  >
+                    {/* Slot 1: PRIMA */}
+                    <View
+                      style={
+                        compareLayout === 'vertical'
+                          ? styles.compareRowBlock
+                          : styles.compareColumn
+                      }
+                    >
+                      <View
+                        style={[
+                          compareLayout === 'vertical'
+                            ? styles.comparePhotoFrameVertical
+                            : styles.comparePhotoFrame,
+                          subtleBoxStyle,
+                        ]}
+                      >
+                        <DraggableFramedPhoto
+                          uri={comparison.left.file_uri}
+                          offsetRatio={compareFraming.before.offsetRatio}
+                          onOffsetRatioChange={(next) =>
+                            updateSlotOffsetRatio('before', next)
+                          }
+                          scale={compareFraming.before.scale}
+                          maxScale={COMPARE_MAX_PHOTO_SCALE}
+                          onScaleChange={(next) =>
+                            updateSlotScale('before', next)
+                          }
+                          onInteractStart={() =>
+                            setActiveCompareSlot('before')
+                          }
+                          allowDownscaling={false}
+                          resizeMode="cover"
+                          enabled
+                          accessibilityLabel="Foto Prima zoomabile e trascinabile"
+                          style={StyleSheet.absoluteFill}
+                        />
+                        <View
+                          pointerEvents="none"
+                          style={styles.slotCornerBadge}
+                        >
                           <Text
                             style={[
                               typography.microSubtle,
@@ -441,14 +705,44 @@ function ProgressPhotoCompareSheetContent({
                       </Pressable>
                     </View>
 
-                    {/* Slot Destra: DOPO */}
-                    <View style={styles.compareColumn}>
-                      <View style={[styles.comparePhotoFrame, subtleBoxStyle]}>
-                        <ProgressPhotoImage
+                    {/* Slot 2: DOPO */}
+                    <View
+                      style={
+                        compareLayout === 'vertical'
+                          ? styles.compareRowBlock
+                          : styles.compareColumn
+                      }
+                    >
+                      <View
+                        style={[
+                          compareLayout === 'vertical'
+                            ? styles.comparePhotoFrameVertical
+                            : styles.comparePhotoFrame,
+                          subtleBoxStyle,
+                        ]}
+                      >
+                        <DraggableFramedPhoto
                           uri={comparison.right.file_uri}
-                          style={styles.comparePhotoImage}
+                          offsetRatio={compareFraming.after.offsetRatio}
+                          onOffsetRatioChange={(next) =>
+                            updateSlotOffsetRatio('after', next)
+                          }
+                          scale={compareFraming.after.scale}
+                          maxScale={COMPARE_MAX_PHOTO_SCALE}
+                          onScaleChange={(next) =>
+                            updateSlotScale('after', next)
+                          }
+                          onInteractStart={() =>
+                            setActiveCompareSlot('after')
+                          }
+                          allowDownscaling={false}
+                          resizeMode="cover"
+                          enabled
+                          accessibilityLabel="Foto Dopo zoomabile e trascinabile"
+                          style={StyleSheet.absoluteFill}
                         />
                         <View
+                          pointerEvents="none"
                           style={[
                             styles.slotCornerBadge,
                             { backgroundColor: theme.brand.primary },
@@ -547,6 +841,180 @@ function ProgressPhotoCompareSheetContent({
                           weight="semibold"
                         />
                       </Pressable>
+                    </View>
+                  </View>
+
+                  {/* Micro-barra discreta zoom & centra indipendente: Prima | Dopo + Centra + (- 1.0x +) */}
+                  <View style={styles.zoomControlsBar}>
+                    <View style={[styles.compareSlotSwitch, subtleBoxStyle]}>
+                      <Pressable
+                        onPress={() => {
+                          triggerSelectionHaptic(hapticsEnabled);
+                          setActiveCompareSlot('before');
+                        }}
+                        accessibilityRole="tab"
+                        accessibilityState={{
+                          selected: activeCompareSlot === 'before',
+                        }}
+                        accessibilityLabel="Seleziona Foto Prima per lo zoom"
+                        style={[
+                          styles.compareSlotPill,
+                          activeCompareSlot === 'before' && {
+                            backgroundColor: theme.brand.soft,
+                          },
+                        ]}
+                      >
+                        <Text
+                          numberOfLines={1}
+                          style={[
+                            typography.micro,
+                            styles.compareSlotLabel,
+                            {
+                              color:
+                                activeCompareSlot === 'before'
+                                  ? theme.brand.accentText
+                                  : theme.text.secondary,
+                            },
+                          ]}
+                        >
+                          Prima
+                        </Text>
+                      </Pressable>
+
+                      <Pressable
+                        onPress={() => {
+                          triggerSelectionHaptic(hapticsEnabled);
+                          setActiveCompareSlot('after');
+                        }}
+                        accessibilityRole="tab"
+                        accessibilityState={{
+                          selected: activeCompareSlot === 'after',
+                        }}
+                        accessibilityLabel="Seleziona Foto Dopo per lo zoom"
+                        style={[
+                          styles.compareSlotPill,
+                          activeCompareSlot === 'after' && {
+                            backgroundColor: theme.brand.soft,
+                          },
+                        ]}
+                      >
+                        <Text
+                          numberOfLines={1}
+                          style={[
+                            typography.micro,
+                            styles.compareSlotLabel,
+                            {
+                              color:
+                                activeCompareSlot === 'after'
+                                  ? theme.brand.accentText
+                                  : theme.text.secondary,
+                            },
+                          ]}
+                        >
+                          Dopo
+                        </Text>
+                      </Pressable>
+                    </View>
+
+                    <View style={styles.zoomRightCluster}>
+                      {isActiveSlotModified ? (
+                        <Pressable
+                          onPress={handleRecenterActiveSlot}
+                          hitSlop={6}
+                          accessibilityRole="button"
+                          accessibilityLabel={
+                            activeCompareSlot === 'before'
+                              ? 'Centra inquadratura Foto Prima'
+                              : 'Centra inquadratura Foto Dopo'
+                          }
+                          style={({ pressed }) => [
+                            styles.recenterButton,
+                            subtleBoxStyle,
+                            { opacity: pressed ? 0.68 : 1 },
+                          ]}
+                        >
+                          <AppSymbol
+                            name="arrow.counterclockwise"
+                            size={11}
+                            color={theme.text.primary}
+                            weight="semibold"
+                          />
+                          <Text
+                            style={[
+                              typography.micro,
+                              styles.recenterLabel,
+                              { color: theme.text.primary },
+                            ]}
+                          >
+                            Centra
+                          </Text>
+                        </Pressable>
+                      ) : null}
+
+                      <View style={[styles.zoomStepperPill, subtleBoxStyle]}>
+                        <Pressable
+                          onPress={() => handleStepZoom(-COMPARE_ZOOM_STEP)}
+                          disabled={!canZoomOut}
+                          hitSlop={6}
+                          accessibilityRole="button"
+                          accessibilityLabel="Riduci zoom foto"
+                          accessibilityState={{ disabled: !canZoomOut }}
+                          style={({ pressed }) => [
+                            styles.zoomStepBtn,
+                            {
+                              opacity: !canZoomOut
+                                ? 0.3
+                                : pressed
+                                  ? 0.65
+                                  : 1,
+                            },
+                          ]}
+                        >
+                          <AppSymbol
+                            name="minus"
+                            size={12}
+                            color={theme.text.primary}
+                            weight="bold"
+                          />
+                        </Pressable>
+
+                        <MonoText
+                          variant="micro"
+                          color={theme.text.primary}
+                          style={styles.zoomValueText}
+                        >
+                          {formatPhotoZoomLabel(
+                            activeScale,
+                            COMPARE_MAX_PHOTO_SCALE,
+                          )}
+                        </MonoText>
+
+                        <Pressable
+                          onPress={() => handleStepZoom(COMPARE_ZOOM_STEP)}
+                          disabled={!canZoomIn}
+                          hitSlop={6}
+                          accessibilityRole="button"
+                          accessibilityLabel="Aumenta zoom foto"
+                          accessibilityState={{ disabled: !canZoomIn }}
+                          style={({ pressed }) => [
+                            styles.zoomStepBtn,
+                            {
+                              opacity: !canZoomIn
+                                ? 0.3
+                                : pressed
+                                  ? 0.65
+                                  : 1,
+                            },
+                          ]}
+                        >
+                          <AppSymbol
+                            name="plus"
+                            size={12}
+                            color={theme.text.primary}
+                            weight="bold"
+                          />
+                        </Pressable>
+                      </View>
                     </View>
                   </View>
 
@@ -717,7 +1185,7 @@ function ProgressPhotoCompareSheetContent({
               },
             ]}
           >
-            {/* Ultra-compact top bar: Pose + Delta + Close/Reduce */}
+            {/* Ultra-compact top bar: Pose + Delta + Orientation Switch + Close/Reduce */}
             <View style={styles.fullscreenTopBar}>
               <View style={styles.fullscreenDeltaPill}>
                 <Text
@@ -737,42 +1205,312 @@ function ProgressPhotoCompareSheetContent({
                 </MonoText>
               </View>
 
-              <Pressable
-                onPress={handleCloseFullscreen}
-                accessibilityRole="button"
-                accessibilityLabel="Riduci confronto a schermo intero"
-                style={({ pressed }) => [
-                  styles.fullscreenCloseButton,
-                  {
-                    opacity: pressed ? 0.72 : 1,
-                    transform: [{ scale: pressed ? 0.94 : 1 }],
-                  },
-                ]}
-              >
-                <AppSymbol
-                  name="arrow.down.right.and.arrow.up.left"
-                  size={17}
-                  color="#FFFFFF"
-                  weight="semibold"
-                />
-              </Pressable>
+              <View style={styles.fullscreenTopRightGroup}>
+                <View style={styles.fullscreenLayoutSwitch}>
+                  <Pressable
+                    onPress={() => handleSelectLayout('horizontal')}
+                    hitSlop={4}
+                    accessibilityRole="tab"
+                    accessibilityState={{
+                      selected: compareLayout === 'horizontal',
+                    }}
+                    accessibilityLabel="Layout orizzontale"
+                    style={({ pressed }) => [
+                      styles.fullscreenLayoutBtn,
+                      compareLayout === 'horizontal' &&
+                        styles.fullscreenLayoutBtnActive,
+                      { opacity: pressed ? 0.72 : 1 },
+                    ]}
+                  >
+                    <AppSymbol
+                      name="rectangle.split.2x1"
+                      size={15}
+                      color={
+                        compareLayout === 'horizontal'
+                          ? '#FFFFFF'
+                          : 'rgba(255, 255, 255, 0.62)'
+                      }
+                      weight="semibold"
+                    />
+                  </Pressable>
+
+                  <Pressable
+                    onPress={() => handleSelectLayout('vertical')}
+                    hitSlop={4}
+                    accessibilityRole="tab"
+                    accessibilityState={{
+                      selected: compareLayout === 'vertical',
+                    }}
+                    accessibilityLabel="Layout verticale"
+                    style={({ pressed }) => [
+                      styles.fullscreenLayoutBtn,
+                      compareLayout === 'vertical' &&
+                        styles.fullscreenLayoutBtnActive,
+                      { opacity: pressed ? 0.72 : 1 },
+                    ]}
+                  >
+                    <AppSymbol
+                      name="rectangle.split.1x2"
+                      size={15}
+                      color={
+                        compareLayout === 'vertical'
+                          ? '#FFFFFF'
+                          : 'rgba(255, 255, 255, 0.62)'
+                      }
+                      weight="semibold"
+                    />
+                  </Pressable>
+                </View>
+
+                <Pressable
+                  onPress={handleCloseFullscreen}
+                  accessibilityRole="button"
+                  accessibilityLabel="Riduci confronto a schermo intero"
+                  style={({ pressed }) => [
+                    styles.fullscreenCloseButton,
+                    {
+                      opacity: pressed ? 0.72 : 1,
+                      transform: [{ scale: pressed ? 0.94 : 1 }],
+                    },
+                  ]}
+                >
+                  <AppSymbol
+                    name="arrow.down.right.and.arrow.up.left"
+                    size={17}
+                    color="#FFFFFF"
+                    weight="semibold"
+                  />
+                </Pressable>
+              </View>
             </View>
 
-            {/* Maximized side-by-side Prima | Dopo photos (uncropped, edge-to-edge) */}
-            <View style={styles.fullscreenPhotosRow}>
+            {/* Maximized zoomable & pannable Prima | Dopo photos (Horizontal or Vertical) */}
+            <View
+              style={
+                compareLayout === 'vertical'
+                  ? styles.fullscreenPhotosColumn
+                  : styles.fullscreenPhotosRow
+              }
+            >
               <View style={styles.fullscreenPhotoPane}>
-                <ProgressPhotoImage
+                <DraggableFramedPhoto
                   uri={comparison.left.file_uri}
+                  offsetRatio={compareFraming.before.offsetRatio}
+                  onOffsetRatioChange={(next) =>
+                    updateSlotOffsetRatio('before', next)
+                  }
+                  scale={compareFraming.before.scale}
+                  maxScale={COMPARE_MAX_PHOTO_SCALE}
+                  onScaleChange={(next) => updateSlotScale('before', next)}
+                  onInteractStart={() => setActiveCompareSlot('before')}
+                  allowDownscaling={false}
                   resizeMode="contain"
-                  style={styles.fullscreenPhotoImage}
+                  enabled
+                  accessibilityLabel="Foto Prima a schermo intero zoomabile e trascinabile"
+                  style={StyleSheet.absoluteFill}
                 />
+                <View pointerEvents="none" style={styles.fullscreenCornerTag}>
+                  <Text
+                    style={[
+                      typography.microSubtle,
+                      styles.fullscreenMetaTagText,
+                    ]}
+                  >
+                    PRIMA
+                  </Text>
+                </View>
               </View>
+
               <View style={styles.fullscreenPhotoPane}>
-                <ProgressPhotoImage
+                <DraggableFramedPhoto
                   uri={comparison.right.file_uri}
+                  offsetRatio={compareFraming.after.offsetRatio}
+                  onOffsetRatioChange={(next) =>
+                    updateSlotOffsetRatio('after', next)
+                  }
+                  scale={compareFraming.after.scale}
+                  maxScale={COMPARE_MAX_PHOTO_SCALE}
+                  onScaleChange={(next) => updateSlotScale('after', next)}
+                  onInteractStart={() => setActiveCompareSlot('after')}
+                  allowDownscaling={false}
                   resizeMode="contain"
-                  style={styles.fullscreenPhotoImage}
+                  enabled
+                  accessibilityLabel="Foto Dopo a schermo intero zoomabile e trascinabile"
+                  style={StyleSheet.absoluteFill}
                 />
+                <View
+                  pointerEvents="none"
+                  style={[
+                    styles.fullscreenCornerTag,
+                    { backgroundColor: theme.brand.primary },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      typography.microSubtle,
+                      styles.fullscreenMetaTagText,
+                      { color: theme.brand.onPrimary },
+                    ]}
+                  >
+                    DOPO
+                  </Text>
+                </View>
+              </View>
+            </View>
+
+            {/* Compact Full-Screen Zoom + Independent Centra Bar */}
+            <View style={styles.fullscreenZoomBar}>
+              <View style={styles.fullscreenSlotSwitch}>
+                <Pressable
+                  onPress={() => {
+                    triggerSelectionHaptic(hapticsEnabled);
+                    setActiveCompareSlot('before');
+                  }}
+                  accessibilityRole="tab"
+                  accessibilityState={{
+                    selected: activeCompareSlot === 'before',
+                  }}
+                  accessibilityLabel="Seleziona Foto Prima per lo zoom"
+                  style={[
+                    styles.compareSlotPill,
+                    activeCompareSlot === 'before' &&
+                      styles.fullscreenSlotPillActive,
+                  ]}
+                >
+                  <Text
+                    numberOfLines={1}
+                    style={[
+                      typography.micro,
+                      styles.compareSlotLabel,
+                      {
+                        color:
+                          activeCompareSlot === 'before'
+                            ? '#FFFFFF'
+                            : 'rgba(255, 255, 255, 0.65)',
+                      },
+                    ]}
+                  >
+                    Prima
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  onPress={() => {
+                    triggerSelectionHaptic(hapticsEnabled);
+                    setActiveCompareSlot('after');
+                  }}
+                  accessibilityRole="tab"
+                  accessibilityState={{
+                    selected: activeCompareSlot === 'after',
+                  }}
+                  accessibilityLabel="Seleziona Foto Dopo per lo zoom"
+                  style={[
+                    styles.compareSlotPill,
+                    activeCompareSlot === 'after' &&
+                      styles.fullscreenSlotPillActive,
+                  ]}
+                >
+                  <Text
+                    numberOfLines={1}
+                    style={[
+                      typography.micro,
+                      styles.compareSlotLabel,
+                      {
+                        color:
+                          activeCompareSlot === 'after'
+                            ? '#FFFFFF'
+                            : 'rgba(255, 255, 255, 0.65)',
+                      },
+                    ]}
+                  >
+                    Dopo
+                  </Text>
+                </Pressable>
+              </View>
+
+              <View style={styles.zoomRightCluster}>
+                {isActiveSlotModified ? (
+                  <Pressable
+                    onPress={handleRecenterActiveSlot}
+                    hitSlop={6}
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      activeCompareSlot === 'before'
+                        ? 'Centra inquadratura Foto Prima'
+                        : 'Centra inquadratura Foto Dopo'
+                    }
+                    style={({ pressed }) => [
+                      styles.fullscreenRecenterBtn,
+                      { opacity: pressed ? 0.68 : 1 },
+                    ]}
+                  >
+                    <AppSymbol
+                      name="arrow.counterclockwise"
+                      size={11}
+                      color="#FFFFFF"
+                      weight="semibold"
+                    />
+                    <Text
+                      style={[
+                        typography.micro,
+                        styles.recenterLabel,
+                        { color: '#FFFFFF' },
+                      ]}
+                    >
+                      Centra
+                    </Text>
+                  </Pressable>
+                ) : null}
+
+                <View style={styles.fullscreenZoomPill}>
+                  <Pressable
+                    onPress={() => handleStepZoom(-COMPARE_ZOOM_STEP)}
+                    disabled={!canZoomOut}
+                    hitSlop={6}
+                    accessibilityRole="button"
+                    accessibilityLabel="Riduci zoom foto"
+                    accessibilityState={{ disabled: !canZoomOut }}
+                    style={({ pressed }) => [
+                      styles.zoomStepBtn,
+                      { opacity: !canZoomOut ? 0.3 : pressed ? 0.65 : 1 },
+                    ]}
+                  >
+                    <AppSymbol
+                      name="minus"
+                      size={12}
+                      color="#FFFFFF"
+                      weight="bold"
+                    />
+                  </Pressable>
+
+                  <MonoText
+                    variant="micro"
+                    color="#FFFFFF"
+                    style={styles.zoomValueText}
+                  >
+                    {formatPhotoZoomLabel(activeScale, COMPARE_MAX_PHOTO_SCALE)}
+                  </MonoText>
+
+                  <Pressable
+                    onPress={() => handleStepZoom(COMPARE_ZOOM_STEP)}
+                    disabled={!canZoomIn}
+                    hitSlop={6}
+                    accessibilityRole="button"
+                    accessibilityLabel="Aumenta zoom foto"
+                    accessibilityState={{ disabled: !canZoomIn }}
+                    style={({ pressed }) => [
+                      styles.zoomStepBtn,
+                      { opacity: !canZoomIn ? 0.3 : pressed ? 0.65 : 1 },
+                    ]}
+                  >
+                    <AppSymbol
+                      name="plus"
+                      size={12}
+                      color="#FFFFFF"
+                      weight="bold"
+                    />
+                  </Pressable>
+                </View>
               </View>
             </View>
 
@@ -845,13 +1583,13 @@ function ProgressPhotoCompareSheetContent({
             ? ({
                 kind: 'compare',
                 data: {
-                  poseLabel: getProgressPhotoPoseLabel(selectedPose),
                   beforePhotoUri: comparison.left.file_uri,
                   beforeDate: comparison.left.taken_date,
                   beforeWeightKg: comparison.left.weight_kg,
                   afterPhotoUri: comparison.right.file_uri,
                   afterDate: comparison.right.taken_date,
                   afterWeightKg: comparison.right.weight_kg,
+                  layout: compareLayout,
                   weightUnit,
                 },
               } satisfies ShareCardPayload)
@@ -985,14 +1723,48 @@ const styles = StyleSheet.create({
     lineHeight: 18,
   },
   compareStack: {
-    gap: spacing.md,
+    gap: spacing.sm + 2,
+  },
+  layoutToggleRow: {
+    alignItems: 'center',
+  },
+  layoutTogglePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 3,
+    borderRadius: radii.pill,
+    ...continuousCurve,
+    gap: 3,
+  },
+  layoutToggleOption: {
+    minHeight: 34,
+    paddingHorizontal: spacing.sm + 4,
+    borderRadius: radii.pill,
+    ...continuousCurve,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  layoutToggleLabel: {
+    fontWeight: '700',
+    textTransform: 'none',
+    letterSpacing: 0,
   },
   sideBySideRow: {
     flexDirection: 'row',
     gap: spacing.sm,
   },
+  stackedColumn: {
+    flexDirection: 'column',
+    gap: spacing.sm,
+  },
   compareColumn: {
     flex: 1,
+    gap: spacing.xs,
+  },
+  compareRowBlock: {
+    width: '100%',
     gap: spacing.xs,
   },
   comparePhotoFrame: {
@@ -1003,9 +1775,85 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     position: 'relative',
   },
-  comparePhotoImage: {
+  comparePhotoFrameVertical: {
     width: '100%',
-    height: '100%',
+    aspectRatio: 4 / 3,
+    borderRadius: radii.input,
+    ...continuousCurve,
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  zoomControlsBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.xs + 2,
+    minHeight: 36,
+  },
+  compareSlotSwitch: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 2,
+    borderRadius: radii.pill,
+    ...continuousCurve,
+    gap: 2,
+  },
+  compareSlotPill: {
+    minHeight: 30,
+    paddingHorizontal: 11,
+    borderRadius: radii.pill,
+    ...continuousCurve,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  compareSlotLabel: {
+    fontWeight: '700',
+    textTransform: 'none',
+    letterSpacing: 0,
+  },
+  zoomRightCluster: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexShrink: 0,
+  },
+  recenterButton: {
+    minHeight: 34,
+    paddingHorizontal: 10,
+    borderRadius: radii.pill,
+    ...continuousCurve,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  recenterLabel: {
+    fontWeight: '700',
+    textTransform: 'none',
+    letterSpacing: 0,
+  },
+  zoomStepperPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 34,
+    borderRadius: radii.pill,
+    ...continuousCurve,
+    paddingHorizontal: 3,
+    gap: 2,
+  },
+  zoomStepBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    ...continuousCurve,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  zoomValueText: {
+    minWidth: 38,
+    textAlign: 'center',
+    fontWeight: '700',
+    textTransform: 'none',
+    letterSpacing: 0,
   },
   slotCornerBadge: {
     position: 'absolute',
@@ -1076,6 +1924,34 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     fontWeight: '600',
   },
+  fullscreenTopRightGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    flexShrink: 0,
+  },
+  fullscreenLayoutSwitch: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 3,
+    borderRadius: radii.pill,
+    ...continuousCurve,
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.18)',
+    gap: 2,
+  },
+  fullscreenLayoutBtn: {
+    width: 38,
+    height: 36,
+    borderRadius: radii.pill,
+    ...continuousCurve,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  fullscreenLayoutBtnActive: {
+    backgroundColor: 'rgba(255, 255, 255, 0.22)',
+  },
   fullscreenCloseButton: {
     width: touchTargets.min,
     height: touchTargets.min,
@@ -1093,15 +1969,74 @@ const styles = StyleSheet.create({
     gap: 2,
     backgroundColor: '#000000',
   },
+  fullscreenPhotosColumn: {
+    flex: 1,
+    flexDirection: 'column',
+    gap: 2,
+    backgroundColor: '#000000',
+  },
   fullscreenPhotoPane: {
     flex: 1,
-    height: '100%',
+    alignSelf: 'stretch',
     backgroundColor: '#000000',
     overflow: 'hidden',
+    position: 'relative',
   },
-  fullscreenPhotoImage: {
-    width: '100%',
-    height: '100%',
+  fullscreenCornerTag: {
+    position: 'absolute',
+    top: 8,
+    left: 8,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: radii.pill,
+    ...continuousCurve,
+    backgroundColor: 'rgba(0, 0, 0, 0.66)',
+  },
+  fullscreenZoomBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.xs + 2,
+    gap: spacing.xs + 2,
+  },
+  fullscreenSlotSwitch: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 2,
+    borderRadius: radii.pill,
+    ...continuousCurve,
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.16)',
+    gap: 2,
+  },
+  fullscreenSlotPillActive: {
+    backgroundColor: 'rgba(255, 255, 255, 0.22)',
+  },
+  fullscreenRecenterBtn: {
+    minHeight: 34,
+    paddingHorizontal: 10,
+    borderRadius: radii.pill,
+    ...continuousCurve,
+    backgroundColor: 'rgba(255, 255, 255, 0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.2)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  fullscreenZoomPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 34,
+    borderRadius: radii.pill,
+    ...continuousCurve,
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.18)',
+    paddingHorizontal: 3,
+    gap: 2,
   },
   fullscreenBottomBar: {
     flexDirection: 'row',

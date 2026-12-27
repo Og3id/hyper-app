@@ -52,7 +52,7 @@ export async function pickSocialPhotoFromSource(
 ): Promise<SocialPhotoPickResult> {
   return pickLocalPhotoFromSource(source, {
     allowsEditing: false,
-    quality: 0.85,
+    quality: 0.92,
     cameraDeniedMessage:
       'Permesso fotocamera negato. Abilita la fotocamera nelle Impostazioni del dispositivo per scattare una foto.',
     libraryDeniedMessage:

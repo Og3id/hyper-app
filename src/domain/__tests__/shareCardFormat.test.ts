@@ -6,6 +6,10 @@ import {
   clampPhotoOffset,
   clampPhotoOffsetRatio,
   clampPhotoScale,
+  COMPARE_DEFAULT_PHOTO_SCALE,
+  COMPARE_MAX_PHOTO_SCALE,
+  createDefaultCompareFramingState,
+  DEFAULT_PHOTO_COMPARE_LAYOUT,
   DEFAULT_PHOTO_FRAME_SCALE,
   findPreviousCheckInWeightKg,
   formatCheckInShareCard,
@@ -14,12 +18,15 @@ import {
   formatWorkoutShareCard,
   getPopulatedCheckInMeasurementOptions,
   hasCheckInBodyFat,
+  isCompareSlotFramingModified,
   isPhotoFramingModified,
   isPhotoOffsetMoved,
   MAX_PHOTO_FRAME_SCALE,
   MIN_PHOTO_FRAME_SCALE,
   photoOffsetRatioToPixels,
   photoPixelsToOffsetRatio,
+  resetCompareSlotFraming,
+  resolvePhotoCompareLayout,
   SHARE_CARD_FORMAT_OPTIONS,
 } from '@/domain/shareCardFormat';
 
@@ -233,7 +240,8 @@ describe('formatCheckInShareCard & findPreviousCheckInWeightKg', () => {
     expect(result.dateLabel).toBe('27 dic 2026');
     expect(result.hasPhoto).toBe(true);
     expect(result.photoUri).toBe('file:///photos/front.jpg');
-    expect(result.photoPoseLabel).toBe('Fronte');
+    expect('photoPoseLabel' in result).toBe(false);
+    expect(JSON.stringify(result)).not.toContain('Fronte');
     expect(result.weightLabel).toBe('78,4 kg');
     expect(result.weightDeltaLabel).toBe('-0,8 kg');
     expect(result.weightDeltaDirection).toBe('down');
@@ -348,7 +356,10 @@ describe('formatPhotoCompareShareCard', () => {
       weightUnit: 'kg',
     });
 
-    expect(result.poseLabel).toBe('Fronte');
+    expect('poseLabel' in result).toBe(false);
+    expect(JSON.stringify(result)).not.toContain('Fronte');
+    expect(result.layout).toBe('horizontal');
+    expect(result.fallbackSummaryLabel).toBe('PRIMA / DOPO');
     expect(result.beforeDateLabel).toBe('01/10/26');
     expect(result.afterDateLabel).toBe('26/11/26');
     expect(result.beforeWeightLabel).toBe('84 kg');
@@ -432,7 +443,9 @@ describe('formatPhotoCompareShareCard', () => {
       weightUnit: 'kg',
     });
 
-    expect(invalid.poseLabel).toBe('Confronto');
+    expect('poseLabel' in invalid).toBe(false);
+    expect(invalid.layout).toBe('horizontal');
+    expect(invalid.fallbackSummaryLabel).toBe('PRIMA / DOPO');
     expect(invalid.daysElapsed).toBeNull();
     expect(invalid.elapsedLabel).toBeNull();
     expect(invalid.weightDeltaLabel).toBeNull();
@@ -831,5 +844,168 @@ describe('shareCardFormat — R33A dynamic zoom, normalized ratios & granular ch
     expect(allMetricsHidden.metrics).toEqual([]);
     expect(allMetricsHidden.weightLabel).toBe('78,4 kg');
     assertNoInvalidTokens(allMetricsHidden);
+  });
+});
+
+describe('shareCardFormat — R37A pose omission, independent before/after recenter & compare orientation', () => {
+  it('never leaks Fronte / Lato / Schiena pose labels into CheckIn or PhotoCompare share cards', () => {
+    for (const pose of ['Fronte', 'Lato', 'Schiena']) {
+      const checkIn = formatCheckInShareCard({
+        date: '2026-12-27',
+        weightKg: 78,
+        photoUri: 'file:///photos/check.jpg',
+        photoPoseLabel: pose,
+        showDate: false,
+        weightUnit: 'kg',
+        lengthUnit: 'cm',
+      });
+      expect(checkIn.dateLabel).toBe('');
+      expect(JSON.stringify(checkIn)).not.toContain(pose);
+
+      const compare = formatPhotoCompareShareCard({
+        poseLabel: pose,
+        beforePhotoUri: 'file:///before.jpg',
+        beforeDate: '2026-10-01',
+        beforeWeightKg: null,
+        afterPhotoUri: 'file:///after.jpg',
+        afterDate: '2026-11-01',
+        afterWeightKg: null,
+        showDate: false,
+        showWeight: false,
+        weightUnit: 'kg',
+      });
+      expect(compare.elapsedLabel).toBeNull();
+      expect(compare.weightDeltaLabel).toBeNull();
+      expect(compare.fallbackSummaryLabel).toBe('PRIMA / DOPO');
+      expect(JSON.stringify(compare)).not.toContain(pose);
+      assertNoInvalidTokens(checkIn);
+      assertNoInvalidTokens(compare);
+    }
+  });
+
+  it('resolves horizontal (default) and vertical orientation cleanly for PhotoCompareShareCard', () => {
+    expect(DEFAULT_PHOTO_COMPARE_LAYOUT).toBe('horizontal');
+    expect(resolvePhotoCompareLayout(undefined)).toBe('horizontal');
+    expect(resolvePhotoCompareLayout(null)).toBe('horizontal');
+    expect(resolvePhotoCompareLayout('horizontal')).toBe('horizontal');
+    expect(resolvePhotoCompareLayout('vertical')).toBe('vertical');
+
+    const horizontal = formatPhotoCompareShareCard({
+      beforePhotoUri: 'file:///before.jpg',
+      beforeDate: '2026-10-01',
+      beforeWeightKg: 82,
+      afterPhotoUri: 'file:///after.jpg',
+      afterDate: '2026-11-01',
+      afterWeightKg: 80,
+      weightUnit: 'kg',
+    });
+    expect(horizontal.layout).toBe('horizontal');
+
+    const vertical = formatPhotoCompareShareCard({
+      beforePhotoUri: 'file:///before.jpg',
+      beforeDate: '2026-10-01',
+      beforeWeightKg: 82,
+      afterPhotoUri: 'file:///after.jpg',
+      afterDate: '2026-11-01',
+      afterWeightKg: 80,
+      layout: 'vertical',
+      weightUnit: 'kg',
+    });
+    expect(vertical.layout).toBe('vertical');
+    assertNoInvalidTokens(vertical);
+  });
+
+  it('supports independent before/after recenter without affecting the other slot (ShareCard 1.15x–2.6x)', () => {
+    const initial = createDefaultCompareFramingState();
+    expect(isCompareSlotFramingModified(initial, 'before')).toBe(false);
+    expect(isCompareSlotFramingModified(initial, 'after')).toBe(false);
+
+    const bothModified = {
+      before: { offsetRatio: { x: 0.12, y: -0.08 }, scale: 1.6 },
+      after: { offsetRatio: { x: -0.15, y: 0.1 }, scale: 2.0 },
+    };
+    expect(isCompareSlotFramingModified(bothModified, 'before')).toBe(true);
+    expect(isCompareSlotFramingModified(bothModified, 'after')).toBe(true);
+
+    // Resetting Prima leaves Dopo untouched
+    const afterResetBefore = resetCompareSlotFraming(bothModified, 'before');
+    expect(afterResetBefore.before).toEqual({
+      offsetRatio: { x: 0, y: 0 },
+      scale: DEFAULT_PHOTO_FRAME_SCALE,
+    });
+    expect(afterResetBefore.after).toEqual(bothModified.after);
+    expect(isCompareSlotFramingModified(afterResetBefore, 'before')).toBe(false);
+    expect(isCompareSlotFramingModified(afterResetBefore, 'after')).toBe(true);
+
+    // Resetting Dopo leaves Prima untouched
+    const afterResetAfter = resetCompareSlotFraming(bothModified, 'after');
+    expect(afterResetAfter.after).toEqual({
+      offsetRatio: { x: 0, y: 0 },
+      scale: DEFAULT_PHOTO_FRAME_SCALE,
+    });
+    expect(afterResetAfter.before).toEqual(bothModified.before);
+    expect(isCompareSlotFramingModified(afterResetAfter, 'before')).toBe(true);
+    expect(isCompareSlotFramingModified(afterResetAfter, 'after')).toBe(false);
+  });
+
+  it('supports 1.0x–3.0x zoom range and independent recenter for ProgressPhotoCompareSheet', () => {
+    expect(COMPARE_DEFAULT_PHOTO_SCALE).toBe(1.0);
+    expect(COMPARE_MAX_PHOTO_SCALE).toBe(3.0);
+    expect(clampPhotoScale(3.0, COMPARE_MAX_PHOTO_SCALE)).toBe(3.0);
+    expect(clampPhotoScale(4.5, COMPARE_MAX_PHOTO_SCALE)).toBe(3.0);
+    expect(formatPhotoZoomLabel(3.0, COMPARE_MAX_PHOTO_SCALE)).toBe('3.0x');
+    expect(
+      clampPhotoOffsetRatio({
+        offsetXRatio: 0.85,
+        offsetYRatio: -1.4,
+        scale: 3.0,
+        maxScale: COMPARE_MAX_PHOTO_SCALE,
+      }),
+    ).toEqual({ x: 0.85, y: -1 });
+
+    const initialCompare = createDefaultCompareFramingState(
+      COMPARE_DEFAULT_PHOTO_SCALE,
+      COMPARE_MAX_PHOTO_SCALE,
+    );
+    expect(
+      isCompareSlotFramingModified(
+        initialCompare,
+        'before',
+        COMPARE_DEFAULT_PHOTO_SCALE,
+        COMPARE_MAX_PHOTO_SCALE,
+      ),
+    ).toBe(false);
+
+    const zoomedCompare = {
+      before: { offsetRatio: { x: 0.25, y: 0.1 }, scale: 2.5 },
+      after: { offsetRatio: { x: -0.4, y: 0.3 }, scale: 3.0 },
+    };
+    const resetAfterOnly = resetCompareSlotFraming(
+      zoomedCompare,
+      'after',
+      COMPARE_DEFAULT_PHOTO_SCALE,
+      COMPARE_MAX_PHOTO_SCALE,
+    );
+    expect(resetAfterOnly.before).toEqual(zoomedCompare.before);
+    expect(resetAfterOnly.after).toEqual({
+      offsetRatio: { x: 0, y: 0 },
+      scale: COMPARE_DEFAULT_PHOTO_SCALE,
+    });
+    expect(
+      isCompareSlotFramingModified(
+        resetAfterOnly,
+        'before',
+        COMPARE_DEFAULT_PHOTO_SCALE,
+        COMPARE_MAX_PHOTO_SCALE,
+      ),
+    ).toBe(true);
+    expect(
+      isCompareSlotFramingModified(
+        resetAfterOnly,
+        'after',
+        COMPARE_DEFAULT_PHOTO_SCALE,
+        COMPARE_MAX_PHOTO_SCALE,
+      ),
+    ).toBe(false);
   });
 });

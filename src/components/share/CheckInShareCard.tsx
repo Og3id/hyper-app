@@ -119,7 +119,7 @@ export function CheckInShareCard({
             isStory ? styles.innerStory : styles.innerPost,
           ]}
         >
-          {/* Top Brand + Date/Pose Header */}
+          {/* Top Brand + Date Header */}
           <View style={styles.topHeader}>
             <View style={styles.brandBadge}>
               <View
@@ -140,26 +140,11 @@ export function CheckInShareCard({
               </Text>
             </View>
 
-            {formatted.photoPoseLabel || formatted.dateLabel.length > 0 ? (
+            {formatted.dateLabel.length > 0 ? (
               <View style={styles.photoDatePill}>
-                {formatted.photoPoseLabel ? (
-                  <Text
-                    style={[
-                      typography.microSubtle,
-                      styles.photoPoseLabel,
-                    ]}
-                  >
-                    {formatted.photoPoseLabel.toUpperCase()}
-                  </Text>
-                ) : null}
-                {formatted.photoPoseLabel && formatted.dateLabel.length > 0 ? (
-                  <View style={styles.photoDotSep} />
-                ) : null}
-                {formatted.dateLabel.length > 0 ? (
-                  <MonoText variant="micro" color="#FFFFFF">
-                    {formatted.dateLabel}
-                  </MonoText>
-                ) : null}
+                <MonoText variant="micro" color="#FFFFFF" numberOfLines={1}>
+                  {formatted.dateLabel}
+                </MonoText>
               </View>
             ) : null}
           </View>
@@ -550,7 +535,6 @@ const styles = StyleSheet.create({
   photoDatePill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
     backgroundColor: 'rgba(0, 0, 0, 0.56)',
     paddingHorizontal: 10,
     paddingVertical: 5,
@@ -558,17 +542,6 @@ const styles = StyleSheet.create({
     ...continuousCurve,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: 'rgba(255, 255, 255, 0.18)',
-  },
-  photoPoseLabel: {
-    color: 'rgba(255, 255, 255, 0.85)',
-    fontWeight: '700',
-    fontSize: 10,
-  },
-  photoDotSep: {
-    width: 3,
-    height: 3,
-    borderRadius: 1.5,
-    backgroundColor: 'rgba(255, 255, 255, 0.5)',
   },
   photoBottomContent: {
     gap: spacing.sm,

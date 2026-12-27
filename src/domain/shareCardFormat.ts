@@ -30,6 +30,21 @@ export const MAX_PHOTO_FRAME_SCALE = 2.6;
 export const DEFAULT_PHOTO_FRAME_SCALE = 1.15;
 export const PHOTO_ZOOM_STEP = 0.15;
 
+export const COMPARE_DEFAULT_PHOTO_SCALE = 1.0;
+export const COMPARE_MAX_PHOTO_SCALE = 3.0;
+export const COMPARE_ZOOM_STEP = 0.25;
+
+export type PhotoCompareLayout = 'horizontal' | 'vertical';
+export const DEFAULT_PHOTO_COMPARE_LAYOUT: PhotoCompareLayout = 'horizontal';
+
+export function resolvePhotoCompareLayout(
+  layout?: PhotoCompareLayout | null,
+): PhotoCompareLayout {
+  return layout === 'vertical' ? 'vertical' : DEFAULT_PHOTO_COMPARE_LAYOUT;
+}
+
+export type ComparePhotoSlot = 'before' | 'after';
+
 export interface PhotoFrameOffset {
   readonly x: number;
   readonly y: number;
@@ -37,13 +52,79 @@ export interface PhotoFrameOffset {
 
 export const ZERO_PHOTO_OFFSET: PhotoFrameOffset = { x: 0, y: 0 };
 
-export function clampPhotoScale(scale: number): number {
+export interface PhotoFramingTransform {
+  readonly offsetRatio: PhotoFrameOffset;
+  readonly scale: number;
+}
+
+export interface ComparePhotoFramingState {
+  readonly before: PhotoFramingTransform;
+  readonly after: PhotoFramingTransform;
+}
+
+export function createDefaultCompareFramingState(
+  defaultScale = DEFAULT_PHOTO_FRAME_SCALE,
+  maxScale = MAX_PHOTO_FRAME_SCALE,
+): ComparePhotoFramingState {
+  const safeScale = clampPhotoScale(defaultScale, maxScale);
+  return {
+    before: { offsetRatio: ZERO_PHOTO_OFFSET, scale: safeScale },
+    after: { offsetRatio: ZERO_PHOTO_OFFSET, scale: safeScale },
+  };
+}
+
+export function isCompareSlotFramingModified(
+  state: ComparePhotoFramingState,
+  slot: ComparePhotoSlot,
+  defaultScale = DEFAULT_PHOTO_FRAME_SCALE,
+  maxScale = MAX_PHOTO_FRAME_SCALE,
+): boolean {
+  const active = slot === 'before' ? state.before : state.after;
+  return isPhotoFramingModified(
+    active.offsetRatio,
+    active.scale,
+    defaultScale,
+    maxScale,
+  );
+}
+
+export function resetCompareSlotFraming(
+  state: ComparePhotoFramingState,
+  slot: ComparePhotoSlot,
+  defaultScale = DEFAULT_PHOTO_FRAME_SCALE,
+  maxScale = MAX_PHOTO_FRAME_SCALE,
+): ComparePhotoFramingState {
+  const safeScale = clampPhotoScale(defaultScale, maxScale);
+  const resetTransform: PhotoFramingTransform = {
+    offsetRatio: ZERO_PHOTO_OFFSET,
+    scale: safeScale,
+  };
+  if (slot === 'before') {
+    return {
+      before: resetTransform,
+      after: state.after,
+    };
+  }
+  return {
+    before: state.before,
+    after: resetTransform,
+  };
+}
+
+export function clampPhotoScale(
+  scale: number,
+  maxScale = MAX_PHOTO_FRAME_SCALE,
+): number {
+  const safeMax =
+    Number.isFinite(maxScale) && maxScale >= MIN_PHOTO_FRAME_SCALE
+      ? maxScale
+      : MAX_PHOTO_FRAME_SCALE;
   if (!Number.isFinite(scale)) {
-    return DEFAULT_PHOTO_FRAME_SCALE;
+    return Math.min(DEFAULT_PHOTO_FRAME_SCALE, safeMax);
   }
   const clamped = Math.max(
     MIN_PHOTO_FRAME_SCALE,
-    Math.min(MAX_PHOTO_FRAME_SCALE, scale),
+    Math.min(safeMax, scale),
   );
   return roundClean(clamped, 2);
 }
@@ -54,6 +135,7 @@ export interface ClampPhotoOffsetParams {
   readonly frameWidth: number;
   readonly frameHeight: number;
   readonly scale: number;
+  readonly maxScale?: number;
 }
 
 /**
@@ -66,7 +148,14 @@ export interface ClampPhotoOffsetParams {
 export function clampPhotoOffset(
   params: ClampPhotoOffsetParams,
 ): PhotoFrameOffset {
-  const { offsetX, offsetY, frameWidth, frameHeight, scale } = params;
+  const {
+    offsetX,
+    offsetY,
+    frameWidth,
+    frameHeight,
+    scale,
+    maxScale = MAX_PHOTO_FRAME_SCALE,
+  } = params;
   if (
     !Number.isFinite(frameWidth) ||
     !Number.isFinite(frameHeight) ||
@@ -78,7 +167,7 @@ export function clampPhotoOffset(
     return { x: 0, y: 0 };
   }
 
-  const effectiveScale = Math.min(MAX_PHOTO_FRAME_SCALE, scale);
+  const effectiveScale = clampPhotoScale(scale, maxScale);
   const maxX = roundClean((frameWidth * (effectiveScale - 1)) / 2, 4);
   const maxY = roundClean((frameHeight * (effectiveScale - 1)) / 2, 4);
 
@@ -98,6 +187,7 @@ export interface ClampPhotoOffsetRatioParams {
   readonly offsetXRatio: number;
   readonly offsetYRatio: number;
   readonly scale: number;
+  readonly maxScale?: number;
 }
 
 /**
@@ -108,12 +198,17 @@ export interface ClampPhotoOffsetRatioParams {
 export function clampPhotoOffsetRatio(
   params: ClampPhotoOffsetRatioParams,
 ): PhotoFrameOffset {
-  const { offsetXRatio, offsetYRatio, scale } = params;
+  const {
+    offsetXRatio,
+    offsetYRatio,
+    scale,
+    maxScale = MAX_PHOTO_FRAME_SCALE,
+  } = params;
   if (!Number.isFinite(scale) || scale <= 1) {
     return { x: 0, y: 0 };
   }
 
-  const effectiveScale = clampPhotoScale(scale);
+  const effectiveScale = clampPhotoScale(scale, maxScale);
   const maxRatio = roundClean((effectiveScale - 1) / 2, 6);
 
   const safeX = Number.isFinite(offsetXRatio) ? offsetXRatio : 0;
@@ -133,6 +228,7 @@ export function photoOffsetRatioToPixels(
   frameWidth: number,
   frameHeight: number,
   scale: number,
+  maxScale = MAX_PHOTO_FRAME_SCALE,
 ): PhotoFrameOffset {
   if (
     !Number.isFinite(frameWidth) ||
@@ -146,6 +242,7 @@ export function photoOffsetRatioToPixels(
     offsetXRatio: ratio.x,
     offsetYRatio: ratio.y,
     scale,
+    maxScale,
   });
   return clampPhotoOffset({
     offsetX: clampedRatio.x * frameWidth,
@@ -153,6 +250,7 @@ export function photoOffsetRatioToPixels(
     frameWidth,
     frameHeight,
     scale,
+    maxScale,
   });
 }
 
@@ -161,6 +259,7 @@ export function photoPixelsToOffsetRatio(
   frameWidth: number,
   frameHeight: number,
   scale: number,
+  maxScale = MAX_PHOTO_FRAME_SCALE,
 ): PhotoFrameOffset {
   if (
     !Number.isFinite(frameWidth) ||
@@ -174,6 +273,7 @@ export function photoPixelsToOffsetRatio(
     offsetXRatio: (Number.isFinite(offset.x) ? offset.x : 0) / frameWidth,
     offsetYRatio: (Number.isFinite(offset.y) ? offset.y : 0) / frameHeight,
     scale,
+    maxScale,
   });
 }
 
@@ -188,16 +288,23 @@ export function isPhotoFramingModified(
   offsetRatio: PhotoFrameOffset,
   scale: number,
   defaultScale = DEFAULT_PHOTO_FRAME_SCALE,
+  maxScale = MAX_PHOTO_FRAME_SCALE,
 ): boolean {
   return (
     Math.abs(offsetRatio.x) > 0.002 ||
     Math.abs(offsetRatio.y) > 0.002 ||
-    Math.abs(clampPhotoScale(scale) - clampPhotoScale(defaultScale)) > 0.01
+    Math.abs(
+      clampPhotoScale(scale, maxScale) -
+        clampPhotoScale(defaultScale, maxScale),
+    ) > 0.01
   );
 }
 
-export function formatPhotoZoomLabel(scale: number): string {
-  const clamped = clampPhotoScale(scale);
+export function formatPhotoZoomLabel(
+  scale: number,
+  maxScale = MAX_PHOTO_FRAME_SCALE,
+): string {
+  const clamped = clampPhotoScale(scale, maxScale);
   return `${clamped.toFixed(2).replace(/0$/, '')}x`;
 }
 
@@ -696,7 +803,6 @@ export interface FormattedCheckInShareCard {
   readonly dateLabel: string;
   readonly hasPhoto: boolean;
   readonly photoUri: string | null;
-  readonly photoPoseLabel: string | null;
   readonly weightLabel: string | null;
   readonly weightDeltaLabel: string | null;
   readonly weightDeltaDirection: DeltaDirection | null;
@@ -755,11 +861,6 @@ export function formatCheckInShareCard(
     typeof input.photoUri === 'string' && input.photoUri.trim().length > 0
       ? input.photoUri.trim()
       : null;
-  const cleanPoseLabel =
-    typeof input.photoPoseLabel === 'string' &&
-    input.photoPoseLabel.trim().length > 0
-      ? input.photoPoseLabel.trim()
-      : null;
 
   const weightLabel = showWeight
     ? formatShareWeight(input.weightKg, input.weightUnit, 1)
@@ -802,7 +903,6 @@ export function formatCheckInShareCard(
     dateLabel,
     hasPhoto: cleanPhotoUri !== null,
     photoUri: cleanPhotoUri,
-    photoPoseLabel: cleanPoseLabel,
     weightLabel,
     weightDeltaLabel: delta?.label ?? null,
     weightDeltaDirection: delta?.direction ?? null,
@@ -816,7 +916,7 @@ export function formatCheckInShareCard(
 // ---------------------------------------------------------------------------
 
 export interface PhotoCompareShareCardInput {
-  readonly poseLabel: string | null | undefined;
+  readonly poseLabel?: string | null | undefined;
   readonly beforePhotoUri: string;
   readonly beforeDate: string | null | undefined;
   readonly beforeWeightKg: number | null | undefined;
@@ -825,11 +925,13 @@ export interface PhotoCompareShareCardInput {
   readonly afterWeightKg: number | null | undefined;
   readonly showDate?: boolean;
   readonly showWeight?: boolean;
+  readonly layout?: PhotoCompareLayout;
   readonly weightUnit: WeightUnit;
 }
 
 export interface FormattedPhotoCompareShareCard {
-  readonly poseLabel: string;
+  readonly layout: PhotoCompareLayout;
+  readonly fallbackSummaryLabel: string;
   readonly beforePhotoUri: string;
   readonly beforeDateLabel: string;
   readonly beforeWeightLabel: string | null;
@@ -849,11 +951,7 @@ export function formatPhotoCompareShareCard(
 ): FormattedPhotoCompareShareCard {
   const showDate = input.showDate !== false;
   const showWeight = input.showWeight !== false;
-
-  const cleanPose =
-    typeof input.poseLabel === 'string' && input.poseLabel.trim().length > 0
-      ? input.poseLabel.trim()
-      : 'Confronto';
+  const layout = resolvePhotoCompareLayout(input.layout);
 
   const beforeDateLabel = showDate
     ? formatShareDateCompactFromIso(input.beforeDate)
@@ -910,7 +1008,8 @@ export function formatPhotoCompareShareCard(
   }
 
   return {
-    poseLabel: cleanPose,
+    layout,
+    fallbackSummaryLabel: 'PRIMA / DOPO',
     beforePhotoUri: input.beforePhotoUri,
     beforeDateLabel,
     beforeWeightLabel,
