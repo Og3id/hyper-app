@@ -16,6 +16,7 @@ import {
   FilterMultiSelectSheet,
   type FilterMultiSelectSheetApplyMeta,
 } from '@/components/catalog/FilterMultiSelectSheet';
+import { ExploreFeedView } from '@/components/explore/ExploreFeedView';
 import { ExerciseCatalogView } from '@/components/exercises/ExerciseCatalogView';
 import { MesocycleSheet } from '@/components/mesocycle/MesocycleSheet';
 import { MesocycleSummaryCard } from '@/components/mesocycle/MesocycleSummaryCard';
@@ -69,7 +70,26 @@ import {
 
 const EMPTY_EXERCISES: readonly Exercise[] = [];
 
-type RoutinesSegment = 'routines' | 'catalog';
+type RoutinesSegment = 'feed' | 'routines' | 'catalog';
+
+const EXPLORE_SEGMENT_OPTIONS: readonly SlidingSegmentedOption<RoutinesSegment>[] =
+  [
+    {
+      value: 'feed',
+      label: 'Feed',
+      accessibilityLabel: 'Feed community',
+    },
+    {
+      value: 'routines',
+      label: 'Schede',
+      accessibilityLabel: 'Le tue schede',
+    },
+    {
+      value: 'catalog',
+      label: 'Esercizi',
+      accessibilityLabel: 'Catalogo esercizi',
+    },
+  ] as const;
 
 type FolderOverlayState =
   | { readonly visible: false }
@@ -96,8 +116,7 @@ export default function RoutinesScreen() {
   const recentExerciseIds = useExerciseStore(
     (state) => state.recentExerciseIds,
   );
-  const totalCount = useExerciseStore((state) => state.totalCount);
-  // Skip filtering the entire 300+ exercise catalog while on the Schede tab so
+  // Skip filtering the entire 300+ exercise catalog while not on the Esercizi tab so
   // opening/closing Nuova Scheda or Mesociclo never stalls frame 0 on the JS thread.
   const catalogFilters = useExerciseFilters(
     segment === 'catalog' ? allExercises : EMPTY_EXERCISES,
@@ -138,21 +157,6 @@ export default function RoutinesScreen() {
     }
     setSegment(next);
   };
-
-  const segmentOptions: readonly SlidingSegmentedOption<RoutinesSegment>[] = [
-    {
-      value: 'routines',
-      label: 'Schede',
-      badge: routines.length > 0 ? routines.length : undefined,
-      badgeStyle: 'pill',
-    },
-    {
-      value: 'catalog',
-      label: 'Esercizi',
-      badge: totalCount,
-      badgeStyle: 'pill',
-    },
-  ];
 
   const getSelectedValuesForCatalogCategory = (
     category: ExerciseFilterCategory | null,
@@ -709,10 +713,14 @@ export default function RoutinesScreen() {
         <View style={styles.headerRow}>
           <View style={styles.headerTextBlock}>
             <Text style={[typography.micro, { color: theme.text.secondary }]}>
-              {segment === 'catalog' ? 'DATABASE LOCALE' : 'SCHEDE E SEDUTE'}
+              {segment === 'feed'
+                ? 'COMMUNITY & ISPIRAZIONE'
+                : segment === 'catalog'
+                  ? 'DATABASE LOCALE'
+                  : 'SCHEDE E SEDUTE'}
             </Text>
             <Text style={[typography.h1, { color: theme.text.primary }]}>
-              {segment === 'catalog' ? 'Esercizi' : 'Schede'}
+              Esplora
             </Text>
           </View>
 
@@ -729,7 +737,7 @@ export default function RoutinesScreen() {
         </View>
 
         <SlidingSegmentedControl
-          options={segmentOptions}
+          options={EXPLORE_SEGMENT_OPTIONS}
           value={segment}
           onChange={handleSegmentChange}
           size="md"
@@ -739,7 +747,13 @@ export default function RoutinesScreen() {
         />
       </View>
 
-      {segment === 'catalog' ? (
+      {segment === 'feed' ? (
+        <ExploreFeedView
+          bottomPadding={bottomPadding}
+          onOpenRoutines={() => handleSegmentChange('routines')}
+          onOpenProfile={() => router.push('/(tabs)/profile')}
+        />
+      ) : segment === 'catalog' ? (
         <ExerciseCatalogView
           filterController={catalogFilters}
           activeFilterCategory={openCatalogFilter}

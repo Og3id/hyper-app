@@ -22,6 +22,10 @@ import {
   type SessionVisibility,
 } from '@/domain/sessionMetadata';
 import {
+  normalizeBackupUserProfile,
+  type BackupUserProfileRow,
+} from '@/domain/userProfile';
+import {
   DEFAULT_APP_SETTINGS,
   extractSubMusclesFromLegacy,
   normalizeEquipmentKey,
@@ -191,6 +195,8 @@ export interface BackupMesocycleRow {
   readonly completed_at: number | null;
 }
 
+export type { BackupUserProfileRow };
+
 export interface HyperBackupData {
   readonly app_settings: readonly BackupAppSettingRow[];
   readonly custom_exercises: readonly BackupExerciseRow[];
@@ -203,6 +209,7 @@ export interface HyperBackupData {
   readonly session_sets: readonly BackupSessionSetRow[];
   readonly body_measurements: readonly BackupBodyMeasurementRow[];
   readonly mesocycles?: readonly BackupMesocycleRow[];
+  readonly user_profile?: BackupUserProfileRow | null;
 }
 
 export interface HyperBackupPayload {
@@ -1176,6 +1183,24 @@ export function validateBackupPayload(raw: unknown): BackupValidationResult {
     return meso;
   });
 
+  // Validate optional user_profile / userProfile (100% backward-compatible with older backups)
+  const rawUserProfile =
+    data.user_profile !== undefined ? data.user_profile : data.userProfile;
+  if (
+    rawUserProfile !== undefined &&
+    rawUserProfile !== null &&
+    !isRecord(rawUserProfile)
+  ) {
+    return {
+      ok: false,
+      error: 'Sezione "user_profile" corrotta nel backup.',
+    };
+  }
+  const normalizedUserProfile = normalizeBackupUserProfile(
+    rawUserProfile,
+    raw.exportedAt,
+  );
+
   const normalizedAppSettings = normalizeBackupAppSettings(appSettings);
 
   const payload: HyperBackupPayload = {
@@ -1197,6 +1222,9 @@ export function validateBackupPayload(raw: unknown): BackupValidationResult {
       session_sets: sessionSets,
       body_measurements: bodyMeasurements,
       mesocycles: normalizedMesocycles,
+      ...(normalizedUserProfile !== null
+        ? { user_profile: normalizedUserProfile }
+        : {}),
     },
   };
 

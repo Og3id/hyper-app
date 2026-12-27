@@ -6,6 +6,7 @@ import {
   formatShortDateNumeric,
 } from '@/components/history/historyHelpers';
 import { MesocycleSummaryCard } from '@/components/mesocycle/MesocycleSummaryCard';
+import { ProfileIdentityCard } from '@/components/profile/ProfileIdentityCard';
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { MonoText } from '@/components/ui/MonoText';
 import {
@@ -24,6 +25,7 @@ import {
   type RecentPrItem,
 } from '@/domain/profileStats';
 import { resolveExerciseWeightUnit, type WeightUnit } from '@/domain/units';
+import type { UserProfile } from '@/domain/userProfile';
 import { useAppTheme } from '@/store/themeStore';
 import {
   continuousCurve,
@@ -40,6 +42,8 @@ const PERIOD_OPTIONS: readonly SlidingSegmentedOption<ProfileSummaryPeriod>[] = 
 ] as const;
 
 export interface ProfileOverviewSectionProps {
+  readonly userProfile: UserProfile;
+  readonly onPressEditProfile: () => void;
   readonly weekOverview: CurrentWeekOverview;
   readonly period: ProfileSummaryPeriod;
   readonly periodStats: ProfilePeriodStats;
@@ -56,6 +60,8 @@ export interface ProfileOverviewSectionProps {
 }
 
 export function ProfileOverviewSection({
+  userProfile,
+  onPressEditProfile,
   weekOverview,
   period,
   periodStats,
@@ -89,6 +95,12 @@ export function ProfileOverviewSection({
 
   return (
     <View style={styles.container}>
+      {/* 0. Card Identità Profilo Utente */}
+      <ProfileIdentityCard
+        profile={userProfile}
+        onPressEdit={onPressEditProfile}
+      />
+
       {/* 1. Card Obiettivo Settimanale & Streak */}
       <Pressable
         onPress={onOpenCurrentWeekHistory}

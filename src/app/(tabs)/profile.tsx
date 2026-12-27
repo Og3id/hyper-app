@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BodyHeatmapCard } from '@/components/profile/BodyHeatmapCard';
 import { BodyCheckInSheet } from '@/components/profile/BodyCheckInSheet';
 import { BodyMeasurementsCard } from '@/components/profile/BodyMeasurementsCard';
+import { EditProfileSheet } from '@/components/profile/EditProfileSheet';
 import { MesocycleSheet } from '@/components/mesocycle/MesocycleSheet';
 import {
   ExercisePrPickerSheet,
@@ -87,6 +88,7 @@ import {
 import { useActiveSessionStore } from '@/store/activeSessionStore';
 import { useIsSegmentedInteracting } from '@/store/gestureLockStore';
 import { useMesocycleStore } from '@/store/mesocycleStore';
+import { useProfileStore } from '@/store/profileStore';
 import { useProgressPhotoStore } from '@/store/progressPhotoStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useAppTheme } from '@/store/themeStore';
@@ -140,6 +142,7 @@ export default function ProfileScreen() {
     (state) => state.refreshHistorySummary,
   );
   const activeMesocycle = useMesocycleStore((state) => state.activeMesocycle);
+  const userProfile = useProfileStore((state) => state.profile);
   const progressPhotos = useProgressPhotoStore((state) => state.photos);
   const addProgressPhoto = useProgressPhotoStore(
     (state) => state.addProgressPhoto,
@@ -150,6 +153,7 @@ export default function ProfileScreen() {
 
   const [activeSegment, setActiveSegment] =
     useState<ProfileSegment>('overview');
+  const [editProfileSheetOpen, setEditProfileSheetOpen] = useState(false);
   const [mesocycleSheetOpen, setMesocycleSheetOpen] = useState(false);
   const [summaryPeriod, setSummaryPeriod] =
     useState<ProfileSummaryPeriod>('30d');
@@ -511,6 +515,11 @@ export default function ProfileScreen() {
           {/* Active Segment View */}
         {activeSegment === 'overview' ? (
           <ProfileOverviewSection
+            userProfile={userProfile}
+            onPressEditProfile={() => {
+              triggerHapticIfEnabled(hapticsEnabled);
+              setEditProfileSheetOpen(true);
+            }}
             weekOverview={weekOverview}
             period={summaryPeriod}
             periodStats={periodStats}
@@ -659,6 +668,13 @@ export default function ProfileScreen() {
       <MesocycleSheet
         visible={mesocycleSheetOpen}
         onClose={() => setMesocycleSheetOpen(false)}
+      />
+
+      <EditProfileSheet
+        visible={editProfileSheetOpen}
+        profile={userProfile}
+        hapticsEnabled={hapticsEnabled}
+        onClose={() => setEditProfileSheetOpen(false)}
       />
 
       <MuscleVolumeDrilldownSheet

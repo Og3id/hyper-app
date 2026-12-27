@@ -12,7 +12,7 @@ import {
   normalizeTrainingTypeKey,
 } from '@/types/domain';
 
-export const CURRENT_SCHEMA_VERSION = 9;
+export const CURRENT_SCHEMA_VERSION = 10;
 
 const SCHEMA_V1_SQL = `
 CREATE TABLE IF NOT EXISTS exercises (
@@ -608,6 +608,23 @@ export function migrateWorkoutSessionMetadataV9(db: SQLiteDatabase): void {
   }
 }
 
+export function migrateUserProfileV10(db: SQLiteDatabase): void {
+  db.execSync(`
+    CREATE TABLE IF NOT EXISTS user_profile (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      display_name TEXT NOT NULL DEFAULT '',
+      username TEXT NOT NULL DEFAULT '',
+      bio TEXT NOT NULL DEFAULT '',
+      avatar_uri TEXT,
+      home_gym TEXT,
+      goal TEXT NOT NULL DEFAULT 'hypertrophy',
+      is_private INTEGER NOT NULL DEFAULT 0,
+      show_weight_in_posts INTEGER NOT NULL DEFAULT 0,
+      updated_at TEXT NOT NULL
+    );
+  `);
+}
+
 export function runMigrations(db: SQLiteDatabase): void {
   const versionRow = db.getFirstSync<UserVersionRow>('PRAGMA user_version;');
   const currentVersion = versionRow?.user_version ?? 0;
@@ -652,6 +669,10 @@ export function runMigrations(db: SQLiteDatabase): void {
     if (currentVersion < 9) {
       migrateWorkoutSessionMetadataV9(db);
       db.execSync('PRAGMA user_version = 9;');
+    }
+    if (currentVersion < 10) {
+      migrateUserProfileV10(db);
+      db.execSync('PRAGMA user_version = 10;');
     }
   });
 }

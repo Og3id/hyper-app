@@ -40,11 +40,11 @@ export default function TabsLayout() {
         <NativeTabs.Trigger name="routines">
           <NativeTabs.Trigger.Icon
             sf={{
-              default: 'square.grid.2x2',
-              selected: 'square.grid.2x2.fill',
+              default: 'safari',
+              selected: 'safari.fill',
             }}
           />
-          <NativeTabs.Trigger.Label>Schede</NativeTabs.Trigger.Label>
+          <NativeTabs.Trigger.Label>Esplora</NativeTabs.Trigger.Label>
         </NativeTabs.Trigger>
 
         <NativeTabs.Trigger name="profile">

@@ -26,6 +26,7 @@ import { useActiveSessionStore } from '@/store/activeSessionStore';
 import { useExerciseStore } from '@/store/exerciseStore';
 import { useIsSegmentedInteracting } from '@/store/gestureLockStore';
 import { useMesocycleStore } from '@/store/mesocycleStore';
+import { useProfileStore } from '@/store/profileStore';
 import { useProgressPhotoStore } from '@/store/progressPhotoStore';
 import { useRoutineStore } from '@/store/routineStore';
 import { useSettingsStore } from '@/store/settingsStore';
@@ -59,6 +60,7 @@ export default function RootLayout() {
       useRoutineStore.getState().hydrateRoutines();
       useMesocycleStore.getState().loadMesocycles();
       useProgressPhotoStore.getState().loadProgressPhotos();
+      void useProfileStore.getState().hydrateProfile();
       useActiveSessionStore.getState().hydrateActiveSession();
       setDbReady(true);
     } catch (error) {

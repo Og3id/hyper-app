@@ -128,6 +128,18 @@ const NON_IOS_FALLBACK_MAP: Partial<Record<SFSymbol, FallbackGlyph>> = {
   ruler: 'resize-outline',
   scalemass: 'scale-outline',
   'rectangle.split.2x1': 'albums-outline',
+  safari: 'compass-outline',
+  'safari.fill': 'compass',
+  pencil: 'pencil-outline',
+  'lock.fill': 'lock-closed',
+  'building.2': 'business-outline',
+  mappin: 'location-outline',
+  'camera.fill': 'camera',
+  'photo.on.rectangle': 'images-outline',
+  'person.2.fill': 'people',
+  globe: 'globe-outline',
+  'person.crop.circle.fill': 'person-circle',
+  'rectangle.stack': 'layers-outline',
 };
 
 export interface AppSymbolProps {

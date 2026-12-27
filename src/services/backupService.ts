@@ -4,6 +4,7 @@ import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 
 import { getDatabase } from '@/db/client';
+import { getUserProfileBackupRowSync } from '@/db/repositories/userProfileRepository';
 import {
   BACKUP_FORMAT,
   BACKUP_SCHEMA_VERSION,
@@ -57,6 +58,7 @@ import { cancelRestTimerNotification } from '@/services/timerFeedback';
 import { useActiveSessionStore } from '@/store/activeSessionStore';
 import { useExerciseStore } from '@/store/exerciseStore';
 import { useMesocycleStore } from '@/store/mesocycleStore';
+import { useProfileStore } from '@/store/profileStore';
 import { useRoutineStore } from '@/store/routineStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { DEFAULT_APP_SETTINGS, type AppSettingKey } from '@/types/domain';
@@ -205,6 +207,7 @@ export async function exportFullBackupJson(): Promise<ExportResult> {
      FROM mesocycles
      ORDER BY created_at ASC;`,
   );
+  const userProfile = getUserProfileBackupRowSync();
 
   const payload: HyperBackupPayload = {
     format: BACKUP_FORMAT,
@@ -225,6 +228,7 @@ export async function exportFullBackupJson(): Promise<ExportResult> {
       session_sets: sessionSets,
       body_measurements: bodyMeasurements,
       mesocycles,
+      ...(userProfile !== null ? { user_profile: userProfile } : {}),
     },
   };
 
@@ -674,6 +678,7 @@ export function restoreBackupPayload(payload: HyperBackupPayload): void {
     db.runSync('DELETE FROM workout_templates;');
     db.runSync('DELETE FROM body_measurements;');
     db.runSync('DELETE FROM mesocycles;');
+    db.runSync('DELETE FROM user_profile;');
     db.runSync('DELETE FROM exercises WHERE is_custom = 1;');
     db.runSync('UPDATE exercises SET pinned_notes = NULL WHERE is_custom = 0;');
     db.runSync('DELETE FROM app_settings;');
@@ -951,6 +956,27 @@ export function restoreBackupPayload(payload: HyperBackupPayload): void {
         ],
       );
     }
+
+    if (payload.data.user_profile) {
+      const up = payload.data.user_profile;
+      db.runSync(
+        `INSERT OR REPLACE INTO user_profile (
+          id, display_name, username, bio, avatar_uri, home_gym,
+          goal, is_private, show_weight_in_posts, updated_at
+        ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
+        [
+          up.display_name,
+          up.username,
+          up.bio,
+          up.avatar_uri,
+          up.home_gym,
+          up.goal,
+          up.is_private,
+          up.show_weight_in_posts,
+          up.updated_at,
+        ],
+      );
+    }
   });
 
   void cancelRestTimerNotification();
@@ -960,6 +986,7 @@ export function restoreBackupPayload(payload: HyperBackupPayload): void {
   useExerciseStore.getState().refreshExercises();
   useRoutineStore.getState().hydrateRoutines();
   useMesocycleStore.getState().loadMesocycles();
+  void useProfileStore.getState().hydrateProfile();
   const initialSessionState = useActiveSessionStore.getInitialState();
   useActiveSessionStore.setState({
     session: initialSessionState.session,
