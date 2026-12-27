@@ -11,6 +11,7 @@ import {
 import {
   buildWorkoutPayloadFromCompletedSession,
   createSampleSocialFeedSeed,
+  parseWorkoutPayload,
   resolveAuthorIdentity,
   shouldAutoPublishSessionToFeed,
   type SocialComment,
@@ -91,6 +92,10 @@ interface SocialStoreState {
   publishCompletedWorkoutToFeed: (
     params: AutoPublishWorkoutParams,
   ) => Promise<SocialPost | null>;
+  syncWorkoutPostForSession: (
+    params: AutoPublishWorkoutParams,
+  ) => Promise<SocialPost | null>;
+  hasPublishedWorkoutPostForSession: (sessionId: string) => boolean;
   updatePostVisibility: (
     postId: string,
     visibility: SessionVisibility,
@@ -426,6 +431,83 @@ export const useSocialStore = create<SocialStoreState>((set, get) => ({
       gymName,
       existingPhotoUri: photoUri,
       workoutPayload,
+    });
+  },
+
+  hasPublishedWorkoutPostForSession: (sessionId) => {
+    if (!sessionId) {
+      return false;
+    }
+    return get().posts.some((post) => {
+      if (!post.isOwn || post.postType !== 'workout') {
+        return false;
+      }
+      const parsed = parseWorkoutPayload(post.payloadJson);
+      return parsed?.sessionId === sessionId;
+    });
+  },
+
+  syncWorkoutPostForSession: async (params) => {
+    if (!get().isHydrated) {
+      await get().hydrateSocialFeed();
+    }
+
+    const sessionId = params.summary.id;
+    const existingPost = get().posts.find((post) => {
+      if (!post.isOwn || post.postType !== 'workout') {
+        return false;
+      }
+      const parsed = parseWorkoutPayload(post.payloadJson);
+      return parsed?.sessionId === sessionId;
+    });
+
+    const shouldExistInFeed = shouldAutoPublishSessionToFeed(
+      params.visibility,
+      params.publishToFeed,
+    );
+
+    if (!shouldExistInFeed) {
+      if (existingPost) {
+        await get().deletePost(existingPost.id);
+      }
+      return null;
+    }
+
+    const gymName =
+      params.gymName !== undefined
+        ? params.gymName
+        : (params.summary.gymName ?? null);
+    const photoUri =
+      params.photoUri !== undefined
+        ? params.photoUri
+        : (params.summary.photoUri ?? null);
+
+    if (existingPost) {
+      const repo = getSocialRepository();
+      const workoutPayload = buildWorkoutPayloadFromCompletedSession(
+        params.summary,
+        params.detail,
+      );
+      const updated = await repo.updatePostMetadata(existingPost.id, {
+        visibility: params.visibility,
+        gymName,
+        photoUri,
+        payloadJson: JSON.stringify(workoutPayload),
+      });
+      if (updated) {
+        set((state) => ({
+          posts: state.posts.map((post) =>
+            post.id === updated.id ? updated : post,
+          ),
+        }));
+      }
+      return updated;
+    }
+
+    return get().publishCompletedWorkoutToFeed({
+      ...params,
+      gymName,
+      photoUri,
     });
   },
 

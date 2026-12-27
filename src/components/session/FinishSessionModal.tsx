@@ -69,12 +69,23 @@ export interface FinishSessionConfirmPayload {
   readonly photoUri: string | null;
 }
 
+export interface FinishSessionInitialValues {
+  readonly sessionDateIso: string;
+  readonly gymName: string | null;
+  readonly visibility: SessionVisibility;
+  readonly publishToFeed: boolean;
+  readonly photoUri: string | null;
+}
+
 export interface FinishSessionModalProps {
   readonly visible: boolean;
   readonly sessionId: string | null;
   readonly completedCount: number;
   readonly incompleteCount: number;
   readonly hapticsEnabled?: boolean;
+  readonly mode?: 'finish' | 'edit';
+  readonly zIndex?: number;
+  readonly initialValues?: FinishSessionInitialValues | null;
   readonly onClose: () => void;
   readonly onDiscard: () => void;
   readonly onConfirmSave: (payload: FinishSessionConfirmPayload) => void;
@@ -106,6 +117,8 @@ function FinishSessionSheetContent({
   completedCount,
   incompleteCount,
   hapticsEnabled,
+  mode,
+  initialValues,
   onClose,
   onConfirmSave,
 }: {
@@ -113,6 +126,8 @@ function FinishSessionSheetContent({
   readonly completedCount: number;
   readonly incompleteCount: number;
   readonly hapticsEnabled: boolean;
+  readonly mode: 'finish' | 'edit';
+  readonly initialValues: FinishSessionInitialValues | null;
   readonly onClose: () => void;
   readonly onConfirmSave: (payload: FinishSessionConfirmPayload) => void;
 }) {
@@ -121,23 +136,34 @@ function FinishSessionSheetContent({
   const lastGymName = useSettingsStore((state) => state.settings.last_gym_name);
   const setLastGymName = useSettingsStore((state) => state.setLastGymName);
 
+  const isEditMode = mode === 'edit';
   const todayIso = getLocalIsoDate(Date.now());
-  const todayParts = parseIsoDateParts(todayIso) ?? {
-    year: new Date().getFullYear(),
-    month: new Date().getMonth() + 1,
-    day: new Date().getDate(),
-  };
+  const initialDateIso = initialValues?.sessionDateIso || todayIso;
+  const initialDateParts = parseIsoDateParts(initialDateIso) ??
+    parseIsoDateParts(todayIso) ?? {
+      year: new Date().getFullYear(),
+      month: new Date().getMonth() + 1,
+      day: new Date().getDate(),
+    };
 
-  const [sessionDateIso, setSessionDateIso] = useState<string>(todayIso);
+  const [sessionDateIso, setSessionDateIso] = useState<string>(initialDateIso);
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [calendarMonth, setCalendarMonth] = useState<{
     readonly year: number;
     readonly month: number;
-  }>({ year: todayParts.year, month: todayParts.month });
-  const [gymInput, setGymInput] = useState<string>('');
-  const [visibility, setVisibility] = useState<SessionVisibility>('private');
-  const [publishToFeed, setPublishToFeed] = useState<boolean>(true);
-  const [pendingPhotoUri, setPendingPhotoUri] = useState<string | null>(null);
+  }>({ year: initialDateParts.year, month: initialDateParts.month });
+  const [gymInput, setGymInput] = useState<string>(
+    initialValues?.gymName ?? '',
+  );
+  const [visibility, setVisibility] = useState<SessionVisibility>(
+    initialValues?.visibility ?? 'private',
+  );
+  const [publishToFeed, setPublishToFeed] = useState<boolean>(
+    initialValues ? initialValues.publishToFeed : true,
+  );
+  const [pendingPhotoUri, setPendingPhotoUri] = useState<string | null>(
+    initialValues?.photoUri ?? null,
+  );
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [isPickingPhoto, setIsPickingPhoto] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -274,10 +300,18 @@ function FinishSessionSheetContent({
     try {
       let persistedPhotoUri: string | null = null;
       if (pendingPhotoUri) {
-        persistedPhotoUri = await persistWorkoutPhotoFile(
-          pendingPhotoUri,
-          sessionId,
-        );
+        if (
+          isEditMode &&
+          initialValues?.photoUri &&
+          pendingPhotoUri === initialValues.photoUri
+        ) {
+          persistedPhotoUri = pendingPhotoUri;
+        } else {
+          persistedPhotoUri = await persistWorkoutPhotoFile(
+            pendingPhotoUri,
+            sessionId,
+          );
+        }
       }
 
       const normalizedGym = normalizeGymName(gymInput);
@@ -340,8 +374,9 @@ function FinishSessionSheetContent({
             style={[
               styles.confirmIconCircle,
               {
-                backgroundColor:
-                  incompleteCount > 0
+                backgroundColor: isEditMode
+                  ? theme.brand.soft
+                  : incompleteCount > 0
                     ? theme.accent.warningSoft
                     : theme.accent.positiveSoft,
               },
@@ -349,15 +384,19 @@ function FinishSessionSheetContent({
           >
             <AppSymbol
               name={
-                incompleteCount > 0
-                  ? 'exclamationmark.circle.fill'
-                  : 'checkmark.circle.fill'
+                isEditMode
+                  ? 'pencil'
+                  : incompleteCount > 0
+                    ? 'exclamationmark.circle.fill'
+                    : 'checkmark.circle.fill'
               }
-              size={22}
+              size={isEditMode ? 18 : 22}
               color={
-                incompleteCount > 0
-                  ? theme.accent.warning
-                  : theme.accent.positive
+                isEditMode
+                  ? theme.brand.accentText
+                  : incompleteCount > 0
+                    ? theme.accent.warning
+                    : theme.accent.positive
               }
               weight="semibold"
             />
@@ -372,15 +411,17 @@ function FinishSessionSheetContent({
                 { color: theme.text.primary },
               ]}
             >
-              Termina allenamento
+              {isEditMode ? 'Modifica dettagli' : 'Termina allenamento'}
             </Text>
             <Text
               numberOfLines={1}
               style={[typography.caption, { color: theme.text.secondary }]}
             >
-              {incompleteCount > 0
-                ? `${completedCount} serie completate · ${incompleteCount} non spuntate escluse`
-                : `${completedCount} serie completate e pronte per il salvataggio`}
+              {isEditMode
+                ? 'Aggiorna data, palestra, visibilità o foto della seduta'
+                : incompleteCount > 0
+                  ? `${completedCount} serie completate · ${incompleteCount} non spuntate escluse`
+                  : `${completedCount} serie completate e pronte per il salvataggio`}
             </Text>
           </View>
         </Pressable>
@@ -764,7 +805,12 @@ function FinishSessionSheetContent({
             value={visibility}
             onChange={(nextVisibility) => {
               Keyboard.dismiss();
-              setVisibility(nextVisibility);
+              setVisibility((prevVisibility) => {
+                if (prevVisibility === 'private' && nextVisibility !== 'private') {
+                  setPublishToFeed(true);
+                }
+                return nextVisibility;
+              });
             }}
             size="md"
             surface="subtle"
@@ -1026,7 +1072,9 @@ function FinishSessionSheetContent({
             }}
             disabled={isSaving}
             accessibilityRole="button"
-            accessibilityLabel="Continua allenamento"
+            accessibilityLabel={
+              isEditMode ? 'Annulla modifiche dettagli' : 'Continua allenamento'
+            }
             style={({ pressed }) => [
               styles.confirmActionButton,
               {
@@ -1044,7 +1092,7 @@ function FinishSessionSheetContent({
                 { color: theme.button.secondaryText },
               ]}
             >
-              Continua
+              {isEditMode ? 'Annulla' : 'Continua'}
             </Text>
           </Pressable>
 
@@ -1052,7 +1100,11 @@ function FinishSessionSheetContent({
             onPress={() => void handleConfirmSavePress()}
             disabled={isSaving || isPickingPhoto}
             accessibilityRole="button"
-            accessibilityLabel="Termina e salva allenamento"
+            accessibilityLabel={
+              isEditMode
+                ? 'Salva modifiche dettagli seduta'
+                : 'Termina e salva allenamento'
+            }
             accessibilityState={{ disabled: isSaving || isPickingPhoto, busy: isSaving }}
             style={({ pressed }) => [
               styles.confirmPrimaryButton,
@@ -1073,7 +1125,11 @@ function FinishSessionSheetContent({
                 { color: theme.button.primaryText },
               ]}
             >
-              {isSaving ? 'Salvataggio...' : 'Termina e salva'}
+              {isSaving
+                ? 'Salvataggio...'
+                : isEditMode
+                  ? 'Salva modifiche'
+                  : 'Termina e salva'}
             </Text>
           </Pressable>
         </View>
@@ -1088,6 +1144,9 @@ export function FinishSessionModal({
   completedCount,
   incompleteCount,
   hapticsEnabled = true,
+  mode = 'finish',
+  zIndex = 75,
+  initialValues = null,
   onClose,
   onDiscard,
   onConfirmSave,
@@ -1100,8 +1159,11 @@ export function FinishSessionModal({
     }
   }, [visible]);
 
-  const isEmptySession = visible && completedCount === 0;
-  const isCompletableSession = visible && completedCount > 0 && sessionId !== null;
+  const isEmptySession = mode === 'finish' && visible && completedCount === 0;
+  const isCompletableSession =
+    visible &&
+    sessionId !== null &&
+    (mode === 'edit' || completedCount > 0);
 
   return (
     <>
@@ -1111,7 +1173,7 @@ export function FinishSessionModal({
         variant="center"
         onRequestClose={onClose}
         backdropAccessibilityLabel="Chiudi conferma chiusura sessione"
-        zIndex={75}
+        zIndex={zIndex}
         maxWidth={390}
       >
         {isEmptySession ? (
@@ -1206,15 +1268,19 @@ export function FinishSessionModal({
         ) : null}
       </RootSheetPortal>
 
-      {/* >= 1 completed sets: scrollable sheet with Date, Gym, Visibility & Photo */}
+      {/* >= 1 completed sets (or edit mode): scrollable sheet with Date, Gym, Visibility & Photo */}
       <RootSheetPortal
         visible={isCompletableSession}
         variant="sheet"
         avoidKeyboard
         onRequestClose={onClose}
-        backdropAccessibilityLabel="Chiudi dettagli chiusura allenamento"
+        backdropAccessibilityLabel={
+          mode === 'edit'
+            ? 'Chiudi modifica dettagli seduta'
+            : 'Chiudi dettagli chiusura allenamento'
+        }
         backdropStrength="strong"
-        zIndex={75}
+        zIndex={zIndex}
         maxHeight="92%"
       >
         {isCompletableSession && sessionId ? (
@@ -1223,6 +1289,8 @@ export function FinishSessionModal({
             completedCount={completedCount}
             incompleteCount={incompleteCount}
             hapticsEnabled={hapticsEnabled}
+            mode={mode}
+            initialValues={initialValues}
             onClose={onClose}
             onConfirmSave={onConfirmSave}
           />

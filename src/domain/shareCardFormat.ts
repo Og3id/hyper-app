@@ -25,7 +25,10 @@ export const SHARE_CARD_FORMAT_OPTIONS: readonly ShareCardFormatOption[] = [
   },
 ] as const;
 
-export const DEFAULT_PHOTO_FRAME_SCALE = 1.18;
+export const MIN_PHOTO_FRAME_SCALE = 1.0;
+export const MAX_PHOTO_FRAME_SCALE = 2.6;
+export const DEFAULT_PHOTO_FRAME_SCALE = 1.15;
+export const PHOTO_ZOOM_STEP = 0.15;
 
 export interface PhotoFrameOffset {
   readonly x: number;
@@ -33,6 +36,17 @@ export interface PhotoFrameOffset {
 }
 
 export const ZERO_PHOTO_OFFSET: PhotoFrameOffset = { x: 0, y: 0 };
+
+export function clampPhotoScale(scale: number): number {
+  if (!Number.isFinite(scale)) {
+    return DEFAULT_PHOTO_FRAME_SCALE;
+  }
+  const clamped = Math.max(
+    MIN_PHOTO_FRAME_SCALE,
+    Math.min(MAX_PHOTO_FRAME_SCALE, scale),
+  );
+  return roundClean(clamped, 2);
+}
 
 export interface ClampPhotoOffsetParams {
   readonly offsetX: number;
@@ -64,8 +78,9 @@ export function clampPhotoOffset(
     return { x: 0, y: 0 };
   }
 
-  const maxX = roundClean((frameWidth * (scale - 1)) / 2, 4);
-  const maxY = roundClean((frameHeight * (scale - 1)) / 2, 4);
+  const effectiveScale = Math.min(MAX_PHOTO_FRAME_SCALE, scale);
+  const maxX = roundClean((frameWidth * (effectiveScale - 1)) / 2, 4);
+  const maxY = roundClean((frameHeight * (effectiveScale - 1)) / 2, 4);
 
   const safeX = Number.isFinite(offsetX) ? offsetX : 0;
   const safeY = Number.isFinite(offsetY) ? offsetY : 0;
@@ -79,11 +94,111 @@ export function clampPhotoOffset(
   };
 }
 
+export interface ClampPhotoOffsetRatioParams {
+  readonly offsetXRatio: number;
+  readonly offsetYRatio: number;
+  readonly scale: number;
+}
+
+/**
+ * Resolution-independent normalized clamp where `offsetXRatio = offsetX / frameWidth`
+ * and `offsetYRatio = offsetY / frameHeight`. Guarantees identical photo framing
+ * across scaled live previews and full-resolution offscreen HD export nodes.
+ */
+export function clampPhotoOffsetRatio(
+  params: ClampPhotoOffsetRatioParams,
+): PhotoFrameOffset {
+  const { offsetXRatio, offsetYRatio, scale } = params;
+  if (!Number.isFinite(scale) || scale <= 1) {
+    return { x: 0, y: 0 };
+  }
+
+  const effectiveScale = clampPhotoScale(scale);
+  const maxRatio = roundClean((effectiveScale - 1) / 2, 6);
+
+  const safeX = Number.isFinite(offsetXRatio) ? offsetXRatio : 0;
+  const safeY = Number.isFinite(offsetYRatio) ? offsetYRatio : 0;
+
+  const clampedX = roundClean(Math.max(-maxRatio, Math.min(maxRatio, safeX)), 6);
+  const clampedY = roundClean(Math.max(-maxRatio, Math.min(maxRatio, safeY)), 6);
+
+  return {
+    x: clampedX === 0 ? 0 : clampedX,
+    y: clampedY === 0 ? 0 : clampedY,
+  };
+}
+
+export function photoOffsetRatioToPixels(
+  ratio: PhotoFrameOffset,
+  frameWidth: number,
+  frameHeight: number,
+  scale: number,
+): PhotoFrameOffset {
+  if (
+    !Number.isFinite(frameWidth) ||
+    !Number.isFinite(frameHeight) ||
+    frameWidth <= 0 ||
+    frameHeight <= 0
+  ) {
+    return { x: 0, y: 0 };
+  }
+  const clampedRatio = clampPhotoOffsetRatio({
+    offsetXRatio: ratio.x,
+    offsetYRatio: ratio.y,
+    scale,
+  });
+  return clampPhotoOffset({
+    offsetX: clampedRatio.x * frameWidth,
+    offsetY: clampedRatio.y * frameHeight,
+    frameWidth,
+    frameHeight,
+    scale,
+  });
+}
+
+export function photoPixelsToOffsetRatio(
+  offset: PhotoFrameOffset,
+  frameWidth: number,
+  frameHeight: number,
+  scale: number,
+): PhotoFrameOffset {
+  if (
+    !Number.isFinite(frameWidth) ||
+    !Number.isFinite(frameHeight) ||
+    frameWidth <= 0 ||
+    frameHeight <= 0
+  ) {
+    return { x: 0, y: 0 };
+  }
+  return clampPhotoOffsetRatio({
+    offsetXRatio: (Number.isFinite(offset.x) ? offset.x : 0) / frameWidth,
+    offsetYRatio: (Number.isFinite(offset.y) ? offset.y : 0) / frameHeight,
+    scale,
+  });
+}
+
 export function isPhotoOffsetMoved(
   offset: PhotoFrameOffset,
   epsilon = 0.5,
 ): boolean {
   return Math.abs(offset.x) > epsilon || Math.abs(offset.y) > epsilon;
+}
+
+export function isPhotoFramingModified(
+  offsetRatio: PhotoFrameOffset,
+  scale: number,
+  defaultScale = DEFAULT_PHOTO_FRAME_SCALE,
+): boolean {
+  return (
+    Math.abs(offsetRatio.x) > 0.002 ||
+    Math.abs(offsetRatio.y) > 0.002 ||
+    Math.abs(clampPhotoScale(scale) - clampPhotoScale(defaultScale)) > 0.01
+  );
+}
+
+export function formatPhotoZoomLabel(scale: number): string {
+  const clamped = clampPhotoScale(scale);
+  return `${clamped.toFixed(2).replace(/0$/, '')}x`;
 }
 
 const ITALIAN_MONTHS_SHORT = [
@@ -508,6 +623,29 @@ export function formatWorkoutShareCard(
 // 2. Check-in Share Card
 // ---------------------------------------------------------------------------
 
+export type CheckInMeasurementKey =
+  | 'waistCm'
+  | 'chestCm'
+  | 'shouldersCm'
+  | 'hipsCm'
+  | 'armCm'
+  | 'thighCm';
+
+export interface CheckInMeasurementOption {
+  readonly key: CheckInMeasurementKey;
+  readonly label: string;
+}
+
+export const CHECKIN_MEASUREMENT_OPTIONS: readonly CheckInMeasurementOption[] =
+  [
+    { key: 'waistCm', label: 'Vita' },
+    { key: 'chestCm', label: 'Petto' },
+    { key: 'shouldersCm', label: 'Spalle' },
+    { key: 'hipsCm', label: 'Fianchi' },
+    { key: 'armCm', label: 'Braccio' },
+    { key: 'thighCm', label: 'Coscia' },
+  ] as const;
+
 export interface CheckInShareCardInput {
   readonly date: string | null | undefined;
   readonly weightKg: number | null | undefined;
@@ -524,8 +662,27 @@ export interface CheckInShareCardInput {
   readonly note?: string | null | undefined;
   readonly showDate?: boolean;
   readonly showWeight?: boolean;
+  readonly showBodyFat?: boolean;
+  readonly visibleMeasurementKeys?: readonly CheckInMeasurementKey[];
   readonly weightUnit: WeightUnit;
   readonly lengthUnit: LengthUnit;
+}
+
+export function hasCheckInBodyFat(
+  input: Pick<CheckInShareCardInput, 'bodyFatPct'>,
+): boolean {
+  return isFinitePositive(input.bodyFatPct);
+}
+
+export function getPopulatedCheckInMeasurementOptions(
+  input: Pick<
+    CheckInShareCardInput,
+    'waistCm' | 'chestCm' | 'shouldersCm' | 'hipsCm' | 'armCm' | 'thighCm'
+  >,
+): readonly CheckInMeasurementOption[] {
+  return CHECKIN_MEASUREMENT_OPTIONS.filter((opt) =>
+    isFinitePositive(input[opt.key]),
+  );
 }
 
 export interface FormattedCheckInMetricPill {
@@ -584,6 +741,14 @@ export function formatCheckInShareCard(
 ): FormattedCheckInShareCard {
   const showDate = input.showDate !== false;
   const showWeight = input.showWeight !== false;
+  const showBodyFat = input.showBodyFat !== false;
+  const visibleMeasurementSet =
+    input.visibleMeasurementKeys !== undefined
+      ? new Set<CheckInMeasurementKey>(input.visibleMeasurementKeys)
+      : null;
+
+  const isMeasurementVisible = (key: CheckInMeasurementKey): boolean =>
+    visibleMeasurementSet === null || visibleMeasurementSet.has(key);
 
   const dateLabel = showDate ? formatShareDateFromIso(input.date) : '';
   const cleanPhotoUri =
@@ -609,54 +774,22 @@ export function formatCheckInShareCard(
 
   const metrics: FormattedCheckInMetricPill[] = [];
 
-  if (isFinitePositive(input.bodyFatPct)) {
+  if (showBodyFat && isFinitePositive(input.bodyFatPct)) {
     metrics.push({
       key: 'bodyFatPct',
       label: 'Massa grassa',
       value: `${formatItalianDecimal(input.bodyFatPct, 1)}%`,
     });
   }
-  if (isFinitePositive(input.waistCm)) {
-    metrics.push({
-      key: 'waistCm',
-      label: 'Vita',
-      value: formatCircumference(input.waistCm, input.lengthUnit),
-    });
-  }
-  if (isFinitePositive(input.chestCm)) {
-    metrics.push({
-      key: 'chestCm',
-      label: 'Petto',
-      value: formatCircumference(input.chestCm, input.lengthUnit),
-    });
-  }
-  if (isFinitePositive(input.shouldersCm)) {
-    metrics.push({
-      key: 'shouldersCm',
-      label: 'Spalle',
-      value: formatCircumference(input.shouldersCm, input.lengthUnit),
-    });
-  }
-  if (isFinitePositive(input.hipsCm)) {
-    metrics.push({
-      key: 'hipsCm',
-      label: 'Fianchi',
-      value: formatCircumference(input.hipsCm, input.lengthUnit),
-    });
-  }
-  if (isFinitePositive(input.armCm)) {
-    metrics.push({
-      key: 'armCm',
-      label: 'Braccio',
-      value: formatCircumference(input.armCm, input.lengthUnit),
-    });
-  }
-  if (isFinitePositive(input.thighCm)) {
-    metrics.push({
-      key: 'thighCm',
-      label: 'Coscia',
-      value: formatCircumference(input.thighCm, input.lengthUnit),
-    });
+  for (const opt of CHECKIN_MEASUREMENT_OPTIONS) {
+    const rawValue = input[opt.key];
+    if (isMeasurementVisible(opt.key) && isFinitePositive(rawValue)) {
+      metrics.push({
+        key: opt.key,
+        label: opt.label,
+        value: formatCircumference(rawValue, input.lengthUnit),
+      });
+    }
   }
 
   const cleanNote =

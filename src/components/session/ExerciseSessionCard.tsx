@@ -151,6 +151,7 @@ export interface ExerciseSessionCardProps {
   onOpenWarmupGenerator: (sessionExerciseId: string) => void;
   onOpenRestPicker: (sessionExerciseId: string) => void;
   onOpenSetTypeSheet: (sessionExerciseId: string, setId: string) => void;
+  onOpenRirPicker?: (sessionExerciseId: string, setId: string) => void;
   onOpenNoteTypeSheet: (
     sessionExerciseId: string,
     noteId: string,
@@ -902,6 +903,54 @@ const SetRowItem = memo(function SetRowItem({
     });
   };
 
+  const reassertFieldActive = (field: SessionInputField) => {
+    if (disabled) {
+      return;
+    }
+    const currentDraft =
+      field === 'weight'
+        ? focusedField === 'weight'
+          ? activeWeightDraft
+          : (invalidDrafts.weight?.text ?? externalWeightText)
+        : field === 'reps'
+          ? focusedField === 'reps'
+            ? activeRepsDraft
+            : (invalidDrafts.reps?.text ?? externalRepsText)
+          : field === 'duration'
+            ? focusedField === 'duration'
+              ? activeDurationDraft
+              : (invalidDrafts.duration?.text ?? externalDurationText)
+            : field === 'distance'
+              ? focusedField === 'distance'
+                ? activeDistanceDraft
+                : (invalidDrafts.distance?.text ?? externalDistanceText)
+              : focusedField === 'intensity'
+                ? activeIntensityDraft
+                : (invalidDrafts.intensity?.text ?? externalIntensityText);
+
+    if (focusedField !== field) {
+      if (field === 'weight') {
+        setWeightDraftState({ text: currentDraft, baseSyncSeq: currentSyncSeq });
+      } else if (field === 'reps') {
+        setRepsDraftState({ text: currentDraft, baseSyncSeq: currentSyncSeq });
+      } else if (field === 'duration') {
+        setDurationDraftState({ text: currentDraft, baseSyncSeq: currentSyncSeq });
+      } else if (field === 'distance') {
+        setDistanceDraftState({ text: currentDraft, baseSyncSeq: currentSyncSeq });
+      } else {
+        setIntensityDraftState({ text: currentDraft, baseSyncSeq: currentSyncSeq });
+      }
+      setFocusedField(field);
+    }
+
+    fieldFocusTokensRef.current[field] = onFocusInput({
+      sessionExerciseId,
+      setId: setItem.id,
+      field,
+      draftText: currentDraft,
+    });
+  };
+
   const handleWeightChange = (text: string) => {
     const cleaned = sanitizeWeightDraft(text, allowSignedLoad);
     weightDirtyRef.current = true;
@@ -1505,6 +1554,12 @@ const SetRowItem = memo(function SetRowItem({
                       value={durationText}
                       onChangeText={handleDurationChange}
                       onFocus={handleDurationFocus}
+                      onPressIn={() => reassertFieldActive('duration')}
+                      onSelectionChange={() => {
+                        if (focusedField === 'duration') {
+                          reassertFieldActive('duration');
+                        }
+                      }}
                       onBlur={handleDurationBlur}
                       editable={!disabled}
                       placeholder={durationPlaceholder}
@@ -1523,6 +1578,12 @@ const SetRowItem = memo(function SetRowItem({
                       value={distanceText}
                       onChangeText={handleDistanceChange}
                       onFocus={handleDistanceFocus}
+                      onPressIn={() => reassertFieldActive('distance')}
+                      onSelectionChange={() => {
+                        if (focusedField === 'distance') {
+                          reassertFieldActive('distance');
+                        }
+                      }}
                       onBlur={handleDistanceBlur}
                       editable={!disabled}
                       placeholder={distancePlaceholder}
@@ -1537,6 +1598,12 @@ const SetRowItem = memo(function SetRowItem({
                       value={intensityText}
                       onChangeText={handleIntensityChange}
                       onFocus={handleIntensityFocus}
+                      onPressIn={() => reassertFieldActive('intensity')}
+                      onSelectionChange={() => {
+                        if (focusedField === 'intensity') {
+                          reassertFieldActive('intensity');
+                        }
+                      }}
                       onBlur={handleIntensityBlur}
                       editable={!disabled}
                       placeholder={intensityPlaceholder}
@@ -1554,6 +1621,12 @@ const SetRowItem = memo(function SetRowItem({
                       value={weightText}
                       onChangeText={handleWeightChange}
                       onFocus={handleWeightFocus}
+                      onPressIn={() => reassertFieldActive('weight')}
+                      onSelectionChange={() => {
+                        if (focusedField === 'weight') {
+                          reassertFieldActive('weight');
+                        }
+                      }}
                       onBlur={handleWeightBlur}
                       onSubmitEditing={() => weightInputRef.current?.blur()}
                       editable={!disabled}
@@ -1581,6 +1654,12 @@ const SetRowItem = memo(function SetRowItem({
                         value={durationText}
                         onChangeText={handleDurationChange}
                         onFocus={handleDurationFocus}
+                        onPressIn={() => reassertFieldActive('duration')}
+                        onSelectionChange={() => {
+                          if (focusedField === 'duration') {
+                            reassertFieldActive('duration');
+                          }
+                        }}
                         onBlur={handleDurationBlur}
                         editable={!disabled}
                         placeholder={durationPlaceholder}
@@ -1596,6 +1675,12 @@ const SetRowItem = memo(function SetRowItem({
                         value={repsText}
                         onChangeText={handleRepsChange}
                         onFocus={handleRepsFocus}
+                        onPressIn={() => reassertFieldActive('reps')}
+                        onSelectionChange={() => {
+                          if (focusedField === 'reps') {
+                            reassertFieldActive('reps');
+                          }
+                        }}
                         onBlur={handleRepsBlur}
                         editable={!disabled}
                         placeholder={repsPlaceholder}
@@ -2012,6 +2097,7 @@ export const ExerciseSessionCard = memo(function ExerciseSessionCard({
   onOpenWarmupGenerator,
   onOpenRestPicker,
   onOpenSetTypeSheet,
+  onOpenRirPicker,
   onOpenNoteTypeSheet,
   onRequestLinkSuperset,
   onUnlinkSuperset,
@@ -2328,6 +2414,11 @@ export const ExerciseSessionCard = memo(function ExerciseSessionCard({
   };
 
   const openRirMenu = (setItem: SessionSet) => {
+    if (onOpenRirPicker) {
+      onOpenRirPicker(item.id, setItem.id);
+      return;
+    }
+
     const options = [
       ...RIR_QUICK_OPTIONS.map((o) =>
         o.value === null ? 'Rimuovi RIR' : `RIR ${o.label}`,
@@ -2448,21 +2539,19 @@ export const ExerciseSessionCard = memo(function ExerciseSessionCard({
           styles.cardOverflow,
           isExerciseCompleted && {
             borderColor: theme.accent.positive,
-            borderWidth: 1.25,
+            borderWidth: 1,
           },
           item.isSkipped && styles.skippedCard,
         ]}
         contentStyle={styles.cardInner}
       >
-        {/* Animated Exercise Completion Background Fill */}
+        {/* Animated Exercise Completion Background Fill (single outer border only; zero duplicate top line) */}
         <View pointerEvents="none" style={styles.completionWashClip}>
           <Animated.View
             style={[
               styles.completionWashFill,
               {
                 backgroundColor: completionWashColor,
-                borderTopColor: theme.accent.positive,
-                borderTopWidth: isExerciseCompleted ? 1.5 : 0,
               },
               animatedCompletionWashStyle,
             ]}

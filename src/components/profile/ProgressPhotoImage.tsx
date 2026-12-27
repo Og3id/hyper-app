@@ -18,6 +18,7 @@ export interface ProgressPhotoImageProps {
   readonly style?: StyleProp<ImageStyle>;
   readonly fallbackCompact?: boolean;
   readonly resizeMode?: 'cover' | 'contain';
+  readonly fadeDuration?: number;
 }
 
 /**
@@ -29,6 +30,7 @@ export function ProgressPhotoImage({
   style,
   fallbackCompact = false,
   resizeMode = 'cover',
+  fadeDuration,
 }: ProgressPhotoImageProps) {
   const { theme } = useAppTheme();
   const [missingUri, setMissingUri] = useState<string | null>(null);
@@ -81,6 +83,7 @@ export function ProgressPhotoImage({
     <Image
       source={{ uri }}
       resizeMode={resizeMode}
+      fadeDuration={fadeDuration}
       onError={() => setMissingUri(uri)}
       style={style}
     />

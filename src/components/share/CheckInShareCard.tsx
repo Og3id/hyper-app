@@ -5,6 +5,7 @@ import { DraggableFramedPhoto } from '@/components/share/DraggableFramedPhoto';
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { MonoText } from '@/components/ui/MonoText';
 import {
+  DEFAULT_PHOTO_FRAME_SCALE,
   formatCheckInShareCard,
   ZERO_PHOTO_OFFSET,
   type CheckInShareCardInput,
@@ -17,19 +18,29 @@ import { continuousCurve, radii, spacing, typography } from '@/theme/tokens';
 export interface CheckInShareCardProps {
   readonly data: CheckInShareCardInput;
   readonly format: ShareCardFormat;
+  readonly photoOffsetRatio?: PhotoFrameOffset;
+  readonly onPhotoOffsetRatioChange?: (nextRatio: PhotoFrameOffset) => void;
   readonly photoOffset?: PhotoFrameOffset;
   readonly onPhotoOffsetChange?: (nextOffset: PhotoFrameOffset) => void;
+  readonly photoScale?: number;
+  readonly onPhotoScaleChange?: (nextScale: number) => void;
   readonly previewScale?: number;
   readonly interactive?: boolean;
+  readonly disableFade?: boolean;
 }
 
 export function CheckInShareCard({
   data,
   format,
+  photoOffsetRatio,
+  onPhotoOffsetRatioChange,
   photoOffset = ZERO_PHOTO_OFFSET,
   onPhotoOffsetChange,
+  photoScale = DEFAULT_PHOTO_FRAME_SCALE,
+  onPhotoScaleChange,
   previewScale = 1,
   interactive = true,
+  disableFade = false,
 }: CheckInShareCardProps) {
   const { theme } = useAppTheme();
   const isStory = format === '9:16';
@@ -44,7 +55,7 @@ export function CheckInShareCard({
 
   // Variant 1: Photo-first Check-in Card with clean dark gradient overlay
   if (formatted.hasPhoto && formatted.photoUri) {
-    const visibleMetrics = formatted.metrics.slice(0, isStory ? 6 : 4);
+    const visibleMetrics = formatted.metrics;
 
     return (
       <View
@@ -59,10 +70,22 @@ export function CheckInShareCard({
       >
         <DraggableFramedPhoto
           uri={formatted.photoUri}
+          offsetRatio={photoOffsetRatio}
+          onOffsetRatioChange={onPhotoOffsetRatioChange}
           offset={photoOffset}
-          onOffsetChange={onPhotoOffsetChange ?? (() => {})}
+          onOffsetChange={onPhotoOffsetChange}
+          scale={photoScale}
+          onScaleChange={onPhotoScaleChange}
           previewScale={previewScale}
-          enabled={interactive && Boolean(onPhotoOffsetChange)}
+          enabled={
+            interactive &&
+            Boolean(
+              onPhotoOffsetRatioChange ||
+                onPhotoOffsetChange ||
+                onPhotoScaleChange,
+            )
+          }
+          disableFade={disableFade}
           style={StyleSheet.absoluteFill}
         />
 
@@ -218,7 +241,7 @@ export function CheckInShareCard({
   }
 
   // Variant 2: Typographic Measurements-only Check-in Card
-  const visibleMetrics = formatted.metrics.slice(0, isStory ? 7 : 6);
+  const visibleMetrics = formatted.metrics;
 
   return (
     <View

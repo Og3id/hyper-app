@@ -1,7 +1,7 @@
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import type { ComponentRef, RefObject } from 'react';
-import { Platform, type View } from 'react-native';
+import { PixelRatio, Platform, type View } from 'react-native';
 import { captureRef, releaseCapture } from 'react-native-view-shot';
 
 import {
@@ -38,21 +38,41 @@ function deleteFileSafely(uri: string | null | undefined): void {
   }
 }
 
+export const SHARE_EXPORT_PIXEL_SIZE = {
+  '4:5': { width: 1080, height: 1350 },
+  '9:16': { width: 1080, height: 1920 },
+} as const;
+
 function resolveExportSize(format: ShareCardFormat): {
   readonly width: number;
   readonly height: number;
 } {
-  // iOS UIGraphicsImageRenderer uses device scale (3x on Retina displays),
-  // so 360x450 produces 1080x1350 PNG and 360x640 produces 1080x1920 PNG.
-  // Android captureRef takes raw pixels directly.
+  const target = SHARE_EXPORT_PIXEL_SIZE[format];
+  // On iOS, UIGraphicsImageRenderer uses device pixelRatio (`rendererFormat.scale = 0`),
+  // so dividing the target pixel dimensions by `PixelRatio.get()` guarantees exact
+  // 1080×1350 (4:5) and 1080×1920 (9:16) crisp PNGs on both 2x and 3x Retina displays.
+  // On Android, captureRef takes target pixel dimensions directly.
   if (Platform.OS === 'ios') {
-    return format === '9:16'
-      ? { width: 360, height: 640 }
-      : { width: 360, height: 450 };
+    const deviceRatio = Math.max(1, PixelRatio.get() || 3);
+    return {
+      width: Math.round(target.width / deviceRatio),
+      height: Math.round(target.height / deviceRatio),
+    };
   }
-  return format === '9:16'
-    ? { width: 1080, height: 1920 }
-    : { width: 1080, height: 1350 };
+  return {
+    width: target.width,
+    height: target.height,
+  };
+}
+
+function waitForRenderFrame(): Promise<void> {
+  return new Promise((resolve) => {
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        resolve();
+      });
+    });
+  });
 }
 
 /**
@@ -100,6 +120,10 @@ export async function exportAndShareCardImage({
   let rawCapturedUri: string | null = null;
 
   try {
+    // Ensure the dedicated offscreen export node has committed its latest
+    // format, toggle, zoom, and image layout before native snapshot capture.
+    await waitForRenderFrame();
+
     const { width, height } = resolveExportSize(format);
     rawCapturedUri = await captureRef(
       viewRef as unknown as Parameters<typeof captureRef>[0],

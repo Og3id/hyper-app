@@ -5,6 +5,7 @@ import { DraggableFramedPhoto } from '@/components/share/DraggableFramedPhoto';
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { MonoText } from '@/components/ui/MonoText';
 import {
+  DEFAULT_PHOTO_FRAME_SCALE,
   formatWorkoutShareCard,
   ZERO_PHOTO_OFFSET,
   type PhotoFrameOffset,
@@ -17,19 +18,29 @@ import { continuousCurve, radii, spacing, typography } from '@/theme/tokens';
 export interface WorkoutShareCardProps {
   readonly data: WorkoutShareCardInput;
   readonly format: ShareCardFormat;
+  readonly photoOffsetRatio?: PhotoFrameOffset;
+  readonly onPhotoOffsetRatioChange?: (nextRatio: PhotoFrameOffset) => void;
   readonly photoOffset?: PhotoFrameOffset;
   readonly onPhotoOffsetChange?: (nextOffset: PhotoFrameOffset) => void;
+  readonly photoScale?: number;
+  readonly onPhotoScaleChange?: (nextScale: number) => void;
   readonly previewScale?: number;
   readonly interactive?: boolean;
+  readonly disableFade?: boolean;
 }
 
 export function WorkoutShareCard({
   data,
   format,
+  photoOffsetRatio,
+  onPhotoOffsetRatioChange,
   photoOffset = ZERO_PHOTO_OFFSET,
   onPhotoOffsetChange,
+  photoScale = DEFAULT_PHOTO_FRAME_SCALE,
+  onPhotoScaleChange,
   previewScale = 1,
   interactive = true,
+  disableFade = false,
 }: WorkoutShareCardProps) {
   const { theme } = useAppTheme();
   const isStory = format === '9:16';
@@ -86,11 +97,23 @@ export function WorkoutShareCard({
       >
         <DraggableFramedPhoto
           uri={formatted.photoUri}
+          offsetRatio={photoOffsetRatio}
+          onOffsetRatioChange={onPhotoOffsetRatioChange}
           offset={photoOffset}
-          onOffsetChange={onPhotoOffsetChange ?? (() => {})}
+          onOffsetChange={onPhotoOffsetChange}
+          scale={photoScale}
+          onScaleChange={onPhotoScaleChange}
           previewScale={previewScale}
-          enabled={interactive && Boolean(onPhotoOffsetChange)}
-          accessibilityLabel="Foto allenamento trascinabile per regolare l’inquadratura"
+          enabled={
+            interactive &&
+            Boolean(
+              onPhotoOffsetRatioChange ||
+                onPhotoOffsetChange ||
+                onPhotoScaleChange,
+            )
+          }
+          disableFade={disableFade}
+          accessibilityLabel="Foto allenamento trascinabile e ingrandibile per regolare l’inquadratura"
           style={StyleSheet.absoluteFill}
         />
 

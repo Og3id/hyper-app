@@ -14,6 +14,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ProgressPhotoImage } from '@/components/profile/ProgressPhotoImage';
 import {
+  FinishSessionModal,
+  type FinishSessionConfirmPayload,
+} from '@/components/session/FinishSessionModal';
+import {
   ShareCardPreviewSheet,
   type ShareCardPayload,
 } from '@/components/share/ShareCardPreviewSheet';
@@ -43,7 +47,9 @@ import {
   pickWorkoutPhotoFromSource,
   promptWorkoutPhotoSource,
 } from '@/services/workoutPhotoStorage';
+import { useActiveSessionStore } from '@/store/activeSessionStore';
 import { useSettingsStore } from '@/store/settingsStore';
+import { useSocialStore } from '@/store/socialStore';
 import { useAppTheme } from '@/store/themeStore';
 import {
   continuousCurve,
@@ -117,12 +123,18 @@ export function SessionSummaryModal({
   const [shareSheetSessionId, setShareSheetSessionId] = useState<string | null>(
     null,
   );
+  const [editDetailsSessionId, setEditDetailsSessionId] = useState<
+    string | null
+  >(null);
   const [notesState, setNotesState] = useState<{
     sessionId: string | null;
     text: string;
   }>({ sessionId: null, text: '' });
   const [isUpdatingPhoto, setIsUpdatingPhoto] = useState(false);
   const [photoError, setPhotoError] = useState<string | null>(null);
+  const hasPublishedFeedPost = useSocialStore((state) =>
+    summary ? state.hasPublishedWorkoutPostForSession(summary.id) : false,
+  );
 
   const sheetMinHeight = Math.round(
     Math.min(
@@ -204,6 +216,9 @@ export function SessionSummaryModal({
 
   const isShareSheetOpen =
     summary !== null && shareSheetSessionId === summary.id;
+  const isEditDetailsOpen =
+    summary !== null && editDetailsSessionId === summary.id;
+  const hasChildSheetOpen = isShareSheetOpen || isEditDetailsOpen;
 
   if (!summary) {
     return (
@@ -220,6 +235,18 @@ export function SessionSummaryModal({
         >
           {null}
         </RootSheetPortal>
+        <FinishSessionModal
+          visible={false}
+          sessionId={null}
+          completedCount={0}
+          incompleteCount={0}
+          hapticsEnabled={hapticsEnabled}
+          mode="edit"
+          zIndex={88}
+          onClose={() => setEditDetailsSessionId(null)}
+          onDiscard={() => {}}
+          onConfirmSave={() => {}}
+        />
         <ShareCardPreviewSheet
           visible={false}
           payload={null}
@@ -307,6 +334,55 @@ export function SessionSummaryModal({
     shareGuardUntilMsRef.current = Date.now() + SHARE_DISMISS_GUARD_MS;
   };
 
+  const handleOpenEditDetails = () => {
+    if (!onUpdateMetadata || isSharingRef.current) {
+      return;
+    }
+    Keyboard.dismiss();
+    isSharingRef.current = true;
+    shareGuardUntilMsRef.current = Number.POSITIVE_INFINITY;
+    setEditDetailsSessionId(summary.id);
+  };
+
+  const handleCloseEditDetails = () => {
+    setEditDetailsSessionId(null);
+    isSharingRef.current = false;
+    shareGuardUntilMsRef.current = Date.now() + SHARE_DISMISS_GUARD_MS;
+  };
+
+  const handleConfirmEditedDetails = (payload: FinishSessionConfirmPayload) => {
+    if (!onUpdateMetadata) {
+      handleCloseEditDetails();
+      return;
+    }
+    onUpdateMetadata(summary.id, {
+      sessionDateIso: payload.sessionDateIso,
+      gymName: payload.gymName,
+      visibility: payload.visibility,
+      photoUri: payload.photoUri,
+    });
+
+    const latestSummary =
+      useActiveSessionStore.getState().lastFinishedSummary ?? summary;
+    const syncedSummary: CompletedSessionSummary = {
+      ...latestSummary,
+      notes: notesDraft,
+      gymName: payload.gymName,
+      visibility: payload.visibility,
+      photoUri: payload.photoUri,
+    };
+
+    void useSocialStore.getState().syncWorkoutPostForSession({
+      summary: syncedSummary,
+      visibility: payload.visibility,
+      publishToFeed: payload.publishToFeed,
+      gymName: payload.gymName,
+      photoUri: payload.photoUri,
+    });
+
+    handleCloseEditDetails();
+  };
+
   const handlePickOrReplacePhoto = () => {
     if (!onUpdateMetadata || isUpdatingPhoto || isSharingRef.current) {
       return;
@@ -326,6 +402,15 @@ export function SessionSummaryModal({
               summary.id,
             );
             onUpdateMetadata(summary.id, { photoUri: persistedUri });
+            if (hasPublishedFeedPost) {
+              void useSocialStore.getState().syncWorkoutPostForSession({
+                summary: { ...summary, notes: notesDraft, photoUri: persistedUri },
+                visibility: normalizeSessionVisibility(summary.visibility),
+                publishToFeed: true,
+                gymName: summary.gymName ?? null,
+                photoUri: persistedUri,
+              });
+            }
             setPhotoError(null);
           } else if (result.status === 'denied' || result.status === 'error') {
             setPhotoError(result.message);
@@ -349,12 +434,20 @@ export function SessionSummaryModal({
     Keyboard.dismiss();
     setPhotoError(null);
     onUpdateMetadata(summary.id, { photoUri: null });
+    if (hasPublishedFeedPost) {
+      void useSocialStore.getState().syncWorkoutPostForSession({
+        summary: { ...summary, notes: notesDraft, photoUri: null },
+        visibility: normalizeSessionVisibility(summary.visibility),
+        publishToFeed: true,
+        gymName: summary.gymName ?? null,
+        photoUri: null,
+      });
+    }
   };
 
   const resolvedVisibility = normalizeSessionVisibility(summary.visibility);
-  const formattedSessionDate = formatItalianCheckInDate(
-    getLocalIsoDate(summary.startedAtMs),
-  );
+  const currentSessionDateIso = getLocalIsoDate(summary.startedAtMs);
+  const formattedSessionDate = formatItalianCheckInDate(currentSessionDateIso);
 
   const sharePayload: ShareCardPayload = {
     kind: 'workout',
@@ -397,7 +490,7 @@ export function SessionSummaryModal({
       >
         <RootSheetDragHeader
           onDismiss={handleGuardedDismiss}
-          enabled={!isShareSheetOpen}
+          enabled={!hasChildSheetOpen}
           style={[styles.dragHeaderArea, { backgroundColor: sheetBg }]}
         >
           <View style={styles.grabberWrap}>
@@ -509,6 +602,43 @@ export function SessionSummaryModal({
                 </Text>
               </View>
             </View>
+
+            {onUpdateMetadata ? (
+              <Pressable
+                onPress={handleOpenEditDetails}
+                disabled={hasChildSheetOpen}
+                hitSlop={6}
+                accessibilityRole="button"
+                accessibilityLabel="Modifica dettagli seduta salvata"
+                accessibilityState={{ disabled: hasChildSheetOpen }}
+                style={({ pressed }) => [
+                  styles.editDetailsButton,
+                  {
+                    backgroundColor: theme.brand.soft,
+                    borderColor: theme.brand.border,
+                    borderWidth: theme.surface.borderWidth,
+                    opacity: pressed || hasChildSheetOpen ? 0.72 : 1,
+                  },
+                ]}
+              >
+                <AppSymbol
+                  name="pencil"
+                  size={12}
+                  color={theme.brand.accentText}
+                  weight="semibold"
+                />
+                <Text
+                  numberOfLines={1}
+                  style={[
+                    typography.caption,
+                    styles.editDetailsLabel,
+                    { color: theme.brand.accentText },
+                  ]}
+                >
+                  Modifica dettagli
+                </Text>
+              </Pressable>
+            ) : null}
           </View>
         </RootSheetDragHeader>
 
@@ -1136,16 +1266,16 @@ export function SessionSummaryModal({
           <View style={styles.footerActionsRow}>
             <Pressable
               onPress={handleSharePress}
-              disabled={isShareSheetOpen}
+              disabled={hasChildSheetOpen}
               accessibilityRole="button"
               accessibilityLabel="Condividi riepilogo allenamento"
-              accessibilityState={{ disabled: isShareSheetOpen }}
+              accessibilityState={{ disabled: hasChildSheetOpen }}
               style={({ pressed }) => [
                 styles.shareSummaryButton,
                 {
                   backgroundColor: theme.button.secondaryBg,
                   borderColor: theme.button.secondaryBorder,
-                  opacity: pressed || isShareSheetOpen ? 0.76 : 1,
+                  opacity: pressed || hasChildSheetOpen ? 0.76 : 1,
                 },
               ]}
             >
@@ -1169,15 +1299,15 @@ export function SessionSummaryModal({
 
             <Pressable
               onPress={handleConfirmClose}
-              disabled={isShareSheetOpen}
+              disabled={hasChildSheetOpen}
               accessibilityRole="button"
               accessibilityLabel="Salva note e torna alla tab Allenamento"
-              accessibilityState={{ disabled: isShareSheetOpen }}
+              accessibilityState={{ disabled: hasChildSheetOpen }}
               style={({ pressed }) => [
                 styles.doneButton,
                 {
                   backgroundColor: theme.button.primaryBg,
-                  opacity: pressed ? 0.86 : 1,
+                  opacity: pressed || hasChildSheetOpen ? 0.86 : 1,
                   transform: [{ scale: pressed ? 0.985 : 1 }],
                 },
               ]}
@@ -1197,6 +1327,27 @@ export function SessionSummaryModal({
         </View>
       </View>
     </RootSheetPortal>
+
+    <FinishSessionModal
+      visible={isEditDetailsOpen}
+      sessionId={summary.id}
+      completedCount={Math.max(1, summary.workingSetsCount)}
+      incompleteCount={0}
+      hapticsEnabled={hapticsEnabled}
+      mode="edit"
+      zIndex={88}
+      initialValues={{
+        sessionDateIso: currentSessionDateIso,
+        gymName: summary.gymName ?? null,
+        visibility: resolvedVisibility,
+        publishToFeed:
+          resolvedVisibility === 'private' ? true : hasPublishedFeedPost,
+        photoUri: summary.photoUri ?? null,
+      }}
+      onClose={handleCloseEditDetails}
+      onDiscard={handleCloseEditDetails}
+      onConfirmSave={handleConfirmEditedDetails}
+    />
 
     <ShareCardPreviewSheet
       visible={isShareSheetOpen}
@@ -1280,6 +1431,21 @@ const styles = StyleSheet.create({
   },
   metaPillText: {
     flexShrink: 1,
+    fontWeight: '600',
+  },
+  editDetailsButton: {
+    marginTop: 6,
+    minHeight: 34,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 5,
+    borderRadius: radii.pill,
+    ...continuousCurve,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  editDetailsLabel: {
     fontWeight: '600',
   },
   summaryPhotoBlock: {

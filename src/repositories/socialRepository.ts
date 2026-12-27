@@ -43,6 +43,13 @@ export interface AddSocialCommentRecordInput {
   readonly createdAt?: string;
 }
 
+export interface UpdateSocialPostMetadataInput {
+  readonly visibility?: SessionVisibility;
+  readonly gymName?: string | null;
+  readonly photoUri?: string | null;
+  readonly payloadJson?: string | null;
+}
+
 export interface ToggleLikeResult {
   readonly likedByMe: boolean;
   readonly likesCount: number;
@@ -64,6 +71,10 @@ export interface SocialRepository {
   updatePostVisibility(
     postId: string,
     visibility: SessionVisibility,
+  ): Promise<SocialPost | null>;
+  updatePostMetadata(
+    postId: string,
+    patch: UpdateSocialPostMetadataInput,
   ): Promise<SocialPost | null>;
   deletePost(postId: string): Promise<void>;
   toggleLike(postId: string): Promise<ToggleLikeResult | null>;
@@ -290,6 +301,44 @@ export const sqliteSocialRepository: SocialRepository = {
       'UPDATE social_posts SET visibility = ? WHERE id = ?;',
       [normalized, postId],
     );
+    return getPostByIdAsync(postId);
+  },
+
+  async updatePostMetadata(
+    postId: string,
+    patch: UpdateSocialPostMetadataInput,
+  ): Promise<SocialPost | null> {
+    const existing = await getPostByIdAsync(postId);
+    if (!existing) {
+      return null;
+    }
+
+    const db = getDatabase();
+    const nextVisibility =
+      patch.visibility !== undefined
+        ? normalizeSessionVisibility(patch.visibility)
+        : existing.visibility;
+    const nextGymName =
+      patch.gymName !== undefined
+        ? normalizePostGymName(patch.gymName)
+        : existing.gymName;
+    const nextPhotoUri =
+      patch.photoUri !== undefined
+        ? normalizeSessionPhotoUri(patch.photoUri)
+        : existing.photoUri;
+    const nextPayloadJson =
+      patch.payloadJson !== undefined ? patch.payloadJson : existing.payloadJson;
+
+    await db.runAsync(
+      `UPDATE social_posts
+       SET visibility = ?,
+           gym_name = ?,
+           photo_uri = ?,
+           payload_json = ?
+       WHERE id = ?;`,
+      [nextVisibility, nextGymName, nextPhotoUri, nextPayloadJson, postId],
+    );
+
     return getPostByIdAsync(postId);
   },
 

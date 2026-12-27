@@ -3,6 +3,7 @@ import {
   PanResponder,
   StyleSheet,
   View,
+  type GestureResponderEvent,
   type LayoutChangeEvent,
   type StyleProp,
   type ViewStyle,
@@ -11,7 +12,11 @@ import {
 import { ProgressPhotoImage } from '@/components/profile/ProgressPhotoImage';
 import {
   clampPhotoOffset,
+  clampPhotoOffsetRatio,
+  clampPhotoScale,
   DEFAULT_PHOTO_FRAME_SCALE,
+  photoOffsetRatioToPixels,
+  ZERO_PHOTO_OFFSET,
   type PhotoFrameOffset,
 } from '@/domain/shareCardFormat';
 import {
@@ -21,36 +26,58 @@ import {
 
 export interface DraggableFramedPhotoProps {
   readonly uri: string;
-  readonly offset: PhotoFrameOffset;
-  readonly onOffsetChange: (nextOffset: PhotoFrameOffset) => void;
+  /** Resolution-independent normalized offset (`offsetX / frameWidth`, `offsetY / frameHeight`). */
+  readonly offsetRatio?: PhotoFrameOffset;
+  readonly onOffsetRatioChange?: (nextRatio: PhotoFrameOffset) => void;
+  /** Legacy pixel offset fallback when `offsetRatio` is omitted. */
+  readonly offset?: PhotoFrameOffset;
+  readonly onOffsetChange?: (nextOffset: PhotoFrameOffset) => void;
   readonly scale?: number;
+  readonly onScaleChange?: (nextScale: number) => void;
   readonly previewScale?: number;
   readonly enabled?: boolean;
+  readonly disableFade?: boolean;
   readonly fallbackCompact?: boolean;
   readonly accessibilityLabel?: string;
   readonly style?: StyleProp<ViewStyle>;
 }
 
+function getTouchDistance(evt: GestureResponderEvent): number | null {
+  const touches = evt.nativeEvent.touches;
+  if (!touches || touches.length < 2) {
+    return null;
+  }
+  const dx = touches[1].pageX - touches[0].pageX;
+  const dy = touches[1].pageY - touches[0].pageY;
+  const dist = Math.hypot(dx, dy);
+  return Number.isFinite(dist) && dist > 1 ? dist : null;
+}
+
 /**
- * Renders a clipped, slightly zoomed photo inside a share card frame that the user
- * can pan smoothly in any direction (up/down/left/right) without ever exposing empty
- * bands.
+ * Renders a clipped, zoomable & draggable photo inside a share card frame.
  *
- * - Locks `gestureLockStore` for the duration of the drag so parent ScrollViews,
- *   `RootSheetPortal` drag-to-dismiss, and screen back gestures never interfere.
- * - Applies `transform: [{ translateX }, { translateY }, { scale }]` directly on
- *   the underlying `<Image>` inside the `captureRef` subtree so exported PNGs match
- *   the framed preview pixel-for-pixel.
+ * - Supports smooth single-finger panning AND two-finger pinch-to-zoom (`1.0x`–`2.6x`)
+ *   purely via React Native `PanResponder` (100% Expo Go compatible).
+ * - Uses normalized `offsetRatio` (`offsetX / frameWidth`, `offsetY / frameHeight`) so
+ *   the exact same framing renders identically in both scaled previews and full-density
+ *   offscreen HD export nodes.
+ * - Dynamically re-clamps offsets whenever `scale` changes so empty bands can never appear.
+ * - Locks `gestureLockStore` for the duration of the gesture so parent ScrollViews and
+ *   `RootSheetPortal` drag-to-dismiss never interfere.
  */
 export function DraggableFramedPhoto({
   uri,
-  offset,
+  offsetRatio,
+  onOffsetRatioChange,
+  offset = ZERO_PHOTO_OFFSET,
   onOffsetChange,
   scale = DEFAULT_PHOTO_FRAME_SCALE,
+  onScaleChange,
   previewScale = 1,
   enabled = true,
+  disableFade = false,
   fallbackCompact = false,
-  accessibilityLabel = 'Foto trascinabile per regolare l’inquadratura',
+  accessibilityLabel = 'Foto trascinabile e ingrandibile per regolare l’inquadratura',
   style,
 }: DraggableFramedPhotoProps) {
   const instanceId = useId();
@@ -59,31 +86,69 @@ export function DraggableFramedPhoto({
     readonly height: number;
   }>({ width: 0, height: 0 });
 
-  const effectiveScale =
-    Number.isFinite(scale) && scale >= 1 ? scale : DEFAULT_PHOTO_FRAME_SCALE;
+  const effectiveScale = clampPhotoScale(scale);
   const safePreviewScale =
     Number.isFinite(previewScale) && previewScale > 0.1 ? previewScale : 1;
 
-  const clampedOffset = clampPhotoOffset({
-    offsetX: offset.x,
-    offsetY: offset.y,
-    frameWidth: frameSize.width,
-    frameHeight: frameSize.height,
-    scale: effectiveScale,
-  });
+  const usesNormalizedRatio = offsetRatio !== undefined;
+
+  const clampedRatio = usesNormalizedRatio
+    ? clampPhotoOffsetRatio({
+        offsetXRatio: offsetRatio.x,
+        offsetYRatio: offsetRatio.y,
+        scale: effectiveScale,
+      })
+    : ZERO_PHOTO_OFFSET;
+
+  const clampedPixelOffset = usesNormalizedRatio
+    ? photoOffsetRatioToPixels(
+        clampedRatio,
+        frameSize.width,
+        frameSize.height,
+        effectiveScale,
+      )
+    : clampPhotoOffset({
+        offsetX: offset.x,
+        offsetY: offset.y,
+        frameWidth: frameSize.width,
+        frameHeight: frameSize.height,
+        scale: effectiveScale,
+      });
 
   // Refs updated strictly in effects/callbacks (React Compiler compliant)
-  const latestOffsetRef = useRef<PhotoFrameOffset>(clampedOffset);
-  const startOffsetRef = useRef<PhotoFrameOffset>(clampedOffset);
+  const latestRatioRef = useRef<PhotoFrameOffset>(clampedRatio);
+  const latestPixelRef = useRef<PhotoFrameOffset>(clampedPixelOffset);
+  const latestScaleRef = useRef<number>(effectiveScale);
+
+  const startRatioRef = useRef<PhotoFrameOffset>(clampedRatio);
+  const startPixelRef = useRef<PhotoFrameOffset>(clampedPixelOffset);
+  const panAnchorDxRef = useRef(0);
+  const panAnchorDyRef = useRef(0);
+
+  const pinchStartDistanceRef = useRef<number | null>(null);
+  const pinchStartScaleRef = useRef<number>(effectiveScale);
+
+  const onOffsetRatioChangeRef = useRef(onOffsetRatioChange);
   const onOffsetChangeRef = useRef(onOffsetChange);
+  const onScaleChangeRef = useRef(onScaleChange);
 
   useEffect(() => {
-    latestOffsetRef.current = clampedOffset;
-  }, [clampedOffset]);
+    latestRatioRef.current = clampedRatio;
+  }, [clampedRatio]);
 
   useEffect(() => {
+    latestPixelRef.current = clampedPixelOffset;
+  }, [clampedPixelOffset]);
+
+  useEffect(() => {
+    latestScaleRef.current = effectiveScale;
+  }, [effectiveScale]);
+
+  useEffect(() => {
+    onOffsetRatioChangeRef.current = onOffsetRatioChange;
     onOffsetChangeRef.current = onOffsetChange;
-  }, [onOffsetChange]);
+    onScaleChangeRef.current = onScaleChange;
+  }, [onOffsetRatioChange, onOffsetChange, onScaleChange]);
 
   // Guaranteed lock release on unmount or disable
   useEffect(() => {
@@ -109,46 +174,125 @@ export function DraggableFramedPhoto({
   };
 
   const panResponder = useMemo(() => {
-    const canDrag =
+    const canPinch = Boolean(onScaleChange);
+    const canPan = effectiveScale > 1;
+    const canInteract =
       enabled &&
-      effectiveScale > 1 &&
+      (canPan || canPinch) &&
       frameSize.width > 0 &&
       frameSize.height > 0;
 
     return PanResponder.create({
-      onStartShouldSetPanResponder: () => canDrag,
-      onStartShouldSetPanResponderCapture: () => canDrag,
-      onMoveShouldSetPanResponder: () => canDrag,
-      onMoveShouldSetPanResponderCapture: () => canDrag,
+      onStartShouldSetPanResponder: () => canInteract,
+      onStartShouldSetPanResponderCapture: () => canInteract,
+      onMoveShouldSetPanResponder: () => canInteract,
+      onMoveShouldSetPanResponderCapture: () => canInteract,
       onPanResponderTerminationRequest: () => false,
-      onShouldBlockNativeResponder: () => canDrag,
-      onPanResponderGrant: () => {
-        if (!canDrag) {
+      onShouldBlockNativeResponder: () => canInteract,
+      onPanResponderGrant: (evt) => {
+        if (!canInteract) {
           return;
         }
         lockSegmentedGesture(instanceId);
-        startOffsetRef.current = latestOffsetRef.current;
+        startRatioRef.current = latestRatioRef.current;
+        startPixelRef.current = latestPixelRef.current;
+        panAnchorDxRef.current = 0;
+        panAnchorDyRef.current = 0;
+
+        const dist = getTouchDistance(evt);
+        if (dist !== null && canPinch) {
+          pinchStartDistanceRef.current = dist;
+          pinchStartScaleRef.current = latestScaleRef.current;
+        } else {
+          pinchStartDistanceRef.current = null;
+        }
       },
-      onPanResponderMove: (_evt, gestureState) => {
-        if (!canDrag) {
+      onPanResponderMove: (evt, gestureState) => {
+        if (!canInteract) {
           return;
         }
-        const deltaX = gestureState.dx / safePreviewScale;
-        const deltaY = gestureState.dy / safePreviewScale;
-        const next = clampPhotoOffset({
-          offsetX: startOffsetRef.current.x + deltaX,
-          offsetY: startOffsetRef.current.y + deltaY,
-          frameWidth: frameSize.width,
-          frameHeight: frameSize.height,
-          scale: effectiveScale,
-        });
-        latestOffsetRef.current = next;
-        onOffsetChangeRef.current(next);
+
+        const touchDistance = getTouchDistance(evt);
+        if (touchDistance !== null && canPinch) {
+          if (pinchStartDistanceRef.current === null) {
+            pinchStartDistanceRef.current = touchDistance;
+            pinchStartScaleRef.current = latestScaleRef.current;
+          }
+          const scaleFactor = touchDistance / pinchStartDistanceRef.current;
+          const nextScale = clampPhotoScale(
+            pinchStartScaleRef.current * scaleFactor,
+          );
+          latestScaleRef.current = nextScale;
+          onScaleChangeRef.current?.(nextScale);
+
+          if (usesNormalizedRatio) {
+            const reclampedRatio = clampPhotoOffsetRatio({
+              offsetXRatio: latestRatioRef.current.x,
+              offsetYRatio: latestRatioRef.current.y,
+              scale: nextScale,
+            });
+            latestRatioRef.current = reclampedRatio;
+            onOffsetRatioChangeRef.current?.(reclampedRatio);
+          } else {
+            const reclampedPx = clampPhotoOffset({
+              offsetX: latestPixelRef.current.x,
+              offsetY: latestPixelRef.current.y,
+              frameWidth: frameSize.width,
+              frameHeight: frameSize.height,
+              scale: nextScale,
+            });
+            latestPixelRef.current = reclampedPx;
+            onOffsetChangeRef.current?.(reclampedPx);
+          }
+          return;
+        }
+
+        // Transitioning back from 2-finger pinch to 1-finger drag: reset anchor cleanly
+        if (pinchStartDistanceRef.current !== null) {
+          pinchStartDistanceRef.current = null;
+          startRatioRef.current = latestRatioRef.current;
+          startPixelRef.current = latestPixelRef.current;
+          panAnchorDxRef.current = gestureState.dx;
+          panAnchorDyRef.current = gestureState.dy;
+          return;
+        }
+
+        const activeScale = latestScaleRef.current;
+        if (activeScale <= 1) {
+          return;
+        }
+
+        const deltaX =
+          (gestureState.dx - panAnchorDxRef.current) / safePreviewScale;
+        const deltaY =
+          (gestureState.dy - panAnchorDyRef.current) / safePreviewScale;
+
+        if (usesNormalizedRatio) {
+          const nextRatio = clampPhotoOffsetRatio({
+            offsetXRatio: startRatioRef.current.x + deltaX / frameSize.width,
+            offsetYRatio: startRatioRef.current.y + deltaY / frameSize.height,
+            scale: activeScale,
+          });
+          latestRatioRef.current = nextRatio;
+          onOffsetRatioChangeRef.current?.(nextRatio);
+        } else {
+          const nextPx = clampPhotoOffset({
+            offsetX: startPixelRef.current.x + deltaX,
+            offsetY: startPixelRef.current.y + deltaY,
+            frameWidth: frameSize.width,
+            frameHeight: frameSize.height,
+            scale: activeScale,
+          });
+          latestPixelRef.current = nextPx;
+          onOffsetChangeRef.current?.(nextPx);
+        }
       },
       onPanResponderRelease: () => {
+        pinchStartDistanceRef.current = null;
         unlockSegmentedGesture(instanceId);
       },
       onPanResponderTerminate: () => {
+        pinchStartDistanceRef.current = null;
         unlockSegmentedGesture(instanceId);
       },
     });
@@ -158,7 +302,9 @@ export function DraggableFramedPhoto({
     frameSize.height,
     frameSize.width,
     instanceId,
+    onScaleChange,
     safePreviewScale,
+    usesNormalizedRatio,
   ]);
 
   return (
@@ -172,13 +318,14 @@ export function DraggableFramedPhoto({
       <ProgressPhotoImage
         uri={uri}
         resizeMode="cover"
+        fadeDuration={disableFade ? 0 : undefined}
         fallbackCompact={fallbackCompact}
         style={[
           StyleSheet.absoluteFill,
           {
             transform: [
-              { translateX: clampedOffset.x },
-              { translateY: clampedOffset.y },
+              { translateX: clampedPixelOffset.x },
+              { translateY: clampedPixelOffset.y },
               { scale: effectiveScale },
             ],
           },

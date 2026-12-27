@@ -76,6 +76,7 @@ export interface SessionKeyboardAccessoryProps {
   readonly focusedInput: FocusedSessionInput | null;
   readonly keyboardVisible: boolean;
   readonly keyboardHeight: number;
+  readonly onInteract?: () => void;
   readonly onSyncDraft: (
     setId: string,
     field: SessionInputField,
@@ -146,6 +147,7 @@ export function SessionKeyboardAccessory({
   focusedInput,
   keyboardVisible,
   keyboardHeight,
+  onInteract,
   onSyncDraft,
   onOpenPlateCalculator,
   onOpenRirPicker,
@@ -530,6 +532,7 @@ export function SessionKeyboardAccessory({
   return (
     <Animated.View
       pointerEvents={isInteractive ? 'auto' : 'none'}
+      onTouchStart={() => onInteract?.()}
       style={[
         styles.floatingDock,
         platformKey === 'ios'
@@ -582,6 +585,7 @@ export function SessionKeyboardAccessory({
               ? controls.stepOptions.map((option) => (
                   <Pressable
                     key={option.label}
+                    onPressIn={() => onInteract?.()}
                     onPress={() => handleStep(option.delta)}
                     accessibilityRole="button"
                     accessibilityLabel={option.accessibilityLabel}
@@ -614,6 +618,7 @@ export function SessionKeyboardAccessory({
 
             {controls.showPlatesButton ? (
               <Pressable
+                onPressIn={() => onInteract?.()}
                 onPress={handlePressPlates}
                 accessibilityRole="button"
                 accessibilityLabel="Apri calcolatore dischi"
@@ -645,6 +650,7 @@ export function SessionKeyboardAccessory({
 
             {controls.showRir ? (
               <Pressable
+                onPressIn={() => onInteract?.()}
                 onPress={handlePressRir}
                 accessibilityRole="button"
                 accessibilityLabel="Imposta ripetizioni in riserva RIR"

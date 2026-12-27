@@ -75,8 +75,10 @@ import { SurfaceCard } from '@/components/ui/SurfaceCard';
 import type { ExerciseNoteScope } from '@/domain/exerciseNotes';
 import { resolveMesocycleWeekState } from '@/domain/mesocycle';
 import {
+  applyBlurTransition,
   applyDraftChangeTransition,
   applyFocusTransition,
+  isSameFocusedField,
   resolveSessionScrollBottomPadding,
 } from '@/domain/sessionKeyboard';
 import { clampScrollOffsetForViewport } from '@/domain/sessionReorder';
@@ -670,11 +672,39 @@ export const ActiveSessionContent = memo(function ActiveSessionContent({
   const syncSeqRef = useRef(0);
   const focusTokenCounterRef = useRef(0);
   const activeFocusedInputRef = useRef<FocusedSessionInput | null>(null);
+  const blurTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const rirPreserveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
+  const isRirActionSheetOpenRef = useRef(false);
+  const keyboardVisibleRef = useRef(false);
+
+  const cancelBlurTimer = () => {
+    if (blurTimerRef.current !== null) {
+      clearTimeout(blurTimerRef.current);
+      blurTimerRef.current = null;
+    }
+  };
+
+  const clearRirPreserveTimer = () => {
+    if (rirPreserveTimerRef.current !== null) {
+      clearTimeout(rirPreserveTimerRef.current);
+      rirPreserveTimerRef.current = null;
+    }
+  };
 
   const clearFocusedInputNow = () => {
+    cancelBlurTimer();
     activeFocusedInputRef.current = null;
     setFocusedInput(null);
   };
+
+  useEffect(() => {
+    return () => {
+      cancelBlurTimer();
+      clearRirPreserveTimer();
+    };
+  }, []);
 
   useEffect(() => {
     const applyKeyboardShown = (event: KeyboardEvent) => {
@@ -682,10 +712,12 @@ export const ActiveSessionContent = memo(function ActiveSessionContent({
       if (!useActiveSessionStore.getState().isSessionScreenOpen) {
         return;
       }
+      cancelBlurTimer();
       const nextHeight = Math.max(
         0,
         Math.round(event.endCoordinates?.height ?? 0),
       );
+      keyboardVisibleRef.current = true;
       setKeyboardVisible(true);
       setKeyboardHeight(nextHeight);
     };
@@ -705,11 +737,14 @@ export const ActiveSessionContent = memo(function ActiveSessionContent({
         endCoordinates.screenY >= windowHeight - 1;
 
       if (isOffscreen || nextHeight <= 0) {
+        keyboardVisibleRef.current = false;
         setKeyboardHeight(0);
         setKeyboardVisible(false);
         return;
       }
 
+      cancelBlurTimer();
+      keyboardVisibleRef.current = true;
       setKeyboardHeight(nextHeight);
       setKeyboardVisible(true);
     };
@@ -720,6 +755,7 @@ export const ActiveSessionContent = memo(function ActiveSessionContent({
       }
       // Drop height immediately so the toolbar hides in sync with the keyboard,
       // while keeping focusedInput alive until keyboardDidHide so RIR/Dischi taps never race.
+      keyboardVisibleRef.current = false;
       setKeyboardHeight(0);
       setKeyboardVisible(false);
     };
@@ -728,8 +764,16 @@ export const ActiveSessionContent = memo(function ActiveSessionContent({
       if (!useActiveSessionStore.getState().isSessionScreenOpen) {
         return;
       }
+      keyboardVisibleRef.current = false;
       setKeyboardHeight(0);
       setKeyboardVisible(false);
+      // Do NOT clear focusedInput during transient keyboard hides triggered by
+      // in-place ActionSheetIOS pickers (such as adding/removing RIR) so the
+      // keyboard accessory bar reappears immediately when iOS restores focus.
+      if (isRirActionSheetOpenRef.current) {
+        return;
+      }
+      cancelBlurTimer();
       activeFocusedInputRef.current = null;
       setFocusedInput(null);
     };
@@ -990,7 +1034,20 @@ export const ActiveSessionContent = memo(function ActiveSessionContent({
   };
 
   const handleOpenRirPicker = (sessionExerciseId: string, setId: string) => {
-    Keyboard.dismiss();
+    // Preserve activeField / focusedInput across RIR add/change/remove so iOS
+    // ActionSheet presentation never wipes out the keyboard help bar.
+    cancelBlurTimer();
+    clearRirPreserveTimer();
+    isRirActionSheetOpenRef.current = true;
+
+    const finishRirInteraction = () => {
+      clearRirPreserveTimer();
+      rirPreserveTimerRef.current = setTimeout(() => {
+        rirPreserveTimerRef.current = null;
+        isRirActionSheetOpenRef.current = false;
+      }, 280);
+    };
+
     const options = [
       ...RIR_QUICK_OPTIONS.map((o) =>
         o.value === null ? 'Rimuovi RIR' : `RIR ${o.label}`,
@@ -1013,6 +1070,7 @@ export const ActiveSessionContent = memo(function ActiveSessionContent({
               rir: RIR_QUICK_OPTIONS[buttonIndex].value,
             });
           }
+          finishRirInteraction();
         },
       );
       return;
@@ -1021,10 +1079,16 @@ export const ActiveSessionContent = memo(function ActiveSessionContent({
     Alert.alert('Ripetizioni in Riserva (RIR)', undefined, [
       ...RIR_QUICK_OPTIONS.map((o) => ({
         text: o.value === null ? 'Rimuovi RIR' : `RIR ${o.label}`,
-        onPress: () =>
-          updateSetFields(sessionExerciseId, setId, { rir: o.value }),
+        onPress: () => {
+          updateSetFields(sessionExerciseId, setId, { rir: o.value });
+          finishRirInteraction();
+        },
       })),
-      { text: 'Annulla', style: 'cancel' as const },
+      {
+        text: 'Annulla',
+        style: 'cancel' as const,
+        onPress: finishRirInteraction,
+      },
     ]);
   };
 
@@ -1120,6 +1184,18 @@ export const ActiveSessionContent = memo(function ActiveSessionContent({
   const handleFocusInput = (
     input: Omit<FocusedSessionInput, 'focusToken'>,
   ): number => {
+    cancelBlurTimer();
+    const current = activeFocusedInputRef.current;
+    if (
+      current &&
+      isSameFocusedField(current, input) &&
+      current.draftText === input.draftText
+    ) {
+      setKeyboardAccessoryMounted(true);
+      setFocusedInput((prev) => (prev === current ? prev : current));
+      return current.focusToken;
+    }
+
     focusTokenCounterRef.current += 1;
     const nextToken = focusTokenCounterRef.current;
     const nextState = applyFocusTransition(input, nextToken);
@@ -1129,10 +1205,24 @@ export const ActiveSessionContent = memo(function ActiveSessionContent({
     return nextToken;
   };
 
-  const handleBlurInput = (_target: BlurFieldTarget) => {
-    // Do not clear focusedInput on TextInput blur: switching KG <-> RIP or across sets
-    // must never wipe active focus. Focus is cleared deterministically on keyboardDidHide
-    // or when focusing a non-set input (e.g. exercise notes).
+  const handleBlurInput = (target: BlurFieldTarget) => {
+    // Never clear active focus while an in-place RIR ActionSheet is open or
+    // while switching between set inputs / tapping keyboard accessory buttons.
+    if (isRirActionSheetOpenRef.current) {
+      return;
+    }
+    cancelBlurTimer();
+    blurTimerRef.current = setTimeout(() => {
+      blurTimerRef.current = null;
+      if (isRirActionSheetOpenRef.current || keyboardVisibleRef.current) {
+        return;
+      }
+      const next = applyBlurTransition(activeFocusedInputRef.current, target);
+      if (next !== activeFocusedInputRef.current) {
+        activeFocusedInputRef.current = next;
+        setFocusedInput(next);
+      }
+    }, 140);
   };
 
   const handleDraftChange = (
@@ -1859,6 +1949,7 @@ export const ActiveSessionContent = memo(function ActiveSessionContent({
                         onOpenWarmupGenerator={handleOpenWarmupGenerator}
                         onOpenRestPicker={handleOpenRestPicker}
                         onOpenSetTypeSheet={handleOpenSetTypeSheet}
+                        onOpenRirPicker={handleOpenRirPicker}
                         onOpenNoteTypeSheet={handleOpenNoteTypeSheet}
                         onRequestLinkSuperset={handleRequestLinkSuperset}
                         onUnlinkSuperset={unlinkSuperset}
@@ -1989,6 +2080,7 @@ export const ActiveSessionContent = memo(function ActiveSessionContent({
             !isReorderMode && !hasOpenPortalSheet && keyboardVisible
           }
           keyboardHeight={keyboardHeight}
+          onInteract={cancelBlurTimer}
           onSyncDraft={handleSyncDraft}
           onOpenPlateCalculator={handleOpenPlateCalculator}
           onOpenRirPicker={handleOpenRirPicker}

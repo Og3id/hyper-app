@@ -20,9 +20,12 @@ import { ExploreFeedView } from '@/components/explore/ExploreFeedView';
 import { ExerciseCatalogView } from '@/components/exercises/ExerciseCatalogView';
 import { MesocycleSheet } from '@/components/mesocycle/MesocycleSheet';
 import { MesocycleSummaryCard } from '@/components/mesocycle/MesocycleSummaryCard';
+import {
+  CollapsibleFolderSection,
+  CollapsibleRoutineCard,
+} from '@/components/routines/CollapsibleRoutineCard';
 import { FolderEditorOverlay } from '@/components/routines/FolderEditorOverlay';
 import {
-  formatRoutineLastPerformed,
   isSessionLaunchLocked,
   launchSessionFromRoutine,
   showNativeActionMenu,
@@ -31,7 +34,6 @@ import {
 import { useActiveSessionOverlay } from '@/components/session/ActiveSessionHost';
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { LiquidGlassButton } from '@/components/ui/LiquidGlassButton';
-import { MonoText } from '@/components/ui/MonoText';
 import { ScreenBackground } from '@/components/ui/ScreenBackground';
 import {
   SlidingSegmentedControl,
@@ -50,6 +52,7 @@ import { useExerciseStore } from '@/store/exerciseStore';
 import { useIsSegmentedInteracting } from '@/store/gestureLockStore';
 import { useMesocycleStore } from '@/store/mesocycleStore';
 import { useRoutineStore } from '@/store/routineStore';
+import { useSettingsStore } from '@/store/settingsStore';
 import { useAppTheme } from '@/store/themeStore';
 import { useUiPreviewStore } from '@/store/uiPreviewStore';
 import {
@@ -60,12 +63,11 @@ import {
   touchTargets,
   typography,
 } from '@/theme/tokens';
-import {
-  getMuscleLabel,
-  type Exercise,
-  type RoutineFolder,
-  type RoutineSummary,
-  type TrainingTypeKey,
+import type {
+  Exercise,
+  RoutineFolder,
+  RoutineSummary,
+  TrainingTypeKey,
 } from '@/types/domain';
 
 const EMPTY_EXERCISES: readonly Exercise[] = [];
@@ -111,6 +113,15 @@ export default function RoutinesScreen() {
   const [folderOverlay, setFolderOverlay] = useState<FolderOverlayState>({
     visible: false,
   });
+  const [expandedRoutineOverrides, setExpandedRoutineOverrides] = useState<
+    Record<string, boolean>
+  >({});
+  const [expandedFolderOverrides, setExpandedFolderOverrides] = useState<
+    Record<string, boolean>
+  >({});
+  const hapticsEnabled = useSettingsStore(
+    (state) => state.settings.haptics_enabled,
+  );
 
   const allExercises = useExerciseStore((state) => state.exercises);
   const recentExerciseIds = useExerciseStore(
@@ -509,186 +520,80 @@ export default function RoutinesScreen() {
     }
   }
 
-  const renderRoutineCard = (routine: RoutineSummary) => {
-    const remainingExercises = Math.max(
-      0,
-      routine.exerciseCount - routine.exercisePreviewNames.length,
-    );
+  const firstFolderId = folders[0]?.id ?? null;
+  const firstRoutineId =
+    (firstFolderId
+      ? routinesByFolderId.get(firstFolderId)?.[0]?.id
+      : undefined) ??
+    routines[0]?.id ??
+    null;
 
-    return (
-      <SurfaceCard key={routine.id} style={styles.routineCard}>
-        <View style={styles.routineCardTop}>
-          <Pressable
-            onPress={() => handleOpenEditRoutine(routine.id)}
-            accessibilityRole="button"
-            accessibilityLabel={`Apri seduta ${routine.name}`}
-            style={styles.routineTitlePressable}
-          >
-            <Text
-              numberOfLines={1}
-              style={[typography.cardTitle, { color: theme.text.primary }]}
-            >
-              {routine.name}
-            </Text>
-            <View style={styles.routineMetaRow}>
-              <MonoText variant="caption" color={theme.text.secondary}>
-                {routine.exerciseCount}{' '}
-                {routine.exerciseCount === 1 ? 'esercizio' : 'esercizi'}
-              </MonoText>
-              <Text style={[typography.caption, { color: theme.text.muted }]}>
-                ·
-              </Text>
-              <MonoText variant="caption" color={theme.text.secondary}>
-                {routine.totalSetsCount}{' '}
-                {routine.totalSetsCount === 1 ? 'serie' : 'serie'}
-              </MonoText>
-              <Text style={[typography.caption, { color: theme.text.muted }]}>
-                ·
-              </Text>
-              <Text
-                numberOfLines={1}
-                style={[
-                  typography.caption,
-                  styles.lastPerformedText,
-                  { color: theme.text.muted },
-                ]}
-              >
-                {formatRoutineLastPerformed(routine.lastPerformedAtMs)}
-              </Text>
-            </View>
-          </Pressable>
-
-          <Pressable
-            onPress={() => handleOpenRoutineMenu(routine)}
-            accessibilityRole="button"
-            accessibilityLabel={`Opzioni seduta ${routine.name}`}
-            style={({ pressed }) => [
-              styles.cardMenuButton,
-              {
-                backgroundColor: theme.surface.cardSubtle,
-                opacity: pressed ? 0.72 : 1,
-              },
-            ]}
-          >
-            <AppSymbol
-              name="ellipsis"
-              size={16}
-              color={theme.text.secondary}
-              weight="semibold"
-            />
-          </Pressable>
-        </View>
-
-        {routine.exercisePreviewNames.length > 0 ? (
-          <View style={styles.exercisePreviewList}>
-            {routine.exercisePreviewNames.map((exName, idx) => (
-              <View key={`${routine.id}_${idx}`} style={styles.previewLine}>
-                <View
-                  style={[
-                    styles.previewIndexBadge,
-                    {
-                      backgroundColor: theme.surface.cardSubtle,
-                      borderColor: theme.surface.border,
-                    },
-                  ]}
-                >
-                  <MonoText
-                    variant="micro"
-                    color={theme.text.secondary}
-                    style={styles.previewIndexText}
-                  >
-                    {idx + 1}
-                  </MonoText>
-                </View>
-                <Text
-                  numberOfLines={1}
-                  style={[
-                    typography.caption,
-                    styles.previewExerciseText,
-                    { color: theme.text.secondary },
-                  ]}
-                >
-                  {exName}
-                </Text>
-              </View>
-            ))}
-            {remainingExercises > 0 ? (
-              <MonoText
-                variant="microSubtle"
-                color={theme.text.muted}
-                style={styles.moreExercisesText}
-              >
-                +{remainingExercises}{' '}
-                {remainingExercises === 1 ? 'altro esercizio' : 'altri esercizi'}
-              </MonoText>
-            ) : null}
-          </View>
-        ) : (
-          <Text
-            style={[
-              typography.caption,
-              styles.emptyRoutineHint,
-              { color: theme.text.muted },
-            ]}
-          >
-            Nessun esercizio pianificato · Tocca per modificare
-          </Text>
-        )}
-
-        {routine.primaryMuscles.length > 0 ? (
-          <View style={styles.musclesRow}>
-            {routine.primaryMuscles.map((muscleKey) => (
-              <View
-                key={muscleKey}
-                style={[
-                  styles.muscleChip,
-                  { backgroundColor: theme.surface.cardSubtle },
-                ]}
-              >
-                <Text
-                  style={[typography.micro, { color: theme.text.secondary }]}
-                >
-                  {getMuscleLabel(muscleKey)}
-                </Text>
-              </View>
-            ))}
-          </View>
-        ) : null}
-
-        <View style={styles.cardFooterRow}>
-          <Pressable
-            onPress={() => handleStartRoutine(routine)}
-            accessibilityRole="button"
-            accessibilityLabel={`Avvia seduta ${routine.name}`}
-            style={({ pressed }) => [
-              styles.startRoutineButton,
-              {
-                backgroundColor: theme.button.primaryBg,
-                opacity: pressed ? 0.86 : 1,
-                transform: [{ scale: pressed ? 0.985 : 1 }],
-              },
-            ]}
-          >
-            <AppSymbol
-              name="play.fill"
-              size={14}
-              color={theme.button.primaryText}
-              weight="bold"
-            />
-            <Text
-              style={[
-                typography.body,
-                styles.startRoutineLabel,
-                { color: theme.button.primaryText },
-              ]}
-            >
-              Avvia seduta
-            </Text>
-          </Pressable>
-        </View>
-      </SurfaceCard>
-    );
+  const isFolderExpanded = (folderId: string): boolean => {
+    const override = expandedFolderOverrides[folderId];
+    if (override !== undefined) {
+      return override;
+    }
+    return folders.length <= 1 || folderId === firstFolderId;
   };
+
+  const isRoutineExpanded = (routineId: string): boolean => {
+    const override = expandedRoutineOverrides[routineId];
+    if (override !== undefined) {
+      return override;
+    }
+    return routines.length <= 1 || routineId === firstRoutineId;
+  };
+
+  const handleToggleFolderExpanded = (folderId: string) => {
+    const current = isFolderExpanded(folderId);
+    setExpandedFolderOverrides((prev) => ({
+      ...prev,
+      [folderId]: !current,
+    }));
+  };
+
+  const handleToggleRoutineExpanded = (routineId: string) => {
+    const current = isRoutineExpanded(routineId);
+    setExpandedRoutineOverrides((prev) => ({
+      ...prev,
+      [routineId]: !current,
+    }));
+  };
+
+  const hasMultipleCollapsibleItems = routines.length > 1 || folders.length > 1;
+  const allItemsExpanded =
+    folders.every((f) => isFolderExpanded(f.id)) &&
+    routines.every((r) => isRoutineExpanded(r.id));
+
+  const handleToggleExpandCollapseAll = () => {
+    if (hapticsEnabled && Platform.OS !== 'web') {
+      Haptics.selectionAsync().catch(() => {});
+    }
+    const nextExpanded = !allItemsExpanded;
+    const nextFolders: Record<string, boolean> = {};
+    for (const f of folders) {
+      nextFolders[f.id] = nextExpanded;
+    }
+    const nextRoutines: Record<string, boolean> = {};
+    for (const r of routines) {
+      nextRoutines[r.id] = nextExpanded;
+    }
+    setExpandedFolderOverrides(nextFolders);
+    setExpandedRoutineOverrides(nextRoutines);
+  };
+
+  const renderRoutineCard = (routine: RoutineSummary) => (
+    <CollapsibleRoutineCard
+      key={routine.id}
+      routine={routine}
+      expanded={isRoutineExpanded(routine.id)}
+      hapticsEnabled={hapticsEnabled}
+      onToggleExpanded={handleToggleRoutineExpanded}
+      onStart={handleStartRoutine}
+      onEdit={handleOpenEditRoutine}
+      onOpenMenu={handleOpenRoutineMenu}
+    />
+  );
 
   const catalogCurrentFilters: ExerciseFilterState = {
     searchQuery: catalogFilters.searchQuery,
@@ -958,103 +863,61 @@ export default function RoutinesScreen() {
                 </Pressable>
               </View>
 
+              {hasMultipleCollapsibleItems ? (
+                <View style={styles.collapseToggleRow}>
+                  <Pressable
+                    onPress={handleToggleExpandCollapseAll}
+                    hitSlop={6}
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      allItemsExpanded
+                        ? 'Riduci tutte le schede'
+                        : 'Espandi tutte le schede'
+                    }
+                    style={({ pressed }) => [
+                      styles.collapseTogglePill,
+                      {
+                        backgroundColor: theme.surface.cardSubtle,
+                        borderColor: theme.surface.border,
+                        borderWidth: theme.surface.borderWidth,
+                        opacity: pressed ? 0.72 : 1,
+                      },
+                    ]}
+                  >
+                    <AppSymbol
+                      name="chevron.up.chevron.down"
+                      size={11}
+                      color={theme.text.secondary}
+                      weight="semibold"
+                    />
+                    <Text
+                      style={[
+                        typography.microSubtle,
+                        styles.collapseToggleLabel,
+                        { color: theme.text.secondary },
+                      ]}
+                    >
+                      {allItemsExpanded ? 'Riduci tutte' : 'Espandi tutte'}
+                    </Text>
+                  </Pressable>
+                </View>
+              ) : null}
+
               {/* Program / Folder Sections */}
               {folders.map((folder, index) => {
                 const folderRoutines = routinesByFolderId.get(folder.id) ?? [];
 
                 return (
-                  <View key={folder.id} style={styles.folderSection}>
-                    <View style={styles.folderHeaderRow}>
-                      <View style={styles.folderHeaderLeft}>
-                        <View
-                          style={[
-                            styles.folderIconBox,
-                            { backgroundColor: theme.surface.cardSubtle },
-                          ]}
-                        >
-                          <AppSymbol
-                            name="folder.fill"
-                            size={15}
-                            color={theme.text.primary}
-                            weight="semibold"
-                          />
-                        </View>
-                        <View style={styles.folderTitleGroup}>
-                          <View style={styles.folderTitleLine}>
-                            <Text
-                              numberOfLines={1}
-                              style={[
-                                typography.h2,
-                                styles.folderNameText,
-                                { color: theme.text.primary },
-                              ]}
-                            >
-                              {folder.name}
-                            </Text>
-                            <MonoText
-                              variant="micro"
-                              color={theme.text.muted}
-                            >
-                              ({folderRoutines.length})
-                            </MonoText>
-                          </View>
-                          {folder.description ? (
-                            <Text
-                              numberOfLines={1}
-                              style={[
-                                typography.caption,
-                                { color: theme.text.secondary },
-                              ]}
-                            >
-                              {folder.description}
-                            </Text>
-                          ) : null}
-                        </View>
-                      </View>
-
-                      <View style={styles.folderHeaderActions}>
-                        <Pressable
-                          onPress={() => handleOpenCreateRoutine(folder.id)}
-                          accessibilityRole="button"
-                          accessibilityLabel={`Aggiungi seduta a ${folder.name}`}
-                          style={({ pressed }) => [
-                            styles.folderIconAction,
-                            {
-                              backgroundColor: theme.accent.positiveSoft,
-                              opacity: pressed ? 0.72 : 1,
-                            },
-                          ]}
-                        >
-                          <AppSymbol
-                            name="plus"
-                            size={15}
-                            color={theme.accent.positive}
-                            weight="bold"
-                          />
-                        </Pressable>
-
-                        <Pressable
-                          onPress={() => handleOpenFolderMenu(folder, index)}
-                          accessibilityRole="button"
-                          accessibilityLabel={`Gestisci scheda ${folder.name}`}
-                          style={({ pressed }) => [
-                            styles.folderIconAction,
-                            {
-                              backgroundColor: theme.surface.cardSubtle,
-                              opacity: pressed ? 0.72 : 1,
-                            },
-                          ]}
-                        >
-                          <AppSymbol
-                            name="ellipsis"
-                            size={15}
-                            color={theme.text.secondary}
-                            weight="semibold"
-                          />
-                        </Pressable>
-                      </View>
-                    </View>
-
+                  <CollapsibleFolderSection
+                    key={folder.id}
+                    folder={folder}
+                    routinesCount={folderRoutines.length}
+                    expanded={isFolderExpanded(folder.id)}
+                    hapticsEnabled={hapticsEnabled}
+                    onToggleExpanded={handleToggleFolderExpanded}
+                    onAddRoutine={handleOpenCreateRoutine}
+                    onOpenMenu={() => handleOpenFolderMenu(folder, index)}
+                  >
                     {folderRoutines.length > 0 ? (
                       <View style={styles.cardsStack}>
                         {folderRoutines.map(renderRoutineCard)}
@@ -1104,7 +967,7 @@ export default function RoutinesScreen() {
                         </View>
                       </SurfaceCard>
                     )}
-                  </View>
+                  </CollapsibleFolderSection>
                 );
               })}
 
@@ -1225,156 +1088,35 @@ const styles = StyleSheet.create({
     gap: spacing.md,
   },
   sectionsStack: {
-    gap: spacing.lg,
+    gap: spacing.md + 2,
+  },
+  collapseToggleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    marginTop: -spacing.xs,
+  },
+  collapseTogglePill: {
+    minHeight: 32,
+    paddingHorizontal: spacing.sm + 4,
+    paddingVertical: 4,
+    borderRadius: radii.pill,
+    ...continuousCurve,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  collapseToggleLabel: {
+    fontWeight: '600',
   },
   folderSection: {
     gap: spacing.sm + 2,
-  },
-  folderHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.sm,
-  },
-  folderHeaderLeft: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-  },
-  folderIconBox: {
-    width: 34,
-    height: 34,
-    borderRadius: 11,
-    ...continuousCurve,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  folderTitleGroup: {
-    flex: 1,
-    gap: 1,
-  },
-  folderTitleLine: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs + 2,
-  },
-  folderNameText: {
-    flexShrink: 1,
-  },
-  folderHeaderActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs + 2,
-  },
-  folderIconAction: {
-    width: touchTargets.min,
-    height: touchTargets.min,
-    borderRadius: touchTargets.min / 2,
-    ...continuousCurve,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   unassignedHeader: {
     paddingHorizontal: 2,
   },
   cardsStack: {
     gap: spacing.sm + 2,
-  },
-  routineCard: {
-    width: '100%',
-  },
-  routineCardTop: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    gap: spacing.sm,
-  },
-  routineTitlePressable: {
-    flex: 1,
-    minHeight: touchTargets.min,
-    justifyContent: 'center',
-    gap: 3,
-  },
-  routineMetaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 5,
-  },
-  lastPerformedText: {
-    flexShrink: 1,
-  },
-  cardMenuButton: {
-    width: touchTargets.min,
-    height: touchTargets.min,
-    borderRadius: touchTargets.min / 2,
-    ...continuousCurve,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  exercisePreviewList: {
-    marginTop: spacing.sm + 2,
-    gap: 4,
-  },
-  previewLine: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-  },
-  previewIndexBadge: {
-    minWidth: 20,
-    height: 20,
-    paddingHorizontal: 5,
-    borderRadius: 6,
-    ...continuousCurve,
-    borderWidth: StyleSheet.hairlineWidth,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  previewIndexText: {
-    fontWeight: '700',
-  },
-  previewExerciseText: {
-    flex: 1,
-  },
-  moreExercisesText: {
-    marginTop: 2,
-    marginLeft: 28,
-  },
-  emptyRoutineHint: {
-    marginTop: spacing.sm + 2,
-  },
-  musclesRow: {
-    marginTop: spacing.sm + 2,
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 5,
-  },
-  muscleChip: {
-    paddingHorizontal: 9,
-    paddingVertical: 3,
-    borderRadius: radii.pill,
-    ...continuousCurve,
-  },
-  cardFooterRow: {
-    marginTop: spacing.md,
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  startRoutineButton: {
-    flex: 1,
-    minHeight: touchTargets.sessionControl,
-    borderRadius: radii.pill,
-    ...continuousCurve,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.xs + 2,
-    paddingHorizontal: spacing.lg,
-  },
-  startRoutineLabel: {
-    fontWeight: '700',
   },
   emptyFolderCard: {
     width: '100%',

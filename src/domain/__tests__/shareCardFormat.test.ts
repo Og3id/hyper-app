@@ -4,11 +4,22 @@ import type { BodyCheckInEntry } from '@/domain/bodyCheckIn';
 import {
   buildShareCardFileName,
   clampPhotoOffset,
+  clampPhotoOffsetRatio,
+  clampPhotoScale,
+  DEFAULT_PHOTO_FRAME_SCALE,
   findPreviousCheckInWeightKg,
   formatCheckInShareCard,
   formatPhotoCompareShareCard,
+  formatPhotoZoomLabel,
   formatWorkoutShareCard,
+  getPopulatedCheckInMeasurementOptions,
+  hasCheckInBodyFat,
+  isPhotoFramingModified,
   isPhotoOffsetMoved,
+  MAX_PHOTO_FRAME_SCALE,
+  MIN_PHOTO_FRAME_SCALE,
+  photoOffsetRatioToPixels,
+  photoPixelsToOffsetRatio,
   SHARE_CARD_FORMAT_OPTIONS,
 } from '@/domain/shareCardFormat';
 
@@ -676,5 +687,149 @@ describe('shareCardFormat — R31 visibility toggles (showDate / showWeight / sh
     expect(allOff.hasPhoto).toBe(false);
     expect(allOff.photoUri).toBeNull();
     assertNoInvalidTokens(allOff);
+  });
+});
+
+describe('shareCardFormat — R33A dynamic zoom, normalized ratios & granular check-in toggles', () => {
+  it('clamps photo scale cleanly within 1.0–2.6 with default 1.15', () => {
+    expect(MIN_PHOTO_FRAME_SCALE).toBe(1.0);
+    expect(MAX_PHOTO_FRAME_SCALE).toBe(2.6);
+    expect(DEFAULT_PHOTO_FRAME_SCALE).toBe(1.15);
+
+    expect(clampPhotoScale(0.5)).toBe(1.0);
+    expect(clampPhotoScale(1.0)).toBe(1.0);
+    expect(clampPhotoScale(1.85)).toBe(1.85);
+    expect(clampPhotoScale(4.2)).toBe(2.6);
+    expect(clampPhotoScale(Number.NaN)).toBe(1.15);
+
+    expect(formatPhotoZoomLabel(1)).toBe('1.0x');
+    expect(formatPhotoZoomLabel(1.15)).toBe('1.15x');
+    expect(formatPhotoZoomLabel(2.6)).toBe('2.6x');
+  });
+
+  it('recalculates clampPhotoOffset dynamically across scales 1.0–2.6 without empty bands', () => {
+    // At scale 2.6 on 360x450 => maxX = 360 * 1.6 / 2 = 288, maxY = 450 * 1.6 / 2 = 360
+    expect(
+      clampPhotoOffset({
+        offsetX: 400,
+        offsetY: -500,
+        frameWidth: 360,
+        frameHeight: 450,
+        scale: 2.6,
+      }),
+    ).toEqual({ x: 288, y: -360 });
+
+    // Zooming back down to 1.2 immediately tightens bounds (maxX = 36, maxY = 45)
+    expect(
+      clampPhotoOffset({
+        offsetX: 288,
+        offsetY: -360,
+        frameWidth: 360,
+        frameHeight: 450,
+        scale: 1.2,
+      }),
+    ).toEqual({ x: 36, y: -45 });
+
+    // Zooming down to 1.0 centers immediately to (0, 0)
+    expect(
+      clampPhotoOffset({
+        offsetX: 36,
+        offsetY: -45,
+        frameWidth: 360,
+        frameHeight: 450,
+        scale: 1.0,
+      }),
+    ).toEqual({ x: 0, y: 0 });
+  });
+
+  it('preserves identical relative framing via normalized offsetRatio across preview and export sizes', () => {
+    // User drags on scaled preview (180x225) at scale 2.0 => maxRatio = 0.5
+    const ratio = photoPixelsToOffsetRatio(
+      { x: 45, y: -45 },
+      180,
+      225,
+      2.0,
+    );
+    expect(ratio).toEqual({ x: 0.25, y: -0.2 });
+
+    // Replayed onto canonical 360x450 HD export frame => exact 2x pixel translation
+    const exportPx = photoOffsetRatioToPixels(ratio, 360, 450, 2.0);
+    expect(exportPx).toEqual({ x: 90, y: -90 });
+
+    // Re-clamping ratio when zooming down to 1.3 (maxRatio = 0.15)
+    expect(
+      clampPhotoOffsetRatio({
+        offsetXRatio: ratio.x,
+        offsetYRatio: ratio.y,
+        scale: 1.3,
+      }),
+    ).toEqual({ x: 0.15, y: -0.15 });
+
+    expect(isPhotoFramingModified({ x: 0, y: 0 }, 1.15)).toBe(false);
+    expect(isPhotoFramingModified({ x: 0, y: 0 }, 1.45)).toBe(true);
+    expect(isPhotoFramingModified({ x: 0.05, y: 0 }, 1.15)).toBe(true);
+  });
+
+  it('filters bodyFatPct and individual circumferences independently via showBodyFat & visibleMeasurementKeys', () => {
+    const fullCheckIn = {
+      date: '2026-12-27',
+      weightKg: 78.4,
+      previousWeightKg: 79.0,
+      bodyFatPct: 12.8,
+      waistCm: 78,
+      chestCm: 105,
+      shouldersCm: 122,
+      hipsCm: 95,
+      armCm: 39,
+      thighCm: 58,
+      photoUri: 'file:///photos/front.jpg',
+      weightUnit: 'kg' as const,
+      lengthUnit: 'cm' as const,
+    };
+
+    expect(hasCheckInBodyFat(fullCheckIn)).toBe(true);
+    expect(
+      getPopulatedCheckInMeasurementOptions(fullCheckIn).map((o) => o.key),
+    ).toEqual([
+      'waistCm',
+      'chestCm',
+      'shouldersCm',
+      'hipsCm',
+      'armCm',
+      'thighCm',
+    ]);
+
+    const hideBodyFatOnly = formatCheckInShareCard({
+      ...fullCheckIn,
+      showBodyFat: false,
+    });
+    expect(hideBodyFatOnly.metrics.map((m) => m.key)).toEqual([
+      'waistCm',
+      'chestCm',
+      'shouldersCm',
+      'hipsCm',
+      'armCm',
+      'thighCm',
+    ]);
+
+    const subsetOnly = formatCheckInShareCard({
+      ...fullCheckIn,
+      showBodyFat: true,
+      visibleMeasurementKeys: ['waistCm', 'armCm'],
+    });
+    expect(subsetOnly.metrics.map((m) => m.key)).toEqual([
+      'bodyFatPct',
+      'waistCm',
+      'armCm',
+    ]);
+
+    const allMetricsHidden = formatCheckInShareCard({
+      ...fullCheckIn,
+      showBodyFat: false,
+      visibleMeasurementKeys: [],
+    });
+    expect(allMetricsHidden.metrics).toEqual([]);
+    expect(allMetricsHidden.weightLabel).toBe('78,4 kg');
+    assertNoInvalidTokens(allMetricsHidden);
   });
 });

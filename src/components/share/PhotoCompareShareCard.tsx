@@ -5,6 +5,7 @@ import { DraggableFramedPhoto } from '@/components/share/DraggableFramedPhoto';
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { MonoText } from '@/components/ui/MonoText';
 import {
+  DEFAULT_PHOTO_FRAME_SCALE,
   formatPhotoCompareShareCard,
   ZERO_PHOTO_OFFSET,
   type PhotoCompareShareCardInput,
@@ -17,23 +18,41 @@ import { continuousCurve, radii, spacing, typography } from '@/theme/tokens';
 export interface PhotoCompareShareCardProps {
   readonly data: PhotoCompareShareCardInput;
   readonly format: ShareCardFormat;
+  readonly beforeOffsetRatio?: PhotoFrameOffset;
+  readonly afterOffsetRatio?: PhotoFrameOffset;
+  readonly onBeforeOffsetRatioChange?: (nextRatio: PhotoFrameOffset) => void;
+  readonly onAfterOffsetRatioChange?: (nextRatio: PhotoFrameOffset) => void;
   readonly beforeOffset?: PhotoFrameOffset;
   readonly afterOffset?: PhotoFrameOffset;
   readonly onBeforeOffsetChange?: (nextOffset: PhotoFrameOffset) => void;
   readonly onAfterOffsetChange?: (nextOffset: PhotoFrameOffset) => void;
+  readonly beforeScale?: number;
+  readonly afterScale?: number;
+  readonly onBeforeScaleChange?: (nextScale: number) => void;
+  readonly onAfterScaleChange?: (nextScale: number) => void;
   readonly previewScale?: number;
   readonly interactive?: boolean;
+  readonly disableFade?: boolean;
 }
 
 export function PhotoCompareShareCard({
   data,
   format,
+  beforeOffsetRatio,
+  afterOffsetRatio,
+  onBeforeOffsetRatioChange,
+  onAfterOffsetRatioChange,
   beforeOffset = ZERO_PHOTO_OFFSET,
   afterOffset = ZERO_PHOTO_OFFSET,
   onBeforeOffsetChange,
   onAfterOffsetChange,
+  beforeScale = DEFAULT_PHOTO_FRAME_SCALE,
+  afterScale = DEFAULT_PHOTO_FRAME_SCALE,
+  onBeforeScaleChange,
+  onAfterScaleChange,
   previewScale = 1,
   interactive = true,
+  disableFade = false,
 }: PhotoCompareShareCardProps) {
   const { theme } = useAppTheme();
   const isStory = format === '9:16';
@@ -141,11 +160,23 @@ export function PhotoCompareShareCard({
           >
             <DraggableFramedPhoto
               uri={formatted.beforePhotoUri}
+              offsetRatio={beforeOffsetRatio}
+              onOffsetRatioChange={onBeforeOffsetRatioChange}
               offset={beforeOffset}
-              onOffsetChange={onBeforeOffsetChange ?? (() => {})}
+              onOffsetChange={onBeforeOffsetChange}
+              scale={beforeScale}
+              onScaleChange={onBeforeScaleChange}
               previewScale={previewScale}
-              enabled={interactive && Boolean(onBeforeOffsetChange)}
-              accessibilityLabel="Foto Prima trascinabile per regolare l’inquadratura"
+              enabled={
+                interactive &&
+                Boolean(
+                  onBeforeOffsetRatioChange ||
+                    onBeforeOffsetChange ||
+                    onBeforeScaleChange,
+                )
+              }
+              disableFade={disableFade}
+              accessibilityLabel="Foto Prima trascinabile e ingrandibile per regolare l’inquadratura"
               style={StyleSheet.absoluteFill}
             />
 
@@ -200,11 +231,23 @@ export function PhotoCompareShareCard({
           >
             <DraggableFramedPhoto
               uri={formatted.afterPhotoUri}
+              offsetRatio={afterOffsetRatio}
+              onOffsetRatioChange={onAfterOffsetRatioChange}
               offset={afterOffset}
-              onOffsetChange={onAfterOffsetChange ?? (() => {})}
+              onOffsetChange={onAfterOffsetChange}
+              scale={afterScale}
+              onScaleChange={onAfterScaleChange}
               previewScale={previewScale}
-              enabled={interactive && Boolean(onAfterOffsetChange)}
-              accessibilityLabel="Foto Dopo trascinabile per regolare l’inquadratura"
+              enabled={
+                interactive &&
+                Boolean(
+                  onAfterOffsetRatioChange ||
+                    onAfterOffsetChange ||
+                    onAfterScaleChange,
+                )
+              }
+              disableFade={disableFade}
+              accessibilityLabel="Foto Dopo trascinabile e ingrandibile per regolare l’inquadratura"
               style={StyleSheet.absoluteFill}
             />
 
