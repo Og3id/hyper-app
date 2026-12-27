@@ -673,6 +673,48 @@ describe('validateBackupPayload', () => {
     });
     expect(invalidRir.ok).toBe(false);
   });
+
+  it('preserves workout_sessions photo_uri, gym_name, and visibility and falls back cleanly on legacy backups', () => {
+    const legacy = createValidBackupPayload();
+    const legacyRes = validateBackupPayload(legacy);
+    expect(legacyRes.ok).toBe(true);
+    if (legacyRes.ok) {
+      expect(legacyRes.payload.data.workout_sessions[0]?.photo_uri).toBeNull();
+      expect(legacyRes.payload.data.workout_sessions[0]?.gym_name).toBeNull();
+      expect(legacyRes.payload.data.workout_sessions[0]?.visibility).toBe(
+        'private',
+      );
+    }
+
+    const withMeta = createValidBackupPayload();
+    const firstSession = withMeta.data.workout_sessions[0]!;
+    const metaRes = validateBackupPayload({
+      ...withMeta,
+      data: {
+        ...withMeta.data,
+        workout_sessions: [
+          {
+            ...firstSession,
+            photo_uri: 'file:///docs/workout_photos/session_1.jpg',
+            gym_name: '  Gold Gym  ',
+            visibility: 'friends',
+          },
+        ],
+      },
+    });
+    expect(metaRes.ok).toBe(true);
+    if (metaRes.ok) {
+      expect(metaRes.payload.data.workout_sessions[0]?.photo_uri).toBe(
+        'file:///docs/workout_photos/session_1.jpg',
+      );
+      expect(metaRes.payload.data.workout_sessions[0]?.gym_name).toBe(
+        'Gold Gym',
+      );
+      expect(metaRes.payload.data.workout_sessions[0]?.visibility).toBe(
+        'friends',
+      );
+    }
+  });
 });
 
 describe('escapeCsvField & generateHistoryCsv', () => {

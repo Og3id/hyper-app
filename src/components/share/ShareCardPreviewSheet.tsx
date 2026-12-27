@@ -24,9 +24,12 @@ import {
   type SlidingSegmentedOption,
 } from '@/components/ui/SlidingSegmentedControl';
 import {
+  isPhotoOffsetMoved,
   SHARE_CARD_FORMAT_OPTIONS,
+  ZERO_PHOTO_OFFSET,
   type CheckInShareCardInput,
   type PhotoCompareShareCardInput,
+  type PhotoFrameOffset,
   type ShareCardFormat,
   type WorkoutShareCardInput,
 } from '@/domain/shareCardFormat';
@@ -63,6 +66,76 @@ function triggerLightHaptic(enabled: boolean): void {
   Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
 }
 
+function hasFinitePositiveNumber(value: number | null | undefined): boolean {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0;
+}
+
+interface ShareToggleChipProps {
+  readonly label: string;
+  readonly icon:
+    | 'calendar'
+    | 'scalemass'
+    | 'photo'
+    | 'mappin.and.ellipse';
+  readonly active: boolean;
+  readonly disabled: boolean;
+  readonly onPress: () => void;
+}
+
+function ShareToggleChip({
+  label,
+  icon,
+  active,
+  disabled,
+  onPress,
+}: ShareToggleChipProps) {
+  const { theme } = useAppTheme();
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      hitSlop={4}
+      accessibilityRole="switch"
+      accessibilityLabel={`Mostra ${label}`}
+      accessibilityState={{ checked: active, disabled }}
+      style={({ pressed }) => [
+        styles.toggleChip,
+        {
+          backgroundColor: active
+            ? theme.brand.soft
+            : theme.surface.cardSubtle,
+          borderColor: active ? theme.brand.border : theme.surface.border,
+          borderWidth: theme.surface.borderWidth,
+          opacity: pressed || disabled ? 0.72 : 1,
+        },
+      ]}
+    >
+      <AppSymbol
+        name={icon}
+        size={13}
+        color={active ? theme.brand.accentText : theme.text.muted}
+        weight="semibold"
+      />
+      <Text
+        numberOfLines={1}
+        style={[
+          typography.caption,
+          styles.toggleChipLabel,
+          { color: active ? theme.brand.accentText : theme.text.secondary },
+        ]}
+      >
+        {label}
+      </Text>
+      <AppSymbol
+        name={active ? 'checkmark.circle.fill' : 'circle'}
+        size={13}
+        color={active ? theme.brand.accentText : theme.text.muted}
+        weight="semibold"
+      />
+    </Pressable>
+  );
+}
+
 function ShareCardPreviewSheetContent({
   payload,
   hapticsEnabled,
@@ -79,6 +152,16 @@ function ShareCardPreviewSheetContent({
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
 
   const [format, setFormat] = useState<ShareCardFormat>('4:5');
+  const [showDate, setShowDate] = useState(true);
+  const [showWeight, setShowWeight] = useState(true);
+  const [showPhoto, setShowPhoto] = useState(true);
+  const [showGym, setShowGym] = useState(true);
+  const [photoOffset, setPhotoOffset] =
+    useState<PhotoFrameOffset>(ZERO_PHOTO_OFFSET);
+  const [beforeOffset, setBeforeOffset] =
+    useState<PhotoFrameOffset>(ZERO_PHOTO_OFFSET);
+  const [afterOffset, setAfterOffset] =
+    useState<PhotoFrameOffset>(ZERO_PHOTO_OFFSET);
   const [isExporting, setIsExporting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -97,11 +180,52 @@ function ShareCardPreviewSheetContent({
   const canonicalHeight =
     format === '9:16' ? CANONICAL_STORY_HEIGHT : CANONICAL_POST_HEIGHT;
 
-  // Responsive preview slot fitting cleanly above the action buttons on every device size
+  const hasCheckInWeight =
+    payload.kind === 'checkin' &&
+    hasFinitePositiveNumber(payload.data.weightKg);
+  const hasCompareWeight =
+    payload.kind === 'compare' &&
+    (hasFinitePositiveNumber(payload.data.beforeWeightKg) ||
+      hasFinitePositiveNumber(payload.data.afterWeightKg));
+  const hasWorkoutPhoto =
+    payload.kind === 'workout' &&
+    typeof payload.data.photoUri === 'string' &&
+    payload.data.photoUri.trim().length > 0;
+  const hasWorkoutGym =
+    payload.kind === 'workout' &&
+    typeof payload.data.gymName === 'string' &&
+    payload.data.gymName.trim().length > 0;
+
+  const hasVisibleDraggablePhoto =
+    payload.kind === 'compare' ||
+    (payload.kind === 'checkin' &&
+      typeof payload.data.photoUri === 'string' &&
+      payload.data.photoUri.trim().length > 0) ||
+    (payload.kind === 'workout' && hasWorkoutPhoto && showPhoto);
+
+  const hasAnyPhotoMoved =
+    payload.kind === 'compare'
+      ? isPhotoOffsetMoved(beforeOffset) || isPhotoOffsetMoved(afterOffset)
+      : hasVisibleDraggablePhoto && isPhotoOffsetMoved(photoOffset);
+
+  const handleResetPhotoOffsets = () => {
+    if (isExporting) {
+      return;
+    }
+    triggerLightHaptic(hapticsEnabled);
+    setPhotoOffset(ZERO_PHOTO_OFFSET);
+    setBeforeOffset(ZERO_PHOTO_OFFSET);
+    setAfterOffset(ZERO_PHOTO_OFFSET);
+  };
+
+  // Responsive preview slot fitting cleanly above the controls and action buttons
   const maxPreviewWidth = Math.min(windowWidth - spacing.lg * 2, 344);
   const maxPreviewHeight = Math.max(
-    250,
-    Math.min(windowHeight * 0.52, 430),
+    220,
+    Math.min(
+      windowHeight * (hasVisibleDraggablePhoto ? 0.45 : 0.48),
+      hasVisibleDraggablePhoto ? 380 : 405,
+    ),
   );
   const scale = Math.min(
     maxPreviewWidth / CANONICAL_CARD_WIDTH,
@@ -266,6 +390,73 @@ function ShareCardPreviewSheetContent({
           itemAccessibilityRole="tab"
         />
 
+        {/* Visibility Toggles Row */}
+        <View style={styles.toggleRow}>
+          {payload.kind === 'workout' ? (
+            <>
+              {hasWorkoutPhoto ? (
+                <ShareToggleChip
+                  label="Foto"
+                  icon="photo"
+                  active={showPhoto}
+                  disabled={isExporting}
+                  onPress={() => {
+                    triggerLightHaptic(hapticsEnabled);
+                    setShowPhoto((prev) => !prev);
+                  }}
+                />
+              ) : null}
+              <ShareToggleChip
+                label="Data"
+                icon="calendar"
+                active={showDate}
+                disabled={isExporting}
+                onPress={() => {
+                  triggerLightHaptic(hapticsEnabled);
+                  setShowDate((prev) => !prev);
+                }}
+              />
+              {hasWorkoutGym ? (
+                <ShareToggleChip
+                  label="Palestra"
+                  icon="mappin.and.ellipse"
+                  active={showGym}
+                  disabled={isExporting}
+                  onPress={() => {
+                    triggerLightHaptic(hapticsEnabled);
+                    setShowGym((prev) => !prev);
+                  }}
+                />
+              ) : null}
+            </>
+          ) : (
+            <>
+              <ShareToggleChip
+                label="Data"
+                icon="calendar"
+                active={showDate}
+                disabled={isExporting}
+                onPress={() => {
+                  triggerLightHaptic(hapticsEnabled);
+                  setShowDate((prev) => !prev);
+                }}
+              />
+              {hasCheckInWeight || hasCompareWeight ? (
+                <ShareToggleChip
+                  label="Peso"
+                  icon="scalemass"
+                  active={showWeight}
+                  disabled={isExporting}
+                  onPress={() => {
+                    triggerLightHaptic(hapticsEnabled);
+                    setShowWeight((prev) => !prev);
+                  }}
+                />
+              ) : null}
+            </>
+          )}
+        </View>
+
         {/* Live Card Preview Stage */}
         <View style={styles.previewStage}>
           <View
@@ -296,16 +487,111 @@ function ShareCardPreviewSheetContent({
                 }}
               >
                 {payload.kind === 'workout' ? (
-                  <WorkoutShareCard data={payload.data} format={format} />
+                  <WorkoutShareCard
+                    data={{
+                      ...payload.data,
+                      showDate,
+                      showGym,
+                      showPhoto,
+                    }}
+                    format={format}
+                    photoOffset={photoOffset}
+                    onPhotoOffsetChange={setPhotoOffset}
+                    previewScale={scale}
+                    interactive={!isExporting}
+                  />
                 ) : payload.kind === 'checkin' ? (
-                  <CheckInShareCard data={payload.data} format={format} />
+                  <CheckInShareCard
+                    data={{
+                      ...payload.data,
+                      showDate,
+                      showWeight,
+                    }}
+                    format={format}
+                    photoOffset={photoOffset}
+                    onPhotoOffsetChange={setPhotoOffset}
+                    previewScale={scale}
+                    interactive={!isExporting}
+                  />
                 ) : (
-                  <PhotoCompareShareCard data={payload.data} format={format} />
+                  <PhotoCompareShareCard
+                    data={{
+                      ...payload.data,
+                      showDate,
+                      showWeight,
+                    }}
+                    format={format}
+                    beforeOffset={beforeOffset}
+                    afterOffset={afterOffset}
+                    onBeforeOffsetChange={setBeforeOffset}
+                    onAfterOffsetChange={setAfterOffset}
+                    previewScale={scale}
+                    interactive={!isExporting}
+                  />
                 )}
               </View>
             </View>
           </View>
         </View>
+
+        {/* Photo Framing Hint + Reset Button (strictly OUTSIDE captureViewRef) */}
+        {hasVisibleDraggablePhoto ? (
+          <View style={styles.panHintRow}>
+            <View style={styles.panHintLeft}>
+              <AppSymbol
+                name="hand.draw"
+                size={12}
+                color={theme.text.muted}
+                weight="semibold"
+              />
+              <Text
+                numberOfLines={1}
+                style={[
+                  typography.microSubtle,
+                  styles.panHintText,
+                  { color: theme.text.muted },
+                ]}
+              >
+                Trascina la foto per inquadrarla
+              </Text>
+            </View>
+
+            {hasAnyPhotoMoved ? (
+              <Pressable
+                onPress={handleResetPhotoOffsets}
+                disabled={isExporting}
+                hitSlop={6}
+                accessibilityRole="button"
+                accessibilityLabel="Centra inquadratura foto"
+                style={({ pressed }) => [
+                  styles.recenterButton,
+                  {
+                    backgroundColor: theme.surface.cardSubtle,
+                    borderColor: theme.surface.border,
+                    borderWidth: theme.surface.borderWidth,
+                    opacity: pressed || isExporting ? 0.68 : 1,
+                  },
+                ]}
+              >
+                <AppSymbol
+                  name="arrow.counterclockwise"
+                  size={11}
+                  color={theme.text.primary}
+                  weight="semibold"
+                />
+                <Text
+                  style={[
+                    typography.micro,
+                    styles.recenterLabel,
+                    { color: theme.text.primary },
+                  ]}
+                >
+                  Centra
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : null}
 
         {errorMessage ? (
           <View
@@ -495,12 +781,65 @@ const styles = StyleSheet.create({
   body: {
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.md,
-    gap: spacing.md,
+    gap: spacing.sm + 2,
+  },
+  toggleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexWrap: 'wrap',
+    gap: spacing.xs + 2,
+  },
+  toggleChip: {
+    minHeight: 36,
+    paddingHorizontal: spacing.sm + 4,
+    paddingVertical: 6,
+    borderRadius: radii.pill,
+    ...continuousCurve,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  toggleChipLabel: {
+    fontWeight: '600',
   },
   previewStage: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: spacing.xs,
+    paddingVertical: 2,
+  },
+  panHintRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+    minHeight: 28,
+    paddingHorizontal: 2,
+  },
+  panHintLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    flex: 1,
+    minWidth: 0,
+  },
+  panHintText: {
+    flexShrink: 1,
+  },
+  recenterButton: {
+    minHeight: 28,
+    paddingHorizontal: spacing.sm + 2,
+    paddingVertical: 4,
+    borderRadius: radii.pill,
+    ...continuousCurve,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  recenterLabel: {
+    fontWeight: '700',
+    textTransform: 'none',
+    letterSpacing: 0,
   },
   previewSlot: {
     alignItems: 'center',

@@ -8,6 +8,8 @@ import {
   getWeeklyMuscleVolume,
   updateCompletedSessionDuration as updateCompletedSessionDurationDb,
   updateCompletedSessionNotes as updateCompletedSessionNotesDb,
+  updateSessionMetadata as updateSessionMetadataDb,
+  type UpdateSessionMetadataPatch,
 } from '@/db/repositories/historyRepository';
 import { getRoutineById } from '@/db/repositories/routineRepository';
 import {
@@ -280,9 +282,17 @@ interface ActiveSessionState {
   finishActiveSession: (options?: {
     notes?: string | null;
     removeIncompleteSets?: boolean;
+    sessionDateIso?: string | null;
+    gymName?: string | null;
+    visibility?: import('@/domain/sessionMetadata').SessionVisibility;
+    photoUri?: string | null;
   }) => CompletedSessionSummary | null;
   saveCompletedSessionNotes: (sessionId: string, notes: string | null) => void;
   saveCompletedSessionDuration: (sessionId: string, durationSec: number) => void;
+  saveCompletedSessionMetadata: (
+    sessionId: string,
+    patch: UpdateSessionMetadataPatch,
+  ) => void;
   deleteCompletedSession: (sessionId: string) => void;
   clearLastFinishedSummary: () => void;
   discardActiveSession: () => void;
@@ -2405,6 +2415,10 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
         notes: options?.notes,
         removeIncompleteSets: options?.removeIncompleteSets,
         userBodyWeightKg: state.userBodyWeightKg,
+        sessionDateIso: options?.sessionDateIso,
+        gymName: options?.gymName,
+        visibility: options?.visibility,
+        photoUri: options?.photoUri,
       });
 
       const recentSessions = getRecentCompletedSessions(5);
@@ -2485,6 +2499,33 @@ export const useActiveSessionStore = create<ActiveSessionState>((set, get) => {
         lastFinishedSummary: nextSummary,
         recentSessions: getRecentCompletedSessions(5),
         weeklySummary: getWeeklyCompletedSummary(),
+      });
+    },
+
+    saveCompletedSessionMetadata: (sessionId, patch) => {
+      const updated = updateSessionMetadataDb(sessionId, patch);
+      if (!updated) {
+        return;
+      }
+      const currentSummary = get().lastFinishedSummary;
+      const nextSummary =
+        currentSummary && currentSummary.id === sessionId
+          ? {
+              ...currentSummary,
+              startedAtMs: updated.startedAtMs,
+              endedAtMs: updated.endedAtMs,
+              durationSec: updated.durationSec,
+              gymName: updated.gymName,
+              visibility: updated.visibility,
+              photoUri: updated.photoUri,
+            }
+          : currentSummary;
+
+      set({
+        lastFinishedSummary: nextSummary,
+        recentSessions: getRecentCompletedSessions(5),
+        weeklySummary: getWeeklyCompletedSummary(),
+        weeklyMuscleVolume: getWeeklyMuscleVolume(),
       });
     },
 

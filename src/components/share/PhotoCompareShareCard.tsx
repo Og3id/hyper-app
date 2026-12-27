@@ -1,12 +1,14 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { ProgressPhotoImage } from '@/components/profile/ProgressPhotoImage';
+import { DraggableFramedPhoto } from '@/components/share/DraggableFramedPhoto';
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { MonoText } from '@/components/ui/MonoText';
 import {
   formatPhotoCompareShareCard,
+  ZERO_PHOTO_OFFSET,
   type PhotoCompareShareCardInput,
+  type PhotoFrameOffset,
   type ShareCardFormat,
 } from '@/domain/shareCardFormat';
 import { useAppTheme } from '@/store/themeStore';
@@ -15,11 +17,23 @@ import { continuousCurve, radii, spacing, typography } from '@/theme/tokens';
 export interface PhotoCompareShareCardProps {
   readonly data: PhotoCompareShareCardInput;
   readonly format: ShareCardFormat;
+  readonly beforeOffset?: PhotoFrameOffset;
+  readonly afterOffset?: PhotoFrameOffset;
+  readonly onBeforeOffsetChange?: (nextOffset: PhotoFrameOffset) => void;
+  readonly onAfterOffsetChange?: (nextOffset: PhotoFrameOffset) => void;
+  readonly previewScale?: number;
+  readonly interactive?: boolean;
 }
 
 export function PhotoCompareShareCard({
   data,
   format,
+  beforeOffset = ZERO_PHOTO_OFFSET,
+  afterOffset = ZERO_PHOTO_OFFSET,
+  onBeforeOffsetChange,
+  onAfterOffsetChange,
+  previewScale = 1,
+  interactive = true,
 }: PhotoCompareShareCardProps) {
   const { theme } = useAppTheme();
   const isStory = format === '9:16';
@@ -125,46 +139,52 @@ export function PhotoCompareShareCard({
               },
             ]}
           >
-            <ProgressPhotoImage
+            <DraggableFramedPhoto
               uri={formatted.beforePhotoUri}
-              resizeMode="cover"
+              offset={beforeOffset}
+              onOffsetChange={onBeforeOffsetChange ?? (() => {})}
+              previewScale={previewScale}
+              enabled={interactive && Boolean(onBeforeOffsetChange)}
+              accessibilityLabel="Foto Prima trascinabile per regolare l’inquadratura"
               style={StyleSheet.absoluteFill}
             />
 
-            <View style={styles.slotBadgeBefore}>
+            <View pointerEvents="none" style={styles.slotBadgeBefore}>
               <Text style={[typography.microSubtle, styles.slotBadgeTextBefore]}>
                 PRIMA
               </Text>
             </View>
 
-            <LinearGradient
-              colors={['rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0.84)']}
-              start={{ x: 0.5, y: 0 }}
-              end={{ x: 0.5, y: 1 }}
-              style={styles.paneBottomScrim}
-              pointerEvents="none"
-            >
-              {formatted.beforeDateLabel.length > 0 ? (
-                <MonoText
-                  variant="micro"
-                  color="#FFFFFF"
-                  numberOfLines={1}
-                  style={styles.paneDateText}
-                >
-                  {formatted.beforeDateLabel}
-                </MonoText>
-              ) : null}
-              {formatted.beforeWeightLabel ? (
-                <MonoText
-                  variant="caption"
-                  color="rgba(255, 255, 255, 0.86)"
-                  numberOfLines={1}
-                  style={styles.paneWeightText}
-                >
-                  {formatted.beforeWeightLabel}
-                </MonoText>
-              ) : null}
-            </LinearGradient>
+            {formatted.beforeDateLabel.length > 0 || formatted.beforeWeightLabel ? (
+              <LinearGradient
+                colors={['rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0.84)']}
+                start={{ x: 0.5, y: 0 }}
+                end={{ x: 0.5, y: 1 }}
+                style={styles.paneBottomScrim}
+                pointerEvents="none"
+              >
+                {formatted.beforeDateLabel.length > 0 ? (
+                  <MonoText
+                    variant="micro"
+                    color="#FFFFFF"
+                    numberOfLines={1}
+                    style={styles.paneDateText}
+                  >
+                    {formatted.beforeDateLabel}
+                  </MonoText>
+                ) : null}
+                {formatted.beforeWeightLabel ? (
+                  <MonoText
+                    variant="caption"
+                    color="rgba(255, 255, 255, 0.86)"
+                    numberOfLines={1}
+                    style={styles.paneWeightText}
+                  >
+                    {formatted.beforeWeightLabel}
+                  </MonoText>
+                ) : null}
+              </LinearGradient>
+            ) : null}
           </View>
 
           {/* Dopo */}
@@ -178,13 +198,18 @@ export function PhotoCompareShareCard({
               },
             ]}
           >
-            <ProgressPhotoImage
+            <DraggableFramedPhoto
               uri={formatted.afterPhotoUri}
-              resizeMode="cover"
+              offset={afterOffset}
+              onOffsetChange={onAfterOffsetChange ?? (() => {})}
+              previewScale={previewScale}
+              enabled={interactive && Boolean(onAfterOffsetChange)}
+              accessibilityLabel="Foto Dopo trascinabile per regolare l’inquadratura"
               style={StyleSheet.absoluteFill}
             />
 
             <View
+              pointerEvents="none"
               style={[
                 styles.slotBadgeAfter,
                 { backgroundColor: theme.brand.primary },
@@ -201,34 +226,36 @@ export function PhotoCompareShareCard({
               </Text>
             </View>
 
-            <LinearGradient
-              colors={['rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0.84)']}
-              start={{ x: 0.5, y: 0 }}
-              end={{ x: 0.5, y: 1 }}
-              style={styles.paneBottomScrim}
-              pointerEvents="none"
-            >
-              {formatted.afterDateLabel.length > 0 ? (
-                <MonoText
-                  variant="micro"
-                  color="#FFFFFF"
-                  numberOfLines={1}
-                  style={styles.paneDateText}
-                >
-                  {formatted.afterDateLabel}
-                </MonoText>
-              ) : null}
-              {formatted.afterWeightLabel ? (
-                <MonoText
-                  variant="caption"
-                  color="rgba(255, 255, 255, 0.86)"
-                  numberOfLines={1}
-                  style={styles.paneWeightText}
-                >
-                  {formatted.afterWeightLabel}
-                </MonoText>
-              ) : null}
-            </LinearGradient>
+            {formatted.afterDateLabel.length > 0 || formatted.afterWeightLabel ? (
+              <LinearGradient
+                colors={['rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0.84)']}
+                start={{ x: 0.5, y: 0 }}
+                end={{ x: 0.5, y: 1 }}
+                style={styles.paneBottomScrim}
+                pointerEvents="none"
+              >
+                {formatted.afterDateLabel.length > 0 ? (
+                  <MonoText
+                    variant="micro"
+                    color="#FFFFFF"
+                    numberOfLines={1}
+                    style={styles.paneDateText}
+                  >
+                    {formatted.afterDateLabel}
+                  </MonoText>
+                ) : null}
+                {formatted.afterWeightLabel ? (
+                  <MonoText
+                    variant="caption"
+                    color="rgba(255, 255, 255, 0.86)"
+                    numberOfLines={1}
+                    style={styles.paneWeightText}
+                  >
+                    {formatted.afterWeightLabel}
+                  </MonoText>
+                ) : null}
+              </LinearGradient>
+            ) : null}
           </View>
         </View>
 
@@ -300,6 +327,19 @@ export function PhotoCompareShareCard({
                   {formatted.weightDeltaLabel}
                 </MonoText>
               </View>
+            ) : null}
+
+            {!formatted.elapsedLabel && !formatted.weightDeltaLabel ? (
+              <Text
+                numberOfLines={1}
+                style={[
+                  typography.micro,
+                  styles.summaryFallbackText,
+                  { color: theme.text.secondary },
+                ]}
+              >
+                PROGRESSO · {formatted.poseLabel.toUpperCase()}
+              </Text>
             ) : null}
           </View>
 
@@ -479,6 +519,10 @@ const styles = StyleSheet.create({
   },
   summaryPrimaryText: {
     fontWeight: '700',
+  },
+  summaryFallbackText: {
+    fontWeight: '700',
+    letterSpacing: 0.8,
   },
   summaryDivider: {
     width: 1,

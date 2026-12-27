@@ -50,6 +50,10 @@ import {
   type SessionInputField,
   type ToolbarDraftSync,
 } from '@/components/session/SessionKeyboardAccessory';
+import {
+  FinishSessionModal,
+  type FinishSessionConfirmPayload,
+} from '@/components/session/FinishSessionModal';
 import { SessionSummaryModal } from '@/components/session/SessionSummaryModal';
 import { SetTypeSheet } from '@/components/session/SetTypeSheet';
 import { AppSymbol } from '@/components/ui/AppSymbol';
@@ -529,6 +533,7 @@ export const ActiveSessionContent = memo(function ActiveSessionContent({
   const userBodyWeightKg = useActiveSessionStore(
     (state) => state.userBodyWeightKg,
   );
+  const hapticsEnabled = useActiveSessionStore((state) => state.hapticsEnabled);
   const lastFinishedSummary = useActiveSessionStore(
     (state) => state.lastFinishedSummary,
   );
@@ -576,6 +581,9 @@ export const ActiveSessionContent = memo(function ActiveSessionContent({
   );
   const saveCompletedSessionNotes = useActiveSessionStore(
     (state) => state.saveCompletedSessionNotes,
+  );
+  const saveCompletedSessionMetadata = useActiveSessionStore(
+    (state) => state.saveCompletedSessionMetadata,
   );
   const clearLastFinishedSummary = useActiveSessionStore(
     (state) => state.clearLastFinishedSummary,
@@ -1219,14 +1227,19 @@ export const ActiveSessionContent = memo(function ActiveSessionContent({
     setFinishConfirmState({ completedCount, incompleteCount });
   };
 
-  const handleConfirmFinishAndSave = () => {
+  const handleConfirmFinishAndSave = (payload: FinishSessionConfirmPayload) => {
     if (!finishConfirmState || finishConfirmState.completedCount === 0) {
       return;
     }
-    const removeIncompleteSets = finishConfirmState.incompleteCount > 0;
     setFinishConfirmState(null);
     setSummaryModalMounted(true);
-    finishActiveSession({ removeIncompleteSets });
+    finishActiveSession({
+      removeIncompleteSets: payload.removeIncompleteSets,
+      sessionDateIso: payload.sessionDateIso,
+      gymName: payload.gymName,
+      visibility: payload.visibility,
+      photoUri: payload.photoUri,
+    });
   };
 
   const handleConfirmDiscardFromFinish = () => {
@@ -2176,220 +2189,18 @@ export const ActiveSessionContent = memo(function ActiveSessionContent({
         />
       ) : null}
 
-      {/* Centered Finish Confirmation Dialog (lazy-mounted on first open) */}
+      {/* Finish Session Modal (lazy-mounted on first open) */}
       {finishConfirmMounted ? (
-      <RootSheetPortal
-        visible={finishConfirmState !== null}
-        variant="center"
-        onRequestClose={closeFinishConfirm}
-        backdropAccessibilityLabel="Chiudi conferma chiusura sessione"
-        zIndex={75}
-        maxWidth={390}
-      >
-        {finishConfirmState ? (
-          <View style={styles.confirmCardBody}>
-            <View style={styles.confirmHeaderRow}>
-              <View
-                style={[
-                  styles.confirmIconCircle,
-                  {
-                    backgroundColor:
-                      finishConfirmState.completedCount === 0 ||
-                      finishConfirmState.incompleteCount > 0
-                        ? theme.accent.warningSoft
-                        : theme.accent.positiveSoft,
-                  },
-                ]}
-              >
-                <AppSymbol
-                  name={
-                    finishConfirmState.completedCount === 0 ||
-                    finishConfirmState.incompleteCount > 0
-                      ? 'exclamationmark.circle.fill'
-                      : 'checkmark.circle.fill'
-                  }
-                  size={22}
-                  color={
-                    finishConfirmState.completedCount === 0 ||
-                    finishConfirmState.incompleteCount > 0
-                      ? theme.accent.warning
-                      : theme.accent.positive
-                  }
-                  weight="semibold"
-                />
-              </View>
-
-              <Text
-                style={[
-                  typography.h2,
-                  styles.confirmTitle,
-                  { color: theme.text.primary },
-                ]}
-              >
-                {finishConfirmState.completedCount === 0
-                  ? 'Nessuna serie completata'
-                  : "Terminare l'allenamento?"}
-              </Text>
-            </View>
-
-            {finishConfirmState.completedCount === 0 ? (
-              <Text
-                style={[
-                  typography.body,
-                  styles.confirmDescription,
-                  { color: theme.text.secondary },
-                ]}
-              >
-                Spunta almeno una serie prima di salvare, oppure scarta questa
-                sessione.
-              </Text>
-            ) : (
-              <>
-                <View
-                  style={[
-                    styles.confirmSummaryBox,
-                    {
-                      backgroundColor: theme.surface.cardSubtle,
-                      borderColor: theme.surface.border,
-                    },
-                  ]}
-                >
-                  <View style={styles.confirmSummaryRow}>
-                    <Text
-                      style={[
-                        typography.caption,
-                        { color: theme.text.secondary },
-                      ]}
-                    >
-                      Serie completate
-                    </Text>
-                    <MonoText
-                      variant="body"
-                      color={theme.accent.positive}
-                      style={styles.confirmSummaryValue}
-                    >
-                      {String(finishConfirmState.completedCount)}
-                    </MonoText>
-                  </View>
-
-                  {finishConfirmState.incompleteCount > 0 ? (
-                    <View
-                      style={[
-                        styles.confirmSummaryRow,
-                        styles.confirmSummaryRowBorder,
-                        { borderTopColor: theme.surface.border },
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          typography.caption,
-                          { color: theme.text.secondary },
-                        ]}
-                      >
-                        Serie non completate
-                      </Text>
-                      <MonoText
-                        variant="body"
-                        color={theme.accent.warning}
-                        style={styles.confirmSummaryValue}
-                      >
-                        {String(finishConfirmState.incompleteCount)}
-                      </MonoText>
-                    </View>
-                  ) : null}
-                </View>
-
-                <Text
-                  style={[
-                    typography.caption,
-                    styles.confirmDescription,
-                    { color: theme.text.secondary },
-                  ]}
-                >
-                  {finishConfirmState.incompleteCount > 0
-                    ? 'Le serie non spuntate verranno escluse dal salvataggio.'
-                    : 'Tutte le serie pianificate sono completate e pronte per il salvataggio.'}
-                </Text>
-              </>
-            )}
-
-            <View style={styles.confirmButtonsRow}>
-              <Pressable
-                onPress={closeFinishConfirm}
-                accessibilityRole="button"
-                accessibilityLabel="Continua allenamento"
-                style={({ pressed }) => [
-                  styles.confirmActionButton,
-                  {
-                    backgroundColor: theme.button.secondaryBg,
-                    borderColor: theme.surface.border,
-                    borderWidth: theme.surface.borderWidth,
-                    opacity: pressed ? 0.78 : 1,
-                  },
-                ]}
-              >
-                <Text
-                  style={[
-                    typography.caption,
-                    styles.confirmActionText,
-                    { color: theme.button.secondaryText },
-                  ]}
-                >
-                  Continua
-                </Text>
-              </Pressable>
-
-              {finishConfirmState.completedCount === 0 ? (
-                <Pressable
-                  onPress={handleConfirmDiscardFromFinish}
-                  accessibilityRole="button"
-                  accessibilityLabel="Scarta allenamento"
-                  style={({ pressed }) => [
-                    styles.confirmActionButton,
-                    {
-                      backgroundColor: theme.accent.danger,
-                      opacity: pressed ? 0.82 : 1,
-                    },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      typography.caption,
-                      styles.confirmActionText,
-                      { color: '#FFFFFF' },
-                    ]}
-                  >
-                    Scarta
-                  </Text>
-                </Pressable>
-              ) : (
-                <Pressable
-                  onPress={handleConfirmFinishAndSave}
-                  accessibilityRole="button"
-                  accessibilityLabel="Termina e salva allenamento"
-                  style={({ pressed }) => [
-                    styles.confirmActionButton,
-                    {
-                      backgroundColor: theme.button.primaryBg,
-                      opacity: pressed ? 0.85 : 1,
-                    },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      typography.caption,
-                      styles.confirmActionText,
-                      { color: theme.button.primaryText },
-                    ]}
-                  >
-                    Termina e salva
-                  </Text>
-                </Pressable>
-              )}
-            </View>
-          </View>
-        ) : null}
-      </RootSheetPortal>
+        <FinishSessionModal
+          visible={finishConfirmState !== null}
+          sessionId={session?.id ?? null}
+          completedCount={finishConfirmState?.completedCount ?? 0}
+          incompleteCount={finishConfirmState?.incompleteCount ?? 0}
+          hapticsEnabled={hapticsEnabled}
+          onClose={closeFinishConfirm}
+          onDiscard={handleConfirmDiscardFromFinish}
+          onConfirmSave={handleConfirmFinishAndSave}
+        />
       ) : null}
 
       {summaryModalMounted || lastFinishedSummary !== null ? (
@@ -2400,6 +2211,7 @@ export const ActiveSessionContent = memo(function ActiveSessionContent({
           routineName={lastFinishedRoutineName}
           onUpdateRoutine={handleUpdateRoutineFromSession}
           onSaveAsRoutine={handleSaveSessionAsRoutine}
+          onUpdateMetadata={saveCompletedSessionMetadata}
           onClose={handleCloseSummary}
         />
       ) : null}

@@ -1,4 +1,5 @@
 import { getDatabase } from '@/db/client';
+import { normalizeGymName } from '@/domain/sessionMetadata';
 import { normalizeColorBlindMode } from '@/theme/colorBlind';
 import { normalizeThemeMode, type ThemeMode } from '@/theme/tokens';
 import {
@@ -161,6 +162,10 @@ function sanitizeSettingValue<K extends AppSettingKey>(
         return cleaned as AppSettingsMap[K];
       }
       return { ...DEFAULT_APP_SETTINGS.routine_day_notes } as AppSettingsMap[K];
+    case 'last_gym_name':
+      return normalizeGymName(
+        typeof raw === 'string' ? raw : null,
+      ) as AppSettingsMap[K];
     default:
       return DEFAULT_APP_SETTINGS[key];
   }

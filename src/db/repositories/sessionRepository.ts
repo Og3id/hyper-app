@@ -17,7 +17,15 @@ import {
 } from '@/domain/exerciseNotes';
 import type { SessionDeloadPlan } from '@/domain/mesocycleProgression';
 import { estimateE1RM, type HistoricalBest } from '@/domain/prs';
+import { getLocalIsoDate } from '@/domain/progressPhotos';
 import { parseTargetSetsJson } from '@/domain/routines';
+import {
+  normalizeGymName,
+  normalizeSessionPhotoUri,
+  normalizeSessionVisibility,
+  resolveSessionTimestampsForIsoDate,
+  type SessionVisibility,
+} from '@/domain/sessionMetadata';
 import {
   normalizeReorderedExercises,
   sanitizeSetsForExerciseReplacement,
@@ -63,6 +71,9 @@ interface WorkoutSessionRow {
   total_volume_kg: number;
   working_sets_count: number;
   notes: string | null;
+  photo_uri: string | null;
+  gym_name: string | null;
+  visibility: string | null;
   updated_at_ms: number;
 }
 
@@ -133,6 +144,9 @@ interface CompletedSessionSummaryRow {
   total_volume_kg: number;
   working_sets_count: number;
   notes: string | null;
+  photo_uri: string | null;
+  gym_name: string | null;
+  visibility: string | null;
   exercise_count: number;
   pr_count: number;
 }
@@ -182,6 +196,10 @@ export interface FinishSessionOptions {
   notes?: string | null;
   removeIncompleteSets?: boolean;
   userBodyWeightKg?: number | null;
+  sessionDateIso?: string | null;
+  gymName?: string | null;
+  visibility?: SessionVisibility;
+  photoUri?: string | null;
 }
 
 export interface SessionPrFlagsPatch {
@@ -705,6 +723,9 @@ function loadSessionById(sessionId: string): ActiveWorkoutSession | null {
     totalVolumeKg: sessionRow.total_volume_kg,
     workingSetsCount: sessionRow.working_sets_count,
     notes: sessionRow.notes,
+    photoUri: normalizeSessionPhotoUri(sessionRow.photo_uri),
+    gymName: normalizeGymName(sessionRow.gym_name),
+    visibility: normalizeSessionVisibility(sessionRow.visibility),
     updatedAtMs: sessionRow.updated_at_ms,
     exercises,
   };
@@ -2751,11 +2772,43 @@ export function finishSession(
           : null
         : loaded.notes;
 
-    const endedAtMs = nowMs;
-    const durationSec =
-      loaded.manualDurationSec !== null
-        ? Math.max(0, loaded.manualDurationSec)
-        : Math.max(0, Math.round((endedAtMs - loaded.startedAtMs) / 1000));
+    const normalizedGymName =
+      options.gymName !== undefined
+        ? normalizeGymName(options.gymName)
+        : normalizeGymName(loaded.gymName);
+
+    const normalizedVisibility =
+      options.visibility !== undefined
+        ? normalizeSessionVisibility(options.visibility)
+        : normalizeSessionVisibility(loaded.visibility);
+
+    const normalizedPhotoUri =
+      options.photoUri !== undefined
+        ? normalizeSessionPhotoUri(options.photoUri)
+        : normalizeSessionPhotoUri(loaded.photoUri);
+
+    const resolvedTimestamps =
+      typeof options.sessionDateIso === 'string' &&
+      options.sessionDateIso.trim().length > 0
+        ? resolveSessionTimestampsForIsoDate({
+            selectedIsoDate: options.sessionDateIso,
+            originalStartedAtMs: loaded.startedAtMs,
+            originalEndedAtMs: nowMs,
+            manualDurationSec: loaded.manualDurationSec,
+            todayIso: getLocalIsoDate(nowMs),
+          })
+        : {
+            startedAtMs: loaded.startedAtMs,
+            endedAtMs: nowMs,
+            durationSec:
+              loaded.manualDurationSec !== null
+                ? Math.max(0, loaded.manualDurationSec)
+                : Math.max(0, Math.round((nowMs - loaded.startedAtMs) / 1000)),
+          };
+
+    const startedAtMs = resolvedTimestamps.startedAtMs;
+    const endedAtMs = resolvedTimestamps.endedAtMs;
+    const durationSec = resolvedTimestamps.durationSec;
 
     let prCount = 0;
     let exerciseCount = 0;
@@ -2830,29 +2883,44 @@ export function finishSession(
     db.runSync(
       `UPDATE workout_sessions
        SET status = 'completed',
+           started_at_ms = ?,
            ended_at_ms = ?,
            total_volume_kg = ?,
            working_sets_count = ?,
            notes = ?,
+           photo_uri = ?,
+           gym_name = ?,
+           visibility = ?,
            updated_at_ms = ?
        WHERE id = ?;`,
       [
+        startedAtMs,
         endedAtMs,
         metrics.totalVolumeKg,
         metrics.workingSetsCount,
         normalizedNotes,
+        normalizedPhotoUri,
+        normalizedGymName,
+        normalizedVisibility,
         nowMs,
         sessionId,
       ],
     );
 
     if (loaded.templateDayId) {
+      const latestRow = db.getFirstSync<{ latest_ms: number | null }>(
+        `SELECT MAX(COALESCE(ended_at_ms, started_at_ms)) AS latest_ms
+         FROM workout_sessions
+         WHERE template_day_id = ?
+           AND status = 'completed';`,
+        [loaded.templateDayId],
+      );
       db.runSync(
         `UPDATE template_days
          SET last_completed_at_ms = ?,
              updated_at_ms = ?
          WHERE id = ?;`,
-        [endedAtMs, nowMs, loaded.templateDayId],
+        [latestRow?.latest_ms ?? endedAtMs, nowMs, loaded.templateDayId],
       );
     }
 
@@ -2863,7 +2931,7 @@ export function finishSession(
       templateId: loaded.templateId,
       templateDayId: loaded.templateDayId,
       title: loaded.title,
-      startedAtMs: loaded.startedAtMs,
+      startedAtMs,
       endedAtMs,
       durationSec,
       totalVolumeKg: metrics.totalVolumeKg,
@@ -2871,6 +2939,9 @@ export function finishSession(
       exerciseCount,
       prCount,
       notes: normalizedNotes,
+      photoUri: normalizedPhotoUri,
+      gymName: normalizedGymName,
+      visibility: normalizedVisibility,
       prDetails,
       exerciseSummaries,
     };
@@ -2917,6 +2988,9 @@ export function getRecentCompletedSessions(
        ws.total_volume_kg,
        ws.working_sets_count,
        ws.notes,
+       ws.photo_uri,
+       ws.gym_name,
+       ws.visibility,
        (
          SELECT COUNT(DISTINCT se.id)
          FROM session_exercises se
@@ -2961,6 +3035,9 @@ export function getRecentCompletedSessions(
       exerciseCount: row.exercise_count ?? 0,
       prCount: row.pr_count ?? 0,
       notes: row.notes,
+      photoUri: normalizeSessionPhotoUri(row.photo_uri),
+      gymName: normalizeGymName(row.gym_name),
+      visibility: normalizeSessionVisibility(row.visibility),
     };
   });
 }

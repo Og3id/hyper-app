@@ -12,7 +12,7 @@ import {
   normalizeTrainingTypeKey,
 } from '@/types/domain';
 
-export const CURRENT_SCHEMA_VERSION = 8;
+export const CURRENT_SCHEMA_VERSION = 9;
 
 const SCHEMA_V1_SQL = `
 CREATE TABLE IF NOT EXISTS exercises (
@@ -589,6 +589,25 @@ export function migrateProgressPhotosV8(db: SQLiteDatabase): void {
   `);
 }
 
+export function migrateWorkoutSessionMetadataV9(db: SQLiteDatabase): void {
+  const columns = db.getAllSync<TableColumnInfoRow>(
+    'PRAGMA table_info(workout_sessions);',
+  );
+  const existing = new Set(columns.map((col) => col.name));
+
+  if (!existing.has('photo_uri')) {
+    db.execSync('ALTER TABLE workout_sessions ADD COLUMN photo_uri TEXT;');
+  }
+  if (!existing.has('gym_name')) {
+    db.execSync('ALTER TABLE workout_sessions ADD COLUMN gym_name TEXT;');
+  }
+  if (!existing.has('visibility')) {
+    db.execSync(
+      "ALTER TABLE workout_sessions ADD COLUMN visibility TEXT NOT NULL DEFAULT 'private';",
+    );
+  }
+}
+
 export function runMigrations(db: SQLiteDatabase): void {
   const versionRow = db.getFirstSync<UserVersionRow>('PRAGMA user_version;');
   const currentVersion = versionRow?.user_version ?? 0;
@@ -629,6 +648,10 @@ export function runMigrations(db: SQLiteDatabase): void {
     if (currentVersion < 8) {
       migrateProgressPhotosV8(db);
       db.execSync('PRAGMA user_version = 8;');
+    }
+    if (currentVersion < 9) {
+      migrateWorkoutSessionMetadataV9(db);
+      db.execSync('PRAGMA user_version = 9;');
     }
   });
 }

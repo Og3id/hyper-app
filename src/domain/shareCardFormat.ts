@@ -25,6 +25,67 @@ export const SHARE_CARD_FORMAT_OPTIONS: readonly ShareCardFormatOption[] = [
   },
 ] as const;
 
+export const DEFAULT_PHOTO_FRAME_SCALE = 1.18;
+
+export interface PhotoFrameOffset {
+  readonly x: number;
+  readonly y: number;
+}
+
+export const ZERO_PHOTO_OFFSET: PhotoFrameOffset = { x: 0, y: 0 };
+
+export interface ClampPhotoOffsetParams {
+  readonly offsetX: number;
+  readonly offsetY: number;
+  readonly frameWidth: number;
+  readonly frameHeight: number;
+  readonly scale: number;
+}
+
+/**
+ * Pure clamp for a scaled photo inside a clipped frame so dragging the photo
+ * never exposes empty bands along any of the 4 edges.
+ *
+ * With `transform: [{ translateX }, { translateY }, { scale }]`, the scaled
+ * photo extends `(frameSize * (scale - 1)) / 2` past each side of the frame.
+ */
+export function clampPhotoOffset(
+  params: ClampPhotoOffsetParams,
+): PhotoFrameOffset {
+  const { offsetX, offsetY, frameWidth, frameHeight, scale } = params;
+  if (
+    !Number.isFinite(frameWidth) ||
+    !Number.isFinite(frameHeight) ||
+    !Number.isFinite(scale) ||
+    frameWidth <= 0 ||
+    frameHeight <= 0 ||
+    scale <= 1
+  ) {
+    return { x: 0, y: 0 };
+  }
+
+  const maxX = roundClean((frameWidth * (scale - 1)) / 2, 4);
+  const maxY = roundClean((frameHeight * (scale - 1)) / 2, 4);
+
+  const safeX = Number.isFinite(offsetX) ? offsetX : 0;
+  const safeY = Number.isFinite(offsetY) ? offsetY : 0;
+
+  const clampedX = roundClean(Math.max(-maxX, Math.min(maxX, safeX)), 4);
+  const clampedY = roundClean(Math.max(-maxY, Math.min(maxY, safeY)), 4);
+
+  return {
+    x: clampedX === 0 ? 0 : clampedX,
+    y: clampedY === 0 ? 0 : clampedY,
+  };
+}
+
+export function isPhotoOffsetMoved(
+  offset: PhotoFrameOffset,
+  epsilon = 0.5,
+): boolean {
+  return Math.abs(offset.x) > epsilon || Math.abs(offset.y) > epsilon;
+}
+
 const ITALIAN_MONTHS_SHORT = [
   'gen',
   'feb',
@@ -249,6 +310,11 @@ export interface WorkoutShareCardInput {
   readonly workingSetsCount: number | null | undefined;
   readonly prCount: number | null | undefined;
   readonly weightUnit: WeightUnit;
+  readonly gymName?: string | null | undefined;
+  readonly photoUri?: string | null | undefined;
+  readonly showDate?: boolean;
+  readonly showGym?: boolean;
+  readonly showPhoto?: boolean;
   readonly exercises?: readonly WorkoutShareExerciseInput[];
   readonly prExerciseNames?: readonly string[];
   readonly maxVisibleExercises?: number;
@@ -272,6 +338,9 @@ export interface FormattedWorkoutShareExerciseRow {
 export interface FormattedWorkoutShareCard {
   readonly title: string;
   readonly dateLabel: string;
+  readonly gymName: string | null;
+  readonly photoUri: string | null;
+  readonly hasPhoto: boolean;
   readonly durationLabel: string;
   readonly volumeLabel: string;
   readonly setsLabel: string;
@@ -287,10 +356,24 @@ export interface FormattedWorkoutShareCard {
 export function formatWorkoutShareCard(
   input: WorkoutShareCardInput,
 ): FormattedWorkoutShareCard {
+  const showDate = input.showDate !== false;
+  const showGym = input.showGym !== false;
+  const showPhoto = input.showPhoto !== false;
+
   const trimmedTitle =
     typeof input.title === 'string' ? input.title.trim() : '';
   const title = trimmedTitle.length > 0 ? trimmedTitle : 'Allenamento';
-  const dateLabel = formatShareDateFromTimestamp(input.dateMs);
+  const dateLabel = showDate ? formatShareDateFromTimestamp(input.dateMs) : '';
+  const cleanGymName =
+    showGym && typeof input.gymName === 'string' && input.gymName.trim().length > 0
+      ? input.gymName.trim()
+      : null;
+  const cleanPhotoUri =
+    showPhoto &&
+    typeof input.photoUri === 'string' &&
+    input.photoUri.trim().length > 0
+      ? input.photoUri.trim()
+      : null;
   const durationLabel = formatShareDuration(input.durationSec);
   const volumeLabel = formatShareVolume(input.totalVolumeKg, input.weightUnit);
 
@@ -405,6 +488,9 @@ export function formatWorkoutShareCard(
   return {
     title,
     dateLabel,
+    gymName: cleanGymName,
+    photoUri: cleanPhotoUri,
+    hasPhoto: cleanPhotoUri !== null,
     durationLabel,
     volumeLabel,
     setsLabel,
@@ -436,6 +522,8 @@ export interface CheckInShareCardInput {
   readonly photoUri?: string | null | undefined;
   readonly photoPoseLabel?: string | null | undefined;
   readonly note?: string | null | undefined;
+  readonly showDate?: boolean;
+  readonly showWeight?: boolean;
   readonly weightUnit: WeightUnit;
   readonly lengthUnit: LengthUnit;
 }
@@ -494,7 +582,10 @@ export function findPreviousCheckInWeightKg(
 export function formatCheckInShareCard(
   input: CheckInShareCardInput,
 ): FormattedCheckInShareCard {
-  const dateLabel = formatShareDateFromIso(input.date);
+  const showDate = input.showDate !== false;
+  const showWeight = input.showWeight !== false;
+
+  const dateLabel = showDate ? formatShareDateFromIso(input.date) : '';
   const cleanPhotoUri =
     typeof input.photoUri === 'string' && input.photoUri.trim().length > 0
       ? input.photoUri.trim()
@@ -505,12 +596,16 @@ export function formatCheckInShareCard(
       ? input.photoPoseLabel.trim()
       : null;
 
-  const weightLabel = formatShareWeight(input.weightKg, input.weightUnit, 1);
-  const delta = formatSignedWeightDelta(
-    input.weightKg,
-    input.previousWeightKg,
-    input.weightUnit,
-  );
+  const weightLabel = showWeight
+    ? formatShareWeight(input.weightKg, input.weightUnit, 1)
+    : null;
+  const delta = showWeight
+    ? formatSignedWeightDelta(
+        input.weightKg,
+        input.previousWeightKg,
+        input.weightUnit,
+      )
+    : null;
 
   const metrics: FormattedCheckInMetricPill[] = [];
 
@@ -595,6 +690,8 @@ export interface PhotoCompareShareCardInput {
   readonly afterPhotoUri: string;
   readonly afterDate: string | null | undefined;
   readonly afterWeightKg: number | null | undefined;
+  readonly showDate?: boolean;
+  readonly showWeight?: boolean;
   readonly weightUnit: WeightUnit;
 }
 
@@ -617,52 +714,59 @@ export interface FormattedPhotoCompareShareCard {
 export function formatPhotoCompareShareCard(
   input: PhotoCompareShareCardInput,
 ): FormattedPhotoCompareShareCard {
+  const showDate = input.showDate !== false;
+  const showWeight = input.showWeight !== false;
+
   const cleanPose =
     typeof input.poseLabel === 'string' && input.poseLabel.trim().length > 0
       ? input.poseLabel.trim()
       : 'Confronto';
 
-  const beforeDateLabel = formatShareDateCompactFromIso(input.beforeDate);
-  const afterDateLabel = formatShareDateCompactFromIso(input.afterDate);
+  const beforeDateLabel = showDate
+    ? formatShareDateCompactFromIso(input.beforeDate)
+    : '';
+  const afterDateLabel = showDate
+    ? formatShareDateCompactFromIso(input.afterDate)
+    : '';
 
-  const beforeWeightLabel = formatShareWeight(
-    input.beforeWeightKg,
-    input.weightUnit,
-    1,
-  );
-  const afterWeightLabel = formatShareWeight(
-    input.afterWeightKg,
-    input.weightUnit,
-    1,
-  );
+  const beforeWeightLabel = showWeight
+    ? formatShareWeight(input.beforeWeightKg, input.weightUnit, 1)
+    : null;
+  const afterWeightLabel = showWeight
+    ? formatShareWeight(input.afterWeightKg, input.weightUnit, 1)
+    : null;
 
   const beforeDay =
-    typeof input.beforeDate === 'string'
+    showDate && typeof input.beforeDate === 'string'
       ? parseIsoDateToDayNumber(input.beforeDate)
       : null;
   const afterDay =
-    typeof input.afterDate === 'string'
+    showDate && typeof input.afterDate === 'string'
       ? parseIsoDateToDayNumber(input.afterDate)
       : null;
 
   const daysElapsed =
-    beforeDay !== null && afterDay !== null
+    showDate && beforeDay !== null && afterDay !== null
       ? Math.max(0, Math.abs(afterDay - beforeDay))
       : null;
 
   const elapsedLabel =
-    daysElapsed !== null ? formatShareElapsedDays(daysElapsed) : null;
+    showDate && daysElapsed !== null
+      ? formatShareElapsedDays(daysElapsed)
+      : null;
 
   const daysCountLabel =
-    daysElapsed !== null && daysElapsed >= 14
+    showDate && daysElapsed !== null && daysElapsed >= 14
       ? `${daysElapsed} giorni`
       : null;
 
-  const delta = formatSignedWeightDelta(
-    input.afterWeightKg,
-    input.beforeWeightKg,
-    input.weightUnit,
-  );
+  const delta = showWeight
+    ? formatSignedWeightDelta(
+        input.afterWeightKg,
+        input.beforeWeightKg,
+        input.weightUnit,
+      )
+    : null;
 
   const summaryParts: string[] = [];
   if (elapsedLabel) {

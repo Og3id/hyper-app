@@ -9,6 +9,7 @@ import {
   setPlatesForUnit,
   togglePlateForUnit,
 } from '@/domain/plates';
+import { normalizeGymName } from '@/domain/sessionMetadata';
 import type { DistanceUnit, WeightUnit } from '@/domain/units';
 import { validateMyoRepRestSec } from '@/domain/validation';
 import { cancelRestTimerNotification } from '@/services/timerFeedback';
@@ -70,6 +71,7 @@ interface SettingsStoreState {
   setAudioDuckingEnabled: (enabled: boolean) => void;
   setNotificationsEnabled: (enabled: boolean) => void;
   setKeepAwakeEnabled: (enabled: boolean) => void;
+  setLastGymName: (gymName: string | null) => void;
 }
 
 function createDefaultSnapshot(): AppSettingsMap {
@@ -395,6 +397,14 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => {
         return;
       }
       persistAndSet('keep_awake_enabled', enabled);
+    },
+
+    setLastGymName: (gymName) => {
+      const normalized = normalizeGymName(gymName);
+      if (get().settings.last_gym_name === normalized) {
+        return;
+      }
+      persistAndSet('last_gym_name', normalized);
     },
   };
 });

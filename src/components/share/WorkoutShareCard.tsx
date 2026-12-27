@@ -1,10 +1,13 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { DraggableFramedPhoto } from '@/components/share/DraggableFramedPhoto';
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { MonoText } from '@/components/ui/MonoText';
 import {
   formatWorkoutShareCard,
+  ZERO_PHOTO_OFFSET,
+  type PhotoFrameOffset,
   type ShareCardFormat,
   type WorkoutShareCardInput,
 } from '@/domain/shareCardFormat';
@@ -14,9 +17,20 @@ import { continuousCurve, radii, spacing, typography } from '@/theme/tokens';
 export interface WorkoutShareCardProps {
   readonly data: WorkoutShareCardInput;
   readonly format: ShareCardFormat;
+  readonly photoOffset?: PhotoFrameOffset;
+  readonly onPhotoOffsetChange?: (nextOffset: PhotoFrameOffset) => void;
+  readonly previewScale?: number;
+  readonly interactive?: boolean;
 }
 
-export function WorkoutShareCard({ data, format }: WorkoutShareCardProps) {
+export function WorkoutShareCard({
+  data,
+  format,
+  photoOffset = ZERO_PHOTO_OFFSET,
+  onPhotoOffsetChange,
+  previewScale = 1,
+  interactive = true,
+}: WorkoutShareCardProps) {
   const { theme } = useAppTheme();
   const isStory = format === '9:16';
 
@@ -56,6 +70,203 @@ export function WorkoutShareCard({ data, format }: WorkoutShareCardProps) {
   };
 
   const isFourKpiGrid = formatted.kpis.length === 4;
+
+  // Variant 1: Photo-first Workout Share Card with draggable framing + dark gradient scrims
+  if (formatted.hasPhoto && formatted.photoUri) {
+    return (
+      <View
+        style={[
+          styles.canvas,
+          {
+            backgroundColor: '#000000',
+            borderColor: theme.surface.border,
+            borderWidth: theme.surface.borderWidth,
+          },
+        ]}
+      >
+        <DraggableFramedPhoto
+          uri={formatted.photoUri}
+          offset={photoOffset}
+          onOffsetChange={onPhotoOffsetChange ?? (() => {})}
+          previewScale={previewScale}
+          enabled={interactive && Boolean(onPhotoOffsetChange)}
+          accessibilityLabel="Foto allenamento trascinabile per regolare l’inquadratura"
+          style={StyleSheet.absoluteFill}
+        />
+
+        {/* Top scrim for brand + date legibility */}
+        <LinearGradient
+          colors={['rgba(0, 0, 0, 0.74)', 'rgba(0, 0, 0, 0)']}
+          start={{ x: 0.5, y: 0 }}
+          end={{ x: 0.5, y: 1 }}
+          style={styles.photoTopScrim}
+          pointerEvents="none"
+        />
+
+        {/* Bottom scrim for title, gym, KPIs & brand legibility */}
+        <LinearGradient
+          colors={[
+            'rgba(0, 0, 0, 0)',
+            'rgba(0, 0, 0, 0.72)',
+            'rgba(0, 0, 0, 0.94)',
+          ]}
+          locations={[0, 0.44, 1]}
+          start={{ x: 0.5, y: 0 }}
+          end={{ x: 0.5, y: 1 }}
+          style={styles.photoBottomScrim}
+          pointerEvents="none"
+        />
+
+        <View
+          pointerEvents="none"
+          style={[
+            styles.photoOverlayInner,
+            isStory ? styles.innerStory : styles.innerPost,
+          ]}
+        >
+          {/* Top Brand + Date Pill */}
+          <View style={styles.topHeader}>
+            <View style={styles.brandBadge}>
+              <View
+                style={[
+                  styles.brandDot,
+                  { backgroundColor: theme.brand.primary },
+                ]}
+              >
+                <AppSymbol
+                  name="bolt.fill"
+                  size={10}
+                  color={theme.brand.onPrimary}
+                  weight="bold"
+                />
+              </View>
+              <Text style={[typography.micro, styles.photoBrandWordmark]}>
+                HYPER
+              </Text>
+            </View>
+
+            {formatted.dateLabel.length > 0 ? (
+              <View style={styles.photoDatePill}>
+                <MonoText variant="micro" color="#FFFFFF" numberOfLines={1}>
+                  {formatted.dateLabel}
+                </MonoText>
+              </View>
+            ) : null}
+          </View>
+
+          {/* Bottom Content Overlay */}
+          <View style={styles.photoBottomContent}>
+            <View style={styles.photoHeroBlock}>
+              <View style={styles.eyebrowRow}>
+                <AppSymbol
+                  name="checkmark.circle.fill"
+                  size={12}
+                  color={theme.accent.positive}
+                  weight="semibold"
+                />
+                <Text
+                  style={[
+                    typography.micro,
+                    styles.eyebrowText,
+                    { color: theme.accent.positive },
+                  ]}
+                >
+                  ALLENAMENTO COMPLETATO
+                </Text>
+              </View>
+
+              <Text
+                numberOfLines={2}
+                style={[
+                  isStory ? styles.titleStory : styles.titlePost,
+                  styles.photoTitleText,
+                ]}
+              >
+                {formatted.title}
+              </Text>
+
+              {formatted.gymName ? (
+                <View style={styles.photoGymRow}>
+                  <AppSymbol
+                    name="mappin.and.ellipse"
+                    size={11}
+                    color="rgba(255, 255, 255, 0.82)"
+                    weight="semibold"
+                  />
+                  <Text
+                    numberOfLines={1}
+                    style={[typography.caption, styles.photoGymText]}
+                  >
+                    {formatted.gymName}
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+
+            <View
+              style={[
+                styles.kpiGrid,
+                isFourKpiGrid ? styles.kpiGridTwoCol : styles.kpiGridThreeCol,
+              ]}
+            >
+              {formatted.kpis.map((kpi) => {
+                const valueColor =
+                  kpi.tone === 'neutral' ? '#FFFFFF' : getKpiColor(kpi.tone);
+                return (
+                  <View
+                    key={kpi.key}
+                    style={[
+                      styles.photoKpiTile,
+                      isFourKpiGrid ? styles.kpiTileHalf : styles.kpiTileThird,
+                    ]}
+                  >
+                    <View style={styles.kpiLabelRow}>
+                      <AppSymbol
+                        name={getKpiIcon(kpi.key)}
+                        size={11}
+                        color={valueColor}
+                        weight="semibold"
+                      />
+                      <Text
+                        numberOfLines={1}
+                        style={[
+                          typography.microSubtle,
+                          styles.photoKpiLabelText,
+                        ]}
+                      >
+                        {kpi.label}
+                      </Text>
+                    </View>
+                    <MonoText
+                      variant={isFourKpiGrid ? 'h2' : 'body'}
+                      color={valueColor}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      style={styles.kpiValueText}
+                    >
+                      {kpi.value}
+                    </MonoText>
+                  </View>
+                );
+              })}
+            </View>
+
+            <View style={styles.footerRow}>
+              <View
+                style={[
+                  styles.footerAccentBar,
+                  { backgroundColor: theme.brand.primary },
+                ]}
+              />
+              <Text style={[typography.microSubtle, styles.photoFooterText]}>
+                TRACCIATO CON HYPER
+              </Text>
+            </View>
+          </View>
+        </View>
+      </View>
+    );
+  }
 
   return (
     <View
@@ -148,6 +359,26 @@ export function WorkoutShareCard({ data, format }: WorkoutShareCardProps) {
           >
             {formatted.title}
           </Text>
+          {formatted.gymName ? (
+            <View style={styles.gymRow}>
+              <AppSymbol
+                name="mappin.and.ellipse"
+                size={11}
+                color={theme.text.secondary}
+                weight="semibold"
+              />
+              <Text
+                numberOfLines={1}
+                style={[
+                  typography.caption,
+                  styles.gymText,
+                  { color: theme.text.secondary },
+                ]}
+              >
+                {formatted.gymName}
+              </Text>
+            </View>
+          ) : null}
         </View>
 
         {/* KPI Grid */}
@@ -501,6 +732,94 @@ const styles = StyleSheet.create({
     borderRadius: radii.pill,
   },
   footerBrandText: {
+    letterSpacing: 1.2,
+    fontWeight: '700',
+    fontSize: 10,
+  },
+  gymRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginTop: 1,
+  },
+  gymText: {
+    flexShrink: 1,
+    fontWeight: '600',
+  },
+  // Photo overlay variant
+  photoTopScrim: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 112,
+  },
+  photoBottomScrim: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: '62%',
+  },
+  photoOverlayInner: {
+    flex: 1,
+    justifyContent: 'space-between',
+  },
+  photoBrandWordmark: {
+    color: '#FFFFFF',
+    letterSpacing: 1.8,
+    fontWeight: '800',
+  },
+  photoDatePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(0, 0, 0, 0.56)',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: radii.pill,
+    ...continuousCurve,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255, 255, 255, 0.18)',
+  },
+  photoBottomContent: {
+    gap: spacing.sm + 2,
+  },
+  photoHeroBlock: {
+    gap: 4,
+  },
+  photoTitleText: {
+    color: '#FFFFFF',
+  },
+  photoGymRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginTop: 1,
+  },
+  photoGymText: {
+    color: 'rgba(255, 255, 255, 0.84)',
+    fontWeight: '600',
+    flexShrink: 1,
+  },
+  photoKpiTile: {
+    borderRadius: radii.cardCompact,
+    ...continuousCurve,
+    backgroundColor: 'rgba(0, 0, 0, 0.52)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255, 255, 255, 0.18)',
+    paddingHorizontal: spacing.sm + 4,
+    paddingVertical: spacing.sm + 2,
+    gap: 3,
+  },
+  photoKpiLabelText: {
+    color: 'rgba(255, 255, 255, 0.76)',
+    fontSize: 9.5,
+    letterSpacing: 0.5,
+    fontWeight: '700',
+    flexShrink: 1,
+  },
+  photoFooterText: {
+    color: 'rgba(255, 255, 255, 0.7)',
     letterSpacing: 1.2,
     fontWeight: '700',
     fontSize: 10,

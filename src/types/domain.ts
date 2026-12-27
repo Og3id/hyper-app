@@ -1,8 +1,11 @@
 import type { SFSymbol } from 'sf-symbols-typescript';
 
 import taxonomyRaw from '@/data/taxonomy.json';
+import type { SessionVisibility } from '@/domain/sessionMetadata';
 import type { ColorBlindMode } from '@/theme/colorBlind';
 import type { ThemeMode } from '@/theme/tokens';
+
+export type { SessionVisibility };
 
 export type TrackingMode =
   | 'strength'
@@ -661,6 +664,7 @@ export interface AppSettingsMap {
   onboarding_completed: boolean;
   routine_folder_order: string[];
   routine_day_notes: Record<string, string>;
+  last_gym_name: string | null;
 }
 
 export type AppSettingKey = keyof AppSettingsMap;
@@ -694,6 +698,7 @@ export const DEFAULT_APP_SETTINGS: AppSettingsMap = {
   onboarding_completed: false,
   routine_folder_order: [],
   routine_day_notes: {},
+  last_gym_name: null,
 };
 
 export interface SessionSet {
@@ -762,6 +767,9 @@ export interface ActiveWorkoutSession {
   readonly totalVolumeKg: number;
   readonly workingSetsCount: number;
   readonly notes: string | null;
+  readonly photoUri?: string | null;
+  readonly gymName?: string | null;
+  readonly visibility?: SessionVisibility;
   readonly updatedAtMs: number;
   readonly exercises: readonly SessionExerciseItem[];
 }
@@ -796,6 +804,9 @@ export interface CompletedSessionSummary {
   readonly exerciseCount: number;
   readonly prCount: number;
   readonly notes: string | null;
+  readonly photoUri?: string | null;
+  readonly gymName?: string | null;
+  readonly visibility?: SessionVisibility;
   readonly prDetails?: readonly SessionPrDetail[];
   readonly exerciseSummaries?: readonly SessionExerciseSummary[];
 }
@@ -845,6 +856,9 @@ export interface CompletedSessionDetail {
   readonly exerciseCount: number;
   readonly prCount: number;
   readonly notes: string | null;
+  readonly photoUri?: string | null;
+  readonly gymName?: string | null;
+  readonly visibility?: SessionVisibility;
   readonly prDetails: readonly SessionPrDetail[];
   readonly exercises: readonly CompletedSessionExerciseDetail[];
 }

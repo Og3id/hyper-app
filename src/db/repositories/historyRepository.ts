@@ -39,7 +39,16 @@ import {
   type PerformedExerciseSummary,
 } from '@/domain/prTrends';
 import { estimateE1RM, evaluateSetPRs } from '@/domain/prs';
+import { getLocalIsoDate } from '@/domain/progressPhotos';
+import {
+  normalizeGymName,
+  normalizeSessionPhotoUri,
+  normalizeSessionVisibility,
+  resolveSessionTimestampsForIsoDate,
+  type SessionVisibility,
+} from '@/domain/sessionMetadata';
 import { roundClean, type WeightUnit } from '@/domain/units';
+import { deleteStoredWorkoutPhoto } from '@/services/workoutPhotoStorage';
 import {
   calculateSessionMetrics,
   calculateSetVolumeKg,
@@ -73,6 +82,9 @@ interface CompletedSessionQueryRow {
   total_volume_kg: number;
   working_sets_count: number;
   notes: string | null;
+  photo_uri: string | null;
+  gym_name: string | null;
+  visibility: string | null;
   exercise_count: number;
   pr_count: number;
 }
@@ -271,6 +283,9 @@ export function getCompletedSessions(
        ws.total_volume_kg,
        ws.working_sets_count,
        ws.notes,
+       ws.photo_uri,
+       ws.gym_name,
+       ws.visibility,
        (
          SELECT COUNT(DISTINCT se.id)
          FROM session_exercises se
@@ -357,6 +372,9 @@ export function getCompletedSessions(
       exerciseCount: row.exercise_count ?? 0,
       prCount: row.pr_count ?? 0,
       notes: row.notes,
+      photoUri: normalizeSessionPhotoUri(row.photo_uri),
+      gymName: normalizeGymName(row.gym_name),
+      visibility: normalizeSessionVisibility(row.visibility),
       exercisePreviewNames: previewsBySessionId.get(row.id) ?? [],
       exerciseNames: allExercisesBySessionId.get(row.id) ?? [],
       localDateKey: toLocalDateKey(row.started_at_ms),
@@ -414,6 +432,9 @@ export function getCompletedSessionDetail(
     total_volume_kg: number;
     working_sets_count: number;
     notes: string | null;
+    photo_uri: string | null;
+    gym_name: string | null;
+    visibility: string | null;
   }>(
     `SELECT
        ws.id,
@@ -426,7 +447,10 @@ export function getCompletedSessionDetail(
        ws.manual_duration_sec,
        ws.total_volume_kg,
        ws.working_sets_count,
-       ws.notes
+       ws.notes,
+       ws.photo_uri,
+       ws.gym_name,
+       ws.visibility
      FROM workout_sessions ws
      LEFT JOIN template_days td ON td.id = ws.template_day_id
      WHERE ws.id = ?
@@ -568,9 +592,165 @@ export function getCompletedSessionDetail(
     exerciseCount,
     prCount,
     notes: sessionRow.notes,
+    photoUri: normalizeSessionPhotoUri(sessionRow.photo_uri),
+    gymName: normalizeGymName(sessionRow.gym_name),
+    visibility: normalizeSessionVisibility(sessionRow.visibility),
     prDetails,
     exercises,
   };
+}
+
+/**
+ * Updates metadata fields (`sessionDateIso`, `gymName`, `visibility`, `photoUri`)
+ * on a completed session atomically in SQLite, cleaning up any replaced or removed
+ * local workout photo file.
+ */
+export interface UpdateSessionMetadataPatch {
+  readonly sessionDateIso?: string;
+  readonly gymName?: string | null;
+  readonly visibility?: SessionVisibility;
+  readonly photoUri?: string | null;
+}
+
+export interface UpdatedSessionMetadataResult {
+  readonly startedAtMs: number;
+  readonly endedAtMs: number;
+  readonly durationSec: number;
+  readonly gymName: string | null;
+  readonly visibility: SessionVisibility;
+  readonly photoUri: string | null;
+}
+
+export function updateSessionMetadata(
+  sessionId: string,
+  patch: UpdateSessionMetadataPatch,
+): UpdatedSessionMetadataResult | null {
+  const db = getDatabase();
+  const nowMs = Date.now();
+  let previousPhotoToDelete: string | null = null;
+  let result: UpdatedSessionMetadataResult | null = null;
+
+  db.withTransactionSync(() => {
+    const existing = db.getFirstSync<{
+      template_day_id: string | null;
+      started_at_ms: number;
+      ended_at_ms: number | null;
+      manual_duration_sec: number | null;
+      gym_name: string | null;
+      visibility: string | null;
+      photo_uri: string | null;
+    }>(
+      `SELECT
+         template_day_id,
+         started_at_ms,
+         ended_at_ms,
+         manual_duration_sec,
+         gym_name,
+         visibility,
+         photo_uri
+       FROM workout_sessions
+       WHERE id = ?
+         AND status = 'completed';`,
+      [sessionId],
+    );
+
+    if (!existing) {
+      return;
+    }
+
+    const prevPhotoUri = normalizeSessionPhotoUri(existing.photo_uri);
+    const nextPhotoUri =
+      patch.photoUri !== undefined
+        ? normalizeSessionPhotoUri(patch.photoUri)
+        : prevPhotoUri;
+
+    if (prevPhotoUri && prevPhotoUri !== nextPhotoUri) {
+      previousPhotoToDelete = prevPhotoUri;
+    }
+
+    const nextGymName =
+      patch.gymName !== undefined
+        ? normalizeGymName(patch.gymName)
+        : normalizeGymName(existing.gym_name);
+
+    const nextVisibility =
+      patch.visibility !== undefined
+        ? normalizeSessionVisibility(patch.visibility)
+        : normalizeSessionVisibility(existing.visibility);
+
+    const origEndedAtMs = existing.ended_at_ms ?? existing.started_at_ms;
+    const timestamps =
+      patch.sessionDateIso !== undefined
+        ? resolveSessionTimestampsForIsoDate({
+            selectedIsoDate: patch.sessionDateIso,
+            originalStartedAtMs: existing.started_at_ms,
+            originalEndedAtMs: origEndedAtMs,
+            manualDurationSec: existing.manual_duration_sec,
+            todayIso: getLocalIsoDate(nowMs),
+          })
+        : {
+            startedAtMs: existing.started_at_ms,
+            endedAtMs: origEndedAtMs,
+            durationSec: resolveSessionDurationSec(
+              existing.started_at_ms,
+              existing.ended_at_ms,
+              existing.manual_duration_sec,
+            ),
+          };
+
+    db.runSync(
+      `UPDATE workout_sessions
+       SET started_at_ms = ?,
+           ended_at_ms = ?,
+           gym_name = ?,
+           visibility = ?,
+           photo_uri = ?,
+           updated_at_ms = ?
+       WHERE id = ?
+         AND status = 'completed';`,
+      [
+        timestamps.startedAtMs,
+        timestamps.endedAtMs,
+        nextGymName,
+        nextVisibility,
+        nextPhotoUri,
+        nowMs,
+        sessionId,
+      ],
+    );
+
+    if (existing.template_day_id && patch.sessionDateIso !== undefined) {
+      const latestRow = db.getFirstSync<{ latest_ms: number | null }>(
+        `SELECT MAX(COALESCE(ended_at_ms, started_at_ms)) AS latest_ms
+         FROM workout_sessions
+         WHERE template_day_id = ?
+           AND status = 'completed';`,
+        [existing.template_day_id],
+      );
+      db.runSync(
+        `UPDATE template_days
+         SET last_completed_at_ms = ?,
+             updated_at_ms = ?
+         WHERE id = ?;`,
+        [latestRow?.latest_ms ?? null, nowMs, existing.template_day_id],
+      );
+    }
+
+    result = {
+      startedAtMs: timestamps.startedAtMs,
+      endedAtMs: timestamps.endedAtMs,
+      durationSec: timestamps.durationSec,
+      gymName: nextGymName,
+      visibility: nextVisibility,
+      photoUri: nextPhotoUri,
+    };
+  });
+
+  if (previousPhotoToDelete) {
+    deleteStoredWorkoutPhoto(previousPhotoToDelete);
+  }
+
+  return result;
 }
 
 /**
@@ -822,13 +1002,15 @@ function recalculateCompletedPRsForExerciseInTx(
 export function deleteCompletedSession(sessionId: string): void {
   const db = getDatabase();
   const nowMs = Date.now();
+  let photoToDelete: string | null = null;
 
   db.withTransactionSync(() => {
     const existing = db.getFirstSync<{
       id: string;
       template_day_id: string | null;
+      photo_uri: string | null;
     }>(
-      `SELECT id, template_day_id
+      `SELECT id, template_day_id, photo_uri
        FROM workout_sessions
        WHERE id = ?
          AND status = 'completed';`,
@@ -838,6 +1020,8 @@ export function deleteCompletedSession(sessionId: string): void {
     if (!existing) {
       return;
     }
+
+    photoToDelete = normalizeSessionPhotoUri(existing.photo_uri);
 
     const affectedExercises = db.getAllSync<{ exercise_id: string }>(
       `SELECT DISTINCT exercise_id
@@ -882,6 +1066,10 @@ export function deleteCompletedSession(sessionId: string): void {
       }
     }
   });
+
+  if (photoToDelete) {
+    deleteStoredWorkoutPhoto(photoToDelete);
+  }
 }
 
 /**

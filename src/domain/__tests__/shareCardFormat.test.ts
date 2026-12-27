@@ -3,10 +3,12 @@ import { describe, expect, it } from 'vitest';
 import type { BodyCheckInEntry } from '@/domain/bodyCheckIn';
 import {
   buildShareCardFileName,
+  clampPhotoOffset,
   findPreviousCheckInWeightKg,
   formatCheckInShareCard,
   formatPhotoCompareShareCard,
   formatWorkoutShareCard,
+  isPhotoOffsetMoved,
   SHARE_CARD_FORMAT_OPTIONS,
 } from '@/domain/shareCardFormat';
 
@@ -425,5 +427,254 @@ describe('formatPhotoCompareShareCard', () => {
     expect(invalid.weightDeltaLabel).toBeNull();
     assertNoInvalidTokens(sameDay);
     assertNoInvalidTokens(invalid);
+  });
+});
+
+describe('clampPhotoOffset & isPhotoOffsetMoved', () => {
+  it('preserves offsets strictly within scaled frame margins', () => {
+    // 360x450 at scale 1.2 => maxX = 36, maxY = 45
+    expect(
+      clampPhotoOffset({
+        offsetX: 20,
+        offsetY: -30,
+        frameWidth: 360,
+        frameHeight: 450,
+        scale: 1.2,
+      }),
+    ).toEqual({ x: 20, y: -30 });
+  });
+
+  it('clamps offsets exceeding all 4 edges without leaving empty bands', () => {
+    // 200x400 at scale 1.2 => maxX = 20, maxY = 40
+    expect(
+      clampPhotoOffset({
+        offsetX: 95,
+        offsetY: 120,
+        frameWidth: 200,
+        frameHeight: 400,
+        scale: 1.2,
+      }),
+    ).toEqual({ x: 20, y: 40 });
+
+    expect(
+      clampPhotoOffset({
+        offsetX: -150,
+        offsetY: -80,
+        frameWidth: 200,
+        frameHeight: 400,
+        scale: 1.2,
+      }),
+    ).toEqual({ x: -20, y: -40 });
+  });
+
+  it('returns (0, 0) when scale <= 1 or frame dimensions are 0 / invalid', () => {
+    expect(
+      clampPhotoOffset({
+        offsetX: 25,
+        offsetY: -15,
+        frameWidth: 360,
+        frameHeight: 450,
+        scale: 1,
+      }),
+    ).toEqual({ x: 0, y: 0 });
+
+    expect(
+      clampPhotoOffset({
+        offsetX: 25,
+        offsetY: -15,
+        frameWidth: 360,
+        frameHeight: 450,
+        scale: 0.9,
+      }),
+    ).toEqual({ x: 0, y: 0 });
+
+    expect(
+      clampPhotoOffset({
+        offsetX: 25,
+        offsetY: -15,
+        frameWidth: 0,
+        frameHeight: 450,
+        scale: 1.18,
+      }),
+    ).toEqual({ x: 0, y: 0 });
+
+    expect(
+      clampPhotoOffset({
+        offsetX: 25,
+        offsetY: -15,
+        frameWidth: 360,
+        frameHeight: 0,
+        scale: 1.18,
+      }),
+    ).toEqual({ x: 0, y: 0 });
+
+    expect(
+      clampPhotoOffset({
+        offsetX: Number.NaN,
+        offsetY: Number.POSITIVE_INFINITY,
+        frameWidth: 360,
+        frameHeight: 450,
+        scale: 1.18,
+      }),
+    ).toEqual({ x: 0, y: 0 });
+  });
+
+  it('detects whether a photo offset has been moved past epsilon', () => {
+    expect(isPhotoOffsetMoved({ x: 0, y: 0 })).toBe(false);
+    expect(isPhotoOffsetMoved({ x: 0.2, y: -0.3 })).toBe(false);
+    expect(isPhotoOffsetMoved({ x: 1.5, y: 0 })).toBe(true);
+    expect(isPhotoOffsetMoved({ x: 0, y: -2 })).toBe(true);
+  });
+});
+
+describe('shareCardFormat — R31 visibility toggles (showDate / showWeight / showGym / showPhoto)', () => {
+  it('respects all showDate x showWeight combinations on CheckInShareCard', () => {
+    const base = {
+      date: '2026-12-27',
+      weightKg: 78.4,
+      previousWeightKg: 79.2,
+      waistCm: 79,
+      photoUri: 'file:///photos/front.jpg',
+      photoPoseLabel: 'Fronte',
+      weightUnit: 'kg' as const,
+      lengthUnit: 'cm' as const,
+    };
+
+    const hideDate = formatCheckInShareCard({
+      ...base,
+      showDate: false,
+      showWeight: true,
+    });
+    expect(hideDate.dateLabel).toBe('');
+    expect(hideDate.weightLabel).toBe('78,4 kg');
+    expect(hideDate.weightDeltaLabel).toBe('-0,8 kg');
+    expect(hideDate.hasPhoto).toBe(true);
+    expect(hideDate.metrics).toHaveLength(1);
+
+    const hideWeight = formatCheckInShareCard({
+      ...base,
+      showDate: true,
+      showWeight: false,
+    });
+    expect(hideWeight.dateLabel).toBe('27 dic 2026');
+    expect(hideWeight.weightLabel).toBeNull();
+    expect(hideWeight.weightDeltaLabel).toBeNull();
+    expect(hideWeight.weightDeltaDirection).toBeNull();
+    expect(hideWeight.hasPhoto).toBe(true);
+    expect(hideWeight.metrics).toHaveLength(1);
+
+    const hideBoth = formatCheckInShareCard({
+      ...base,
+      showDate: false,
+      showWeight: false,
+    });
+    expect(hideBoth.dateLabel).toBe('');
+    expect(hideBoth.weightLabel).toBeNull();
+    expect(hideBoth.weightDeltaLabel).toBeNull();
+    expect(hideBoth.hasPhoto).toBe(true);
+    assertNoInvalidTokens(hideBoth);
+  });
+
+  it('respects all showDate x showWeight combinations on PhotoCompareShareCard', () => {
+    const base = {
+      poseLabel: 'Fronte',
+      beforePhotoUri: 'file:///before.jpg',
+      beforeDate: '2026-10-01',
+      beforeWeightKg: 84,
+      afterPhotoUri: 'file:///after.jpg',
+      afterDate: '2026-11-26',
+      afterWeightKg: 79.5,
+      weightUnit: 'kg' as const,
+    };
+
+    const hideDate = formatPhotoCompareShareCard({
+      ...base,
+      showDate: false,
+      showWeight: true,
+    });
+    expect(hideDate.beforeDateLabel).toBe('');
+    expect(hideDate.afterDateLabel).toBe('');
+    expect(hideDate.daysElapsed).toBeNull();
+    expect(hideDate.elapsedLabel).toBeNull();
+    expect(hideDate.daysCountLabel).toBeNull();
+    expect(hideDate.beforeWeightLabel).toBe('84 kg');
+    expect(hideDate.afterWeightLabel).toBe('79,5 kg');
+    expect(hideDate.weightDeltaLabel).toBe('-4,5 kg');
+    expect(hideDate.summaryLabel).toBe('-4,5 kg');
+
+    const hideWeight = formatPhotoCompareShareCard({
+      ...base,
+      showDate: true,
+      showWeight: false,
+    });
+    expect(hideWeight.beforeDateLabel).toBe('01/10/26');
+    expect(hideWeight.afterDateLabel).toBe('26/11/26');
+    expect(hideWeight.elapsedLabel).toBe('8 settimane');
+    expect(hideWeight.beforeWeightLabel).toBeNull();
+    expect(hideWeight.afterWeightLabel).toBeNull();
+    expect(hideWeight.weightDeltaLabel).toBeNull();
+    expect(hideWeight.summaryLabel).toBe('8 settimane');
+
+    const hideBoth = formatPhotoCompareShareCard({
+      ...base,
+      showDate: false,
+      showWeight: false,
+    });
+    expect(hideBoth.beforeDateLabel).toBe('');
+    expect(hideBoth.afterDateLabel).toBe('');
+    expect(hideBoth.elapsedLabel).toBeNull();
+    expect(hideBoth.beforeWeightLabel).toBeNull();
+    expect(hideBoth.afterWeightLabel).toBeNull();
+    expect(hideBoth.weightDeltaLabel).toBeNull();
+    expect(hideBoth.summaryLabel).toBe('');
+    assertNoInvalidTokens(hideBoth);
+  });
+
+  it('respects showDate, showGym, and showPhoto toggles on WorkoutShareCard', () => {
+    const base = {
+      title: 'Push Day',
+      dateMs: new Date(2026, 11, 27, 17, 0, 0).getTime(),
+      durationSec: 3600,
+      totalVolumeKg: 9800,
+      workingSetsCount: 16,
+      prCount: 1,
+      weightUnit: 'kg' as const,
+      gymName: '  Iron Club Milano  ',
+      photoUri: 'file:///docs/workout_photos/session_1.jpg',
+    };
+
+    const allOn = formatWorkoutShareCard(base);
+    expect(allOn.dateLabel).toBe('27 dic 2026');
+    expect(allOn.gymName).toBe('Iron Club Milano');
+    expect(allOn.hasPhoto).toBe(true);
+    expect(allOn.photoUri).toBe('file:///docs/workout_photos/session_1.jpg');
+
+    const hidePhoto = formatWorkoutShareCard({ ...base, showPhoto: false });
+    expect(hidePhoto.hasPhoto).toBe(false);
+    expect(hidePhoto.photoUri).toBeNull();
+    expect(hidePhoto.gymName).toBe('Iron Club Milano');
+    expect(hidePhoto.dateLabel).toBe('27 dic 2026');
+
+    const hideGymAndDate = formatWorkoutShareCard({
+      ...base,
+      showDate: false,
+      showGym: false,
+      showPhoto: true,
+    });
+    expect(hideGymAndDate.dateLabel).toBe('');
+    expect(hideGymAndDate.gymName).toBeNull();
+    expect(hideGymAndDate.hasPhoto).toBe(true);
+
+    const allOff = formatWorkoutShareCard({
+      ...base,
+      showDate: false,
+      showGym: false,
+      showPhoto: false,
+    });
+    expect(allOff.dateLabel).toBe('');
+    expect(allOff.gymName).toBeNull();
+    expect(allOff.hasPhoto).toBe(false);
+    expect(allOff.photoUri).toBeNull();
+    assertNoInvalidTokens(allOff);
   });
 });

@@ -28,6 +28,7 @@ import {
   showNativeActionMenu,
 } from '@/components/routines/routineHelpers';
 import { useActiveSessionOverlay } from '@/components/session/ActiveSessionHost';
+import { ProgressPhotoImage } from '@/components/profile/ProgressPhotoImage';
 import {
   ShareCardPreviewSheet,
   type ShareCardPayload,
@@ -49,6 +50,11 @@ import {
   MIN_EDITABLE_SESSION_DURATION_MIN,
   validateManualDurationMinutes,
 } from '@/domain/history';
+import {
+  getSessionVisibilityIcon,
+  getSessionVisibilityLabel,
+  normalizeSessionVisibility,
+} from '@/domain/sessionMetadata';
 import { formatVolumeCompact } from '@/domain/profileStats';
 import { resolveExerciseWeightUnit } from '@/domain/units';
 import { useActiveSessionStore } from '@/store/activeSessionStore';
@@ -476,12 +482,14 @@ export default function SessionDetailScreen() {
         kind: 'workout',
         data: {
           title: detail.title,
-          dateMs: detail.endedAtMs || detail.startedAtMs,
+          dateMs: detail.startedAtMs,
           durationSec: detail.durationSec,
           totalVolumeKg: detail.totalVolumeKg,
           workingSetsCount: detail.workingSetsCount,
           prCount: detail.prCount,
           weightUnit: globalWeightUnit,
+          gymName: detail.gymName ?? null,
+          photoUri: detail.photoUri ?? null,
           exercises: detail.exercises
             .filter((ex) => !ex.isSkipped && ex.sets.length > 0)
             .map((ex) => {
@@ -667,6 +675,89 @@ export default function SessionDetailScreen() {
                   </Text>
                 </Pressable>
               </View>
+            ) : null}
+
+            {/* Compact Session Metadata Strip (Gym, Visibility & Photo) */}
+            {detail.gymName ||
+            detail.photoUri ||
+            normalizeSessionVisibility(detail.visibility) !== 'private' ? (
+              <SurfaceCard>
+                <View style={styles.sessionMetaCardInner}>
+                  <View style={styles.sessionMetaBadgesRow}>
+                    {detail.gymName ? (
+                      <View
+                        style={[
+                          styles.sessionMetaBadge,
+                          { backgroundColor: theme.surface.cardSubtle },
+                        ]}
+                      >
+                        <AppSymbol
+                          name="mappin.and.ellipse"
+                          size={12}
+                          color={theme.brand.accentText}
+                          weight="semibold"
+                        />
+                        <Text
+                          numberOfLines={1}
+                          style={[
+                            typography.caption,
+                            styles.sessionMetaBadgeText,
+                            { color: theme.text.primary },
+                          ]}
+                        >
+                          {detail.gymName}
+                        </Text>
+                      </View>
+                    ) : null}
+
+                    <View
+                      style={[
+                        styles.sessionMetaBadge,
+                        { backgroundColor: theme.surface.cardSubtle },
+                      ]}
+                    >
+                      <AppSymbol
+                        name={getSessionVisibilityIcon(
+                          normalizeSessionVisibility(detail.visibility),
+                        )}
+                        size={11}
+                        color={theme.text.secondary}
+                        weight="semibold"
+                      />
+                      <Text
+                        numberOfLines={1}
+                        style={[
+                          typography.caption,
+                          styles.sessionMetaBadgeText,
+                          { color: theme.text.secondary },
+                        ]}
+                      >
+                        {getSessionVisibilityLabel(
+                          normalizeSessionVisibility(detail.visibility),
+                        )}
+                      </Text>
+                    </View>
+                  </View>
+
+                  {detail.photoUri ? (
+                    <Pressable
+                      onPress={handleOpenShareSheet}
+                      accessibilityRole="button"
+                      accessibilityLabel="Apri anteprima condivisione foto allenamento"
+                      style={({ pressed }) => [
+                        styles.sessionPhotoCard,
+                        { opacity: pressed ? 0.88 : 1 },
+                      ]}
+                    >
+                      <ProgressPhotoImage
+                        uri={detail.photoUri}
+                        resizeMode="cover"
+                        style={styles.sessionPhotoImage}
+                      />
+                    </Pressable>
+                  ) : null}
+                </View>
+              </SurfaceCard>
             ) : null}
 
             {/* Compact KPI Grid */}
@@ -1792,5 +1883,39 @@ const styles = StyleSheet.create({
   },
   sheetPrimaryLabel: {
     fontWeight: '700',
+  },
+  sessionMetaCardInner: {
+    gap: spacing.sm,
+  },
+  sessionMetaBadgesRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: spacing.xs + 2,
+  },
+  sessionMetaBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: spacing.sm + 2,
+    paddingVertical: 5,
+    borderRadius: radii.pill,
+    ...continuousCurve,
+    maxWidth: '100%',
+  },
+  sessionMetaBadgeText: {
+    fontWeight: '600',
+    flexShrink: 1,
+  },
+  sessionPhotoCard: {
+    width: '100%',
+    aspectRatio: 4 / 3,
+    borderRadius: radii.cardCompact,
+    ...continuousCurve,
+    overflow: 'hidden',
+  },
+  sessionPhotoImage: {
+    width: '100%',
+    height: '100%',
   },
 });

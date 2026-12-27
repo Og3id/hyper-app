@@ -16,6 +16,12 @@ import {
   migrateLegacyPlateSettings,
 } from '@/domain/plates';
 import {
+  normalizeGymName,
+  normalizeSessionPhotoUri,
+  normalizeSessionVisibility,
+  type SessionVisibility,
+} from '@/domain/sessionMetadata';
+import {
   DEFAULT_APP_SETTINGS,
   extractSubMusclesFromLegacy,
   normalizeEquipmentKey,
@@ -112,6 +118,9 @@ export interface BackupWorkoutSessionRow {
   readonly total_volume_kg: number;
   readonly working_sets_count: number;
   readonly notes: string | null;
+  readonly photo_uri?: string | null;
+  readonly gym_name?: string | null;
+  readonly visibility?: SessionVisibility;
   readonly updated_at_ms: number;
 }
 
@@ -886,6 +895,9 @@ export function validateBackupPayload(raw: unknown): BackupValidationResult {
       !isFiniteNumber(item.total_volume_kg) ||
       !isFiniteNumber(item.working_sets_count) ||
       !isNullableString(item.notes) ||
+      !(item.photo_uri === undefined || isNullableString(item.photo_uri)) ||
+      !(item.gym_name === undefined || isNullableString(item.gym_name)) ||
+      !(item.visibility === undefined || isNullableString(item.visibility)) ||
       !isFiniteNumber(item.updated_at_ms)
     ) {
       return { ok: false, error: 'Voce non valida in "workout_sessions".' };
@@ -908,6 +920,9 @@ export function validateBackupPayload(raw: unknown): BackupValidationResult {
       total_volume_kg: item.total_volume_kg,
       working_sets_count: item.working_sets_count,
       notes: item.notes,
+      photo_uri: normalizeSessionPhotoUri(item.photo_uri),
+      gym_name: normalizeGymName(item.gym_name),
+      visibility: normalizeSessionVisibility(item.visibility),
       updated_at_ms: item.updated_at_ms,
     });
   }

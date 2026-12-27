@@ -34,6 +34,11 @@ import {
 } from '@/domain/csvExport';
 import { toLocalDateKey } from '@/domain/history';
 import {
+  normalizeGymName,
+  normalizeSessionPhotoUri,
+  normalizeSessionVisibility,
+} from '@/domain/sessionMetadata';
+import {
   kgToLb,
   resolveExerciseWeightUnit,
   roundClean,
@@ -810,8 +815,8 @@ export function restoreBackupPayload(payload: HyperBackupPayload): void {
         `INSERT INTO workout_sessions (
           id, template_id, template_day_id, title, status, started_at_ms,
           ended_at_ms, manual_duration_sec, total_volume_kg,
-          working_sets_count, notes, updated_at_ms
-        ) VALUES (?, ?, ?, ?, 'completed', ?, ?, ?, ?, ?, ?, ?);`,
+          working_sets_count, notes, photo_uri, gym_name, visibility, updated_at_ms
+        ) VALUES (?, ?, ?, ?, 'completed', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
         [
           ws.id,
           ws.template_id,
@@ -823,6 +828,9 @@ export function restoreBackupPayload(payload: HyperBackupPayload): void {
           ws.total_volume_kg,
           ws.working_sets_count,
           ws.notes,
+          normalizeSessionPhotoUri(ws.photo_uri),
+          normalizeGymName(ws.gym_name),
+          normalizeSessionVisibility(ws.visibility),
           ws.updated_at_ms,
         ],
       );

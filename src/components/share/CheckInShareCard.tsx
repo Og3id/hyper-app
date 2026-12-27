@@ -1,12 +1,14 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { ProgressPhotoImage } from '@/components/profile/ProgressPhotoImage';
+import { DraggableFramedPhoto } from '@/components/share/DraggableFramedPhoto';
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { MonoText } from '@/components/ui/MonoText';
 import {
   formatCheckInShareCard,
+  ZERO_PHOTO_OFFSET,
   type CheckInShareCardInput,
+  type PhotoFrameOffset,
   type ShareCardFormat,
 } from '@/domain/shareCardFormat';
 import { useAppTheme } from '@/store/themeStore';
@@ -15,9 +17,20 @@ import { continuousCurve, radii, spacing, typography } from '@/theme/tokens';
 export interface CheckInShareCardProps {
   readonly data: CheckInShareCardInput;
   readonly format: ShareCardFormat;
+  readonly photoOffset?: PhotoFrameOffset;
+  readonly onPhotoOffsetChange?: (nextOffset: PhotoFrameOffset) => void;
+  readonly previewScale?: number;
+  readonly interactive?: boolean;
 }
 
-export function CheckInShareCard({ data, format }: CheckInShareCardProps) {
+export function CheckInShareCard({
+  data,
+  format,
+  photoOffset = ZERO_PHOTO_OFFSET,
+  onPhotoOffsetChange,
+  previewScale = 1,
+  interactive = true,
+}: CheckInShareCardProps) {
   const { theme } = useAppTheme();
   const isStory = format === '9:16';
   const formatted = formatCheckInShareCard(data);
@@ -44,9 +57,12 @@ export function CheckInShareCard({ data, format }: CheckInShareCardProps) {
           },
         ]}
       >
-        <ProgressPhotoImage
+        <DraggableFramedPhoto
           uri={formatted.photoUri}
-          resizeMode="cover"
+          offset={photoOffset}
+          onOffsetChange={onPhotoOffsetChange ?? (() => {})}
+          previewScale={previewScale}
+          enabled={interactive && Boolean(onPhotoOffsetChange)}
           style={StyleSheet.absoluteFill}
         />
 
@@ -74,6 +90,7 @@ export function CheckInShareCard({ data, format }: CheckInShareCardProps) {
         />
 
         <View
+          pointerEvents="none"
           style={[
             styles.photoOverlayInner,
             isStory ? styles.innerStory : styles.innerPost,
@@ -100,26 +117,28 @@ export function CheckInShareCard({ data, format }: CheckInShareCardProps) {
               </Text>
             </View>
 
-            <View style={styles.photoDatePill}>
-              {formatted.photoPoseLabel ? (
-                <Text
-                  style={[
-                    typography.microSubtle,
-                    styles.photoPoseLabel,
-                  ]}
-                >
-                  {formatted.photoPoseLabel.toUpperCase()}
-                </Text>
-              ) : null}
-              {formatted.photoPoseLabel && formatted.dateLabel.length > 0 ? (
-                <View style={styles.photoDotSep} />
-              ) : null}
-              {formatted.dateLabel.length > 0 ? (
-                <MonoText variant="micro" color="#FFFFFF">
-                  {formatted.dateLabel}
-                </MonoText>
-              ) : null}
-            </View>
+            {formatted.photoPoseLabel || formatted.dateLabel.length > 0 ? (
+              <View style={styles.photoDatePill}>
+                {formatted.photoPoseLabel ? (
+                  <Text
+                    style={[
+                      typography.microSubtle,
+                      styles.photoPoseLabel,
+                    ]}
+                  >
+                    {formatted.photoPoseLabel.toUpperCase()}
+                  </Text>
+                ) : null}
+                {formatted.photoPoseLabel && formatted.dateLabel.length > 0 ? (
+                  <View style={styles.photoDotSep} />
+                ) : null}
+                {formatted.dateLabel.length > 0 ? (
+                  <MonoText variant="micro" color="#FFFFFF">
+                    {formatted.dateLabel}
+                  </MonoText>
+                ) : null}
+              </View>
+            ) : null}
           </View>
 
           {/* Bottom Metrics Overlay */}

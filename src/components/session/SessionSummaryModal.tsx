@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Keyboard,
   Pressable,
   ScrollView,
@@ -11,6 +12,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ProgressPhotoImage } from '@/components/profile/ProgressPhotoImage';
 import {
   ShareCardPreviewSheet,
   type ShareCardPayload,
@@ -22,12 +24,25 @@ import {
   RootSheetPortal,
   useKeyboardVisible,
 } from '@/components/ui/RootSheetPortal';
+import type { UpdateSessionMetadataPatch } from '@/db/repositories/historyRepository';
+import { formatItalianCheckInDate } from '@/domain/bodyCheckIn';
+import { getLocalIsoDate } from '@/domain/progressPhotos';
 import {
   resolveDefaultRoutineUpdateMode,
   type RoutineDiffResult,
   type RoutineUpdateMode,
 } from '@/domain/routineDiff';
+import {
+  getSessionVisibilityIcon,
+  getSessionVisibilityLabel,
+  normalizeSessionVisibility,
+} from '@/domain/sessionMetadata';
 import { formatWeight, type WeightUnit } from '@/domain/units';
+import {
+  persistWorkoutPhotoFile,
+  pickWorkoutPhotoFromSource,
+  promptWorkoutPhotoSource,
+} from '@/services/workoutPhotoStorage';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useAppTheme } from '@/store/themeStore';
 import {
@@ -52,6 +67,10 @@ export interface SessionSummaryModalProps {
     mode: 'targets_only' | 'full',
   ) => boolean;
   onSaveAsRoutine?: (summary: CompletedSessionSummary) => boolean;
+  onUpdateMetadata?: (
+    sessionId: string,
+    patch: UpdateSessionMetadataPatch,
+  ) => void;
   onClose: (notes?: string | null) => void;
 }
 
@@ -73,6 +92,7 @@ export function SessionSummaryModal({
   routineName,
   onUpdateRoutine,
   onSaveAsRoutine,
+  onUpdateMetadata,
   onClose,
 }: SessionSummaryModalProps) {
   const { theme, isHighContrast } = useAppTheme();
@@ -101,6 +121,8 @@ export function SessionSummaryModal({
     sessionId: string | null;
     text: string;
   }>({ sessionId: null, text: '' });
+  const [isUpdatingPhoto, setIsUpdatingPhoto] = useState(false);
+  const [photoError, setPhotoError] = useState<string | null>(null);
 
   const sheetMinHeight = Math.round(
     Math.min(
@@ -285,16 +307,67 @@ export function SessionSummaryModal({
     shareGuardUntilMsRef.current = Date.now() + SHARE_DISMISS_GUARD_MS;
   };
 
+  const handlePickOrReplacePhoto = () => {
+    if (!onUpdateMetadata || isUpdatingPhoto || isSharingRef.current) {
+      return;
+    }
+    Keyboard.dismiss();
+    setPhotoError(null);
+
+    promptWorkoutPhotoSource((source) => {
+      isSharingRef.current = true;
+      shareGuardUntilMsRef.current = Number.POSITIVE_INFINITY;
+      setIsUpdatingPhoto(true);
+      void pickWorkoutPhotoFromSource(source)
+        .then(async (result) => {
+          if (result.status === 'picked') {
+            const persistedUri = await persistWorkoutPhotoFile(
+              result.uri,
+              summary.id,
+            );
+            onUpdateMetadata(summary.id, { photoUri: persistedUri });
+            setPhotoError(null);
+          } else if (result.status === 'denied' || result.status === 'error') {
+            setPhotoError(result.message);
+          }
+        })
+        .catch(() => {
+          setPhotoError('Impossibile salvare la foto allenamento.');
+        })
+        .finally(() => {
+          setIsUpdatingPhoto(false);
+          isSharingRef.current = false;
+          shareGuardUntilMsRef.current = Date.now() + SHARE_DISMISS_GUARD_MS;
+        });
+    });
+  };
+
+  const handleRemoveSummaryPhoto = () => {
+    if (!onUpdateMetadata || isUpdatingPhoto) {
+      return;
+    }
+    Keyboard.dismiss();
+    setPhotoError(null);
+    onUpdateMetadata(summary.id, { photoUri: null });
+  };
+
+  const resolvedVisibility = normalizeSessionVisibility(summary.visibility);
+  const formattedSessionDate = formatItalianCheckInDate(
+    getLocalIsoDate(summary.startedAtMs),
+  );
+
   const sharePayload: ShareCardPayload = {
     kind: 'workout',
     data: {
       title: summary.title,
-      dateMs: summary.endedAtMs || summary.startedAtMs,
+      dateMs: summary.startedAtMs,
       durationSec: summary.durationSec,
       totalVolumeKg: summary.totalVolumeKg,
       workingSetsCount: summary.workingSetsCount,
       prCount: summary.prCount,
       weightUnit,
+      gymName: summary.gymName ?? null,
+      photoUri: summary.photoUri ?? null,
       exercises: summary.exerciseSummaries ?? [],
       prExerciseNames: prDetails.map((detail) => detail.exerciseName),
     },
@@ -361,6 +434,80 @@ export function SessionSummaryModal({
               >
                 {summary.title}
               </Text>
+            </View>
+
+            {/* Compact saved details: Date · Gym · Visibility */}
+            <View style={styles.metaPillsRow}>
+              <View
+                style={[
+                  styles.metaPill,
+                  { backgroundColor: theme.surface.cardSubtle },
+                ]}
+              >
+                <AppSymbol
+                  name="calendar"
+                  size={11}
+                  color={theme.text.secondary}
+                  weight="semibold"
+                />
+                <MonoText
+                  variant="micro"
+                  color={theme.text.secondary}
+                  numberOfLines={1}
+                >
+                  {formattedSessionDate}
+                </MonoText>
+              </View>
+
+              {summary.gymName ? (
+                <View
+                  style={[
+                    styles.metaPill,
+                    { backgroundColor: theme.surface.cardSubtle },
+                  ]}
+                >
+                  <AppSymbol
+                    name="mappin.and.ellipse"
+                    size={11}
+                    color={theme.text.secondary}
+                    weight="semibold"
+                  />
+                  <Text
+                    numberOfLines={1}
+                    style={[
+                      typography.microSubtle,
+                      styles.metaPillText,
+                      { color: theme.text.secondary },
+                    ]}
+                  >
+                    {summary.gymName}
+                  </Text>
+                </View>
+              ) : null}
+
+              <View
+                style={[
+                  styles.metaPill,
+                  { backgroundColor: theme.surface.cardSubtle },
+                ]}
+              >
+                <AppSymbol
+                  name={getSessionVisibilityIcon(resolvedVisibility)}
+                  size={10}
+                  color={theme.text.muted}
+                  weight="semibold"
+                />
+                <Text
+                  numberOfLines={1}
+                  style={[
+                    typography.microSubtle,
+                    styles.metaPillText,
+                    { color: theme.text.muted },
+                  ]}
+                >
+                  {getSessionVisibilityLabel(resolvedVisibility)}
+                </Text>
+              </View>
             </View>
           </View>
         </RootSheetDragHeader>
@@ -503,6 +650,160 @@ export function SessionSummaryModal({
               </MonoText>
             </View>
           </View>
+
+          {/* Compact Workout Photo Strip (add / change / remove before sharing) */}
+          {onUpdateMetadata ? (
+            <View style={styles.summaryPhotoBlock}>
+              {summary.photoUri ? (
+                <View
+                  style={[
+                    styles.summaryPhotoRow,
+                    {
+                      backgroundColor: theme.surface.cardSubtle,
+                      borderColor: theme.surface.border,
+                      borderWidth: theme.surface.borderWidth,
+                    },
+                  ]}
+                >
+                  <View style={styles.summaryPhotoThumbWrap}>
+                    <ProgressPhotoImage
+                      uri={summary.photoUri}
+                      resizeMode="cover"
+                      fallbackCompact
+                      style={styles.summaryPhotoThumb}
+                    />
+                  </View>
+
+                  <View style={styles.summaryPhotoTextCol}>
+                    <Text
+                      numberOfLines={1}
+                      style={[
+                        typography.caption,
+                        styles.summaryPhotoTitle,
+                        { color: theme.text.primary },
+                      ]}
+                    >
+                      Foto seduta
+                    </Text>
+                    <Text
+                      numberOfLines={1}
+                      style={[
+                        typography.microSubtle,
+                        { color: theme.text.secondary },
+                      ]}
+                    >
+                      Inclusa nella card condivisibile
+                    </Text>
+                  </View>
+
+                  <View style={styles.summaryPhotoActions}>
+                    <Pressable
+                      onPress={handlePickOrReplacePhoto}
+                      disabled={isUpdatingPhoto}
+                      accessibilityRole="button"
+                      accessibilityLabel="Cambia foto seduta"
+                      style={({ pressed }) => [
+                        styles.summaryPhotoActionPill,
+                        {
+                          backgroundColor: theme.button.secondaryBg,
+                          borderColor: theme.surface.border,
+                          borderWidth: theme.surface.borderWidth,
+                          opacity: pressed || isUpdatingPhoto ? 0.72 : 1,
+                        },
+                      ]}
+                    >
+                      {isUpdatingPhoto ? (
+                        <ActivityIndicator
+                          size="small"
+                          color={theme.text.primary}
+                        />
+                      ) : (
+                        <Text
+                          style={[
+                            typography.micro,
+                            styles.summaryPhotoActionText,
+                            { color: theme.text.primary },
+                          ]}
+                        >
+                          Cambia
+                        </Text>
+                      )}
+                    </Pressable>
+
+                    <Pressable
+                      onPress={handleRemoveSummaryPhoto}
+                      disabled={isUpdatingPhoto}
+                      accessibilityRole="button"
+                      accessibilityLabel="Rimuovi foto seduta"
+                      style={({ pressed }) => [
+                        styles.summaryPhotoRemoveBtn,
+                        {
+                          backgroundColor: theme.surface.card,
+                          borderColor: theme.surface.border,
+                          borderWidth: theme.surface.borderWidth,
+                          opacity: pressed || isUpdatingPhoto ? 0.72 : 1,
+                        },
+                      ]}
+                    >
+                      <AppSymbol
+                        name="trash"
+                        size={13}
+                        color={theme.accent.danger}
+                        weight="semibold"
+                      />
+                    </Pressable>
+                  </View>
+                </View>
+              ) : (
+                <Pressable
+                  onPress={handlePickOrReplacePhoto}
+                  disabled={isUpdatingPhoto}
+                  accessibilityRole="button"
+                  accessibilityLabel="Aggiungi foto allenamento"
+                  style={({ pressed }) => [
+                    styles.summaryAddPhotoBtn,
+                    {
+                      backgroundColor: theme.surface.cardSubtle,
+                      borderColor: theme.surface.border,
+                      borderWidth: theme.surface.borderWidth,
+                      opacity: pressed || isUpdatingPhoto ? 0.74 : 1,
+                    },
+                  ]}
+                >
+                  {isUpdatingPhoto ? (
+                    <ActivityIndicator size="small" color={theme.text.primary} />
+                  ) : (
+                    <AppSymbol
+                      name="camera.fill"
+                      size={14}
+                      color={theme.brand.accentText}
+                      weight="semibold"
+                    />
+                  )}
+                  <Text
+                    style={[
+                      typography.caption,
+                      styles.summaryAddPhotoLabel,
+                      { color: theme.text.primary },
+                    ]}
+                  >
+                    {isUpdatingPhoto ? 'Salvataggio foto...' : '+ Aggiungi foto'}
+                  </Text>
+                </Pressable>
+              )}
+
+              {photoError ? (
+                <Text
+                  style={[
+                    typography.microSubtle,
+                    { color: theme.accent.warning },
+                  ]}
+                >
+                  {photoError}
+                </Text>
+              ) : null}
+            </View>
+          ) : null}
 
           {/* Detailed PR Breakdown */}
           {prDetails.length > 0 ? (
@@ -958,6 +1259,98 @@ const styles = StyleSheet.create({
   titleText: {
     flexShrink: 1,
     textAlign: 'center',
+  },
+  metaPillsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 4,
+  },
+  metaPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: radii.pill,
+    ...continuousCurve,
+    maxWidth: 180,
+  },
+  metaPillText: {
+    flexShrink: 1,
+    fontWeight: '600',
+  },
+  summaryPhotoBlock: {
+    gap: 4,
+  },
+  summaryPhotoRow: {
+    borderRadius: radii.input,
+    ...continuousCurve,
+    padding: 6,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  summaryPhotoThumbWrap: {
+    width: 42,
+    height: 42,
+    borderRadius: radii.badge + 2,
+    ...continuousCurve,
+    overflow: 'hidden',
+    flexShrink: 0,
+  },
+  summaryPhotoThumb: {
+    width: '100%',
+    height: '100%',
+  },
+  summaryPhotoTextCol: {
+    flex: 1,
+    gap: 1,
+    minWidth: 0,
+  },
+  summaryPhotoTitle: {
+    fontWeight: '600',
+  },
+  summaryPhotoActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  summaryPhotoActionPill: {
+    minHeight: 34,
+    paddingHorizontal: spacing.sm + 2,
+    borderRadius: radii.pill,
+    ...continuousCurve,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  summaryPhotoActionText: {
+    fontWeight: '700',
+    textTransform: 'none',
+    letterSpacing: 0,
+  },
+  summaryPhotoRemoveBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: radii.pill,
+    ...continuousCurve,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  summaryAddPhotoBtn: {
+    minHeight: touchTargets.min,
+    borderRadius: radii.input,
+    ...continuousCurve,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    paddingHorizontal: spacing.md,
+  },
+  summaryAddPhotoLabel: {
+    fontWeight: '600',
   },
   metricsGrid: {
     flexDirection: 'row',
