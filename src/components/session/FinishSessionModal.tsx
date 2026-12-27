@@ -9,11 +9,15 @@ import {
   StyleSheet,
   Switch,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import {
+  GymHelpButton,
+  GymInfoDialog,
+  GymPickerSheet,
+} from '@/components/common/GymPickerSheet';
 import { ProgressPhotoImage } from '@/components/profile/ProgressPhotoImage';
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { MonoText } from '@/components/ui/MonoText';
@@ -38,6 +42,8 @@ import {
   shiftDateByDays,
   type CheckInCalendarCell,
 } from '@/domain/bodyCheckIn';
+import { moderateText } from '@/domain/contentModeration';
+import { isHomeGymName } from '@/domain/gymFilter';
 import { getLocalIsoDate } from '@/domain/progressPhotos';
 import {
   getSessionVisibilityCaption,
@@ -50,6 +56,7 @@ import {
   pickWorkoutPhotoFromSource,
   promptWorkoutPhotoSource,
 } from '@/services/workoutPhotoStorage';
+import { useIsSegmentedInteracting } from '@/store/gestureLockStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useAppTheme } from '@/store/themeStore';
 import {
@@ -80,6 +87,8 @@ export interface FinishSessionInitialValues {
 export interface FinishSessionModalProps {
   readonly visible: boolean;
   readonly sessionId: string | null;
+  readonly sessionTitle?: string | null;
+  readonly sessionNotes?: string | null;
   readonly completedCount: number;
   readonly incompleteCount: number;
   readonly hapticsEnabled?: boolean;
@@ -114,25 +123,32 @@ const VISIBILITY_SEGMENT_OPTIONS: readonly SlidingSegmentedOption<SessionVisibil
 
 function FinishSessionSheetContent({
   sessionId,
+  sessionTitle,
+  sessionNotes,
   completedCount,
   incompleteCount,
   hapticsEnabled,
   mode,
+  zIndex,
   initialValues,
   onClose,
   onConfirmSave,
 }: {
   readonly sessionId: string;
+  readonly sessionTitle: string | null;
+  readonly sessionNotes: string | null;
   readonly completedCount: number;
   readonly incompleteCount: number;
   readonly hapticsEnabled: boolean;
   readonly mode: 'finish' | 'edit';
+  readonly zIndex: number;
   readonly initialValues: FinishSessionInitialValues | null;
   readonly onClose: () => void;
   readonly onConfirmSave: (payload: FinishSessionConfirmPayload) => void;
 }) {
   const { theme, isHighContrast } = useAppTheme();
   const insets = useSafeAreaInsets();
+  const isSegmentedInteracting = useIsSegmentedInteracting();
   const lastGymName = useSettingsStore((state) => state.settings.last_gym_name);
   const setLastGymName = useSettingsStore((state) => state.setLastGymName);
 
@@ -165,6 +181,9 @@ function FinishSessionSheetContent({
     initialValues?.photoUri ?? null,
   );
   const [photoError, setPhotoError] = useState<string | null>(null);
+  const [moderationError, setModerationError] = useState<string | null>(null);
+  const [gymPickerOpen, setGymPickerOpen] = useState(false);
+  const [gymInfoOpen, setGymInfoOpen] = useState(false);
   const [isPickingPhoto, setIsPickingPhoto] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -288,12 +307,48 @@ function FinishSessionSheetContent({
     setPhotoError(null);
   };
 
-  const handleConfirmSavePress = async () => {
+  const checkOnlineContentModeration = (
+    targetVisibility: SessionVisibility,
+  ): string | null => {
+    if (targetVisibility === 'private') {
+      return null;
+    }
+    const titleResult = moderateText(sessionTitle, 'session_title');
+    if (!titleResult.ok) {
+      return 'Il titolo della seduta contiene termini non consentiti online. Puoi salvarla come Privata oppure modificare il titolo.';
+    }
+    const notesResult = moderateText(sessionNotes, 'session_notes');
+    if (!notesResult.ok) {
+      return 'Le note della seduta contengono termini non consentiti online. Puoi salvarla come Privata oppure modificare le note.';
+    }
+    return null;
+  };
+
+  const handleConfirmSavePress = async (forcePrivate: boolean = false) => {
     if (isSaving || isPickingPhoto) {
       return;
     }
     Keyboard.dismiss();
+
+    const effectiveVisibility: SessionVisibility = forcePrivate
+      ? 'private'
+      : visibility;
+    const effectivePublishToFeed =
+      !forcePrivate && effectiveVisibility !== 'private' && publishToFeed;
+
+    const blockedMessage = checkOnlineContentModeration(effectiveVisibility);
+    if (blockedMessage) {
+      setModerationError(blockedMessage);
+      if (hapticsEnabled && Platform.OS !== 'web') {
+        Haptics.notificationAsync(
+          Haptics.NotificationFeedbackType.Warning,
+        ).catch(() => {});
+      }
+      return;
+    }
+
     triggerLightHaptic(hapticsEnabled);
+    setModerationError(null);
     setIsSaving(true);
     setPhotoError(null);
 
@@ -323,8 +378,8 @@ function FinishSessionSheetContent({
         removeIncompleteSets: incompleteCount > 0,
         sessionDateIso,
         gymName: normalizedGym,
-        visibility,
-        publishToFeed: visibility !== 'private' && publishToFeed,
+        visibility: effectiveVisibility,
+        publishToFeed: effectivePublishToFeed,
         photoUri: persistedPhotoUri,
       });
     } catch {
@@ -428,6 +483,7 @@ function FinishSessionSheetContent({
       </RootSheetDragHeader>
 
       <ScrollView
+        scrollEnabled={!isSegmentedInteracting}
         bounces={false}
         alwaysBounceVertical={false}
         overScrollMode="never"
@@ -705,48 +761,83 @@ function FinishSessionSheetContent({
 
         {/* 2. Palestra */}
         <View style={styles.fieldBlock}>
-          <Text
-            style={[
-              typography.microSubtle,
-              styles.fieldLabel,
-              { color: theme.text.secondary },
-            ]}
-          >
-            Palestra
-          </Text>
-          <View
-            style={[
+          <View style={styles.fieldLabelWithHelp}>
+            <Text
+              style={[
+                typography.microSubtle,
+                styles.fieldLabel,
+                { color: theme.text.secondary },
+              ]}
+            >
+              Palestra
+            </Text>
+            <GymHelpButton
+              onPress={() => {
+                Keyboard.dismiss();
+                triggerLightHaptic(hapticsEnabled);
+                setGymInfoOpen(true);
+              }}
+            />
+          </View>
+
+          <Pressable
+            onPress={() => {
+              Keyboard.dismiss();
+              triggerLightHaptic(hapticsEnabled);
+              setGymPickerOpen(true);
+            }}
+            disabled={isSaving}
+            accessibilityRole="button"
+            accessibilityLabel={
+              normalizedGymDraft
+                ? `Palestra ${normalizedGymDraft}. Tocca per cambiare`
+                : 'Seleziona palestra verificata o Palestra da casa'
+            }
+            style={({ pressed }) => [
               styles.gymInputWrap,
               {
                 backgroundColor: theme.surface.cardSubtle,
                 borderColor: theme.surface.border,
                 borderWidth: theme.surface.borderWidth,
+                opacity: pressed ? 0.78 : 1,
               },
             ]}
           >
             <AppSymbol
-              name="mappin.and.ellipse"
+              name={
+                isHomeGymName(normalizedGymDraft)
+                  ? 'house.fill'
+                  : 'mappin.and.ellipse'
+              }
               size={15}
-              color={theme.text.secondary}
+              color={
+                normalizedGymDraft
+                  ? theme.brand.accentText
+                  : theme.text.secondary
+              }
               weight="semibold"
             />
-            <TextInput
-              value={gymInput}
-              onChangeText={setGymInput}
-              placeholder="Nome palestra (opzionale)"
-              placeholderTextColor={theme.text.muted}
-              clearButtonMode="while-editing"
-              maxLength={80}
-              editable={!isSaving}
-              onSubmitEditing={Keyboard.dismiss}
-              accessibilityLabel="Nome palestra opzionale"
+            <Text
+              numberOfLines={1}
               style={[
                 typography.body,
-                styles.gymInput,
-                { color: theme.text.primary },
+                styles.gymPickerValue,
+                {
+                  color: normalizedGymDraft
+                    ? theme.text.primary
+                    : theme.text.muted,
+                },
               ]}
+            >
+              {normalizedGymDraft ?? 'Seleziona palestra o Palestra da casa'}
+            </Text>
+            <AppSymbol
+              name="chevron.right"
+              size={13}
+              color={theme.text.muted}
+              weight="semibold"
             />
-          </View>
+          </Pressable>
 
           {showLastGymSuggestion && lastGymName ? (
             <View style={styles.suggestionRow}>
@@ -769,7 +860,11 @@ function FinishSessionSheetContent({
                 ]}
               >
                 <AppSymbol
-                  name="clock.arrow.circlepath"
+                  name={
+                    isHomeGymName(lastGymName)
+                      ? 'house.fill'
+                      : 'clock.arrow.circlepath'
+                  }
                   size={12}
                   color={theme.brand.accentText}
                   weight="semibold"
@@ -805,6 +900,7 @@ function FinishSessionSheetContent({
             value={visibility}
             onChange={(nextVisibility) => {
               Keyboard.dismiss();
+              setModerationError(null);
               setVisibility((prevVisibility) => {
                 if (prevVisibility === 'private' && nextVisibility !== 'private') {
                   setPublishToFeed(true);
@@ -877,6 +973,72 @@ function FinishSessionSheetContent({
                 thumbColor={theme.brand.onPrimary}
                 accessibilityLabel="Pubblica anche nel Feed di Esplora"
               />
+            </View>
+          ) : null}
+
+          {moderationError ? (
+            <View
+              style={[
+                styles.moderationErrorCard,
+                {
+                  backgroundColor: theme.accent.dangerSoft,
+                  borderColor: theme.accent.danger,
+                  borderWidth: theme.surface.borderWidth,
+                },
+              ]}
+            >
+              <View style={styles.moderationErrorHeader}>
+                <AppSymbol
+                  name="exclamationmark.circle.fill"
+                  size={15}
+                  color={theme.accent.danger}
+                  weight="semibold"
+                />
+                <Text
+                  style={[
+                    typography.caption,
+                    styles.moderationErrorText,
+                    { color: theme.accent.danger },
+                  ]}
+                >
+                  {moderationError}
+                </Text>
+              </View>
+              <Pressable
+                onPress={() => {
+                  setVisibility('private');
+                  setPublishToFeed(false);
+                  void handleConfirmSavePress(true);
+                }}
+                disabled={isSaving}
+                accessibilityRole="button"
+                accessibilityLabel="Salva seduta come Privata"
+                style={({ pressed }) => [
+                  styles.savePrivateFallbackBtn,
+                  {
+                    backgroundColor: theme.button.secondaryBg,
+                    borderColor: theme.surface.border,
+                    borderWidth: theme.surface.borderWidth,
+                    opacity: pressed ? 0.78 : 1,
+                  },
+                ]}
+              >
+                <AppSymbol
+                  name="lock.fill"
+                  size={13}
+                  color={theme.text.primary}
+                  weight="semibold"
+                />
+                <Text
+                  style={[
+                    typography.caption,
+                    styles.savePrivateFallbackText,
+                    { color: theme.text.primary },
+                  ]}
+                >
+                  Salva come Privata
+                </Text>
+              </Pressable>
             </View>
           ) : null}
         </View>
@@ -1134,6 +1296,23 @@ function FinishSessionSheetContent({
           </Pressable>
         </View>
       </View>
+
+      <GymPickerSheet
+        visible={gymPickerOpen}
+        selectedGymName={normalizedGymDraft}
+        hapticsEnabled={hapticsEnabled}
+        zIndex={zIndex + 10}
+        onSelectGym={(nextGym) => {
+          setGymInput(nextGym ?? '');
+        }}
+        onClose={() => setGymPickerOpen(false)}
+      />
+
+      <GymInfoDialog
+        visible={gymInfoOpen}
+        zIndex={zIndex + 22}
+        onClose={() => setGymInfoOpen(false)}
+      />
     </View>
   );
 }
@@ -1141,6 +1320,8 @@ function FinishSessionSheetContent({
 export function FinishSessionModal({
   visible,
   sessionId,
+  sessionTitle = null,
+  sessionNotes = null,
   completedCount,
   incompleteCount,
   hapticsEnabled = true,
@@ -1286,10 +1467,13 @@ export function FinishSessionModal({
         {isCompletableSession && sessionId ? (
           <FinishSessionSheetContent
             sessionId={sessionId}
+            sessionTitle={sessionTitle}
+            sessionNotes={sessionNotes}
             completedCount={completedCount}
             incompleteCount={incompleteCount}
             hapticsEnabled={hapticsEnabled}
             mode={mode}
+            zIndex={zIndex}
             initialValues={initialValues}
             onClose={onClose}
             onConfirmSave={onConfirmSave}
@@ -1444,10 +1628,42 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     paddingHorizontal: spacing.md,
   },
-  gymInput: {
+  fieldLabelWithHelp: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs + 2,
+  },
+  gymPickerValue: {
     flex: 1,
-    minHeight: touchTargets.min,
-    paddingVertical: 0,
+  },
+  moderationErrorCard: {
+    marginTop: spacing.xs,
+    borderRadius: radii.input,
+    ...continuousCurve,
+    padding: spacing.md,
+    gap: spacing.sm,
+  },
+  moderationErrorHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.sm,
+  },
+  moderationErrorText: {
+    flex: 1,
+    lineHeight: 18,
+  },
+  savePrivateFallbackBtn: {
+    alignSelf: 'flex-start',
+    minHeight: 38,
+    paddingHorizontal: spacing.md,
+    borderRadius: radii.pill,
+    ...continuousCurve,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  savePrivateFallbackText: {
+    fontWeight: '600',
   },
   suggestionRow: {
     flexDirection: 'row',

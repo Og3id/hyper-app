@@ -87,6 +87,7 @@ import {
   computeSupersetBadgeMap,
   formatRestDurationCompact,
 } from '@/domain/sessionTools';
+import { moderateText } from '@/domain/contentModeration';
 import { shouldAutoPublishSessionToFeed } from '@/domain/socialFeed';
 import {
   useActiveSessionStore,
@@ -1336,13 +1337,23 @@ export const ActiveSessionContent = memo(function ActiveSessionContent({
       finishedSummary &&
       shouldAutoPublishSessionToFeed(payload.visibility, payload.publishToFeed)
     ) {
-      void useSocialStore.getState().publishCompletedWorkoutToFeed({
-        summary: finishedSummary,
-        visibility: payload.visibility,
-        publishToFeed: payload.publishToFeed,
-        gymName: payload.gymName,
-        photoUri: payload.photoUri,
-      });
+      const titleAllowed = moderateText(
+        finishedSummary.title,
+        'session_title',
+      ).ok;
+      const notesAllowed = moderateText(
+        finishedSummary.notes,
+        'session_notes',
+      ).ok;
+      if (titleAllowed && notesAllowed) {
+        void useSocialStore.getState().publishCompletedWorkoutToFeed({
+          summary: finishedSummary,
+          visibility: payload.visibility,
+          publishToFeed: payload.publishToFeed,
+          gymName: payload.gymName,
+          photoUri: payload.photoUri,
+        });
+      }
     }
   };
 
@@ -2300,6 +2311,8 @@ export const ActiveSessionContent = memo(function ActiveSessionContent({
         <FinishSessionModal
           visible={finishConfirmState !== null}
           sessionId={session?.id ?? null}
+          sessionTitle={session?.title ?? null}
+          sessionNotes={session?.notes ?? null}
           completedCount={finishConfirmState?.completedCount ?? 0}
           incompleteCount={finishConfirmState?.incompleteCount ?? 0}
           hapticsEnabled={hapticsEnabled}

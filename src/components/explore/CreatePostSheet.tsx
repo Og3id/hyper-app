@@ -15,6 +15,11 @@ import {
 } from 'react-native';
 
 import {
+  GymHelpButton,
+  GymInfoDialog,
+  GymPickerSheet,
+} from '@/components/common/GymPickerSheet';
+import {
   formatDurationCompact,
   formatShortDateNumeric,
 } from '@/components/history/historyHelpers';
@@ -29,6 +34,8 @@ import {
   SlidingSegmentedControl,
   type SlidingSegmentedOption,
 } from '@/components/ui/SlidingSegmentedControl';
+import { moderateText } from '@/domain/contentModeration';
+import { isHomeGymName } from '@/domain/gymFilter';
 import { formatVolumeCompact } from '@/domain/profileStats';
 import {
   normalizeGymName,
@@ -184,6 +191,9 @@ function CreatePostSheetContent({
   const [selectedRoutineKey, setSelectedRoutineKey] = useState<string | null>(
     null,
   );
+  const [gymPickerOpen, setGymPickerOpen] = useState(false);
+  const [gymInfoOpen, setGymInfoOpen] = useState(false);
+  const [moderationError, setModerationError] = useState<string | null>(null);
   const [isPublishing, setIsPublishing] = useState(false);
 
   // Build selectable schedules (folders with >=1 routine, plus standalone routines)
@@ -276,6 +286,60 @@ function CreatePostSheetContent({
     if (!canPublish) {
       return;
     }
+
+    const captionCheck = moderateText(caption, 'post_caption');
+    if (!captionCheck.ok) {
+      setModerationError(
+        captionCheck.message ??
+          'Il testo contiene termini non consentiti online. Modificalo prima di pubblicare.',
+      );
+      if (hapticsEnabled && Platform.OS !== 'web') {
+        Haptics.notificationAsync(
+          Haptics.NotificationFeedbackType.Warning,
+        ).catch(() => {});
+      }
+      return;
+    }
+
+    if (mode === 'workout' && effectiveSelectedSession) {
+      const titleCheck = moderateText(
+        effectiveSelectedSession.title,
+        'post_title',
+      );
+      if (!titleCheck.ok) {
+        setModerationError(
+          titleCheck.message ??
+            "Il titolo dell'allenamento contiene termini non consentiti online.",
+        );
+        if (hapticsEnabled && Platform.OS !== 'web') {
+          Haptics.notificationAsync(
+            Haptics.NotificationFeedbackType.Warning,
+          ).catch(() => {});
+        }
+        return;
+      }
+    }
+
+    if (mode === 'routine' && effectiveSelectedRoutineItem) {
+      const routineTitleCheck = moderateText(
+        effectiveSelectedRoutineItem.title,
+        'post_title',
+      );
+      if (!routineTitleCheck.ok) {
+        setModerationError(
+          routineTitleCheck.message ??
+            'Il titolo della scheda contiene termini non consentiti online.',
+        );
+        if (hapticsEnabled && Platform.OS !== 'web') {
+          Haptics.notificationAsync(
+            Haptics.NotificationFeedbackType.Warning,
+          ).catch(() => {});
+        }
+        return;
+      }
+    }
+
+    setModerationError(null);
     Keyboard.dismiss();
     if (hapticsEnabled && Platform.OS !== 'web') {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
@@ -807,7 +871,12 @@ function CreatePostSheetContent({
             >
               <TextInput
                 value={caption}
-                onChangeText={setCaption}
+                onChangeText={(text) => {
+                  setCaption(text);
+                  if (moderationError) {
+                    setModerationError(null);
+                  }
+                }}
                 placeholder={
                   mode === 'note'
                     ? 'Condividi un aggiornamento, una progressione o una domanda tecnica...'
@@ -828,6 +897,35 @@ function CreatePostSheetContent({
                 ]}
               />
             </View>
+
+            {moderationError ? (
+              <View
+                style={[
+                  styles.moderationErrorBanner,
+                  {
+                    backgroundColor: theme.accent.dangerSoft,
+                    borderColor: theme.accent.danger,
+                    borderWidth: theme.surface.borderWidth,
+                  },
+                ]}
+              >
+                <AppSymbol
+                  name="exclamationmark.circle.fill"
+                  size={15}
+                  color={theme.accent.danger}
+                  weight="semibold"
+                />
+                <Text
+                  style={[
+                    typography.caption,
+                    styles.moderationErrorText,
+                    { color: theme.accent.danger },
+                  ]}
+                >
+                  {moderationError}
+                </Text>
+              </View>
+            ) : null}
           </View>
 
           {/* Optional Photo (Post mode) */}
@@ -984,51 +1082,85 @@ function CreatePostSheetContent({
             </View>
           ) : null}
 
-          {/* Optional Gym Field (Post mode) */}
+          {/* Optional Gym Picker (Post mode) */}
           {mode === 'note' ? (
             <View style={styles.sectionBlock}>
-              <Text
-                style={[
-                  typography.microSubtle,
-                  styles.fieldLabel,
-                  { color: theme.text.secondary },
-                ]}
-              >
-                Palestra (opzionale)
-              </Text>
-              <View
-                style={[
+              <View style={styles.labelWithHelpRow}>
+                <Text
+                  style={[
+                    typography.microSubtle,
+                    styles.fieldLabel,
+                    { color: theme.text.secondary },
+                  ]}
+                >
+                  Palestra (opzionale)
+                </Text>
+                <GymHelpButton
+                  onPress={() => {
+                    Keyboard.dismiss();
+                    setGymInfoOpen(true);
+                  }}
+                />
+              </View>
+
+              <Pressable
+                onPress={() => {
+                  Keyboard.dismiss();
+                  setGymPickerOpen(true);
+                }}
+                disabled={isPublishing}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  normalizeGymName(gymInput)
+                    ? `Palestra selezionata ${normalizeGymName(gymInput)}. Tocca per cambiare`
+                    : 'Seleziona palestra verificata o Palestra da casa'
+                }
+                style={({ pressed }) => [
                   styles.gymInputWrap,
                   {
                     backgroundColor: theme.surface.cardSubtle,
                     borderColor: theme.surface.border,
                     borderWidth: theme.surface.borderWidth,
+                    opacity: pressed ? 0.78 : 1,
                   },
                 ]}
               >
                 <AppSymbol
-                  name="mappin.and.ellipse"
+                  name={
+                    isHomeGymName(gymInput)
+                      ? 'house.fill'
+                      : 'mappin.and.ellipse'
+                  }
                   size={15}
-                  color={theme.text.secondary}
+                  color={
+                    normalizeGymName(gymInput)
+                      ? theme.brand.accentText
+                      : theme.text.secondary
+                  }
                   weight="semibold"
                 />
-                <TextInput
-                  value={gymInput}
-                  onChangeText={setGymInput}
-                  placeholder="Nome palestra"
-                  placeholderTextColor={theme.text.muted}
-                  clearButtonMode="while-editing"
-                  maxLength={80}
-                  editable={!isPublishing}
-                  onSubmitEditing={Keyboard.dismiss}
-                  accessibilityLabel="Palestra opzionale"
+                <Text
+                  numberOfLines={1}
                   style={[
                     typography.body,
-                    styles.gymInput,
-                    { color: theme.text.primary },
+                    styles.gymPickerValue,
+                    {
+                      color: normalizeGymName(gymInput)
+                        ? theme.text.primary
+                        : theme.text.muted,
+                    },
                   ]}
+                >
+                  {normalizeGymName(gymInput) ??
+                    'Seleziona palestra o Palestra da casa'}
+                </Text>
+                <AppSymbol
+                  name="chevron.right"
+                  size={13}
+                  color={theme.text.muted}
+                  weight="semibold"
                 />
-              </View>
+              </Pressable>
 
               {suggestedGym && normalizeGymName(gymInput) === null ? (
                 <Pressable
@@ -1046,7 +1178,9 @@ function CreatePostSheetContent({
                   ]}
                 >
                   <AppSymbol
-                    name="building.2"
+                    name={
+                      isHomeGymName(suggestedGym) ? 'house.fill' : 'building.2'
+                    }
                     size={12}
                     color={theme.brand.accentText}
                     weight="semibold"
@@ -1140,6 +1274,23 @@ function CreatePostSheetContent({
             </Text>
           </Pressable>
         </View>
+
+        <GymPickerSheet
+          visible={gymPickerOpen}
+          selectedGymName={normalizeGymName(gymInput)}
+          hapticsEnabled={hapticsEnabled}
+          zIndex={96}
+          onSelectGym={(nextGym) => {
+            setGymInput(nextGym ?? '');
+          }}
+          onClose={() => setGymPickerOpen(false)}
+        />
+
+        <GymInfoDialog
+          visible={gymInfoOpen}
+          zIndex={112}
+          onClose={() => setGymInfoOpen(false)}
+        />
       </View>
   );
 }
@@ -1364,9 +1515,25 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.sm,
   },
-  gymInput: {
+  gymPickerValue: {
     flex: 1,
-    minHeight: touchTargets.min,
+  },
+  labelWithHelpRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs + 2,
+  },
+  moderationErrorBanner: {
+    borderRadius: radii.input,
+    ...continuousCurve,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm + 2,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  moderationErrorText: {
+    flex: 1,
   },
   gymSuggestionChip: {
     alignSelf: 'flex-start',

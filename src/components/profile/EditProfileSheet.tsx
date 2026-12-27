@@ -15,6 +15,11 @@ import {
   View,
 } from 'react-native';
 
+import {
+  GymHelpButton,
+  GymInfoDialog,
+  GymPickerSheet,
+} from '@/components/common/GymPickerSheet';
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { MonoText } from '@/components/ui/MonoText';
 import {
@@ -25,6 +30,8 @@ import {
   SlidingSegmentedControl,
   type SlidingSegmentedOption,
 } from '@/components/ui/SlidingSegmentedControl';
+import { moderateText } from '@/domain/contentModeration';
+import { isHomeGymName } from '@/domain/gymFilter';
 import {
   getProfileInitials,
   hasUnsavedUserProfileChanges,
@@ -127,6 +134,11 @@ function EditProfileSheetContent({
     profile.showWeightInPosts,
   );
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<
+    Partial<Record<'displayName' | 'username' | 'bio', string>>
+  >({});
+  const [gymPickerOpen, setGymPickerOpen] = useState(false);
+  const [gymInfoOpen, setGymInfoOpen] = useState(false);
   const [isPickingAvatar, setIsPickingAvatar] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -232,8 +244,57 @@ function EditProfileSheetContent({
       return;
     }
 
+    const nextFieldErrors: Partial<
+      Record<'displayName' | 'username' | 'bio', string>
+    > = {};
+
+    const nameMod = moderateText(displayName, 'display_name');
+    if (!nameMod.ok) {
+      nextFieldErrors.displayName =
+        nameMod.message ??
+        'Il testo contiene termini non consentiti online. Modificalo prima di pubblicare.';
+    }
+
+    const strippedUsername = username.trim().replace(/^@+/, '');
+    if (strippedUsername.length > 0) {
+      const userMod = moderateText(strippedUsername, 'username');
+      if (!userMod.ok) {
+        nextFieldErrors.username =
+          userMod.message ?? 'Questo username è riservato o non consentito.';
+      }
+    }
+
+    const bioMod = moderateText(bio, 'bio');
+    if (!bioMod.ok) {
+      nextFieldErrors.bio =
+        bioMod.message ??
+        'Il testo contiene termini non consentiti online. Modificalo prima di pubblicare.';
+    }
+
+    if (Object.keys(nextFieldErrors).length > 0) {
+      setFieldErrors(nextFieldErrors);
+      setErrorMessage(
+        nextFieldErrors.displayName ??
+          nextFieldErrors.username ??
+          nextFieldErrors.bio ??
+          'Controlla i campi evidenziati prima di salvare.',
+      );
+      triggerNotificationHaptic(
+        hapticsEnabled,
+        Haptics.NotificationFeedbackType.Warning,
+      );
+      return;
+    }
+
     const validation = validateUserProfile(currentDraft);
     if (!validation.ok) {
+      if (
+        validation.field === 'displayName' ||
+        validation.field === 'username' ||
+        validation.field === 'bio'
+      ) {
+        setFieldErrors({ [validation.field]: validation.error });
+      }
       setErrorMessage(validation.error);
       triggerNotificationHaptic(
         hapticsEnabled,
@@ -243,6 +304,7 @@ function EditProfileSheetContent({
     }
 
     Keyboard.dismiss();
+    setFieldErrors({});
     setErrorMessage(null);
     setIsSaving(true);
 
@@ -509,6 +571,9 @@ function EditProfileSheetContent({
             value={displayName}
             onChangeText={(text) => {
               setDisplayName(text);
+              if (fieldErrors.displayName) {
+                setFieldErrors((prev) => ({ ...prev, displayName: undefined }));
+              }
               if (errorMessage) {
                 setErrorMessage(null);
               }
@@ -518,8 +583,23 @@ function EditProfileSheetContent({
             placeholderTextColor={theme.text.muted}
             autoCapitalize="words"
             accessibilityLabel="Nome visualizzato"
-            style={[styles.textInput, inputSurfaceStyle]}
+            style={[
+              styles.textInput,
+              inputSurfaceStyle,
+              fieldErrors.displayName && { borderColor: theme.accent.danger },
+            ]}
           />
+          {fieldErrors.displayName ? (
+            <Text
+              style={[
+                typography.microSubtle,
+                styles.inlineFieldError,
+                { color: theme.accent.danger },
+              ]}
+            >
+              {fieldErrors.displayName}
+            </Text>
+          ) : null}
         </View>
 
         {/* Username */}
@@ -538,7 +618,9 @@ function EditProfileSheetContent({
               styles.usernameInputWrap,
               {
                 backgroundColor: theme.surface.cardSubtle,
-                borderColor: theme.surface.border,
+                borderColor: fieldErrors.username
+                  ? theme.accent.danger
+                  : theme.surface.border,
                 borderWidth: theme.surface.borderWidth,
               },
             ]}
@@ -556,6 +638,9 @@ function EditProfileSheetContent({
               value={username}
               onChangeText={(text) => {
                 setUsername(text.replace(/^@+/, ''));
+                if (fieldErrors.username) {
+                  setFieldErrors((prev) => ({ ...prev, username: undefined }));
+                }
                 if (errorMessage) {
                   setErrorMessage(null);
                 }
@@ -570,7 +655,17 @@ function EditProfileSheetContent({
             />
           </View>
 
-          {normalizedPreview.length > 0 ? (
+          {fieldErrors.username ? (
+            <Text
+              style={[
+                typography.microSubtle,
+                styles.inlineFieldError,
+                { color: theme.accent.danger },
+              ]}
+            >
+              {fieldErrors.username}
+            </Text>
+          ) : normalizedPreview.length > 0 ? (
             <Text
               numberOfLines={1}
               style={[typography.microSubtle, { color: theme.text.secondary }]}
@@ -598,6 +693,9 @@ function EditProfileSheetContent({
             value={bio}
             onChangeText={(text) => {
               setBio(text);
+              if (fieldErrors.bio) {
+                setFieldErrors((prev) => ({ ...prev, bio: undefined }));
+              }
               if (errorMessage) {
                 setErrorMessage(null);
               }
@@ -609,37 +707,104 @@ function EditProfileSheetContent({
             placeholder="Racconta il tuo stile di allenamento o i tuoi obiettivi..."
             placeholderTextColor={theme.text.muted}
             accessibilityLabel="Bio profilo"
-            style={[styles.bioInput, inputSurfaceStyle]}
+            style={[
+              styles.bioInput,
+              inputSurfaceStyle,
+              fieldErrors.bio && { borderColor: theme.accent.danger },
+            ]}
           />
+          {fieldErrors.bio ? (
+            <Text
+              style={[
+                typography.microSubtle,
+                styles.inlineFieldError,
+                { color: theme.accent.danger },
+              ]}
+            >
+              {fieldErrors.bio}
+            </Text>
+          ) : null}
         </View>
 
         {/* Palestra abituale */}
         <View style={styles.fieldGroup}>
           <View style={styles.fieldLabelRow}>
-            <Text style={[typography.micro, { color: theme.text.secondary }]}>
-              PALESTRA ABITUALE
-            </Text>
-            <MonoText variant="microSubtle" color={theme.text.muted}>
-              {homeGym.trim().length}/{MAX_HOME_GYM_LENGTH}
-            </MonoText>
+            <View style={styles.labelWithHelp}>
+              <Text style={[typography.micro, { color: theme.text.secondary }]}>
+                PALESTRA ABITUALE
+              </Text>
+              <GymHelpButton
+                onPress={() => {
+                  Keyboard.dismiss();
+                  triggerLightHaptic(hapticsEnabled);
+                  setGymInfoOpen(true);
+                }}
+              />
+            </View>
           </View>
-          <TextInput
-            value={homeGym}
-            onChangeText={(text) => {
-              setHomeGym(text);
-              if (errorMessage) {
-                setErrorMessage(null);
-              }
+
+          <Pressable
+            onPress={() => {
+              Keyboard.dismiss();
+              triggerLightHaptic(hapticsEnabled);
+              setGymPickerOpen(true);
             }}
-            maxLength={MAX_HOME_GYM_LENGTH}
-            placeholder="Es. Virgin Active, Home Gym..."
-            placeholderTextColor={theme.text.muted}
-            autoCapitalize="words"
-            accessibilityLabel="Palestra abituale"
-            style={[styles.textInput, inputSurfaceStyle]}
-          />
+            disabled={isSaving}
+            accessibilityRole="button"
+            accessibilityLabel={
+              homeGym.trim().length > 0
+                ? `Palestra abituale ${homeGym}. Tocca per cambiare`
+                : 'Seleziona palestra abituale o Palestra da casa'
+            }
+            style={({ pressed }) => [
+              styles.gymPickerTrigger,
+              {
+                backgroundColor: theme.surface.cardSubtle,
+                borderColor: theme.surface.border,
+                borderWidth: theme.surface.borderWidth,
+                opacity: pressed ? 0.78 : 1,
+              },
+            ]}
+          >
+            <AppSymbol
+              name={
+                isHomeGymName(homeGym) ? 'house.fill' : 'mappin.and.ellipse'
+              }
+              size={16}
+              color={
+                homeGym.trim().length > 0
+                  ? theme.brand.accentText
+                  : theme.text.secondary
+              }
+              weight="semibold"
+            />
+            <Text
+              numberOfLines={1}
+              style={[
+                typography.body,
+                styles.gymPickerValue,
+                {
+                  color:
+                    homeGym.trim().length > 0
+                      ? theme.text.primary
+                      : theme.text.muted,
+                },
+              ]}
+            >
+              {homeGym.trim().length > 0
+                ? homeGym.trim()
+                : 'Seleziona palestra o Palestra da casa'}
+            </Text>
+            <AppSymbol
+              name="chevron.right"
+              size={14}
+              color={theme.text.muted}
+              weight="semibold"
+            />
+          </Pressable>
           <Text style={[typography.microSubtle, { color: theme.text.muted }]}>
-            Proposta automaticamente nel riepilogo di fine allenamento.
+            Solo palestre verificate o Palestra da casa · proposta nel riepilogo
+            fine allenamento.
           </Text>
         </View>
 
@@ -837,6 +1002,28 @@ function EditProfileSheetContent({
           )}
         </Pressable>
       </View>
+
+      <GymPickerSheet
+        visible={gymPickerOpen}
+        selectedGymName={homeGym.trim().length > 0 ? homeGym.trim() : null}
+        hapticsEnabled={hapticsEnabled}
+        zIndex={96}
+        onSelectGym={(nextGym) => {
+          setHomeGym(
+            nextGym ? nextGym.trim().slice(0, MAX_HOME_GYM_LENGTH) : '',
+          );
+          if (errorMessage) {
+            setErrorMessage(null);
+          }
+        }}
+        onClose={() => setGymPickerOpen(false)}
+      />
+
+      <GymInfoDialog
+        visible={gymInfoOpen}
+        zIndex={112}
+        onClose={() => setGymInfoOpen(false)}
+      />
     </View>
   );
 }
@@ -997,6 +1184,27 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: spacing.sm,
+  },
+  labelWithHelp: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs + 2,
+  },
+  inlineFieldError: {
+    lineHeight: 17,
+  },
+  gymPickerTrigger: {
+    minHeight: touchTargets.sessionControl,
+    borderRadius: radii.input,
+    ...continuousCurve,
+    paddingHorizontal: spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  gymPickerValue: {
+    flex: 1,
+    fontWeight: '500',
   },
   textInput: {
     minHeight: touchTargets.sessionControl,

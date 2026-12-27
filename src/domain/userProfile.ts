@@ -1,5 +1,7 @@
 import type { SFSymbol } from 'sf-symbols-typescript';
 
+import { moderateText } from '@/domain/contentModeration';
+
 export type UserProfileGoal = 'hypertrophy' | 'strength' | 'recomp';
 
 export const USER_PROFILE_GOALS: readonly UserProfileGoal[] = [
@@ -197,6 +199,16 @@ export function validateUserProfile(
       error: `Il nome può contenere al massimo ${MAX_DISPLAY_NAME_LENGTH} caratteri.`,
     };
   }
+  const displayNameModeration = moderateText(displayName, 'display_name');
+  if (!displayNameModeration.ok) {
+    return {
+      ok: false,
+      field: 'displayName',
+      error:
+        displayNameModeration.message ??
+        'Il testo contiene termini non consentiti online. Modificalo prima di pubblicare.',
+    };
+  }
 
   const rawUsernameStripped =
     typeof draft.username === 'string'
@@ -231,6 +243,17 @@ export function validateUserProfile(
         error: `L'username deve avere almeno ${MIN_USERNAME_LENGTH} caratteri.`,
       };
     }
+
+    const usernameModeration = moderateText(normalizedUsername, 'username');
+    if (!usernameModeration.ok) {
+      return {
+        ok: false,
+        field: 'username',
+        error:
+          usernameModeration.message ??
+          'Questo username è riservato o non consentito.',
+      };
+    }
   }
 
   const bio = typeof draft.bio === 'string' ? draft.bio.trim() : '';
@@ -239,6 +262,16 @@ export function validateUserProfile(
       ok: false,
       field: 'bio',
       error: `La bio può contenere al massimo ${MAX_BIO_LENGTH} caratteri.`,
+    };
+  }
+  const bioModeration = moderateText(bio, 'bio');
+  if (!bioModeration.ok) {
+    return {
+      ok: false,
+      field: 'bio',
+      error:
+        bioModeration.message ??
+        'Il testo contiene termini non consentiti online. Modificalo prima di pubblicare.',
     };
   }
 

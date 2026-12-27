@@ -30,6 +30,7 @@ import {
 } from '@/components/ui/RootSheetPortal';
 import type { UpdateSessionMetadataPatch } from '@/db/repositories/historyRepository';
 import { formatItalianCheckInDate } from '@/domain/bodyCheckIn';
+import { moderateText } from '@/domain/contentModeration';
 import { getLocalIsoDate } from '@/domain/progressPhotos';
 import {
   resolveDefaultRoutineUpdateMode,
@@ -372,10 +373,15 @@ export function SessionSummaryModal({
       photoUri: payload.photoUri,
     };
 
+    const canPublishOnline =
+      payload.visibility === 'private' ||
+      (moderateText(syncedSummary.title, 'session_title').ok &&
+        moderateText(syncedSummary.notes, 'session_notes').ok);
+
     void useSocialStore.getState().syncWorkoutPostForSession({
       summary: syncedSummary,
-      visibility: payload.visibility,
-      publishToFeed: payload.publishToFeed,
+      visibility: canPublishOnline ? payload.visibility : 'private',
+      publishToFeed: canPublishOnline && payload.publishToFeed,
       gymName: payload.gymName,
       photoUri: payload.photoUri,
     });
@@ -1331,6 +1337,8 @@ export function SessionSummaryModal({
     <FinishSessionModal
       visible={isEditDetailsOpen}
       sessionId={summary.id}
+      sessionTitle={summary.title}
+      sessionNotes={notesDraft}
       completedCount={Math.max(1, summary.workingSetsCount)}
       incompleteCount={0}
       hapticsEnabled={hapticsEnabled}

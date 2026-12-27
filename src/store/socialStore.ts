@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 
 import { getDatabase } from '@/db/client';
+import { moderateText } from '@/domain/contentModeration';
 import { toLocalDateKey } from '@/domain/history';
 import {
   normalizeGymName,
@@ -343,6 +344,48 @@ export const useSocialStore = create<SocialStoreState>((set, get) => ({
   },
 
   createPost: async (params) => {
+    const captionCheck = moderateText(params.caption, 'post_caption');
+    if (!captionCheck.ok) {
+      throw new Error(
+        captionCheck.message ??
+          'Il testo contiene termini non consentiti online. Modificalo prima di pubblicare.',
+      );
+    }
+    if (params.postType === 'workout' && params.workoutPayload) {
+      const titleCheck = moderateText(
+        params.workoutPayload.title,
+        'post_title',
+      );
+      if (!titleCheck.ok) {
+        throw new Error(
+          titleCheck.message ??
+            "Il titolo dell'allenamento contiene termini non consentiti online.",
+        );
+      }
+    }
+    if (params.postType === 'routine' && params.routinePayload) {
+      const titleCheck = moderateText(
+        params.routinePayload.name,
+        'post_title',
+      );
+      if (!titleCheck.ok) {
+        throw new Error(
+          titleCheck.message ??
+            'Il titolo della scheda contiene termini non consentiti online.',
+        );
+      }
+      const descCheck = moderateText(
+        params.routinePayload.description,
+        'post_caption',
+      );
+      if (!descCheck.ok) {
+        throw new Error(
+          descCheck.message ??
+            'La descrizione della scheda contiene termini non consentiti online.',
+        );
+      }
+    }
+
     const repo = getSocialRepository();
     const profile = useProfileStore.getState().profile;
     const identity = resolveAuthorIdentity(profile);
@@ -654,6 +697,13 @@ export const useSocialStore = create<SocialStoreState>((set, get) => ({
   },
 
   addComment: async (postId, body) => {
+    const moderation = moderateText(body, 'comment');
+    if (!moderation.ok) {
+      throw new Error(
+        moderation.message ??
+          'Il commento contiene termini non consentiti online. Modificalo prima di inviare.',
+      );
+    }
     const profile = useProfileStore.getState().profile;
     const identity = resolveAuthorIdentity(profile);
     const created = await getSocialRepository().addComment({

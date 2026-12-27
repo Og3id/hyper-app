@@ -18,6 +18,7 @@ import {
   RootSheetDragHeader,
   RootSheetPortal,
 } from '@/components/ui/RootSheetPortal';
+import { moderateText } from '@/domain/contentModeration';
 import {
   formatRelativePostTime,
   MAX_SOCIAL_COMMENT_LENGTH,
@@ -95,6 +96,7 @@ function PostCommentsSheetContent({
   const addComment = useSocialStore((state) => state.addComment);
 
   const [draft, setDraft] = useState('');
+  const [moderationError, setModerationError] = useState<string | null>(null);
   const [isSending, setIsSending] = useState(false);
 
   useEffect(() => {
@@ -108,6 +110,22 @@ function PostCommentsSheetContent({
     if (!canSend) {
       return;
     }
+
+    const moderation = moderateText(trimmedDraft, 'comment');
+    if (!moderation.ok) {
+      setModerationError(
+        moderation.message ??
+          'Il commento contiene termini non consentiti online. Modificalo prima di inviare.',
+      );
+      if (hapticsEnabled && Platform.OS !== 'web') {
+        Haptics.notificationAsync(
+          Haptics.NotificationFeedbackType.Warning,
+        ).catch(() => {});
+      }
+      return;
+    }
+
+    setModerationError(null);
     if (hapticsEnabled && Platform.OS !== 'web') {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     }
@@ -327,6 +345,36 @@ function PostCommentsSheetContent({
           )}
         </ScrollView>
 
+        {/* Inline Moderation Feedback (preserves draft text so user can edit) */}
+        {moderationError ? (
+          <View
+            style={[
+              styles.moderationBanner,
+              {
+                backgroundColor: theme.accent.dangerSoft,
+                borderTopColor: theme.accent.danger,
+                borderTopWidth: theme.surface.borderWidth,
+              },
+            ]}
+          >
+            <AppSymbol
+              name="exclamationmark.circle.fill"
+              size={14}
+              color={theme.accent.danger}
+              weight="semibold"
+            />
+            <Text
+              style={[
+                typography.microSubtle,
+                styles.moderationBannerText,
+                { color: theme.accent.danger },
+              ]}
+            >
+              {moderationError}
+            </Text>
+          </View>
+        ) : null}
+
         {/* Docked Comment Input Bar */}
         <View
           style={[
@@ -343,14 +391,21 @@ function PostCommentsSheetContent({
               styles.inputPill,
               {
                 backgroundColor: theme.surface.cardSubtle,
-                borderColor: theme.surface.border,
+                borderColor: moderationError
+                  ? theme.accent.danger
+                  : theme.surface.border,
                 borderWidth: theme.surface.borderWidth,
               },
             ]}
           >
             <TextInput
               value={draft}
-              onChangeText={setDraft}
+              onChangeText={(text) => {
+                setDraft(text);
+                if (moderationError) {
+                  setModerationError(null);
+                }
+              }}
               placeholder="Scrivi un commento..."
               placeholderTextColor={theme.text.muted}
               multiline
@@ -495,6 +550,17 @@ const styles = StyleSheet.create({
   },
   commentBodyText: {
     lineHeight: 20,
+  },
+  moderationBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs + 2,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+  },
+  moderationBannerText: {
+    flex: 1,
+    lineHeight: 16,
   },
   composerBar: {
     flexDirection: 'row',
