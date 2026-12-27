@@ -1,26 +1,19 @@
-import { Directory, File, Paths } from 'expo-file-system';
-import * as ImagePicker from 'expo-image-picker';
-import { ActionSheetIOS, Alert, Platform } from 'react-native';
+import {
+  checkLocalPhotoExists,
+  copyPhotoToLocalDir,
+  deleteLocalPhotoSafely,
+  pickLocalPhotoFromSource,
+  promptLocalPhotoActionSheet,
+  type LocalPhotoPickResult,
+} from '@/services/localPhotoStorage';
 
 const WORKOUT_PHOTOS_FOLDER = 'workout_photos';
 
-export type WorkoutPhotoPickResult =
-  | { readonly status: 'picked'; readonly uri: string }
-  | { readonly status: 'cancelled' }
-  | { readonly status: 'denied'; readonly message: string }
-  | { readonly status: 'error'; readonly message: string };
+export type WorkoutPhotoPickResult = LocalPhotoPickResult;
 
 function sanitizeSessionIdForFilename(sessionId: string): string {
   const cleaned = sessionId.replace(/[^a-zA-Z0-9_-]/g, '');
   return cleaned.length > 0 ? cleaned.slice(0, 64) : 'session';
-}
-
-function getWorkoutPhotosDirectory(): Directory {
-  const directory = new Directory(Paths.document, WORKOUT_PHOTOS_FOLDER);
-  if (!directory.exists) {
-    directory.create({ intermediates: true, idempotent: true });
-  }
-  return directory;
 }
 
 /**
@@ -32,30 +25,17 @@ export async function persistWorkoutPhotoFile(
   sessionId: string,
   timestampMs: number = Date.now(),
 ): Promise<string> {
-  const trimmedUri = sourceUri.trim();
-  if (!trimmedUri) {
-    throw new Error('Percorso foto allenamento non valido.');
-  }
-
-  if (Platform.OS === 'web') {
-    return trimmedUri;
-  }
-
-  const targetDir = getWorkoutPhotosDirectory();
   const safeId = sanitizeSessionIdForFilename(sessionId);
   const safeTs = Number.isFinite(timestampMs)
     ? Math.max(0, Math.trunc(timestampMs))
     : Date.now();
-  const destinationFile = new File(targetDir, `session_${safeId}_${safeTs}.jpg`);
 
-  if (trimmedUri === destinationFile.uri && destinationFile.exists) {
-    return destinationFile.uri;
-  }
-
-  const sourceFile = new File(trimmedUri);
-  await sourceFile.copy(destinationFile, { overwrite: true });
-
-  return destinationFile.uri;
+  return copyPhotoToLocalDir({
+    sourceUri,
+    folderName: WORKOUT_PHOTOS_FOLDER,
+    fileName: `session_${safeId}_${safeTs}.jpg`,
+    invalidUriError: 'Percorso foto allenamento non valido.',
+  });
 }
 
 /**
@@ -64,21 +44,7 @@ export async function persistWorkoutPhotoFile(
 export function deleteStoredWorkoutPhoto(
   uri: string | null | undefined,
 ): void {
-  if (!uri || Platform.OS === 'web') {
-    return;
-  }
-  const trimmed = uri.trim();
-  if (!trimmed) {
-    return;
-  }
-  try {
-    const file = new File(trimmed);
-    if (file.exists) {
-      file.delete();
-    }
-  } catch {
-    // Safe to ignore missing or already-removed local file
-  }
+  deleteLocalPhotoSafely(uri);
 }
 
 /**
@@ -87,21 +53,7 @@ export function deleteStoredWorkoutPhoto(
 export function checkStoredWorkoutPhotoExists(
   uri: string | null | undefined,
 ): boolean {
-  if (!uri) {
-    return false;
-  }
-  const trimmed = uri.trim();
-  if (!trimmed) {
-    return false;
-  }
-  if (Platform.OS === 'web') {
-    return true;
-  }
-  try {
-    return new File(trimmed).exists;
-  } catch {
-    return false;
-  }
+  return checkLocalPhotoExists(uri);
 }
 
 /**
@@ -110,59 +62,14 @@ export function checkStoredWorkoutPhotoExists(
 export async function pickWorkoutPhotoFromSource(
   source: 'camera' | 'library',
 ): Promise<WorkoutPhotoPickResult> {
-  try {
-    if (source === 'camera') {
-      const permission = await ImagePicker.requestCameraPermissionsAsync();
-      if (!permission.granted) {
-        return {
-          status: 'denied',
-          message:
-            'Permesso fotocamera negato. Abilita la fotocamera nelle Impostazioni del dispositivo per scattare una foto.',
-        };
-      }
-
-      const result = await ImagePicker.launchCameraAsync({
-        mediaTypes: ['images'],
-        quality: 0.85,
-        allowsEditing: false,
-      });
-
-      if (result.canceled || !result.assets?.[0]?.uri) {
-        return { status: 'cancelled' };
-      }
-
-      return { status: 'picked', uri: result.assets[0].uri };
-    }
-
-    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) {
-      return {
-        status: 'denied',
-        message:
-          'Permesso libreria foto negato. Abilita l’accesso alle foto nelle Impostazioni del dispositivo per selezionare un’immagine.',
-      };
-    }
-
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      quality: 0.85,
-      allowsEditing: false,
-    });
-
-    if (result.canceled || !result.assets?.[0]?.uri) {
-      return { status: 'cancelled' };
-    }
-
-    return { status: 'picked', uri: result.assets[0].uri };
-  } catch {
-    return {
-      status: 'error',
-      message:
-        source === 'camera'
-          ? 'Fotocamera non disponibile su questo dispositivo. Prova dalla libreria.'
-          : 'Impossibile aprire la libreria foto in questo momento. Riprova.',
-    };
-  }
+  return pickLocalPhotoFromSource(source, {
+    allowsEditing: false,
+    quality: 0.85,
+    cameraDeniedMessage:
+      'Permesso fotocamera negato. Abilita la fotocamera nelle Impostazioni del dispositivo per scattare una foto.',
+    libraryDeniedMessage:
+      'Permesso libreria foto negato. Abilita l’accesso alle foto nelle Impostazioni del dispositivo per selezionare un’immagine.',
+  });
 }
 
 export interface PromptWorkoutPhotoOptions {
@@ -188,58 +95,13 @@ export function promptWorkoutPhotoSource(
 
   const showRemove = Boolean(optionsObj.hasPhoto && optionsObj.onRemove);
 
-  if (Platform.OS === 'ios') {
-    const options = showRemove
-      ? ['Annulla', 'Scatta foto', 'Scegli dalla libreria', 'Rimuovi foto']
-      : ['Annulla', 'Scatta foto', 'Scegli dalla libreria'];
-
-    ActionSheetIOS.showActionSheetWithOptions(
-      {
-        title: 'Foto allenamento',
-        options,
-        cancelButtonIndex: 0,
-        ...(showRemove ? { destructiveButtonIndex: 3 } : {}),
-      },
-      (buttonIndex) => {
-        if (buttonIndex === 1) {
-          optionsObj.onSelect('camera');
-        } else if (buttonIndex === 2) {
-          optionsObj.onSelect('library');
-        } else if (showRemove && buttonIndex === 3) {
-          optionsObj.onRemove?.();
-        }
-      },
-    );
-    return;
-  }
-
-  Alert.alert(
-    'Foto allenamento',
-    showRemove
+  promptLocalPhotoActionSheet({
+    title: 'Foto allenamento',
+    alertMessage: showRemove
       ? 'Gestisci la foto della seduta.'
       : 'Scegli come aggiungere una foto alla seduta.',
-    [
-      {
-        text: 'Scatta foto',
-        onPress: () => optionsObj.onSelect('camera'),
-      },
-      {
-        text: 'Scegli dalla libreria',
-        onPress: () => optionsObj.onSelect('library'),
-      },
-      ...(showRemove
-        ? [
-            {
-              text: 'Rimuovi foto',
-              style: 'destructive' as const,
-              onPress: () => optionsObj.onRemove?.(),
-            },
-          ]
-        : []),
-      {
-        text: 'Annulla',
-        style: 'cancel',
-      },
-    ],
-  );
+    showRemove,
+    onSelectSource: optionsObj.onSelect,
+    onRemove: optionsObj.onRemove,
+  });
 }

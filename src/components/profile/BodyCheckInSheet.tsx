@@ -16,6 +16,7 @@ import {
 
 import { ProgressPhotoImage } from '@/components/profile/ProgressPhotoImage';
 import { AppSymbol } from '@/components/ui/AppSymbol';
+import { InlineDatePicker } from '@/components/ui/InlineDatePicker';
 import {
   KeyboardAwareScrollView,
   KeyboardAwareTextInput,
@@ -26,24 +27,12 @@ import {
   RootSheetPortal,
 } from '@/components/ui/RootSheetPortal';
 import {
-  buildCheckInCalendarGrid,
-  canNavigateToNextDay,
-  canNavigateToNextMonth,
-  CHECKIN_CALENDAR_WEEKDAY_LABELS,
   collectCheckInDates,
-  formatItalianCheckInDate,
-  formatItalianMonthYear,
   hasUnsavedBodyCheckInChanges,
-  parseIsoDateParts,
   resolveMeasurementTimestampForIsoDate,
-  selectCheckInCalendarDate,
-  shiftCheckInCalendarMonth,
-  shiftDateByDays,
   validateUnifiedCheckInInput,
   type BodyCheckInDraftSnapshot,
   type BodyCheckInEntry,
-  type CheckInCalendarCell,
-  type CheckInCalendarMonth,
 } from '@/domain/bodyCheckIn';
 import {
   MAX_MEASUREMENT_NOTE_LENGTH,
@@ -230,20 +219,6 @@ function BodyCheckInSheetContent({
   const [checkInDate, setCheckInDate] = useState<string>(
     () => initialSnapshot.date,
   );
-  const [calendarOpen, setCalendarOpen] = useState(false);
-  const [calendarMonth, setCalendarMonth] = useState<CheckInCalendarMonth>(
-    () => {
-      const initialParts = parseIsoDateParts(initialSnapshot.date);
-      if (initialParts) {
-        return { year: initialParts.year, month: initialParts.month };
-      }
-      const fallbackDate = new Date(nowAnchorMs);
-      return {
-        year: fallbackDate.getFullYear(),
-        month: fallbackDate.getMonth() + 1,
-      };
-    },
-  );
   const [weightText, setWeightText] = useState<string>(
     () => initialSnapshot.weightText,
   );
@@ -288,17 +263,6 @@ function BodyCheckInSheetContent({
   const [isSaving, setIsSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const discardAlertOpenRef = useRef(false);
-
-  useEffect(() => {
-    const showEvent =
-      Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
-    const showSub = Keyboard.addListener(showEvent, () => {
-      setCalendarOpen(false);
-    });
-    return () => {
-      showSub.remove();
-    };
-  }, []);
 
   const savedPhotosForDate = photos.filter((p) => p.taken_date === checkInDate);
   const getSavedPhotosForPose = (pose: ProgressPhotoPose): ProgressPhoto[] =>
@@ -361,35 +325,6 @@ function BodyCheckInSheetContent({
   });
 
   const canSave = unifiedValidation.ok && !isSaving && !isPicking;
-
-  const canGoNextDay = canNavigateToNextDay(checkInDate, todayIso);
-
-  const canGoNextMonth = canNavigateToNextMonth(
-    calendarMonth.year,
-    calendarMonth.month,
-    todayIso,
-  );
-
-  const calendarWeeks: CheckInCalendarCell[][] = [];
-  if (calendarOpen) {
-    const checkInDates = collectCheckInDates(measurements, photos);
-    const gridCells = buildCheckInCalendarGrid({
-      year: calendarMonth.year,
-      month: calendarMonth.month,
-      todayIso,
-      selectedDate: checkInDate,
-      checkInDates,
-    });
-    for (let i = 0; i < gridCells.length; i += 7) {
-      calendarWeeks.push(gridCells.slice(i, i + 7));
-    }
-  }
-
-  const formattedCheckInDate = formatItalianCheckInDate(checkInDate);
-  const formattedCalendarHeader = formatItalianMonthYear(
-    calendarMonth.year,
-    calendarMonth.month,
-  );
 
   const filledOptionalCount = [
     bodyFatText,
@@ -484,61 +419,8 @@ function BodyCheckInSheetContent({
     };
   }, [handleClose, onRegisterDismissAttempt]);
 
-  const handleShiftCheckInDay = (deltaDays: number) => {
-    if (deltaDays > 0 && !canGoNextDay) {
-      return;
-    }
-    const nextDate = shiftDateByDays(checkInDate, deltaDays, todayIso);
-    if (nextDate === checkInDate) {
-      return;
-    }
-    triggerSelectionHaptic(hapticsEnabled);
+  const handleChangeCheckInDate = (nextDate: string) => {
     setCheckInDate(nextDate);
-    const nextParts = parseIsoDateParts(nextDate);
-    if (nextParts) {
-      setCalendarMonth({ year: nextParts.year, month: nextParts.month });
-    }
-    if (errorMessage) {
-      setErrorMessage(null);
-    }
-  };
-
-  const handleToggleCalendar = () => {
-    triggerSelectionHaptic(hapticsEnabled);
-    if (!calendarOpen) {
-      Keyboard.dismiss();
-      const parts = parseIsoDateParts(checkInDate);
-      if (parts) {
-        setCalendarMonth({ year: parts.year, month: parts.month });
-      }
-      setCalendarOpen(true);
-    } else {
-      setCalendarOpen(false);
-    }
-  };
-
-  const handleShiftCalendarMonth = (deltaMonths: number) => {
-    if (deltaMonths > 0 && !canGoNextMonth) {
-      return;
-    }
-    triggerSelectionHaptic(hapticsEnabled);
-    setCalendarMonth((prev) =>
-      shiftCheckInCalendarMonth(prev.year, prev.month, deltaMonths, todayIso),
-    );
-  };
-
-  const handleSelectCalendarDate = (dateIso: string) => {
-    const resolvedDate = selectCheckInCalendarDate(
-      dateIso,
-      checkInDate,
-      todayIso,
-    );
-    if (resolvedDate !== dateIso) {
-      return;
-    }
-    triggerSelectionHaptic(hapticsEnabled);
-    setCheckInDate(resolvedDate);
-    setCalendarOpen(false);
     if (errorMessage) {
       setErrorMessage(null);
     }
@@ -1056,268 +938,18 @@ function BodyCheckInSheetContent({
 
                 {/* 1. Barra data `<  [icona] data  >` con calendario mensile inline */}
                 <View style={styles.fieldGroup}>
-                  <View
-                    style={[
-                      styles.datePickerBar,
-                      {
-                        backgroundColor: theme.surface.cardSubtle,
-                        borderColor: calendarOpen
-                          ? theme.brand.border
-                          : theme.surface.border,
-                        borderWidth: theme.surface.borderWidth,
-                      },
-                    ]}
-                  >
-                    <Pressable
-                      onPress={() => handleShiftCheckInDay(-1)}
-                      accessibilityRole="button"
-                      accessibilityLabel="Giorno precedente"
-                      style={({ pressed }) => [
-                        styles.dateStepButton,
-                        { opacity: pressed ? 0.65 : 1 },
-                      ]}
-                    >
-                      <AppSymbol
-                        name="chevron.left"
-                        size={16}
-                        color={theme.text.primary}
-                        weight="semibold"
-                      />
-                    </Pressable>
-
-                    <Pressable
-                      onPress={handleToggleCalendar}
-                      accessibilityRole="button"
-                      accessibilityState={{ expanded: calendarOpen }}
-                      accessibilityLabel={`Data check-in ${formattedCheckInDate}. Tocca per ${calendarOpen ? 'chiudere' : 'aprire'} il calendario`}
-                      style={({ pressed }) => [
-                        styles.dateCenterTrigger,
-                        calendarOpen && {
-                          backgroundColor: theme.brand.soft,
-                        },
-                        { opacity: pressed ? 0.76 : 1 },
-                      ]}
-                    >
-                      <AppSymbol
-                        name="calendar"
-                        size={16}
-                        color={
-                          calendarOpen
-                            ? theme.brand.accentText
-                            : theme.text.secondary
-                        }
-                        weight="semibold"
-                      />
-                      <MonoText
-                        variant="body"
-                        color={
-                          calendarOpen
-                            ? theme.brand.accentText
-                            : theme.text.primary
-                        }
-                        style={styles.datePickerValue}
-                      >
-                        {formattedCheckInDate}
-                      </MonoText>
-                    </Pressable>
-
-                    <Pressable
-                      onPress={() => handleShiftCheckInDay(1)}
-                      disabled={!canGoNextDay}
-                      accessibilityRole="button"
-                      accessibilityState={{ disabled: !canGoNextDay }}
-                      accessibilityLabel="Giorno successivo"
-                      style={({ pressed }) => [
-                        styles.dateStepButton,
-                        {
-                          opacity: !canGoNextDay
-                            ? 0.28
-                            : pressed
-                              ? 0.65
-                              : 1,
-                        },
-                      ]}
-                    >
-                      <AppSymbol
-                        name="chevron.right"
-                        size={16}
-                        color={theme.text.primary}
-                        weight="semibold"
-                      />
-                    </Pressable>
-                  </View>
-
-                  {calendarOpen ? (
-                    <View style={[styles.inlineCalendarCard, subtleBoxStyle]}>
-                      <View style={styles.calendarMonthHeader}>
-                        <Pressable
-                          onPress={() => handleShiftCalendarMonth(-1)}
-                          accessibilityRole="button"
-                          accessibilityLabel="Mese precedente"
-                          style={({ pressed }) => [
-                            styles.calendarNavButton,
-                            { opacity: pressed ? 0.65 : 1 },
-                          ]}
-                        >
-                          <AppSymbol
-                            name="chevron.left"
-                            size={15}
-                            color={theme.text.primary}
-                            weight="semibold"
-                          />
-                        </Pressable>
-
-                        <MonoText
-                          variant="body"
-                          color={theme.text.primary}
-                          style={styles.calendarMonthTitle}
-                        >
-                          {formattedCalendarHeader}
-                        </MonoText>
-
-                        <Pressable
-                          onPress={() => handleShiftCalendarMonth(1)}
-                          disabled={!canGoNextMonth}
-                          accessibilityRole="button"
-                          accessibilityState={{ disabled: !canGoNextMonth }}
-                          accessibilityLabel="Mese successivo"
-                          style={({ pressed }) => [
-                            styles.calendarNavButton,
-                            {
-                              opacity: !canGoNextMonth
-                                ? 0.28
-                                : pressed
-                                  ? 0.65
-                                  : 1,
-                            },
-                          ]}
-                        >
-                          <AppSymbol
-                            name="chevron.right"
-                            size={15}
-                            color={theme.text.primary}
-                            weight="semibold"
-                          />
-                        </Pressable>
-                      </View>
-
-                      <View style={styles.calendarWeekdaysRow}>
-                        {CHECKIN_CALENDAR_WEEKDAY_LABELS.map((label, idx) => (
-                          <View
-                            key={`${label}-${idx}`}
-                            style={styles.calendarWeekdayCell}
-                          >
-                            <Text
-                              style={[
-                                typography.microSubtle,
-                                styles.calendarWeekdayLabel,
-                                { color: theme.text.muted },
-                              ]}
-                            >
-                              {label}
-                            </Text>
-                          </View>
-                        ))}
-                      </View>
-
-                      <View style={styles.calendarWeeksStack}>
-                        {calendarWeeks.map((week) => (
-                          <View
-                            key={week[0]?.date ?? 'week'}
-                            style={styles.calendarWeekRow}
-                          >
-                            {week.map((cell) => {
-                              if (!cell.inCurrentMonth) {
-                                return (
-                                  <View
-                                    key={cell.date}
-                                    style={styles.calendarDayCellSpacer}
-                                  />
-                                );
-                              }
-
-                              const dayTextColor = cell.isSelected
-                                ? theme.brand.onPrimary
-                                : cell.isToday
-                                  ? theme.brand.primary
-                                  : cell.isFuture
-                                    ? theme.text.muted
-                                    : theme.text.primary;
-
-                              return (
-                                <Pressable
-                                  key={cell.date}
-                                  onPress={() =>
-                                    handleSelectCalendarDate(cell.date)
-                                  }
-                                  disabled={cell.isFuture}
-                                  accessibilityRole="button"
-                                  accessibilityState={{
-                                    selected: cell.isSelected,
-                                    disabled: cell.isFuture,
-                                  }}
-                                  accessibilityLabel={`${formatItalianCheckInDate(cell.date)}${cell.isToday ? ', oggi' : ''}${cell.hasCheckIn ? ', check-in registrato' : ''}`}
-                                  style={({ pressed }) => [
-                                    styles.calendarDayCell,
-                                    {
-                                      opacity: cell.isFuture
-                                        ? 0.32
-                                        : pressed
-                                          ? 0.68
-                                          : 1,
-                                    },
-                                  ]}
-                                >
-                                  <View
-                                    style={[
-                                      styles.calendarDayCircle,
-                                      {
-                                        backgroundColor: cell.isSelected
-                                          ? theme.brand.primary
-                                          : cell.isToday
-                                            ? theme.brand.soft
-                                            : 'transparent',
-                                        borderColor:
-                                          cell.isSelected || cell.isToday
-                                            ? theme.brand.primary
-                                            : 'transparent',
-                                      },
-                                    ]}
-                                  >
-                                    <MonoText
-                                      variant="caption"
-                                      color={dayTextColor}
-                                      style={
-                                        cell.isSelected || cell.isToday
-                                          ? styles.calendarDayTextStrong
-                                          : styles.calendarDayText
-                                      }
-                                    >
-                                      {String(cell.dayOfMonth)}
-                                    </MonoText>
-                                  </View>
-
-                                  <View style={styles.calendarDotSlot}>
-                                    {cell.hasCheckIn ? (
-                                      <View
-                                        style={[
-                                          styles.calendarCheckInDot,
-                                          {
-                                            backgroundColor:
-                                              theme.brand.primary,
-                                          },
-                                        ]}
-                                      />
-                                    ) : null}
-                                  </View>
-                                </Pressable>
-                              );
-                            })}
-                          </View>
-                        ))}
-                      </View>
-                    </View>
-                  ) : null}
+                  <InlineDatePicker
+                    value={checkInDate}
+                    todayIso={todayIso}
+                    onChange={handleChangeCheckInDate}
+                    hapticsEnabled={hapticsEnabled}
+                    variant="default"
+                    resolveMarkedDates={() =>
+                      collectCheckInDates(measurements, photos)
+                    }
+                    accessibilityDateLabelPrefix="Data check-in"
+                    closeOnKeyboardShow
+                  />
                 </View>
 
                 {/* 2. Peso Corporeo rapido in evidenza */}
@@ -1917,119 +1549,6 @@ const styles = StyleSheet.create({
   },
   fieldGroup: {
     gap: spacing.xs,
-  },
-  datePickerBar: {
-    minHeight: touchTargets.sessionControl + 4,
-    borderRadius: radii.cardCompact,
-    ...continuousCurve,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.xs,
-    paddingVertical: 4,
-    gap: spacing.xs,
-  },
-  dateStepButton: {
-    width: touchTargets.min,
-    height: touchTargets.min,
-    borderRadius: radii.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  dateCenterTrigger: {
-    flex: 1,
-    minHeight: touchTargets.min,
-    borderRadius: radii.cardCompact - 4,
-    ...continuousCurve,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: spacing.sm,
-    gap: spacing.xs + 2,
-  },
-  datePickerValue: {
-    fontWeight: '600',
-  },
-  inlineCalendarCard: {
-    borderRadius: radii.cardCompact,
-    ...continuousCurve,
-    paddingHorizontal: spacing.sm,
-    paddingTop: spacing.xs,
-    paddingBottom: spacing.sm,
-    gap: spacing.xs,
-  },
-  calendarMonthHeader: {
-    minHeight: touchTargets.min,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  calendarNavButton: {
-    width: touchTargets.min,
-    height: touchTargets.min,
-    borderRadius: radii.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  calendarMonthTitle: {
-    fontWeight: '700',
-  },
-  calendarWeekdaysRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingBottom: 2,
-  },
-  calendarWeekdayCell: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  calendarWeekdayLabel: {
-    fontWeight: '700',
-  },
-  calendarWeeksStack: {
-    gap: 2,
-  },
-  calendarWeekRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  calendarDayCellSpacer: {
-    flex: 1,
-    minHeight: touchTargets.min,
-  },
-  calendarDayCell: {
-    flex: 1,
-    minHeight: touchTargets.min,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 2,
-    gap: 2,
-  },
-  calendarDayCircle: {
-    width: 34,
-    height: 34,
-    borderRadius: radii.pill,
-    ...continuousCurve,
-    borderWidth: 1.5,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  calendarDayText: {
-    fontWeight: '500',
-  },
-  calendarDayTextStrong: {
-    fontWeight: '700',
-  },
-  calendarDotSlot: {
-    height: 5,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  calendarCheckInDot: {
-    width: 4,
-    height: 4,
-    borderRadius: 2,
   },
   photoSectionHeader: {
     flexDirection: 'row',
