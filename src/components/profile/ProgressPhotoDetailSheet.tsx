@@ -46,6 +46,7 @@ export interface ProgressPhotoDetailSheetProps {
   readonly hapticsEnabled: boolean;
   readonly onClose: () => void;
   readonly onPressCompare: (pose: ProgressPhotoPose) => void;
+  readonly onPressShare?: () => void;
   readonly onDelete: (id: string) => void;
 }
 
@@ -65,6 +66,7 @@ function ProgressPhotoDetailSheetContent({
   hapticsEnabled,
   onClose,
   onPressCompare,
+  onPressShare,
   onDelete,
 }: Omit<ProgressPhotoDetailSheetProps, 'photo'> & {
   readonly photo: ProgressPhoto;
@@ -160,27 +162,56 @@ function ProgressPhotoDetailSheetContent({
                     </MonoText>
                   </View>
 
-                  <Pressable
-                    onPress={handleClose}
-                    accessibilityRole="button"
-                    accessibilityLabel="Chiudi dettaglio foto"
-                    style={({ pressed }) => [
-                      styles.closeCircleButton,
-                      {
-                        backgroundColor: theme.surface.cardSubtle,
-                        borderColor: theme.surface.border,
-                        borderWidth: theme.surface.borderWidth,
-                        opacity: pressed ? 0.72 : 1,
-                      },
-                    ]}
-                  >
-                    <AppSymbol
-                      name="xmark"
-                      size={14}
-                      color={theme.text.primary}
-                      weight="semibold"
-                    />
-                  </Pressable>
+                  <View style={styles.toolbarActionsGroup}>
+                    {onPressShare ? (
+                      <Pressable
+                        onPress={() => {
+                          triggerLightHaptic(hapticsEnabled);
+                          onPressShare();
+                        }}
+                        accessibilityRole="button"
+                        accessibilityLabel="Condividi foto check-in"
+                        style={({ pressed }) => [
+                          styles.closeCircleButton,
+                          {
+                            backgroundColor: theme.brand.soft,
+                            borderColor: theme.brand.border,
+                            borderWidth: theme.surface.borderWidth,
+                            opacity: pressed ? 0.72 : 1,
+                          },
+                        ]}
+                      >
+                        <AppSymbol
+                          name="square.and.arrow.up"
+                          size={15}
+                          color={theme.brand.accentText}
+                          weight="semibold"
+                        />
+                      </Pressable>
+                    ) : null}
+
+                    <Pressable
+                      onPress={handleClose}
+                      accessibilityRole="button"
+                      accessibilityLabel="Chiudi dettaglio foto"
+                      style={({ pressed }) => [
+                        styles.closeCircleButton,
+                        {
+                          backgroundColor: theme.surface.cardSubtle,
+                          borderColor: theme.surface.border,
+                          borderWidth: theme.surface.borderWidth,
+                          opacity: pressed ? 0.72 : 1,
+                        },
+                      ]}
+                    >
+                      <AppSymbol
+                        name="xmark"
+                        size={14}
+                        color={theme.text.primary}
+                        weight="semibold"
+                      />
+                    </Pressable>
+                  </View>
                 </View>
       </RootSheetDragHeader>
 
@@ -387,6 +418,7 @@ export function ProgressPhotoDetailSheet({
   hapticsEnabled,
   onClose,
   onPressCompare,
+  onPressShare,
   onDelete,
 }: ProgressPhotoDetailSheetProps) {
   return (
@@ -409,6 +441,7 @@ export function ProgressPhotoDetailSheet({
           hapticsEnabled={hapticsEnabled}
           onClose={onClose}
           onPressCompare={onPressCompare}
+          onPressShare={onPressShare}
           onDelete={onDelete}
         />
       ) : null}
@@ -452,6 +485,11 @@ const styles = StyleSheet.create({
   toolbarTitle: {
     fontSize: 17,
     lineHeight: 22,
+  },
+  toolbarActionsGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
   },
   closeCircleButton: {
     width: touchTargets.min,

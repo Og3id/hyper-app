@@ -775,6 +775,14 @@ export interface SessionPrDetail {
   readonly reps: number | null;
 }
 
+export interface SessionExerciseSummary {
+  readonly exerciseName: string;
+  readonly primaryMuscleLabel?: string | null;
+  readonly workingSetsCount: number;
+  readonly topWeightKg?: number | null;
+  readonly topReps?: number | null;
+}
+
 export interface CompletedSessionSummary {
   readonly id: string;
   readonly templateId?: string | null;
@@ -789,6 +797,7 @@ export interface CompletedSessionSummary {
   readonly prCount: number;
   readonly notes: string | null;
   readonly prDetails?: readonly SessionPrDetail[];
+  readonly exerciseSummaries?: readonly SessionExerciseSummary[];
 }
 
 export interface WeeklySummaryStats {

@@ -122,6 +122,12 @@ const NON_IOS_FALLBACK_MAP: Partial<Record<SFSymbol, FallbackGlyph>> = {
   'keyboard.chevron.compact.down': 'chevron-down',
   link: 'link-outline',
   'note.text': 'document-text-outline',
+  'square.and.arrow.up': 'share-outline',
+  photo: 'image-outline',
+  camera: 'camera-outline',
+  ruler: 'resize-outline',
+  scalemass: 'scale-outline',
+  'rectangle.split.2x1': 'albums-outline',
 };
 
 export interface AppSymbolProps {

@@ -28,6 +28,10 @@ import {
   showNativeActionMenu,
 } from '@/components/routines/routineHelpers';
 import { useActiveSessionOverlay } from '@/components/session/ActiveSessionHost';
+import {
+  ShareCardPreviewSheet,
+  type ShareCardPayload,
+} from '@/components/share/ShareCardPreviewSheet';
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { LiquidGlassButton } from '@/components/ui/LiquidGlassButton';
 import { MonoText } from '@/components/ui/MonoText';
@@ -49,6 +53,7 @@ import { formatVolumeCompact } from '@/domain/profileStats';
 import { resolveExerciseWeightUnit } from '@/domain/units';
 import { useActiveSessionStore } from '@/store/activeSessionStore';
 import { useRoutineStore } from '@/store/routineStore';
+import { useSettingsStore } from '@/store/settingsStore';
 import { useAppTheme } from '@/store/themeStore';
 import { useUiPreviewStore } from '@/store/uiPreviewStore';
 import {
@@ -134,6 +139,9 @@ export default function SessionDetailScreen() {
     (state) => state.deleteCompletedSession,
   );
   const reloadRoutines = useRoutineStore((state) => state.reloadRoutines);
+  const hapticsEnabled = useSettingsStore(
+    (state) => state.settings.haptics_enabled,
+  );
   const showToast = useUiPreviewStore((state) => state.showToast);
 
   const [detail, setDetail] = useState<CompletedSessionDetail | null>(null);
@@ -143,6 +151,7 @@ export default function SessionDetailScreen() {
   const [durationSheetOpen, setDurationSheetOpen] = useState(false);
   const [durationMinutesInput, setDurationMinutesInput] = useState('');
   const [durationError, setDurationError] = useState<string | null>(null);
+  const [shareSheetOpen, setShareSheetOpen] = useState(false);
   const navLockRef = useRef(false);
   const pushLockRef = useRef(false);
   const isSavingRoutineRef = useRef(false);
@@ -337,6 +346,17 @@ export default function SessionDetailScreen() {
     });
   };
 
+  const handleOpenShareSheet = () => {
+    if (!detail) {
+      return;
+    }
+    Keyboard.dismiss();
+    if (hapticsEnabled && Platform.OS !== 'web') {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    }
+    setShareSheetOpen(true);
+  };
+
   const handleOpenMenu = () => {
     if (!detail) {
       return;
@@ -344,6 +364,10 @@ export default function SessionDetailScreen() {
     showNativeActionMenu({
       title: detail.title,
       options: [
+        {
+          label: 'Condividi immagine',
+          onPress: handleOpenShareSheet,
+        },
         {
           label: 'Modifica durata',
           onPress: handleOpenDurationEditor,
@@ -447,6 +471,58 @@ export default function SessionDetailScreen() {
     ? isAnomalousSessionDuration(detail.durationSec)
     : false;
 
+  const sharePayload: ShareCardPayload | null = detail
+    ? {
+        kind: 'workout',
+        data: {
+          title: detail.title,
+          dateMs: detail.endedAtMs || detail.startedAtMs,
+          durationSec: detail.durationSec,
+          totalVolumeKg: detail.totalVolumeKg,
+          workingSetsCount: detail.workingSetsCount,
+          prCount: detail.prCount,
+          weightUnit: globalWeightUnit,
+          exercises: detail.exercises
+            .filter((ex) => !ex.isSkipped && ex.sets.length > 0)
+            .map((ex) => {
+              const workingSets = ex.sets.filter((s) => s.setType !== 'W');
+              let bestWeightKg: number | null = null;
+              let bestReps: number | null = null;
+              for (const s of workingSets) {
+                const w = s.weightKg ?? null;
+                const r = s.reps ?? null;
+                if (w !== null && Number.isFinite(w) && w > 0) {
+                  if (
+                    bestWeightKg === null ||
+                    w > bestWeightKg ||
+                    (w === bestWeightKg && (r ?? 0) > (bestReps ?? 0))
+                  ) {
+                    bestWeightKg = w;
+                    bestReps = r;
+                  }
+                } else if (
+                  bestWeightKg === null &&
+                  r !== null &&
+                  Number.isFinite(r) &&
+                  r > 0 &&
+                  (bestReps === null || r > bestReps)
+                ) {
+                  bestReps = r;
+                }
+              }
+              return {
+                exerciseName: ex.exercise.name,
+                primaryMuscleLabel: getMuscleLabel(ex.exercise.primaryMuscle),
+                workingSetsCount: workingSets.length,
+                topWeightKg: bestWeightKg,
+                topReps: bestReps,
+              };
+            }),
+          prExerciseNames: detail.prDetails.map((d) => d.exerciseName),
+        },
+      }
+    : null;
+
   return (
     <ScreenBackground ambientState="idle" glowPlacement="hero">
       <View
@@ -489,15 +565,27 @@ export default function SessionDetailScreen() {
           ) : null}
         </View>
 
-        <LiquidGlassButton
-          variant="circle"
-          tone="neutral"
-          icon="ellipsis"
-          iconSize={18}
-          accessibilityLabel="Azioni allenamento"
-          disabled={!detail}
-          onPress={handleOpenMenu}
-        />
+        <View style={styles.headerActionsGroup}>
+          <LiquidGlassButton
+            variant="circle"
+            tone="neutral"
+            icon="square.and.arrow.up"
+            iconSize={17}
+            accessibilityLabel="Condividi allenamento"
+            disabled={!detail}
+            onPress={handleOpenShareSheet}
+          />
+
+          <LiquidGlassButton
+            variant="circle"
+            tone="neutral"
+            icon="ellipsis"
+            iconSize={18}
+            accessibilityLabel="Azioni allenamento"
+            disabled={!detail}
+            onPress={handleOpenMenu}
+          />
+        </View>
       </View>
 
       {detail ? (
@@ -1157,6 +1245,12 @@ export default function SessionDetailScreen() {
           />
         ) : null}
       </RootSheetPortal>
+      <ShareCardPreviewSheet
+        visible={shareSheetOpen}
+        payload={sharePayload}
+        hapticsEnabled={hapticsEnabled}
+        onClose={() => setShareSheetOpen(false)}
+      />
     </ScreenBackground>
   );
 }
@@ -1384,6 +1478,11 @@ const styles = StyleSheet.create({
   headerTitleBlock: {
     flex: 1,
     gap: 2,
+  },
+  headerActionsGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
   },
   headerTitle: {
     fontSize: 21,

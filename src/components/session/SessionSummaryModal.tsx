@@ -3,7 +3,6 @@ import {
   Keyboard,
   Pressable,
   ScrollView,
-  Share,
   StyleSheet,
   Text,
   TextInput,
@@ -12,6 +11,10 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import {
+  ShareCardPreviewSheet,
+  type ShareCardPayload,
+} from '@/components/share/ShareCardPreviewSheet';
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { MonoText } from '@/components/ui/MonoText';
 import {
@@ -25,6 +28,7 @@ import {
   type RoutineUpdateMode,
 } from '@/domain/routineDiff';
 import { formatWeight, type WeightUnit } from '@/domain/units';
+import { useSettingsStore } from '@/store/settingsStore';
 import { useAppTheme } from '@/store/themeStore';
 import {
   continuousCurve,
@@ -62,41 +66,6 @@ function formatDurationHuman(totalSec: number): string {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
-function buildShareSummaryText(
-  summary: CompletedSessionSummary,
-  weightUnit: WeightUnit,
-): string {
-  const lines: string[] = [
-    `HYPER — ${summary.title}`,
-    `Durata: ${formatDurationHuman(summary.durationSec)}`,
-    `Volume totale: ${formatWeight(summary.totalVolumeKg, weightUnit, 0)}`,
-    `Serie allenanti: ${summary.workingSetsCount}`,
-  ];
-
-  const prDetails = summary.prDetails ?? [];
-  if (prDetails.length > 0) {
-    lines.push('');
-    lines.push(
-      summary.prCount === 1
-        ? 'Nuovo Record Personale:'
-        : `Nuovi Record Personali (${summary.prCount}):`,
-    );
-    for (const detail of prDetails) {
-      const perf =
-        detail.weightKg !== null && detail.reps !== null
-          ? ` — ${formatWeight(detail.weightKg, weightUnit, 1)} x ${detail.reps}`
-          : '';
-      const labels =
-        detail.labels.length > 0 ? ` (${detail.labels.join(', ')})` : '';
-      lines.push(`• ${detail.exerciseName}${perf}${labels}`);
-    }
-  } else if (summary.prCount > 0) {
-    lines.push(`Nuovi PR: ${summary.prCount}`);
-  }
-
-  return lines.join('\n');
-}
-
 export function SessionSummaryModal({
   summary,
   weightUnit,
@@ -107,11 +76,13 @@ export function SessionSummaryModal({
   onClose,
 }: SessionSummaryModalProps) {
   const { theme, isHighContrast } = useAppTheme();
+  const hapticsEnabled = useSettingsStore(
+    (state) => state.settings.haptics_enabled,
+  );
   const { height: windowHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const isKeyboardVisible = useKeyboardVisible();
 
-  const isMountedRef = useRef(true);
   const isSharingRef = useRef(false);
   const shareGuardUntilMsRef = useRef(0);
 
@@ -123,7 +94,9 @@ export function SessionSummaryModal({
     selectedMode: RoutineUpdateMode;
     appliedMode: 'targets_only' | 'full' | null;
   }>({ sessionId: null, selectedMode: 'keep', appliedMode: null });
-  const [isSharing, setIsSharing] = useState(false);
+  const [shareSheetSessionId, setShareSheetSessionId] = useState<string | null>(
+    null,
+  );
   const [notesState, setNotesState] = useState<{
     sessionId: string | null;
     text: string;
@@ -145,9 +118,7 @@ export function SessionSummaryModal({
     isSharingRef.current || Date.now() < shareGuardUntilMsRef.current;
 
   useEffect(() => {
-    isMountedRef.current = true;
     return () => {
-      isMountedRef.current = false;
       isSharingRef.current = false;
       shareGuardUntilMsRef.current = 0;
     };
@@ -209,20 +180,31 @@ export function SessionSummaryModal({
     Keyboard.dismiss();
   }, [summary]);
 
+  const isShareSheetOpen =
+    summary !== null && shareSheetSessionId === summary.id;
+
   if (!summary) {
     return (
-      <RootSheetPortal
-        visible={false}
-        variant="sheet"
-        avoidKeyboard
-        dismissOnBackdropPress={false}
-        backdropStrength="strong"
-        zIndex={80}
-        maxHeight="90%"
-        surfaceStyle={sheetSurfaceStyle}
-      >
-        {null}
-      </RootSheetPortal>
+      <>
+        <RootSheetPortal
+          visible={false}
+          variant="sheet"
+          avoidKeyboard
+          dismissOnBackdropPress={false}
+          backdropStrength="strong"
+          zIndex={80}
+          maxHeight="90%"
+          surfaceStyle={sheetSurfaceStyle}
+        >
+          {null}
+        </RootSheetPortal>
+        <ShareCardPreviewSheet
+          visible={false}
+          payload={null}
+          hapticsEnabled={hapticsEnabled}
+          onClose={() => setShareSheetSessionId(null)}
+        />
+      </>
     );
   }
 
@@ -287,33 +269,41 @@ export function SessionSummaryModal({
     }
   };
 
-  const handleSharePress = async () => {
+  const handleSharePress = () => {
     if (isSharingRef.current) {
       return;
     }
     Keyboard.dismiss();
     isSharingRef.current = true;
     shareGuardUntilMsRef.current = Number.POSITIVE_INFINITY;
-    setIsSharing(true);
-    try {
-      await Share.share({
-        title: `HYPER — ${summary.title}`,
-        message: buildShareSummaryText(summary, weightUnit),
-      });
-    } catch {
-      // Ignore user cancellation or transient native share dismissal
-    } finally {
-      isSharingRef.current = false;
-      shareGuardUntilMsRef.current = Date.now() + SHARE_DISMISS_GUARD_MS;
-      if (isMountedRef.current) {
-        setIsSharing(false);
-      }
-    }
+    setShareSheetSessionId(summary.id);
+  };
+
+  const handleCloseShareSheet = () => {
+    setShareSheetSessionId(null);
+    isSharingRef.current = false;
+    shareGuardUntilMsRef.current = Date.now() + SHARE_DISMISS_GUARD_MS;
+  };
+
+  const sharePayload: ShareCardPayload = {
+    kind: 'workout',
+    data: {
+      title: summary.title,
+      dateMs: summary.endedAtMs || summary.startedAtMs,
+      durationSec: summary.durationSec,
+      totalVolumeKg: summary.totalVolumeKg,
+      workingSetsCount: summary.workingSetsCount,
+      prCount: summary.prCount,
+      weightUnit,
+      exercises: summary.exerciseSummaries ?? [],
+      prExerciseNames: prDetails.map((detail) => detail.exerciseName),
+    },
   };
 
   const sheetBg = theme.overlay.sheetSurface;
 
   return (
+    <>
     <RootSheetPortal
       visible={true}
       variant="sheet"
@@ -334,7 +324,7 @@ export function SessionSummaryModal({
       >
         <RootSheetDragHeader
           onDismiss={handleGuardedDismiss}
-          enabled={!isSharing}
+          enabled={!isShareSheetOpen}
           style={[styles.dragHeaderArea, { backgroundColor: sheetBg }]}
         >
           <View style={styles.grabberWrap}>
@@ -845,16 +835,16 @@ export function SessionSummaryModal({
           <View style={styles.footerActionsRow}>
             <Pressable
               onPress={handleSharePress}
-              disabled={isSharing}
+              disabled={isShareSheetOpen}
               accessibilityRole="button"
               accessibilityLabel="Condividi riepilogo allenamento"
-              accessibilityState={{ disabled: isSharing }}
+              accessibilityState={{ disabled: isShareSheetOpen }}
               style={({ pressed }) => [
                 styles.shareSummaryButton,
                 {
                   backgroundColor: theme.button.secondaryBg,
                   borderColor: theme.button.secondaryBorder,
-                  opacity: pressed || isSharing ? 0.76 : 1,
+                  opacity: pressed || isShareSheetOpen ? 0.76 : 1,
                 },
               ]}
             >
@@ -878,10 +868,10 @@ export function SessionSummaryModal({
 
             <Pressable
               onPress={handleConfirmClose}
-              disabled={isSharing}
+              disabled={isShareSheetOpen}
               accessibilityRole="button"
               accessibilityLabel="Salva note e torna alla tab Allenamento"
-              accessibilityState={{ disabled: isSharing }}
+              accessibilityState={{ disabled: isShareSheetOpen }}
               style={({ pressed }) => [
                 styles.doneButton,
                 {
@@ -906,6 +896,14 @@ export function SessionSummaryModal({
         </View>
       </View>
     </RootSheetPortal>
+
+    <ShareCardPreviewSheet
+      visible={isShareSheetOpen}
+      payload={sharePayload}
+      hapticsEnabled={hapticsEnabled}
+      onClose={handleCloseShareSheet}
+    />
+    </>
   );
 }
 

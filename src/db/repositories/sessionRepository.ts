@@ -35,17 +35,19 @@ import {
   getEffectiveLoadKg,
   type VolumeExerciseInput,
 } from '@/domain/volume';
-import type {
-  ActiveWorkoutSession,
-  CompletedSessionSummary,
-  PreviousSetReference,
-  SessionExerciseItem,
-  SessionPrDetail,
-  SessionSet,
-  SessionStatus,
-  SetType,
-  Side,
-  WeeklySummaryStats,
+import {
+  getMuscleLabel,
+  type ActiveWorkoutSession,
+  type CompletedSessionSummary,
+  type PreviousSetReference,
+  type SessionExerciseItem,
+  type SessionExerciseSummary,
+  type SessionPrDetail,
+  type SessionSet,
+  type SessionStatus,
+  type SetType,
+  type Side,
+  type WeeklySummaryStats,
 } from '@/types/domain';
 import { generateUuidV4 } from '@/utils/uuid';
 
@@ -2758,6 +2760,7 @@ export function finishSession(
     let prCount = 0;
     let exerciseCount = 0;
     const prDetails: SessionPrDetail[] = [];
+    const exerciseSummaries: SessionExerciseSummary[] = [];
 
     for (const ex of loaded.exercises) {
       if (ex.isSkipped) {
@@ -2766,6 +2769,38 @@ export function finishSession(
       const completedInEx = ex.sets.filter((s) => s.isCompleted);
       if (completedInEx.length > 0) {
         exerciseCount += 1;
+        const workingInEx = completedInEx.filter((s) => s.setType !== 'W');
+        let bestWeightKg: number | null = null;
+        let bestReps: number | null = null;
+        for (const s of workingInEx) {
+          const w = s.weightKg ?? null;
+          const r = s.reps ?? null;
+          if (w !== null && Number.isFinite(w) && w > 0) {
+            if (
+              bestWeightKg === null ||
+              w > bestWeightKg ||
+              (w === bestWeightKg && (r ?? 0) > (bestReps ?? 0))
+            ) {
+              bestWeightKg = w;
+              bestReps = r;
+            }
+          } else if (
+            bestWeightKg === null &&
+            r !== null &&
+            Number.isFinite(r) &&
+            r > 0 &&
+            (bestReps === null || r > bestReps)
+          ) {
+            bestReps = r;
+          }
+        }
+        exerciseSummaries.push({
+          exerciseName: ex.exercise.name,
+          primaryMuscleLabel: getMuscleLabel(ex.exercise.primaryMuscle),
+          workingSetsCount: workingInEx.length,
+          topWeightKg: bestWeightKg,
+          topReps: bestReps,
+        });
       }
       for (const s of completedInEx) {
         if (s.isPrWeight || s.isPrE1rm || s.isPrSetVolume) {
@@ -2837,6 +2872,7 @@ export function finishSession(
       prCount,
       notes: normalizedNotes,
       prDetails,
+      exerciseSummaries,
     };
   });
 

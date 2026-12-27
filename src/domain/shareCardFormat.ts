@@ -1,0 +1,690 @@
+import type { BodyCheckInEntry } from '@/domain/bodyCheckIn';
+import { formatCircumference, type LengthUnit } from '@/domain/bodyMetrics';
+import { parseIsoDateToDayNumber } from '@/domain/progressPhotos';
+import { kgToLb, roundClean, type WeightUnit } from '@/domain/units';
+
+export type ShareCardFormat = '4:5' | '9:16';
+export type ShareCardKind = 'workout' | 'checkin' | 'compare';
+
+export interface ShareCardFormatOption {
+  readonly value: ShareCardFormat;
+  readonly label: string;
+  readonly accessibilityLabel: string;
+}
+
+export const SHARE_CARD_FORMAT_OPTIONS: readonly ShareCardFormatOption[] = [
+  {
+    value: '4:5',
+    label: 'Post 4:5',
+    accessibilityLabel: 'Formato Post 4:5',
+  },
+  {
+    value: '9:16',
+    label: 'Storia 9:16',
+    accessibilityLabel: 'Formato Storia 9:16',
+  },
+] as const;
+
+const ITALIAN_MONTHS_SHORT = [
+  'gen',
+  'feb',
+  'mar',
+  'apr',
+  'mag',
+  'giu',
+  'lug',
+  'ago',
+  'set',
+  'ott',
+  'nov',
+  'dic',
+] as const;
+
+const ISO_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+function isFinitePositive(value: number | null | undefined): value is number {
+  return (
+    typeof value === 'number' && Number.isFinite(value) && value > 0
+  );
+}
+
+function isFiniteNonNegative(
+  value: number | null | undefined,
+): value is number {
+  return (
+    typeof value === 'number' && Number.isFinite(value) && value >= 0
+  );
+}
+
+function formatItalianInteger(value: number): string {
+  const safe = Math.max(0, Math.round(Number.isFinite(value) ? value : 0));
+  return String(safe).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+}
+
+function formatItalianDecimal(value: number, decimals = 1): string {
+  const safe = Number.isFinite(value) ? value : 0;
+  const rounded = roundClean(safe, decimals);
+  return String(rounded).replace('.', ',');
+}
+
+export function formatShareWeight(
+  weightKg: number | null | undefined,
+  unit: WeightUnit,
+  decimals = 1,
+): string | null {
+  if (!isFinitePositive(weightKg)) {
+    return null;
+  }
+  const converted =
+    unit === 'lb'
+      ? kgToLb(weightKg, decimals)
+      : roundClean(weightKg, decimals);
+  if (!Number.isFinite(converted)) {
+    return null;
+  }
+  return `${formatItalianDecimal(converted, decimals)} ${unit}`;
+}
+
+export function formatShareVolume(
+  volumeKg: number | null | undefined,
+  unit: WeightUnit,
+): string {
+  const safeKg = isFiniteNonNegative(volumeKg) ? volumeKg : 0;
+  const converted =
+    unit === 'lb' ? kgToLb(safeKg, 0) : roundClean(safeKg, 0);
+  const safeConverted = Number.isFinite(converted) ? converted : 0;
+  return `${formatItalianInteger(safeConverted)} ${unit}`;
+}
+
+export type DeltaDirection = 'up' | 'down' | 'flat';
+
+export interface FormattedWeightDelta {
+  readonly label: string;
+  readonly direction: DeltaDirection;
+  readonly deltaKg: number;
+}
+
+export function formatSignedWeightDelta(
+  currentWeightKg: number | null | undefined,
+  previousWeightKg: number | null | undefined,
+  unit: WeightUnit,
+): FormattedWeightDelta | null {
+  if (!isFinitePositive(currentWeightKg) || !isFinitePositive(previousWeightKg)) {
+    return null;
+  }
+  const deltaKg = roundClean(currentWeightKg - previousWeightKg, 2);
+  const converted =
+    unit === 'lb' ? kgToLb(deltaKg, 1) : roundClean(deltaKg, 1);
+  if (!Number.isFinite(converted)) {
+    return null;
+  }
+  if (converted === 0) {
+    return {
+      label: `0 ${unit}`,
+      direction: 'flat',
+      deltaKg: 0,
+    };
+  }
+  const sign = converted > 0 ? '+' : '-';
+  const absText = formatItalianDecimal(Math.abs(converted), 1);
+  return {
+    label: `${sign}${absText} ${unit}`,
+    direction: converted > 0 ? 'up' : 'down',
+    deltaKg,
+  };
+}
+
+export function formatShareDuration(totalSec: number | null | undefined): string {
+  const safe = isFiniteNonNegative(totalSec) ? Math.round(totalSec) : 0;
+  const hours = Math.floor(safe / 3600);
+  const mins = Math.floor((safe % 3600) / 60);
+  const secs = safe % 60;
+  if (hours > 0) {
+    return `${hours}h ${String(mins).padStart(2, '0')}m`;
+  }
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+export function formatShareDateFromTimestamp(
+  timestampMs: number | null | undefined,
+): string {
+  if (typeof timestampMs !== 'number' || !Number.isFinite(timestampMs)) {
+    return '';
+  }
+  const date = new Date(timestampMs);
+  if (Number.isNaN(date.getTime())) {
+    return '';
+  }
+  const day = date.getDate();
+  const month = ITALIAN_MONTHS_SHORT[date.getMonth()] ?? '';
+  const year = date.getFullYear();
+  return `${day} ${month} ${year}`;
+}
+
+export function formatShareDateFromIso(
+  isoDate: string | null | undefined,
+): string {
+  if (typeof isoDate !== 'string') {
+    return '';
+  }
+  const trimmed = isoDate.trim();
+  const match = ISO_DATE_PATTERN.exec(trimmed);
+  if (!match) {
+    return '';
+  }
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const dayNumber = parseIsoDateToDayNumber(trimmed);
+  if (dayNumber === null) {
+    return '';
+  }
+  const monthLabel = ITALIAN_MONTHS_SHORT[month - 1] ?? '';
+  return `${day} ${monthLabel} ${year}`;
+}
+
+export function formatShareDateCompactFromIso(
+  isoDate: string | null | undefined,
+): string {
+  if (typeof isoDate !== 'string') {
+    return '';
+  }
+  const trimmed = isoDate.trim();
+  const match = ISO_DATE_PATTERN.exec(trimmed);
+  if (!match || parseIsoDateToDayNumber(trimmed) === null) {
+    return '';
+  }
+  const yearShort = match[1].slice(-2);
+  const month = match[2];
+  const day = match[3];
+  return `${day}/${month}/${yearShort}`;
+}
+
+export function formatShareElapsedDays(daysElapsed: number | null | undefined): string {
+  if (typeof daysElapsed !== 'number' || !Number.isFinite(daysElapsed)) {
+    return '';
+  }
+  const safeDays = Math.max(0, Math.round(daysElapsed));
+  if (safeDays === 0) {
+    return 'Stesso giorno';
+  }
+  if (safeDays === 1) {
+    return '1 giorno';
+  }
+  if (safeDays < 14) {
+    return `${safeDays} giorni`;
+  }
+  const weeks = Math.round(safeDays / 7);
+  return `${weeks} ${weeks === 1 ? 'settimana' : 'settimane'}`;
+}
+
+export function buildShareCardFileName(
+  kind: ShareCardKind,
+  timestampMs: number = Date.now(),
+): string {
+  const safeTs =
+    typeof timestampMs === 'number' && Number.isFinite(timestampMs)
+      ? Math.max(0, Math.trunc(timestampMs))
+      : 0;
+  return `hyper-${kind}-${safeTs}.png`;
+}
+
+// ---------------------------------------------------------------------------
+// 1. Workout Share Card
+// ---------------------------------------------------------------------------
+
+export interface WorkoutShareExerciseInput {
+  readonly exerciseName: string;
+  readonly primaryMuscleLabel?: string | null;
+  readonly workingSetsCount: number;
+  readonly topWeightKg?: number | null;
+  readonly topReps?: number | null;
+}
+
+export interface WorkoutShareCardInput {
+  readonly title: string | null | undefined;
+  readonly dateMs: number | null | undefined;
+  readonly durationSec: number | null | undefined;
+  readonly totalVolumeKg: number | null | undefined;
+  readonly workingSetsCount: number | null | undefined;
+  readonly prCount: number | null | undefined;
+  readonly weightUnit: WeightUnit;
+  readonly exercises?: readonly WorkoutShareExerciseInput[];
+  readonly prExerciseNames?: readonly string[];
+  readonly maxVisibleExercises?: number;
+}
+
+export interface FormattedWorkoutShareKpi {
+  readonly key: 'duration' | 'volume' | 'sets' | 'pr';
+  readonly label: string;
+  readonly value: string;
+  readonly tone: 'rest' | 'neutral' | 'positive' | 'pr';
+}
+
+export interface FormattedWorkoutShareExerciseRow {
+  readonly name: string;
+  readonly muscleLabel: string | null;
+  readonly setsLabel: string;
+  readonly topSetLabel: string | null;
+  readonly hasPr: boolean;
+}
+
+export interface FormattedWorkoutShareCard {
+  readonly title: string;
+  readonly dateLabel: string;
+  readonly durationLabel: string;
+  readonly volumeLabel: string;
+  readonly setsLabel: string;
+  readonly prCount: number;
+  readonly hasPr: boolean;
+  readonly kpis: readonly FormattedWorkoutShareKpi[];
+  readonly exercises: readonly FormattedWorkoutShareExerciseRow[];
+  readonly totalExercisesCount: number;
+  readonly remainingExercisesCount: number;
+  readonly remainingExercisesLabel: string | null;
+}
+
+export function formatWorkoutShareCard(
+  input: WorkoutShareCardInput,
+): FormattedWorkoutShareCard {
+  const trimmedTitle =
+    typeof input.title === 'string' ? input.title.trim() : '';
+  const title = trimmedTitle.length > 0 ? trimmedTitle : 'Allenamento';
+  const dateLabel = formatShareDateFromTimestamp(input.dateMs);
+  const durationLabel = formatShareDuration(input.durationSec);
+  const volumeLabel = formatShareVolume(input.totalVolumeKg, input.weightUnit);
+
+  const safeWorkingSets = isFiniteNonNegative(input.workingSetsCount)
+    ? Math.round(input.workingSetsCount)
+    : 0;
+  const setsLabel = String(safeWorkingSets);
+
+  const prCount = isFiniteNonNegative(input.prCount)
+    ? Math.round(input.prCount)
+    : 0;
+  const hasPr = prCount > 0;
+
+  const kpis: FormattedWorkoutShareKpi[] = [
+    {
+      key: 'duration',
+      label: 'DURATA',
+      value: durationLabel,
+      tone: 'rest',
+    },
+    {
+      key: 'volume',
+      label: 'VOLUME TOTALE',
+      value: volumeLabel,
+      tone: 'neutral',
+    },
+    {
+      key: 'sets',
+      label: 'SERIE',
+      value: setsLabel,
+      tone: 'positive',
+    },
+  ];
+
+  if (hasPr) {
+    kpis.push({
+      key: 'pr',
+      label: 'PR',
+      value: String(prCount),
+      tone: 'pr',
+    });
+  }
+
+  const prNameSet = new Set(
+    (input.prExerciseNames ?? [])
+      .filter((name): name is string => typeof name === 'string')
+      .map((name) => name.trim().toLowerCase())
+      .filter((name) => name.length > 0),
+  );
+
+  const rawExercises = (input.exercises ?? []).filter(
+    (ex) =>
+      typeof ex.exerciseName === 'string' && ex.exerciseName.trim().length > 0,
+  );
+
+  const maxVisible =
+    typeof input.maxVisibleExercises === 'number' &&
+    Number.isFinite(input.maxVisibleExercises) &&
+    input.maxVisibleExercises >= 1
+      ? Math.floor(input.maxVisibleExercises)
+      : 5;
+
+  const visibleRaw = rawExercises.slice(0, maxVisible);
+  const exercises: FormattedWorkoutShareExerciseRow[] = visibleRaw.map((ex) => {
+    const cleanName = ex.exerciseName.trim();
+    const safeSets = isFiniteNonNegative(ex.workingSetsCount)
+      ? Math.round(ex.workingSetsCount)
+      : 0;
+    const setsText = safeSets === 1 ? '1 serie' : `${safeSets} serie`;
+
+    const formattedTopWeight = formatShareWeight(
+      ex.topWeightKg,
+      input.weightUnit,
+      1,
+    );
+    const hasTopReps = isFinitePositive(ex.topReps);
+    let topSetLabel: string | null = null;
+    if (formattedTopWeight && hasTopReps) {
+      topSetLabel = `${formattedTopWeight} × ${Math.round(ex.topReps)}`;
+    } else if (formattedTopWeight) {
+      topSetLabel = formattedTopWeight;
+    } else if (hasTopReps) {
+      topSetLabel = `${Math.round(ex.topReps)} rip`;
+    }
+
+    const cleanMuscle =
+      typeof ex.primaryMuscleLabel === 'string' &&
+      ex.primaryMuscleLabel.trim().length > 0
+        ? ex.primaryMuscleLabel.trim()
+        : null;
+
+    return {
+      name: cleanName,
+      muscleLabel: cleanMuscle,
+      setsLabel: setsText,
+      topSetLabel,
+      hasPr: prNameSet.has(cleanName.toLowerCase()),
+    };
+  });
+
+  const remainingExercisesCount = Math.max(
+    0,
+    rawExercises.length - exercises.length,
+  );
+  const remainingExercisesLabel =
+    remainingExercisesCount > 0
+      ? remainingExercisesCount === 1
+        ? '+1 altro esercizio'
+        : `+${remainingExercisesCount} altri esercizi`
+      : null;
+
+  return {
+    title,
+    dateLabel,
+    durationLabel,
+    volumeLabel,
+    setsLabel,
+    prCount,
+    hasPr,
+    kpis,
+    exercises,
+    totalExercisesCount: rawExercises.length,
+    remainingExercisesCount,
+    remainingExercisesLabel,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// 2. Check-in Share Card
+// ---------------------------------------------------------------------------
+
+export interface CheckInShareCardInput {
+  readonly date: string | null | undefined;
+  readonly weightKg: number | null | undefined;
+  readonly previousWeightKg?: number | null | undefined;
+  readonly bodyFatPct?: number | null | undefined;
+  readonly waistCm?: number | null | undefined;
+  readonly chestCm?: number | null | undefined;
+  readonly shouldersCm?: number | null | undefined;
+  readonly hipsCm?: number | null | undefined;
+  readonly armCm?: number | null | undefined;
+  readonly thighCm?: number | null | undefined;
+  readonly photoUri?: string | null | undefined;
+  readonly photoPoseLabel?: string | null | undefined;
+  readonly note?: string | null | undefined;
+  readonly weightUnit: WeightUnit;
+  readonly lengthUnit: LengthUnit;
+}
+
+export interface FormattedCheckInMetricPill {
+  readonly key: string;
+  readonly label: string;
+  readonly value: string;
+}
+
+export interface FormattedCheckInShareCard {
+  readonly eyebrow: string;
+  readonly dateLabel: string;
+  readonly hasPhoto: boolean;
+  readonly photoUri: string | null;
+  readonly photoPoseLabel: string | null;
+  readonly weightLabel: string | null;
+  readonly weightDeltaLabel: string | null;
+  readonly weightDeltaDirection: DeltaDirection | null;
+  readonly metrics: readonly FormattedCheckInMetricPill[];
+  readonly note: string | null;
+}
+
+/**
+ * Finds the most recent check-in weight strictly older than `targetDate` (`YYYY-MM-DD`).
+ */
+export function findPreviousCheckInWeightKg(
+  entries: readonly BodyCheckInEntry[],
+  targetDate: string,
+): number | null {
+  const targetDay = parseIsoDateToDayNumber(targetDate);
+  if (targetDay === null) {
+    return null;
+  }
+
+  let bestDay = Number.NEGATIVE_INFINITY;
+  let bestWeightKg: number | null = null;
+
+  for (const entry of entries) {
+    if (!isFinitePositive(entry.displayWeightKg)) {
+      continue;
+    }
+    const entryDay = parseIsoDateToDayNumber(entry.date);
+    if (entryDay === null || entryDay >= targetDay) {
+      continue;
+    }
+    if (entryDay > bestDay) {
+      bestDay = entryDay;
+      bestWeightKg = entry.displayWeightKg;
+    }
+  }
+
+  return bestWeightKg;
+}
+
+export function formatCheckInShareCard(
+  input: CheckInShareCardInput,
+): FormattedCheckInShareCard {
+  const dateLabel = formatShareDateFromIso(input.date);
+  const cleanPhotoUri =
+    typeof input.photoUri === 'string' && input.photoUri.trim().length > 0
+      ? input.photoUri.trim()
+      : null;
+  const cleanPoseLabel =
+    typeof input.photoPoseLabel === 'string' &&
+    input.photoPoseLabel.trim().length > 0
+      ? input.photoPoseLabel.trim()
+      : null;
+
+  const weightLabel = formatShareWeight(input.weightKg, input.weightUnit, 1);
+  const delta = formatSignedWeightDelta(
+    input.weightKg,
+    input.previousWeightKg,
+    input.weightUnit,
+  );
+
+  const metrics: FormattedCheckInMetricPill[] = [];
+
+  if (isFinitePositive(input.bodyFatPct)) {
+    metrics.push({
+      key: 'bodyFatPct',
+      label: 'Massa grassa',
+      value: `${formatItalianDecimal(input.bodyFatPct, 1)}%`,
+    });
+  }
+  if (isFinitePositive(input.waistCm)) {
+    metrics.push({
+      key: 'waistCm',
+      label: 'Vita',
+      value: formatCircumference(input.waistCm, input.lengthUnit),
+    });
+  }
+  if (isFinitePositive(input.chestCm)) {
+    metrics.push({
+      key: 'chestCm',
+      label: 'Petto',
+      value: formatCircumference(input.chestCm, input.lengthUnit),
+    });
+  }
+  if (isFinitePositive(input.shouldersCm)) {
+    metrics.push({
+      key: 'shouldersCm',
+      label: 'Spalle',
+      value: formatCircumference(input.shouldersCm, input.lengthUnit),
+    });
+  }
+  if (isFinitePositive(input.hipsCm)) {
+    metrics.push({
+      key: 'hipsCm',
+      label: 'Fianchi',
+      value: formatCircumference(input.hipsCm, input.lengthUnit),
+    });
+  }
+  if (isFinitePositive(input.armCm)) {
+    metrics.push({
+      key: 'armCm',
+      label: 'Braccio',
+      value: formatCircumference(input.armCm, input.lengthUnit),
+    });
+  }
+  if (isFinitePositive(input.thighCm)) {
+    metrics.push({
+      key: 'thighCm',
+      label: 'Coscia',
+      value: formatCircumference(input.thighCm, input.lengthUnit),
+    });
+  }
+
+  const cleanNote =
+    typeof input.note === 'string' && input.note.trim().length > 0
+      ? input.note.trim()
+      : null;
+
+  return {
+    eyebrow: 'PROGRESSO CORPOREO',
+    dateLabel,
+    hasPhoto: cleanPhotoUri !== null,
+    photoUri: cleanPhotoUri,
+    photoPoseLabel: cleanPoseLabel,
+    weightLabel,
+    weightDeltaLabel: delta?.label ?? null,
+    weightDeltaDirection: delta?.direction ?? null,
+    metrics,
+    note: cleanNote,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// 3. Photo Compare Share Card (Prima / Dopo)
+// ---------------------------------------------------------------------------
+
+export interface PhotoCompareShareCardInput {
+  readonly poseLabel: string | null | undefined;
+  readonly beforePhotoUri: string;
+  readonly beforeDate: string | null | undefined;
+  readonly beforeWeightKg: number | null | undefined;
+  readonly afterPhotoUri: string;
+  readonly afterDate: string | null | undefined;
+  readonly afterWeightKg: number | null | undefined;
+  readonly weightUnit: WeightUnit;
+}
+
+export interface FormattedPhotoCompareShareCard {
+  readonly poseLabel: string;
+  readonly beforePhotoUri: string;
+  readonly beforeDateLabel: string;
+  readonly beforeWeightLabel: string | null;
+  readonly afterPhotoUri: string;
+  readonly afterDateLabel: string;
+  readonly afterWeightLabel: string | null;
+  readonly daysElapsed: number | null;
+  readonly elapsedLabel: string | null;
+  readonly daysCountLabel: string | null;
+  readonly weightDeltaLabel: string | null;
+  readonly weightDeltaDirection: DeltaDirection | null;
+  readonly summaryLabel: string;
+}
+
+export function formatPhotoCompareShareCard(
+  input: PhotoCompareShareCardInput,
+): FormattedPhotoCompareShareCard {
+  const cleanPose =
+    typeof input.poseLabel === 'string' && input.poseLabel.trim().length > 0
+      ? input.poseLabel.trim()
+      : 'Confronto';
+
+  const beforeDateLabel = formatShareDateCompactFromIso(input.beforeDate);
+  const afterDateLabel = formatShareDateCompactFromIso(input.afterDate);
+
+  const beforeWeightLabel = formatShareWeight(
+    input.beforeWeightKg,
+    input.weightUnit,
+    1,
+  );
+  const afterWeightLabel = formatShareWeight(
+    input.afterWeightKg,
+    input.weightUnit,
+    1,
+  );
+
+  const beforeDay =
+    typeof input.beforeDate === 'string'
+      ? parseIsoDateToDayNumber(input.beforeDate)
+      : null;
+  const afterDay =
+    typeof input.afterDate === 'string'
+      ? parseIsoDateToDayNumber(input.afterDate)
+      : null;
+
+  const daysElapsed =
+    beforeDay !== null && afterDay !== null
+      ? Math.max(0, Math.abs(afterDay - beforeDay))
+      : null;
+
+  const elapsedLabel =
+    daysElapsed !== null ? formatShareElapsedDays(daysElapsed) : null;
+
+  const daysCountLabel =
+    daysElapsed !== null && daysElapsed >= 14
+      ? `${daysElapsed} giorni`
+      : null;
+
+  const delta = formatSignedWeightDelta(
+    input.afterWeightKg,
+    input.beforeWeightKg,
+    input.weightUnit,
+  );
+
+  const summaryParts: string[] = [];
+  if (elapsedLabel) {
+    summaryParts.push(elapsedLabel);
+  }
+  if (delta) {
+    summaryParts.push(delta.label);
+  }
+
+  return {
+    poseLabel: cleanPose,
+    beforePhotoUri: input.beforePhotoUri,
+    beforeDateLabel,
+    beforeWeightLabel,
+    afterPhotoUri: input.afterPhotoUri,
+    afterDateLabel,
+    afterWeightLabel,
+    daysElapsed,
+    elapsedLabel,
+    daysCountLabel,
+    weightDeltaLabel: delta?.label ?? null,
+    weightDeltaDirection: delta?.direction ?? null,
+    summaryLabel: summaryParts.join(' · '),
+  };
+}

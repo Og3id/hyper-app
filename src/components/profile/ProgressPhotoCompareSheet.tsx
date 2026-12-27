@@ -12,6 +12,10 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ProgressPhotoImage } from '@/components/profile/ProgressPhotoImage';
+import {
+  ShareCardPreviewSheet,
+  type ShareCardPayload,
+} from '@/components/share/ShareCardPreviewSheet';
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { MonoText } from '@/components/ui/MonoText';
 import {
@@ -106,6 +110,7 @@ function ProgressPhotoCompareSheetContent({
   const [activeSlotPicker, setActiveSlotPicker] =
     useState<ActiveSlotPicker>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [shareSheetOpen, setShareSheetOpen] = useState(false);
 
   const posePhotos = filterAndSortProgressPhotos(photos, selectedPose);
   const comparison = buildComparisonPair(
@@ -118,8 +123,18 @@ function ProgressPhotoCompareSheetContent({
 
   const handleClose = () => {
     setIsFullscreen(false);
+    setShareSheetOpen(false);
     triggerLightHaptic(hapticsEnabled);
     onClose();
+  };
+
+  const handleOpenShare = () => {
+    if (!comparison) {
+      return;
+    }
+    triggerLightHaptic(hapticsEnabled);
+    setActiveSlotPicker(null);
+    setShareSheetOpen(true);
   };
 
   const handleOpenFullscreen = () => {
@@ -220,23 +235,60 @@ function ProgressPhotoCompareSheetContent({
                     </Text>
                   </View>
 
-                  <Pressable
-                    onPress={handleClose}
-                    accessibilityRole="button"
-                    accessibilityLabel="Chiudi confronto"
-                    style={({ pressed }) => [
-                      styles.closeCircleButton,
-                      subtleBoxStyle,
-                      { opacity: pressed ? 0.72 : 1 },
-                    ]}
-                  >
-                    <AppSymbol
-                      name="xmark"
-                      size={14}
-                      color={theme.text.primary}
-                      weight="semibold"
-                    />
-                  </Pressable>
+                  <View style={styles.toolbarActionsGroup}>
+                    <Pressable
+                      onPress={handleOpenShare}
+                      disabled={comparison === null}
+                      accessibilityRole="button"
+                      accessibilityState={{ disabled: comparison === null }}
+                      accessibilityLabel="Condividi confronto Prima e Dopo"
+                      style={({ pressed }) => [
+                        styles.closeCircleButton,
+                        {
+                          backgroundColor:
+                            comparison !== null
+                              ? theme.brand.soft
+                              : theme.surface.cardSubtle,
+                          borderColor:
+                            comparison !== null
+                              ? theme.brand.border
+                              : theme.surface.border,
+                          borderWidth: theme.surface.borderWidth,
+                          opacity:
+                            comparison === null ? 0.42 : pressed ? 0.72 : 1,
+                        },
+                      ]}
+                    >
+                      <AppSymbol
+                        name="square.and.arrow.up"
+                        size={15}
+                        color={
+                          comparison !== null
+                            ? theme.brand.accentText
+                            : theme.text.muted
+                        }
+                        weight="semibold"
+                      />
+                    </Pressable>
+
+                    <Pressable
+                      onPress={handleClose}
+                      accessibilityRole="button"
+                      accessibilityLabel="Chiudi confronto"
+                      style={({ pressed }) => [
+                        styles.closeCircleButton,
+                        subtleBoxStyle,
+                        { opacity: pressed ? 0.72 : 1 },
+                      ]}
+                    >
+                      <AppSymbol
+                        name="xmark"
+                        size={14}
+                        color={theme.text.primary}
+                        weight="semibold"
+                      />
+                    </Pressable>
+                  </View>
                 </View>
       </RootSheetDragHeader>
 
@@ -785,6 +837,29 @@ function ProgressPhotoCompareSheetContent({
           </View>
         </Modal>
       ) : null}
+
+      <ShareCardPreviewSheet
+        visible={shareSheetOpen && comparison !== null}
+        payload={
+          comparison !== null
+            ? ({
+                kind: 'compare',
+                data: {
+                  poseLabel: getProgressPhotoPoseLabel(selectedPose),
+                  beforePhotoUri: comparison.left.file_uri,
+                  beforeDate: comparison.left.taken_date,
+                  beforeWeightKg: comparison.left.weight_kg,
+                  afterPhotoUri: comparison.right.file_uri,
+                  afterDate: comparison.right.taken_date,
+                  afterWeightKg: comparison.right.weight_kg,
+                  weightUnit,
+                },
+              } satisfies ShareCardPayload)
+            : null
+        }
+        hapticsEnabled={hapticsEnabled}
+        onClose={() => setShareSheetOpen(false)}
+      />
     </View>
   );
 }
@@ -872,10 +947,16 @@ const styles = StyleSheet.create({
   toolbarTitle: {
     fontWeight: '700',
   },
+  toolbarActionsGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
   closeCircleButton: {
     width: touchTargets.min,
     height: touchTargets.min,
     borderRadius: radii.pill,
+    ...continuousCurve,
     alignItems: 'center',
     justifyContent: 'center',
   },

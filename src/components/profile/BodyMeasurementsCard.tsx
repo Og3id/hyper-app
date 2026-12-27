@@ -11,6 +11,10 @@ import {
 
 import { ProgressPhotoDetailSheet } from '@/components/profile/ProgressPhotoDetailSheet';
 import { ProgressPhotoImage } from '@/components/profile/ProgressPhotoImage';
+import {
+  ShareCardPreviewSheet,
+  type ShareCardPayload,
+} from '@/components/share/ShareCardPreviewSheet';
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import {
   LineChart,
@@ -43,6 +47,7 @@ import {
   type ProgressPhoto,
   type ProgressPhotoPose,
 } from '@/domain/progressPhotos';
+import { findPreviousCheckInWeightKg } from '@/domain/shareCardFormat';
 import { kgToLb, roundClean, type WeightUnit } from '@/domain/units';
 import { useAppTheme } from '@/store/themeStore';
 import {
@@ -218,6 +223,8 @@ export function BodyMeasurementsCard({
   const [checkInFilter, setCheckInFilter] = useState<BodyCheckInFilter>('all');
   const [showAllCheckIns, setShowAllCheckIns] = useState(false);
   const [selectedPhotoId, setSelectedPhotoId] = useState<string | null>(null);
+  const [shareCheckInPayload, setShareCheckInPayload] =
+    useState<ShareCardPayload | null>(null);
   const [fallbackNowMs] = useState<number>(() => Date.now());
 
   const effectiveNowMs = referenceNowMs ?? fallbackNowMs;
@@ -255,6 +262,45 @@ export function BodyMeasurementsCard({
           (entry) => entry.date === selectedPhoto.taken_date,
         ) ?? null)
       : null;
+
+  const openCheckInShare = (
+    entry: BodyCheckInEntry,
+    preferredPhoto?: ProgressPhoto | null,
+  ) => {
+    const previousWeightKg = findPreviousCheckInWeightKg(
+      allTimelineEntries,
+      entry.date,
+    );
+    const chosenPhoto = preferredPhoto ?? entry.photos[0] ?? null;
+    const entryNote =
+      entry.measurement?.note ??
+      chosenPhoto?.notes ??
+      entry.photos.find((p) => p.notes)?.notes ??
+      null;
+
+    setShareCheckInPayload({
+      kind: 'checkin',
+      data: {
+        date: entry.date,
+        weightKg: entry.displayWeightKg,
+        previousWeightKg,
+        bodyFatPct: entry.measurement?.bodyFatPct ?? null,
+        waistCm: entry.measurement?.waistCm ?? null,
+        chestCm: entry.measurement?.chestCm ?? null,
+        shouldersCm: entry.measurement?.shouldersCm ?? null,
+        hipsCm: entry.measurement?.hipsCm ?? null,
+        armCm: entry.measurement?.armCm ?? null,
+        thighCm: entry.measurement?.thighCm ?? null,
+        photoUri: chosenPhoto?.file_uri ?? null,
+        photoPoseLabel: chosenPhoto
+          ? getProgressPhotoPoseLabel(chosenPhoto.pose)
+          : null,
+        note: entryNote,
+        weightUnit,
+        lengthUnit,
+      },
+    });
+  };
 
   // Primary series: actual daily weigh-ins (foreground Cyan smooth curve + markers)
   const actualWeightLinePoints: LineChartPoint[] = weightSeries.points.map(
@@ -884,20 +930,20 @@ export function BodyMeasurementsCard({
                     key={entry.date}
                     style={[styles.timelineItemCard, subtleBoxStyle]}
                   >
-                    {/* Riga superiore cliccabile: apre foglio Check-in in modifica */}
-                    <Pressable
-                      onPress={() => {
-                        triggerLightHaptic(hapticsEnabled);
-                        onEditCheckIn(entry);
-                      }}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Modifica check-in del ${shortDate}`}
-                      style={({ pressed }) => [
-                        styles.timelineItemHeader,
-                        { opacity: pressed ? 0.72 : 1 },
-                      ]}
-                    >
-                      <View style={styles.timelineItemMain}>
+                    {/* Riga superiore: area sinistra modifica check-in + pulsanti compatti Condividi / Modifica */}
+                    <View style={styles.timelineItemHeader}>
+                      <Pressable
+                        onPress={() => {
+                          triggerLightHaptic(hapticsEnabled);
+                          onEditCheckIn(entry);
+                        }}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Modifica check-in del ${shortDate}`}
+                        style={({ pressed }) => [
+                          styles.timelineItemMain,
+                          { opacity: pressed ? 0.72 : 1 },
+                        ]}
+                      >
                         <View style={styles.timelineTopRow}>
                           <View
                             style={[
@@ -979,17 +1025,62 @@ export function BodyMeasurementsCard({
                             {entryNote}
                           </Text>
                         ) : null}
-                      </View>
+                      </Pressable>
 
-                      <View style={styles.timelineEditIconWrap}>
-                        <AppSymbol
-                          name="pencil"
-                          size={14}
-                          color={theme.brand.accentText}
-                          weight="semibold"
-                        />
+                      <View style={styles.timelineActionsGroup}>
+                        <Pressable
+                          onPress={() => {
+                            triggerLightHaptic(hapticsEnabled);
+                            openCheckInShare(entry);
+                          }}
+                          hitSlop={4}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Condividi check-in del ${shortDate}`}
+                          style={({ pressed }) => [
+                            styles.timelineActionIconButton,
+                            {
+                              backgroundColor: theme.surface.card,
+                              borderColor: theme.surface.border,
+                              borderWidth: theme.surface.borderWidth,
+                              opacity: pressed ? 0.72 : 1,
+                            },
+                          ]}
+                        >
+                          <AppSymbol
+                            name="square.and.arrow.up"
+                            size={14}
+                            color={theme.brand.accentText}
+                            weight="semibold"
+                          />
+                        </Pressable>
+
+                        <Pressable
+                          onPress={() => {
+                            triggerLightHaptic(hapticsEnabled);
+                            onEditCheckIn(entry);
+                          }}
+                          hitSlop={4}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Modifica check-in del ${shortDate}`}
+                          style={({ pressed }) => [
+                            styles.timelineActionIconButton,
+                            {
+                              backgroundColor: theme.surface.card,
+                              borderColor: theme.surface.border,
+                              borderWidth: theme.surface.borderWidth,
+                              opacity: pressed ? 0.72 : 1,
+                            },
+                          ]}
+                        >
+                          <AppSymbol
+                            name="pencil"
+                            size={14}
+                            color={theme.text.secondary}
+                            weight="semibold"
+                          />
+                        </Pressable>
                       </View>
-                    </Pressable>
+                    </View>
 
                     {/* Striscia orizzontale miniature 3:4 se presenti foto in quella data */}
                     {entry.hasPhotos ? (
@@ -1096,7 +1187,21 @@ export function BodyMeasurementsCard({
         hapticsEnabled={hapticsEnabled}
         onClose={() => setSelectedPhotoId(null)}
         onPressCompare={(pose) => onPressCompare(pose)}
+        onPressShare={
+          selectedPhoto && selectedPhotoEntry
+            ? () => {
+                openCheckInShare(selectedPhotoEntry, selectedPhoto);
+              }
+            : undefined
+        }
         onDelete={onDeletePhoto}
+      />
+
+      <ShareCardPreviewSheet
+        visible={shareCheckInPayload !== null}
+        payload={shareCheckInPayload}
+        hapticsEnabled={hapticsEnabled}
+        onClose={() => setShareCheckInPayload(null)}
       />
     </>
   );
@@ -1336,9 +1441,16 @@ const styles = StyleSheet.create({
     borderRadius: radii.pill,
     ...continuousCurve,
   },
-  timelineEditIconWrap: {
-    width: 32,
-    height: 32,
+  timelineActionsGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  timelineActionIconButton: {
+    width: 38,
+    height: 38,
+    borderRadius: radii.pill,
+    ...continuousCurve,
     alignItems: 'center',
     justifyContent: 'center',
   },
