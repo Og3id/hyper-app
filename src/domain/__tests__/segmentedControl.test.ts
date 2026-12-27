@@ -122,7 +122,7 @@ describe('segmentedControl pure geometry helpers', () => {
   });
 
   describe('resolveSegmentIndexFromTouchX', () => {
-    it('maps local X coordinates inside padded track to exact slots', () => {
+    it('maps local X coordinates inside padded track to exact slots (3 options)', () => {
       // padding 4, 3 slots of 100px => [4..104) => 0, [104..204) => 1, [204..304] => 2
       expect(resolveSegmentIndexFromTouchX(0, 4, 100, 3)).toBe(0);
       expect(resolveSegmentIndexFromTouchX(4, 4, 100, 3)).toBe(0);
@@ -131,6 +131,41 @@ describe('segmentedControl pure geometry helpers', () => {
       expect(resolveSegmentIndexFromTouchX(203.9, 4, 100, 3)).toBe(1);
       expect(resolveSegmentIndexFromTouchX(204, 4, 100, 3)).toBe(2);
       expect(resolveSegmentIndexFromTouchX(350, 4, 100, 3)).toBe(2);
+    });
+
+    it('resolves direct 0px-movement taps accurately for 2 options (left & right edges)', () => {
+      const geo = computeSegmentGeometry(246, 2, 3);
+      // innerWidth = 240, segmentWidth = 120 => slot 0: [3..123), slot 1: [123..243]
+      expect(resolveSegmentIndexFromTouchX(-10, geo.padding, geo.segmentWidth, 2)).toBe(0);
+      expect(resolveSegmentIndexFromTouchX(3, geo.padding, geo.segmentWidth, 2)).toBe(0);
+      expect(resolveSegmentIndexFromTouchX(63, geo.padding, geo.segmentWidth, 2)).toBe(0);
+      expect(resolveSegmentIndexFromTouchX(122.99, geo.padding, geo.segmentWidth, 2)).toBe(0);
+      expect(resolveSegmentIndexFromTouchX(123, geo.padding, geo.segmentWidth, 2)).toBe(1);
+      expect(resolveSegmentIndexFromTouchX(243, geo.padding, geo.segmentWidth, 2)).toBe(1);
+      expect(resolveSegmentIndexFromTouchX(300, geo.padding, geo.segmentWidth, 2)).toBe(1);
+    });
+
+    it('resolves direct 0px-movement taps accurately for 4 options across all slots and boundaries', () => {
+      const geo = computeSegmentGeometry(328, 4, 4);
+      // innerWidth = 320, segmentWidth = 80 => [4..84), [84..164), [164..244), [244..324]
+      expect(resolveSegmentIndexFromTouchX(0, geo.padding, geo.segmentWidth, 4)).toBe(0);
+      expect(resolveSegmentIndexFromTouchX(44, geo.padding, geo.segmentWidth, 4)).toBe(0);
+      expect(resolveSegmentIndexFromTouchX(83.9, geo.padding, geo.segmentWidth, 4)).toBe(0);
+      expect(resolveSegmentIndexFromTouchX(84, geo.padding, geo.segmentWidth, 4)).toBe(1);
+      expect(resolveSegmentIndexFromTouchX(163.9, geo.padding, geo.segmentWidth, 4)).toBe(1);
+      expect(resolveSegmentIndexFromTouchX(164, geo.padding, geo.segmentWidth, 4)).toBe(2);
+      expect(resolveSegmentIndexFromTouchX(243.9, geo.padding, geo.segmentWidth, 4)).toBe(2);
+      expect(resolveSegmentIndexFromTouchX(244, geo.padding, geo.segmentWidth, 4)).toBe(3);
+      expect(resolveSegmentIndexFromTouchX(324, geo.padding, geo.segmentWidth, 4)).toBe(3);
+      expect(resolveSegmentIndexFromTouchX(500, geo.padding, geo.segmentWidth, 4)).toBe(3);
+    });
+
+    it('clamps degenerate and non-finite touchX values safely to 0', () => {
+      expect(resolveSegmentIndexFromTouchX(Number.NaN, 4, 100, 3)).toBe(0);
+      expect(resolveSegmentIndexFromTouchX(Number.POSITIVE_INFINITY, 4, 100, 3)).toBe(0);
+      expect(resolveSegmentIndexFromTouchX(150, 4, 0, 3)).toBe(0);
+      expect(resolveSegmentIndexFromTouchX(150, 4, 100, 1)).toBe(0);
+      expect(resolveSegmentIndexFromTouchX(150, 4, 100, 0)).toBe(0);
     });
   });
 });

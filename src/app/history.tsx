@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics';
-import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { type ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { type ComponentRef, useCallback, useRef, useState } from 'react';
 import {
   Keyboard,
   Platform,
@@ -82,17 +82,14 @@ export default function HistoryScreen() {
   const insets = useSafeAreaInsets();
   const { theme } = useAppTheme();
   const isSegmentedInteracting = useIsSegmentedInteracting();
-  const params = useLocalSearchParams<{ scope?: string }>();
-  const initialWeekScope = params.scope === 'week';
 
   const globalWeightUnit = useActiveSessionStore(
     (state) => state.globalWeightUnit,
   );
 
   const initialDate = new Date();
-  const [calendarMode, setCalendarMode] = useState<HistoryCalendarMode>(() =>
-    initialWeekScope ? 'week' : 'month',
-  );
+  const [calendarMode, setCalendarMode] =
+    useState<HistoryCalendarMode>('month');
   const [viewMonth, setViewMonth] = useState<{
     year: number;
     month: number;
@@ -124,19 +121,6 @@ export default function HistoryScreen() {
   const pushLockRef = useRef(false);
   const isLeavingRef = useRef(false);
   const searchInputRef = useRef<ComponentRef<typeof TextInput>>(null);
-
-  useEffect(() => {
-    if (params.scope === 'week') {
-      const current = new Date();
-      setCalendarMode('week');
-      setViewMonth({
-        year: current.getFullYear(),
-        month: current.getMonth() + 1,
-      });
-      setViewWeekStartMs(getLocalWeekBounds(current.getTime()).startMs);
-      setSelectedDateKey(null);
-    }
-  }, [params.scope]);
 
   const loadHistoryData = useCallback(
     (year: number, month: number, weekStartMs: number) => {

@@ -25,6 +25,7 @@ import {
 } from '@/store/activeSessionStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useAppTheme } from '@/store/themeStore';
+import { useUiPreviewStore } from '@/store/uiPreviewStore';
 import {
   continuousCurve,
   radii,
@@ -142,6 +143,16 @@ export const SessionTimerDockOverlay = memo(function SessionTimerDockOverlay({
   const isSessionScreenOpen = useActiveSessionStore(
     (state) => state.isSessionScreenOpen,
   );
+  const setSessionTimerDockVisible = useUiPreviewStore(
+    (state) => state.setSessionTimerDockVisible,
+  );
+
+  useEffect(() => {
+    setSessionTimerDockVisible(isSessionScreenOpen);
+    return () => {
+      setSessionTimerDockVisible(false);
+    };
+  }, [isSessionScreenOpen, setSessionTimerDockVisible]);
 
   return (
     <View

@@ -338,6 +338,10 @@ export const ExerciseSessionCard = memo(function ExerciseSessionCard({
     ),
   }));
 
+  const animatedCompletionBorderStyle = useAnimatedStyle(() => ({
+    opacity: completionFill.value,
+  }));
+
   const completionWashColor = theme.accent.positiveSoft;
 
   const setDividerColor = theme.surface.divider;
@@ -583,7 +587,7 @@ export const ExerciseSessionCard = memo(function ExerciseSessionCard({
         title: 'Dati non validi',
         subtitle: result.validationError,
         symbol: 'exclamationmark.circle.fill',
-        tone: 'neutral',
+        tone: 'warning',
       });
     }
   };
@@ -593,7 +597,7 @@ export const ExerciseSessionCard = memo(function ExerciseSessionCard({
       title: 'Valore fuori limite',
       subtitle: message,
       symbol: 'exclamationmark.circle.fill',
-      tone: 'neutral',
+      tone: 'warning',
     });
   };
 
@@ -632,6 +636,7 @@ export const ExerciseSessionCard = memo(function ExerciseSessionCard({
 
   return (
     <View
+      style={styles.cardOuterFrame}
       onTouchStart={(e) => {
         cardTouchStartRef.current = {
           x: e.nativeEvent.pageX,
@@ -658,15 +663,11 @@ export const ExerciseSessionCard = memo(function ExerciseSessionCard({
       <SurfaceCard
         style={[
           styles.cardOverflow,
-          isExerciseCompleted && {
-            borderColor: theme.accent.positive,
-            borderWidth: 1,
-          },
           item.isSkipped && styles.skippedCard,
         ]}
         contentStyle={styles.cardInner}
       >
-        {/* Animated Exercise Completion Background Fill (single outer border only; zero duplicate top line) */}
+        {/* Animated Exercise Completion Background Fill (clipped cleanly by outer SurfaceCard radius) */}
         <View pointerEvents="none" style={styles.completionWashClip}>
           <Animated.View
             style={[
@@ -1222,18 +1223,31 @@ export const ExerciseSessionCard = memo(function ExerciseSessionCard({
             ) : null}
         </View>
       </SurfaceCard>
+
+      {/* Single pixel-aligned continuous green perimeter border overlay (zero layout shift) */}
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          StyleSheet.absoluteFill,
+          styles.completionBorderOverlay,
+          { borderColor: theme.accent.positive },
+          animatedCompletionBorderStyle,
+        ]}
+      />
     </View>
   );
 });
 
 const styles = StyleSheet.create({
+  cardOuterFrame: {
+    position: 'relative',
+  },
   cardOverflow: {
     overflow: 'hidden',
   },
   completionWashClip: {
     ...StyleSheet.absoluteFill,
-    borderRadius: radii.cardLarge,
-    ...continuousCurve,
+    borderRadius: 0,
     overflow: 'hidden',
   },
   completionWashFill: {
@@ -1241,6 +1255,11 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
+  },
+  completionBorderOverlay: {
+    borderRadius: radii.card,
+    ...continuousCurve,
+    borderWidth: 1.5,
   },
   skippedCard: {
     opacity: 0.56,

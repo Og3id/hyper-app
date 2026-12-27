@@ -1,5 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  Dimensions,
+  Keyboard,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type KeyboardEvent,
+} from 'react-native';
 import Animated, {
   cancelAnimation,
   Easing,
@@ -14,15 +23,18 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { LiquidGlassSurface } from '@/components/ui/LiquidGlassSurface';
+import { resolveToastBottomOffset } from '@/domain/toastLayout';
+import { useActiveSessionStore } from '@/store/activeSessionStore';
 import { useAppTheme } from '@/store/themeStore';
 import { useUiPreviewStore } from '@/store/uiPreviewStore';
 import { continuousCurve, radii, spacing, typography } from '@/theme/tokens';
 
 const AUTO_DISMISS_MS = 2800;
-const BOTTOM_SAFE_OFFSET = 76;
 const ENTER_TRANSLATE_Y = 64;
 const EXIT_TRANSLATE_Y = 120;
 const EXIT_DURATION_MS = 220;
+
+export { resolveToastBottomOffset } from '@/domain/toastLayout';
 
 export function LiquidGlassToast() {
   const insets = useSafeAreaInsets();
@@ -31,9 +43,22 @@ export function LiquidGlassToast() {
 
   const toast = useUiPreviewStore((state) => state.toast);
   const dismissToast = useUiPreviewStore((state) => state.dismissToast);
+  const isSessionTimerDockVisible = useUiPreviewStore(
+    (state) => state.isSessionTimerDockVisible,
+  );
+  const previewPillVisible = useUiPreviewStore((state) => state.pillVisible);
+  const hasActiveSession = useActiveSessionStore(
+    (state) => state.session !== null,
+  );
+  const isMinimized = useActiveSessionStore((state) => state.isMinimized);
+  const isSessionExiting = useActiveSessionStore(
+    (state) => state.isSessionExiting,
+  );
   type ToastPayload = NonNullable<typeof toast>;
 
   const [renderedToast, setRenderedToast] = useState<ToastPayload | null>(null);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
 
   const reduceMotionRef = useRef(reduceMotion);
   const autoDismissTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
@@ -50,6 +75,73 @@ export function LiquidGlassToast() {
   useEffect(() => {
     reduceMotionRef.current = reduceMotion;
   }, [reduceMotion]);
+
+  useEffect(() => {
+    const handleShow = (event: KeyboardEvent) => {
+      const nextHeight = Math.max(
+        0,
+        Math.round(event.endCoordinates?.height ?? 0),
+      );
+      if (nextHeight <= 0) {
+        setKeyboardVisible(false);
+        setKeyboardHeight(0);
+        return;
+      }
+      setKeyboardVisible(true);
+      setKeyboardHeight(nextHeight);
+    };
+
+    const handleFrameChange = (event: KeyboardEvent) => {
+      const endCoordinates = event.endCoordinates;
+      const nextHeight = Math.max(
+        0,
+        Math.round(endCoordinates?.height ?? 0),
+      );
+      const windowHeight = Dimensions.get('window').height;
+      const isOffscreen =
+        typeof endCoordinates?.screenY === 'number' &&
+        endCoordinates.screenY >= windowHeight - 1;
+      if (isOffscreen || nextHeight <= 0) {
+        setKeyboardVisible(false);
+        setKeyboardHeight(0);
+        return;
+      }
+      setKeyboardVisible(true);
+      setKeyboardHeight(nextHeight);
+    };
+
+    const handleHide = () => {
+      setKeyboardVisible(false);
+      setKeyboardHeight(0);
+    };
+
+    if (Platform.OS === 'ios') {
+      const willShowSub = Keyboard.addListener('keyboardWillShow', handleShow);
+      const didShowSub = Keyboard.addListener('keyboardDidShow', handleShow);
+      const willChangeSub = Keyboard.addListener(
+        'keyboardWillChangeFrame',
+        handleFrameChange,
+      );
+      const willHideSub = Keyboard.addListener('keyboardWillHide', handleHide);
+      const didHideSub = Keyboard.addListener('keyboardDidHide', handleHide);
+
+      return () => {
+        willShowSub.remove();
+        didShowSub.remove();
+        willChangeSub.remove();
+        willHideSub.remove();
+        didHideSub.remove();
+      };
+    }
+
+    const didShowSub = Keyboard.addListener('keyboardDidShow', handleShow);
+    const didHideSub = Keyboard.addListener('keyboardDidHide', handleHide);
+
+    return () => {
+      didShowSub.remove();
+      didHideSub.remove();
+    };
+  }, []);
 
   const clearAutoDismissTimer = () => {
     if (autoDismissTimerRef.current !== null) {
@@ -179,19 +271,48 @@ export function LiquidGlassToast() {
     return null;
   }
 
+  const isFloatingSessionPillVisible =
+    (hasActiveSession && isMinimized && !isSessionExiting) ||
+    previewPillVisible;
+
+  const toastBottomOffset = resolveToastBottomOffset({
+    bottomInset: insets.bottom,
+    minBottomPadding: spacing.md,
+    isSessionTimerDockVisible:
+      hasActiveSession && !isMinimized && !isSessionExiting && isSessionTimerDockVisible,
+    isFloatingSessionPillVisible,
+    isKeyboardVisible: keyboardVisible,
+    keyboardHeight,
+  });
+
   const symbolColor =
     renderedToast.tone === 'positive'
       ? theme.accent.positive
       : renderedToast.tone === 'pr'
         ? theme.accent.pr
-        : theme.text.primary;
+        : renderedToast.tone === 'warning'
+          ? theme.accent.warning
+          : renderedToast.tone === 'danger'
+            ? theme.accent.danger
+            : theme.text.primary;
+
+  const iconWrapBg =
+    renderedToast.tone === 'positive'
+      ? theme.accent.positiveSoft
+      : renderedToast.tone === 'pr'
+        ? theme.accent.prSoft
+        : renderedToast.tone === 'warning'
+          ? theme.accent.warningSoft
+          : renderedToast.tone === 'danger'
+            ? theme.accent.dangerSoft
+            : theme.surface.cardSubtle;
 
   return (
     <Animated.View
       pointerEvents="box-none"
       style={[
         styles.container,
-        { bottom: Math.max(insets.bottom, spacing.md) + BOTTOM_SAFE_OFFSET },
+        { bottom: toastBottomOffset },
         animatedStyle,
       ]}
     >
@@ -214,12 +335,7 @@ export function LiquidGlassToast() {
             style={[
               styles.iconWrap,
               {
-                backgroundColor:
-                  renderedToast.tone === 'positive'
-                    ? theme.accent.positiveSoft
-                    : renderedToast.tone === 'pr'
-                      ? theme.accent.prSoft
-                      : theme.surface.cardSubtle,
+                backgroundColor: iconWrapBg,
               },
             ]}
           >

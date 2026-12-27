@@ -1718,7 +1718,11 @@ export const ActiveSessionContent = memo(function ActiveSessionContent({
             <UndoDeleteSetBanner
               snapshot={undoDeleteSnapshot}
               hidden={isReorderMode}
-              bottomOffset={dockBottomInset + 132}
+              bottomOffset={
+                keyboardVisible && keyboardHeight > 0
+                  ? keyboardHeight + 64
+                  : dockBottomInset + 148
+              }
               onUndo={handleUndoDeleteSet}
               onDismissed={handleUndoBannerDismissed}
             />

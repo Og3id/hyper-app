@@ -12,12 +12,12 @@ import {
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   Easing,
+  runOnJS,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
-import { scheduleOnRN } from 'react-native-worklets';
 
 import { MonoText } from '@/components/ui/MonoText';
 import { computeSegmentGeometry } from '@/domain/segmentedControl';
@@ -55,7 +55,7 @@ export interface SlidingSegmentedControlProps<T extends string | number> {
 }
 
 const DRAG_ACTIVATION_THRESHOLD_PX = 6;
-const TAP_VERTICAL_CANCEL_THRESHOLD_PX = 36;
+const TAP_VERTICAL_CANCEL_THRESHOLD_PX = 28;
 const TAP_TIMING_MS = 180;
 const RELEASE_SNAP_TIMING_MS = 150;
 const DRAG_SCALE_TIMING_MS = 140;
@@ -68,6 +68,51 @@ function triggerSelectionHaptic(enabled: boolean): void {
     return;
   }
   Haptics.selectionAsync().catch(() => {});
+}
+
+interface SegmentedInstanceCallbacks {
+  readonly options: readonly SlidingSegmentedOption<string | number>[];
+  readonly selectedIndex: number;
+  readonly onChange: (value: string | number) => void;
+  readonly disabled: boolean;
+  readonly hapticsEnabled: boolean;
+}
+
+// Per-instance callback registry updated in `useEffect` and cleared on unmount so
+// UI-thread gesture worklets invoke fresh JS handlers without recreating `Gesture.Pan()`
+// mid-touch or capturing React refs during render.
+const segmentedCallbacksRegistry = new Map<string, SegmentedInstanceCallbacks>();
+
+function triggerSegmentedHapticById(instanceId: string): void {
+  const entry = segmentedCallbacksRegistry.get(instanceId);
+  if (entry) {
+    triggerSelectionHaptic(entry.hapticsEnabled);
+  }
+}
+
+function commitSegmentedSelectionById(
+  instanceId: string,
+  targetIndex: number,
+  withHaptic: boolean,
+): void {
+  const entry = segmentedCallbacksRegistry.get(instanceId);
+  if (!entry || entry.disabled) {
+    return;
+  }
+  if (
+    targetIndex < 0 ||
+    targetIndex >= entry.options.length ||
+    targetIndex === entry.selectedIndex
+  ) {
+    return;
+  }
+  if (withHaptic) {
+    triggerSelectionHaptic(entry.hapticsEnabled);
+  }
+  const nextOption = entry.options[targetIndex];
+  if (nextOption !== undefined) {
+    entry.onChange(nextOption.value);
+  }
 }
 
 export function SlidingSegmentedControl<T extends string | number>({
@@ -121,15 +166,64 @@ export function SlidingSegmentedControl<T extends string | number>({
   const isGestureActiveSv = useSharedValue(false);
   const hasDraggedSv = useSharedValue(false);
   const isDraggingSv = useSharedValue(false);
+  const didHandleEndSv = useSharedValue(false);
   const startOffsetXSv = useSharedValue(0);
   const currentXSv = useSharedValue(0);
   const previewIndexSv = useSharedValue(selectedIndex);
   const touchStartIndexSv = useSharedValue(-1);
   const lastTranslationYSv = useSharedValue(0);
 
-  // Guaranteed lock release on unmount or when control becomes disabled.
+  // Synced worklet geometry/state SharedValues so `panGesture` NEVER recreates
+  // mid-tap when parent screens re-render (e.g. from `lockSegmentedGesture`).
+  const segWidthSv = useSharedValue(geometry.segmentWidth);
+  const countSv = useSharedValue(options.length);
+  const trackPaddingSv = useSharedValue(trackPadding);
+  const selectedIndexSv = useSharedValue(selectedIndex);
+  const canInteractSv = useSharedValue(
+    !disabled && options.length > 1 && geometry.segmentWidth > 0,
+  );
+  const reduceMotionSv = useSharedValue(Boolean(reduceMotion));
+
+  // Sync latest JS callbacks into registry inside `useEffect` so gesture handlers
+  // always read fresh `options`, `selectedIndex`, and `onChange` without stale closures.
+  useEffect(() => {
+    segmentedCallbacksRegistry.set(instanceId, {
+      options,
+      selectedIndex,
+      onChange: onChange as (value: string | number) => void,
+      disabled,
+      hapticsEnabled: resolvedHapticsEnabled,
+    });
+  }, [instanceId, options, selectedIndex, onChange, disabled, resolvedHapticsEnabled]);
+
+  useEffect(() => {
+    segWidthSv.set(geometry.segmentWidth);
+    countSv.set(options.length);
+    trackPaddingSv.set(trackPadding);
+    selectedIndexSv.set(selectedIndex);
+    canInteractSv.set(
+      !disabled && options.length > 1 && geometry.segmentWidth > 0,
+    );
+    reduceMotionSv.set(Boolean(reduceMotion));
+  }, [
+    geometry.segmentWidth,
+    options.length,
+    trackPadding,
+    selectedIndex,
+    disabled,
+    reduceMotion,
+    segWidthSv,
+    countSv,
+    trackPaddingSv,
+    selectedIndexSv,
+    canInteractSv,
+    reduceMotionSv,
+  ]);
+
+  // Guaranteed lock & callback registry cleanup on unmount or when control becomes disabled.
   useEffect(() => {
     return () => {
+      segmentedCallbacksRegistry.delete(instanceId);
       unlockSegmentedGesture(instanceId);
     };
   }, [instanceId]);
@@ -139,6 +233,8 @@ export function SlidingSegmentedControl<T extends string | number>({
       isGestureActiveSv.set(false);
       hasDraggedSv.set(false);
       isDraggingSv.set(false);
+      didHandleEndSv.set(false);
+      touchStartIndexSv.set(-1);
       dragScaleProgress.set(0);
       unlockSegmentedGesture(instanceId);
     }
@@ -148,21 +244,20 @@ export function SlidingSegmentedControl<T extends string | number>({
     isGestureActiveSv,
     hasDraggedSv,
     isDraggingSv,
+    didHandleEndSv,
+    touchStartIndexSv,
     dragScaleProgress,
   ]);
+
+  const isGestureEnabled = !disabled && options.length > 1 && isMeasured;
 
   // Native UI-thread Pan gesture with immediate manual activation on touchesBegan:
   // claims the touch at t=0 on UIKit's gesture recognizer layer so parent ScrollViews,
   // sheet swipe-to-dismiss gestures, and iOS edge swipe-back cannot start while a
-  // finger is resting on or scrubbing across the segmented control.
+  // finger is resting on, tapping, or scrubbing across the segmented control.
+  // Because dynamic props live in SharedValues/refs, this gesture instance stays
+  // stable across mid-touch re-renders and never cancels an active tap.
   const panGesture = useMemo(() => {
-    const geo = computeSegmentGeometry(trackWidth, options.length, trackPadding);
-    const segWidth = geo.segmentWidth;
-    const count = options.length;
-    const canInteract = !disabled && count > 1 && segWidth > 0;
-    const currSelectedIndex = selectedIndex;
-    const isReduceMotion = Boolean(reduceMotion);
-
     const handleLockOnRN = () => {
       lockSegmentedGesture(instanceId);
     };
@@ -176,28 +271,14 @@ export function SlidingSegmentedControl<T extends string | number>({
     };
 
     const handleHapticOnRN = () => {
-      triggerSelectionHaptic(resolvedHapticsEnabled);
+      triggerSegmentedHapticById(instanceId);
     };
 
-    const handleCommitDragOnRN = (finalIndex: number) => {
-      if (finalIndex !== currSelectedIndex && options[finalIndex] !== undefined) {
-        onChange(options[finalIndex].value);
-      }
+    const commitSelection = (targetIndex: number, withHaptic: boolean) => {
+      commitSegmentedSelectionById(instanceId, targetIndex, withHaptic);
     };
 
-    const handleCommitTapOnRN = (tappedIndex: number) => {
-      if (
-        !disabled &&
-        tappedIndex >= 0 &&
-        tappedIndex !== currSelectedIndex &&
-        options[tappedIndex] !== undefined
-      ) {
-        triggerSelectionHaptic(resolvedHapticsEnabled);
-        onChange(options[tappedIndex].value);
-      }
-    };
-
-    const clampXWorklet = (x: number): number => {
+    const clampXWorklet = (x: number, segWidth: number, count: number): number => {
       'worklet';
       if (count <= 1 || segWidth <= 0) {
         return 0;
@@ -212,12 +293,16 @@ export function SlidingSegmentedControl<T extends string | number>({
       return x;
     };
 
-    const indexFromOffsetWorklet = (offsetX: number): number => {
+    const indexFromOffsetWorklet = (
+      offsetX: number,
+      segWidth: number,
+      count: number,
+    ): number => {
       'worklet';
       if (count <= 1 || segWidth <= 0) {
         return 0;
       }
-      const clamped = clampXWorklet(offsetX);
+      const clamped = clampXWorklet(offsetX, segWidth, count);
       const rounded = Math.round(clamped / segWidth);
       if (rounded <= 0) {
         return 0;
@@ -228,12 +313,17 @@ export function SlidingSegmentedControl<T extends string | number>({
       return rounded;
     };
 
-    const indexFromTouchXWorklet = (touchX: number): number => {
+    const indexFromTouchXWorklet = (
+      touchX: number,
+      padding: number,
+      segWidth: number,
+      count: number,
+    ): number => {
       'worklet';
       if (count <= 1 || segWidth <= 0) {
         return 0;
       }
-      const relativeX = touchX - trackPadding;
+      const relativeX = touchX - padding;
       if (relativeX <= 0) {
         return 0;
       }
@@ -246,7 +336,7 @@ export function SlidingSegmentedControl<T extends string | number>({
 
     const expandPillScaleWorklet = () => {
       'worklet';
-      if (isReduceMotion) {
+      if (reduceMotionSv.get()) {
         return;
       }
       dragScaleProgress.set(
@@ -259,7 +349,7 @@ export function SlidingSegmentedControl<T extends string | number>({
 
     const collapsePillScaleWorklet = () => {
       'worklet';
-      if (isReduceMotion) {
+      if (reduceMotionSv.get()) {
         dragScaleProgress.set(0);
         return;
       }
@@ -272,22 +362,36 @@ export function SlidingSegmentedControl<T extends string | number>({
     };
 
     return Gesture.Pan()
-      .enabled(canInteract)
+      .enabled(isGestureEnabled)
       .manualActivation(true)
       .shouldCancelWhenOutside(false)
       .cancelsTouchesInView(true)
       .maxPointers(1)
-      .onTouchesDown((event, stateManager) => {
+      .onTouchesDown((evt, stateManager) => {
         'worklet';
-        if (!canInteract || isGestureActiveSv.get()) {
+        if (!canInteractSv.get() || isGestureActiveSv.get()) {
           return;
         }
 
-        const primaryTouch = event.changedTouches[0] ?? event.allTouches[0];
-        const rawX = primaryTouch
-          ? primaryTouch.x
-          : currSelectedIndex * segWidth + trackPadding;
-        const touchedIndex = indexFromTouchXWorklet(rawX);
+        const segWidth = segWidthSv.get();
+        const count = countSv.get();
+        const padding = trackPaddingSv.get();
+        const currSelectedIndex = selectedIndexSv.get();
+        if (segWidth <= 0 || count <= 1) {
+          return;
+        }
+
+        const primaryTouch = evt.changedTouches[0] ?? evt.allTouches[0];
+        const touchX =
+          primaryTouch && typeof primaryTouch.x === 'number'
+            ? primaryTouch.x
+            : currSelectedIndex * segWidth + padding;
+        const touchedIndex = indexFromTouchXWorklet(
+          touchX,
+          padding,
+          segWidth,
+          count,
+        );
 
         const anchorOffsetX = touchedIndex * segWidth;
         const selectedOffsetX = currSelectedIndex * segWidth;
@@ -295,6 +399,7 @@ export function SlidingSegmentedControl<T extends string | number>({
         isGestureActiveSv.set(true);
         hasDraggedSv.set(false);
         isDraggingSv.set(false);
+        didHandleEndSv.set(false);
         touchStartIndexSv.set(touchedIndex);
         startOffsetXSv.set(anchorOffsetX);
         currentXSv.set(selectedOffsetX);
@@ -305,19 +410,25 @@ export function SlidingSegmentedControl<T extends string | number>({
           expandPillScaleWorklet();
         }
 
-        scheduleOnRN(handleLockOnRN);
+        runOnJS(handleLockOnRN)();
         stateManager.activate();
       })
-      .onUpdate((event) => {
+      .onUpdate((evt) => {
         'worklet';
         if (!isGestureActiveSv.get()) {
           return;
         }
 
-        lastTranslationYSv.set(event.translationY);
+        const segWidth = segWidthSv.get();
+        const count = countSv.get();
+        if (segWidth <= 0 || count <= 1) {
+          return;
+        }
+
+        lastTranslationYSv.set(evt.translationY);
 
         if (!hasDraggedSv.get()) {
-          if (Math.abs(event.translationX) <= DRAG_ACTIVATION_THRESHOLD_PX) {
+          if (Math.abs(evt.translationX) <= DRAG_ACTIVATION_THRESHOLD_PX) {
             return;
           }
           hasDraggedSv.set(true);
@@ -326,60 +437,56 @@ export function SlidingSegmentedControl<T extends string | number>({
         }
 
         const clampedX = clampXWorklet(
-          startOffsetXSv.get() + event.translationX,
+          startOffsetXSv.get() + evt.translationX,
+          segWidth,
+          count,
         );
         currentXSv.set(clampedX);
         translateX.set(clampedX);
 
-        const nextIndex = indexFromOffsetWorklet(clampedX);
+        const nextIndex = indexFromOffsetWorklet(clampedX, segWidth, count);
         if (nextIndex !== previewIndexSv.get()) {
           previewIndexSv.set(nextIndex);
-          scheduleOnRN(handleHapticOnRN);
-          scheduleOnRN(handlePreviewOnRN, nextIndex);
+          runOnJS(handleHapticOnRN)();
+          runOnJS(handlePreviewOnRN)(nextIndex);
         }
       })
-      .onTouchesUp((event, stateManager) => {
+      .onTouchesUp((evt, stateManager) => {
         'worklet';
-        if (event.numberOfTouches === 0 && isGestureActiveSv.get()) {
+        if (evt.numberOfTouches === 0 && isGestureActiveSv.get()) {
           stateManager.end();
         }
       })
-      .onTouchesCancelled((_event, stateManager) => {
+      .onTouchesCancelled((_evt, stateManager) => {
         'worklet';
         if (isGestureActiveSv.get()) {
           stateManager.fail();
         }
       })
-      .onFinalize((event, success) => {
+      .onEnd((evt, success) => {
         'worklet';
-        const wasActive = isGestureActiveSv.get();
-        const wasDragging = hasDraggedSv.get();
-        const tappedIndex = touchStartIndexSv.get();
-        const verticalDrift = Math.abs(
-          typeof event.translationY === 'number'
-            ? event.translationY
-            : lastTranslationYSv.get(),
-        );
-
-        isGestureActiveSv.set(false);
-        hasDraggedSv.set(false);
-        isDraggingSv.set(false);
-        touchStartIndexSv.set(-1);
-
-        scheduleOnRN(handleUnlockOnRN);
-
-        if (!wasActive) {
-          collapsePillScaleWorklet();
-          scheduleOnRN(handlePreviewOnRN, null);
+        if (!isGestureActiveSv.get() || didHandleEndSv.get()) {
           return;
         }
+        didHandleEndSv.set(true);
+
+        const segWidth = segWidthSv.get();
+        const count = countSv.get();
+        const padding = trackPaddingSv.get();
+        const currSelectedIndex = selectedIndexSv.get();
+        const wasDragging = hasDraggedSv.get();
+        const tappedIndex = touchStartIndexSv.get();
 
         if (wasDragging) {
-          const finalIndex = indexFromOffsetWorklet(currentXSv.get());
+          const finalIndex = indexFromOffsetWorklet(
+            currentXSv.get(),
+            segWidth,
+            count,
+          );
           const snapX = finalIndex * segWidth;
           previewIndexSv.set(finalIndex);
 
-          if (isReduceMotion) {
+          if (reduceMotionSv.get()) {
             translateX.set(snapX);
             dragScaleProgress.set(0);
           } else {
@@ -392,48 +499,89 @@ export function SlidingSegmentedControl<T extends string | number>({
             collapsePillScaleWorklet();
           }
 
-          scheduleOnRN(handlePreviewOnRN, null);
+          runOnJS(handlePreviewOnRN)(null);
 
           if (finalIndex !== currSelectedIndex) {
             snapTargetIndexSv.set(finalIndex);
-            scheduleOnRN(handleCommitDragOnRN, finalIndex);
+            runOnJS(commitSelection)(finalIndex, false);
           }
           return;
         }
 
-        collapsePillScaleWorklet();
-        scheduleOnRN(handlePreviewOnRN, null);
+        runOnJS(handlePreviewOnRN)(null);
 
-        if (
-          success &&
-          verticalDrift < TAP_VERTICAL_CANCEL_THRESHOLD_PX &&
-          tappedIndex >= 0 &&
-          tappedIndex !== currSelectedIndex
-        ) {
-          scheduleOnRN(handleCommitTapOnRN, tappedIndex);
+        const verticalDrift = Math.abs(
+          typeof evt.translationY === 'number'
+            ? evt.translationY
+            : lastTranslationYSv.get(),
+        );
+
+        if (success && verticalDrift < TAP_VERTICAL_CANCEL_THRESHOLD_PX) {
+          const fallbackX =
+            typeof evt.x === 'number'
+              ? evt.x
+              : currSelectedIndex * segWidth + padding;
+          const targetIndex =
+            tappedIndex >= 0
+              ? tappedIndex
+              : indexFromTouchXWorklet(fallbackX, padding, segWidth, count);
+
+          if (targetIndex >= 0 && targetIndex !== currSelectedIndex) {
+            runOnJS(commitSelection)(targetIndex, true);
+          }
         }
+      })
+      .onFinalize(() => {
+        'worklet';
+        const wasActive = isGestureActiveSv.get();
+        const wasDragging = hasDraggedSv.get();
+        const wasHandledInEnd = didHandleEndSv.get();
+
+        if (wasActive && wasDragging && !wasHandledInEnd) {
+          const fallbackX = selectedIndexSv.get() * segWidthSv.get();
+          if (reduceMotionSv.get()) {
+            translateX.set(fallbackX);
+          } else {
+            translateX.set(
+              withTiming(fallbackX, {
+                duration: RELEASE_SNAP_TIMING_MS,
+                easing: SMOOTH_OUT_EASING,
+              }),
+            );
+          }
+        }
+
+        isGestureActiveSv.set(false);
+        hasDraggedSv.set(false);
+        isDraggingSv.set(false);
+        didHandleEndSv.set(false);
+        touchStartIndexSv.set(-1);
+
+        collapsePillScaleWorklet();
+        runOnJS(handlePreviewOnRN)(null);
+        runOnJS(handleUnlockOnRN)();
       });
   }, [
     instanceId,
-    disabled,
-    options,
-    selectedIndex,
-    trackWidth,
-    trackPadding,
-    resolvedHapticsEnabled,
-    reduceMotion,
-    onChange,
+    isGestureEnabled,
     translateX,
     dragScaleProgress,
     isGestureActiveSv,
     hasDraggedSv,
     isDraggingSv,
+    didHandleEndSv,
     startOffsetXSv,
     currentXSv,
     previewIndexSv,
     touchStartIndexSv,
     lastTranslationYSv,
     snapTargetIndexSv,
+    segWidthSv,
+    countSv,
+    trackPaddingSv,
+    selectedIndexSv,
+    canInteractSv,
+    reduceMotionSv,
   ]);
 
   // Synchronize thumb position on initial layout, resize, or controlled value change.
@@ -502,18 +650,6 @@ export function SlidingSegmentedControl<T extends string | number>({
     }
   };
 
-  const handleTouchStartSafety = () => {
-    if (!disabled && options.length > 1) {
-      lockSegmentedGesture(instanceId);
-    }
-  };
-
-  const handleTouchEndSafety = () => {
-    if (!isGestureActiveSv.get()) {
-      unlockSegmentedGesture(instanceId);
-    }
-  };
-
   const animatedThumbStyle = useAnimatedStyle(() => {
     const progress = dragScaleProgress.get();
     const scaleX = 1 + (DRAG_PILL_SCALE_X - 1) * progress;
@@ -551,9 +687,6 @@ export function SlidingSegmentedControl<T extends string | number>({
       <GestureDetector gesture={panGesture}>
         <View
           onLayout={handleTrackLayout}
-          onTouchStart={handleTouchStartSafety}
-          onTouchEnd={handleTouchEndSafety}
-          onTouchCancel={handleTouchEndSafety}
           style={[styles.innerTrack, { padding: trackPadding }]}
         >
           {/* Solid Brand Sliding Pill (opaque, subtle scale expansion on press/drag) */}

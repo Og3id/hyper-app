@@ -539,12 +539,7 @@ export default function ProfileScreen() {
             }}
             onSelectPeriod={setSummaryPeriod}
             onOpenCurrentWeekHistory={() =>
-              pushOnce(() =>
-                router.push({
-                  pathname: '/history',
-                  params: { scope: 'week' },
-                }),
-              )
+              pushOnce(() => router.push('/history'))
             }
             onOpenHistory={() => pushOnce(() => router.push('/history'))}
             onOpenAnalysis={() => handleSwitchSegment('analysis')}

@@ -12,7 +12,7 @@ import {
 } from '@/domain/clock';
 import type { AmbientState } from '@/theme/tokens';
 
-export type ToastTone = 'neutral' | 'positive' | 'pr';
+export type ToastTone = 'neutral' | 'positive' | 'pr' | 'warning' | 'danger';
 
 export interface ToastBannerPayload {
   id: number;
@@ -31,7 +31,9 @@ interface UiPreviewState {
   pillSetLabel: string;
   clock: ActiveClockState;
   toast: ToastBannerPayload | null;
+  isSessionTimerDockVisible: boolean;
   setAmbientState: (ambientState: AmbientState) => void;
+  setSessionTimerDockVisible: (visible: boolean) => void;
   openPreviewPill: (durationSec?: number) => void;
   closePreviewPill: () => void;
   togglePreviewPill: (durationSec?: number) => void;
@@ -51,8 +53,16 @@ export const useUiPreviewStore = create<UiPreviewState>((set, get) => ({
     defaultTimerSec: DEFAULT_PREVIEW_COUNTDOWN_SEC,
   }),
   toast: null,
+  isSessionTimerDockVisible: false,
 
   setAmbientState: (ambientState) => set({ ambientState }),
+
+  setSessionTimerDockVisible: (visible) =>
+    set((state) =>
+      state.isSessionTimerDockVisible === visible
+        ? state
+        : { isSessionTimerDockVisible: visible },
+    ),
 
   openPreviewPill: (durationSec = DEFAULT_PREVIEW_COUNTDOWN_SEC) => {
     const safeDuration = Number.isFinite(durationSec)
