@@ -22,6 +22,7 @@ import {
   formatShortDateNumeric,
 } from '@/components/history/historyHelpers';
 import { ProgressPhotoImage } from '@/components/profile/ProgressPhotoImage';
+import { VISIBILITY_INFO_HINT_POINTS } from '@/components/session/FinishSessionModal';
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import { InfoHintButton } from '@/components/ui/InfoHintButton';
 import {
@@ -1193,15 +1194,26 @@ function CreatePostSheetContent({
 
           {/* Visibility Selector */}
           <View style={styles.sectionBlock}>
-            <Text
-              style={[
-                typography.microSubtle,
-                styles.fieldLabel,
-                { color: theme.text.secondary },
-              ]}
-            >
-              Visibilità
-            </Text>
+            <View style={styles.labelWithHelpRow}>
+              <Text
+                style={[
+                  typography.microSubtle,
+                  styles.fieldLabel,
+                  { color: theme.text.secondary },
+                ]}
+              >
+                Visibilità
+              </Text>
+              <InfoHintButton
+                title="Livelli di visibilità"
+                headerIcon="globe"
+                points={VISIBILITY_INFO_HINT_POINTS}
+                hapticsEnabled={hapticsEnabled}
+                size={14}
+                zIndex={112}
+                accessibilityLabel="Spiegazione livelli di visibilità"
+              />
+            </View>
             <SlidingSegmentedControl
               options={VISIBILITY_OPTIONS}
               value={visibility}

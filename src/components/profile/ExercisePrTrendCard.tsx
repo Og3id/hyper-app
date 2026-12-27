@@ -13,6 +13,10 @@ import {
 
 import { CollapsibleAnalysisCard } from '@/components/profile/CollapsibleAnalysisCard';
 import { AppSymbol } from '@/components/ui/AppSymbol';
+import {
+  InfoHintButton,
+  type InfoHintPoint,
+} from '@/components/ui/InfoHintButton';
 import { LineChart, type LineChartPoint } from '@/components/ui/LineChart';
 import { MonoText } from '@/components/ui/MonoText';
 import {
@@ -63,6 +67,24 @@ const PR_RANGE_OPTIONS: readonly SlidingSegmentedOption<PrTrendRange>[] = [
   { value: '6m', label: '6M', accessibilityLabel: 'Finestra temporale 6M' },
   { value: '1y', label: '1A', accessibilityLabel: 'Finestra temporale 1A' },
   { value: 'all', label: 'Tutto', accessibilityLabel: 'Finestra temporale Tutto' },
+] as const;
+
+const E1RM_INFO_HINT_POINTS: readonly InfoHintPoint[] = [
+  {
+    icon: 'trophy.fill',
+    tone: 'brand',
+    text: "L'e1RM (1RM stimato) calcola il tuo massimale teorico su una ripetizione a partire da carico e ripetizioni eseguiti (formula Epley).",
+  },
+  {
+    icon: 'checkmark.circle.fill',
+    tone: 'positive',
+    text: 'Permette di confrontare la progressione di forza anche cambiando fascia di ripetizioni, senza dover testare un massimale reale.',
+  },
+  {
+    icon: 'info.circle',
+    tone: 'neutral',
+    text: 'Viene calcolato solo sulle serie allenanti completate tra 1 e 15 ripetizioni (le serie di riscaldamento sono escluse).',
+  },
 ] as const;
 
 export interface ExercisePrTrendCardProps {
@@ -565,6 +587,16 @@ export function ExercisePrTrendCard({
     <CollapsibleAnalysisCard
       title="Trend PR Esercizio"
       subtitle={collapsedSubtitle}
+      titleAccessory={
+        <InfoHintButton
+          title="Cos'è l'e1RM"
+          headerIcon="trophy.fill"
+          points={E1RM_INFO_HINT_POINTS}
+          hapticsEnabled={hapticsEnabled}
+          size={14}
+          accessibilityLabel="Spiegazione 1RM stimato e1RM"
+        />
+      }
       hapticsEnabled={hapticsEnabled}
       expanded={expanded}
       onToggleExpanded={onToggleExpanded}

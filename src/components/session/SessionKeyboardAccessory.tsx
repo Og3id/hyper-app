@@ -1,5 +1,5 @@
 import * as Haptics from 'expo-haptics';
-import { useEffect, useRef, type ComponentRef } from 'react';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
   Keyboard,
   Platform,
@@ -19,6 +19,10 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { AppSymbol } from '@/components/ui/AppSymbol';
+import {
+  InfoHintButton,
+  type InfoHintPoint,
+} from '@/components/ui/InfoHintButton';
 import { MonoText } from '@/components/ui/MonoText';
 import {
   SESSION_KEYBOARD_BAR_HEIGHT,
@@ -52,6 +56,7 @@ import {
   validateReps,
 } from '@/domain/validation';
 import { useActiveSessionStore } from '@/store/activeSessionStore';
+import { useSettingsStore } from '@/store/settingsStore';
 import { useAppTheme } from '@/store/themeStore';
 import { useUiPreviewStore } from '@/store/uiPreviewStore';
 import {
@@ -62,6 +67,24 @@ import {
 } from '@/theme/tokens';
 
 const CAPSULE_RADIUS = 9999;
+
+const RIR_INFO_HINT_POINTS: readonly InfoHintPoint[] = [
+  {
+    icon: 'flame.fill',
+    tone: 'brand',
+    text: 'RIR (Ripetizioni in Riserva) indica quante ripetizioni pulite avresti ancora prima del cedimento muscolare (es. RIR 2 = 2 rip ancora possibili).',
+  },
+  {
+    icon: 'slider.horizontal.3',
+    tone: 'positive',
+    text: 'Aiuta a dosare lo stimolo settimana dopo settimana, progredendo con qualità senza accumulare fatica eccessiva.',
+  },
+  {
+    icon: 'checkmark.circle.fill',
+    tone: 'neutral',
+    text: 'RIR 0 corrisponde al cedimento tecnico; nella maggior parte delle serie allenanti lavorare tra RIR 1 e 3 offre il miglior equilibrio.',
+  },
+] as const;
 
 export type { BlurFieldTarget, FocusedSessionInput, SessionInputField };
 
@@ -153,8 +176,12 @@ export function SessionKeyboardAccessory({
   onOpenRirPicker,
 }: SessionKeyboardAccessoryProps) {
   const { theme } = useAppTheme();
+  const hapticsEnabled = useSettingsStore(
+    (state) => state.settings.haptics_enabled,
+  );
   const reduceMotion = useReducedMotion();
   const animatedKeyboard = useAnimatedKeyboard();
+  const [rirInfoOpen, setRirInfoOpen] = useState(false);
   const session = useActiveSessionStore((state) => state.session);
   const globalWeightUnit = useActiveSessionStore(
     (state) => state.globalWeightUnit,
@@ -250,7 +277,11 @@ export function SessionKeyboardAccessory({
     return null;
   }
 
-  if (platformKey === 'android' && (!barLayout.visible || !hasActiveTarget)) {
+  if (
+    platformKey === 'android' &&
+    !rirInfoOpen &&
+    (!barLayout.visible || !hasActiveTarget)
+  ) {
     return null;
   }
 
@@ -648,32 +679,54 @@ export function SessionKeyboardAccessory({
               </Pressable>
             ) : null}
 
-            {controls.showRir ? (
-              <Pressable
-                onPressIn={() => onInteract?.()}
-                onPress={handlePressRir}
-                accessibilityRole="button"
-                accessibilityLabel="Imposta ripetizioni in riserva RIR"
-                style={({ pressed }) => [
-                  styles.rirButton,
-                  pressed
-                    ? {
-                        backgroundColor: hasRirValue
-                          ? theme.brand.soft
-                          : pressedFill,
-                        opacity: 0.88,
+            {controls.showRir || rirInfoOpen ? (
+              <View style={styles.rirGroup}>
+                {controls.showRir ? (
+                  <Pressable
+                    onPressIn={() => onInteract?.()}
+                    onPress={handlePressRir}
+                    accessibilityRole="button"
+                    accessibilityLabel="Imposta ripetizioni in riserva RIR"
+                    style={({ pressed }) => [
+                      styles.rirButton,
+                      pressed
+                        ? {
+                            backgroundColor: hasRirValue
+                              ? theme.brand.soft
+                              : pressedFill,
+                            opacity: 0.88,
+                          }
+                        : null,
+                    ]}
+                  >
+                    <MonoText
+                      variant="caption"
+                      color={
+                        hasRirValue
+                          ? theme.brand.accentText
+                          : theme.text.primary
                       }
-                    : null,
-                ]}
-              >
-                <MonoText
-                  variant="caption"
-                  color={hasRirValue ? theme.brand.accentText : theme.text.primary}
-                  style={styles.rirLabel}
-                >
-                  {rirLabel}
-                </MonoText>
-              </Pressable>
+                      style={styles.rirLabel}
+                    >
+                      {rirLabel}
+                    </MonoText>
+                  </Pressable>
+                ) : null}
+
+                <View style={styles.rirInfoWrap}>
+                  <InfoHintButton
+                    title="Cos'è il RIR"
+                    headerIcon="flame.fill"
+                    points={RIR_INFO_HINT_POINTS}
+                    hapticsEnabled={hapticsEnabled}
+                    size={14}
+                    zIndex={115}
+                    accessibilityLabel="Spiegazione RIR, ripetizioni in riserva"
+                    onBeforeOpen={() => onInteract?.()}
+                    onOpenChange={setRirInfoOpen}
+                  />
+                </View>
+              </View>
             ) : null}
           </ScrollView>
 
@@ -782,12 +835,22 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     fontWeight: '600',
   },
+  rirGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
   rirButton: {
     height: touchTargets.min,
-    minWidth: 52,
-    paddingHorizontal: 12,
+    minWidth: 46,
+    paddingLeft: 10,
+    paddingRight: 6,
     borderRadius: CAPSULE_RADIUS,
     ...continuousCurve,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  rirInfoWrap: {
+    paddingRight: 6,
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -31,6 +31,10 @@ import {
   type AnatomyOverlayPath,
 } from '@/components/profile/bodyHeatmapPaths';
 import { AppSymbol } from '@/components/ui/AppSymbol';
+import {
+  InfoHintButton,
+  type InfoHintPoint,
+} from '@/components/ui/InfoHintButton';
 import { MonoText } from '@/components/ui/MonoText';
 import {
   SlidingSegmentedControl,
@@ -78,6 +82,24 @@ const ACTIVE_ZONE_GRADIENT_LEVELS: readonly ActiveHeatmapZoneLevel[] = [
   'below_mev',
   'productive',
   'above_mav',
+] as const;
+
+export const MEV_MAV_INFO_HINT_POINTS: readonly InfoHintPoint[] = [
+  {
+    icon: 'checkmark.circle.fill',
+    tone: 'positive',
+    text: '< MEV indica stimolo minimo sotto soglia efficace; MEV–MAV è la fascia produttiva ideale; > MAV segnala un volume alto da monitorare per il recupero.',
+  },
+  {
+    icon: 'dumbbell.fill',
+    tone: 'brand',
+    text: 'Conteggio frazionario: ogni serie allenante vale 1.0 sul muscolo primario e 0.5 sui muscoli secondari coinvolti.',
+  },
+  {
+    icon: 'info.circle',
+    tone: 'neutral',
+    text: 'Le serie di riscaldamento (W) e le attività cardio sono escluse automaticamente dal conteggio del volume settimanale.',
+  },
 ] as const;
 
 export interface BodyHeatmapCardProps {
@@ -339,9 +361,26 @@ export function BodyHeatmapCard({
           <Text style={[typography.micro, { color: theme.text.secondary }]}>
             MAPPA VOLUMI
           </Text>
-          <Text style={[typography.h2, { color: theme.text.primary }]}>
-            Mappa Corporea
-          </Text>
+          <View style={styles.titleWithHintRow}>
+            <Text
+              numberOfLines={1}
+              style={[
+                typography.h2,
+                styles.titleText,
+                { color: theme.text.primary },
+              ]}
+            >
+              Mappa Corporea
+            </Text>
+            <InfoHintButton
+              title="Fasce MEV e MAV"
+              headerIcon="slider.horizontal.3"
+              points={MEV_MAV_INFO_HINT_POINTS}
+              hapticsEnabled={hapticsEnabled}
+              size={14}
+              accessibilityLabel="Spiegazione fasce di volume MEV e MAV"
+            />
+          </View>
         </View>
 
         <View
@@ -576,6 +615,14 @@ const styles = StyleSheet.create({
   headerTitleBlock: {
     flex: 1,
     gap: 2,
+  },
+  titleWithHintRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs + 2,
+  },
+  titleText: {
+    flexShrink: 1,
   },
   activeBadge: {
     paddingHorizontal: 10,

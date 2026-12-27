@@ -17,6 +17,10 @@ import {
 } from '@/components/share/ShareCardPreviewSheet';
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import {
+  InfoHintButton,
+  type InfoHintPoint,
+} from '@/components/ui/InfoHintButton';
+import {
   LineChart,
   type LineChartPoint,
   type LineChartSecondaryPoint,
@@ -87,6 +91,24 @@ const ITALIAN_MONTHS_SHORT = [
 ] as const;
 
 const INITIAL_VISIBLE_CHECKINS = 15;
+
+const ROLLING_7D_INFO_HINT_POINTS: readonly InfoHintPoint[] = [
+  {
+    icon: 'waveform.path',
+    tone: 'brand',
+    text: 'La Media 7g calcola la media mobile del tuo peso corporeo sugli ultimi 7 giorni di calendario.',
+  },
+  {
+    icon: 'scalemass.fill',
+    tone: 'positive',
+    text: 'Filtra le normali oscillazioni giornaliere dovute ad acqua, sodio, glicogeno e pasti per mostrare il trend reale.',
+  },
+  {
+    icon: 'calendar',
+    tone: 'neutral',
+    text: 'Confronta la linea tratteggiata Media 7g di settimana in settimana invece delle singole pesate quotidiane.',
+  },
+] as const;
 
 function triggerLightHaptic(enabled: boolean): void {
   if (!enabled || Platform.OS === 'web') {
@@ -355,9 +377,26 @@ export function BodyMeasurementsCard({
               <Text style={[typography.micro, { color: theme.text.secondary }]}>
                 COMPOSIZIONE CORPOREA
               </Text>
-              <Text style={[typography.h2, { color: theme.text.primary }]}>
-                Peso Corporeo
-              </Text>
+              <View style={styles.titleWithHintRow}>
+                <Text
+                  numberOfLines={1}
+                  style={[
+                    typography.h2,
+                    styles.titleText,
+                    { color: theme.text.primary },
+                  ]}
+                >
+                  Peso Corporeo
+                </Text>
+                <InfoHintButton
+                  title="Cos'è la Media 7g"
+                  headerIcon="waveform.path"
+                  points={ROLLING_7D_INFO_HINT_POINTS}
+                  hapticsEnabled={hapticsEnabled}
+                  size={14}
+                  accessibilityLabel="Spiegazione Media 7g del peso corporeo"
+                />
+              </View>
             </View>
           </View>
 
@@ -1221,6 +1260,14 @@ const styles = StyleSheet.create({
   headerTextBlock: {
     flex: 1,
     gap: 2,
+  },
+  titleWithHintRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs + 2,
+  },
+  titleText: {
+    flexShrink: 1,
   },
   addButtonLabel: {
     fontWeight: '700',

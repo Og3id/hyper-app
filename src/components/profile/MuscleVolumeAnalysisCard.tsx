@@ -11,8 +11,10 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { formatCompactSetsNumber } from '@/components/history/historyHelpers';
+import { MEV_MAV_INFO_HINT_POINTS } from '@/components/profile/BodyHeatmapCard';
 import { CollapsibleAnalysisCard } from '@/components/profile/CollapsibleAnalysisCard';
 import { AppSymbol } from '@/components/ui/AppSymbol';
+import { InfoHintButton } from '@/components/ui/InfoHintButton';
 import { MonoText } from '@/components/ui/MonoText';
 import {
   RootSheetDragHeader,
@@ -493,6 +495,16 @@ export function MuscleVolumeAnalysisCard({
       <CollapsibleAnalysisCard
         title="Volume per Muscolo"
         subtitle={collapsedSubtitle}
+        titleAccessory={
+          <InfoHintButton
+            title="Fasce MEV e MAV"
+            headerIcon="slider.horizontal.3"
+            points={MEV_MAV_INFO_HINT_POINTS}
+            hapticsEnabled={hapticsEnabled}
+            size={14}
+            accessibilityLabel="Spiegazione fasce di volume MEV e MAV"
+          />
+        }
         hapticsEnabled={hapticsEnabled}
       >
         {/* Selettore periodo compatto: Questa sett. | 30G */}

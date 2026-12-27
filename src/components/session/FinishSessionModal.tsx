@@ -18,7 +18,10 @@ import {
 } from '@/components/common/GymPickerSheet';
 import { ProgressPhotoImage } from '@/components/profile/ProgressPhotoImage';
 import { AppSymbol } from '@/components/ui/AppSymbol';
-import { InfoHintButton } from '@/components/ui/InfoHintButton';
+import {
+  InfoHintButton,
+  type InfoHintPoint,
+} from '@/components/ui/InfoHintButton';
 import { InlineDatePicker } from '@/components/ui/InlineDatePicker';
 import { KeyboardAwareScrollView } from '@/components/ui/KeyboardAwareScrollView';
 import {
@@ -107,6 +110,24 @@ const VISIBILITY_SEGMENT_OPTIONS: readonly SlidingSegmentedOption<SessionVisibil
     label: opt.label,
     accessibilityLabel: opt.accessibilityLabel,
   }));
+
+export const VISIBILITY_INFO_HINT_POINTS: readonly InfoHintPoint[] = [
+  {
+    icon: 'lock.fill',
+    tone: 'neutral',
+    text: 'Privata: resta salvata solo sul tuo dispositivo e non viene mai pubblicata online.',
+  },
+  {
+    icon: 'person.2.fill',
+    tone: 'brand',
+    text: 'Amici: visibile nel Feed di Esplora solo alle persone della tua cerchia amici o che ti seguono.',
+  },
+  {
+    icon: 'globe',
+    tone: 'positive',
+    text: 'Pubblica: visibile a tutta la community nel Feed di Esplora, anche a chi non ti segue ancora.',
+  },
+] as const;
 
 function FinishSessionSheetContent({
   sessionId,
@@ -553,15 +574,26 @@ function FinishSessionSheetContent({
 
         {/* 3. Visibilità */}
         <View style={styles.fieldBlock}>
-          <Text
-            style={[
-              typography.microSubtle,
-              styles.fieldLabel,
-              { color: theme.text.secondary },
-            ]}
-          >
-            Visibilità
-          </Text>
+          <View style={styles.fieldLabelWithHelp}>
+            <Text
+              style={[
+                typography.microSubtle,
+                styles.fieldLabel,
+                { color: theme.text.secondary },
+              ]}
+            >
+              Visibilità
+            </Text>
+            <InfoHintButton
+              title="Livelli di visibilità"
+              headerIcon="globe"
+              points={VISIBILITY_INFO_HINT_POINTS}
+              hapticsEnabled={hapticsEnabled}
+              size={14}
+              zIndex={zIndex + 22}
+              accessibilityLabel="Spiegazione livelli di visibilità"
+            />
+          </View>
           <SlidingSegmentedControl
             options={VISIBILITY_SEGMENT_OPTIONS}
             value={visibility}

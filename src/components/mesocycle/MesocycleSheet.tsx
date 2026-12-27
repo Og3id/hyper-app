@@ -15,6 +15,10 @@ import {
 
 import { MesocycleReportSheet } from '@/components/mesocycle/MesocycleReportSheet';
 import { AppSymbol } from '@/components/ui/AppSymbol';
+import {
+  InfoHintButton,
+  type InfoHintPoint,
+} from '@/components/ui/InfoHintButton';
 import { LiquidGlassButton } from '@/components/ui/LiquidGlassButton';
 import { MonoText } from '@/components/ui/MonoText';
 import {
@@ -37,6 +41,7 @@ import {
   type Mesocycle,
 } from '@/domain/mesocycle';
 import { useMesocycleStore } from '@/store/mesocycleStore';
+import { useSettingsStore } from '@/store/settingsStore';
 import { useAppTheme } from '@/store/themeStore';
 import { useUiPreviewStore } from '@/store/uiPreviewStore';
 import {
@@ -53,6 +58,24 @@ export interface MesocycleSheetProps {
 }
 
 type SheetMode = 'overview' | 'create' | 'edit';
+
+const DELOAD_INFO_HINT_POINTS: readonly InfoHintPoint[] = [
+  {
+    icon: 'arrow.down',
+    tone: 'brand',
+    text: 'Una settimana di scarico riduce temporaneamente carico (-15%) e volume (-1 serie) per smaltire la fatica accumulata nel blocco.',
+  },
+  {
+    icon: 'heart.fill',
+    tone: 'positive',
+    text: 'Favorisce il recupero articolare, tendineo e del sistema nervoso, permettendoti di progredire meglio nel ciclo successivo.',
+  },
+  {
+    icon: 'trophy.fill',
+    tone: 'neutral',
+    text: 'I tuoi PR e lo storico restano protetti: le sedute di deload non penalizzano i record già raggiunti.',
+  },
+] as const;
 
 interface MesocycleSheetContentProps {
   readonly onClose: () => void;
@@ -84,6 +107,9 @@ function MesocycleSheetContent({
   onOpenReport,
 }: MesocycleSheetContentProps) {
   const { theme, isHighContrast } = useAppTheme();
+  const hapticsEnabled = useSettingsStore(
+    (state) => state.settings.haptics_enabled,
+  );
 
   const mesocycles = useMesocycleStore((state) => state.mesocycles);
   const activeMesocycle = useMesocycleStore((state) => state.activeMesocycle);
@@ -589,15 +615,29 @@ function MesocycleSheetContent({
                           }
                           weight="semibold"
                         />
-                        <MonoText
-                          variant="body"
-                          color={theme.text.primary}
-                          style={styles.statusBannerTarget}
-                        >
-                          {activeWeekState.isDeloadWeek
-                            ? 'Deload · -15% carico / -1 serie'
-                            : `Target RIR ${activeWeekState.targetRir}`}
-                        </MonoText>
+                        <View style={styles.statusBannerTargetRow}>
+                          <MonoText
+                            variant="body"
+                            color={theme.text.primary}
+                            numberOfLines={1}
+                            style={styles.statusBannerTarget}
+                          >
+                            {activeWeekState.isDeloadWeek
+                              ? 'Deload · -15% carico / -1 serie'
+                              : `Target RIR ${activeWeekState.targetRir}`}
+                          </MonoText>
+                          {activeWeekState.isDeloadWeek ? (
+                            <InfoHintButton
+                              title="Modalità Deload"
+                              headerIcon="arrow.down"
+                              points={DELOAD_INFO_HINT_POINTS}
+                              hapticsEnabled={hapticsEnabled}
+                              size={14}
+                              zIndex={115}
+                              accessibilityLabel="Spiegazione Modalità Deload"
+                            />
+                          ) : null}
+                        </View>
                         <MonoText
                           variant="micro"
                           color={
@@ -999,14 +1039,27 @@ function MesocycleSheetContent({
                       ]}
                     >
                       <View style={styles.switchTextBlock}>
-                        <Text
-                          style={[
-                            typography.body,
-                            { color: theme.text.primary },
-                          ]}
-                        >
-                          Settimana di Deload finale
-                        </Text>
+                        <View style={styles.switchTitleRow}>
+                          <Text
+                            numberOfLines={1}
+                            style={[
+                              typography.body,
+                              styles.switchTitleText,
+                              { color: theme.text.primary },
+                            ]}
+                          >
+                            Settimana di Deload finale
+                          </Text>
+                          <InfoHintButton
+                            title="Modalità Deload"
+                            headerIcon="arrow.down"
+                            points={DELOAD_INFO_HINT_POINTS}
+                            hapticsEnabled={hapticsEnabled}
+                            size={14}
+                            zIndex={115}
+                            accessibilityLabel="Spiegazione Modalità Deload"
+                          />
+                        </View>
                         <Text
                           style={[
                             typography.microSubtle,
@@ -1381,6 +1434,14 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: 2,
   },
+  switchTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs + 2,
+  },
+  switchTitleText: {
+    flexShrink: 1,
+  },
   previewStrip: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -1444,8 +1505,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.sm,
   },
-  statusBannerTarget: {
+  statusBannerTargetRow: {
     flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs + 2,
+  },
+  statusBannerTarget: {
+    flexShrink: 1,
     fontWeight: '600',
   },
   timelineBlock: {

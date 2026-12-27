@@ -37,6 +37,7 @@ export interface InfoHintButtonProps {
   readonly zIndex?: number;
   readonly hapticsEnabled?: boolean;
   readonly onBeforeOpen?: () => void;
+  readonly onOpenChange?: (open: boolean) => void;
 }
 
 /**
@@ -55,6 +56,7 @@ export function InfoHintButton({
   zIndex = 115,
   hapticsEnabled = true,
   onBeforeOpen,
+  onOpenChange,
 }: InfoHintButtonProps) {
   const { theme } = useAppTheme();
   const [open, setOpen] = useState(false);
@@ -66,10 +68,12 @@ export function InfoHintButton({
     }
     onBeforeOpen?.();
     setOpen(true);
+    onOpenChange?.(true);
   };
 
   const handleClose = () => {
     setOpen(false);
+    onOpenChange?.(false);
   };
 
   return (
@@ -251,6 +255,7 @@ const styles = StyleSheet.create({
   pointText: {
     flex: 1,
     lineHeight: 19,
+    fontVariant: ['tabular-nums'],
   },
   confirmButton: {
     minHeight: touchTargets.sessionControl,

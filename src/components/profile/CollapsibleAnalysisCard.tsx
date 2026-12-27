@@ -29,6 +29,7 @@ import {
 export interface CollapsibleAnalysisCardProps {
   readonly title: string;
   readonly subtitle?: string | null;
+  readonly titleAccessory?: ReactNode;
   readonly hapticsEnabled: boolean;
   readonly defaultExpanded?: boolean;
   readonly expanded?: boolean;
@@ -46,6 +47,7 @@ function triggerSelectionHaptic(enabled: boolean): void {
 export function CollapsibleAnalysisCard({
   title,
   subtitle,
+  titleAccessory,
   hapticsEnabled,
   defaultExpanded = false,
   expanded: controlledExpanded,
@@ -102,46 +104,118 @@ export function CollapsibleAnalysisCard({
 
   return (
     <SurfaceCard padded={false}>
-      <Pressable
-        onPress={handleToggle}
-        accessibilityRole="button"
-        accessibilityState={{ expanded: isExpanded }}
-        accessibilityLabel={`${title}${subtitle ? `, ${subtitle}` : ''}. Tocca per ${isExpanded ? 'ridurre' : 'espandere'}`}
-        style={({ pressed }) => [
-          styles.headerPressable,
-          { opacity: pressed ? 0.72 : 1 },
-        ]}
-      >
-        <View style={styles.headerTextBlock}>
-          <Text
-            numberOfLines={1}
-            style={[typography.h2, { color: theme.text.primary }]}
+      {titleAccessory ? (
+        <View style={styles.headerPressable}>
+          <View style={styles.headerTextBlock}>
+            <View style={styles.titleAccessoryRow}>
+              <Pressable
+                onPress={handleToggle}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: isExpanded }}
+                accessibilityLabel={`${title}${subtitle ? `, ${subtitle}` : ''}. Tocca per ${isExpanded ? 'ridurre' : 'espandere'}`}
+                style={({ pressed }) => [
+                  styles.titleTextPressable,
+                  { opacity: pressed ? 0.72 : 1 },
+                ]}
+              >
+                <Text
+                  numberOfLines={1}
+                  style={[typography.h2, { color: theme.text.primary }]}
+                >
+                  {title}
+                </Text>
+              </Pressable>
+
+              <View style={styles.titleAccessoryWrap}>{titleAccessory}</View>
+
+              <Pressable
+                onPress={handleToggle}
+                accessible={false}
+                style={styles.titleFillerPressable}
+              />
+            </View>
+
+            {subtitle ? (
+              <Pressable
+                onPress={handleToggle}
+                accessible={false}
+                style={({ pressed }) => [{ opacity: pressed ? 0.72 : 1 }]}
+              >
+                <Text
+                  numberOfLines={1}
+                  style={[
+                    typography.caption,
+                    styles.subtitleText,
+                    { color: theme.text.secondary },
+                  ]}
+                >
+                  {subtitle}
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
+
+          <Pressable
+            onPress={handleToggle}
+            accessible={false}
+            hitSlop={{ top: 10, bottom: 10, left: 6, right: 10 }}
+            style={({ pressed }) => [
+              styles.chevronWrap,
+              { opacity: pressed ? 0.72 : 1 },
+            ]}
           >
-            {title}
-          </Text>
-          {subtitle ? (
+            <Animated.View style={chevronAnimatedStyle}>
+              <AppSymbol
+                name="chevron.right"
+                size={14}
+                color={isExpanded ? theme.brand.primary : theme.text.secondary}
+                weight="semibold"
+              />
+            </Animated.View>
+          </Pressable>
+        </View>
+      ) : (
+        <Pressable
+          onPress={handleToggle}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: isExpanded }}
+          accessibilityLabel={`${title}${subtitle ? `, ${subtitle}` : ''}. Tocca per ${isExpanded ? 'ridurre' : 'espandere'}`}
+          style={({ pressed }) => [
+            styles.headerPressable,
+            { opacity: pressed ? 0.72 : 1 },
+          ]}
+        >
+          <View style={styles.headerTextBlock}>
             <Text
               numberOfLines={1}
-              style={[
-                typography.caption,
-                styles.subtitleText,
-                { color: theme.text.secondary },
-              ]}
+              style={[typography.h2, { color: theme.text.primary }]}
             >
-              {subtitle}
+              {title}
             </Text>
-          ) : null}
-        </View>
+            {subtitle ? (
+              <Text
+                numberOfLines={1}
+                style={[
+                  typography.caption,
+                  styles.subtitleText,
+                  { color: theme.text.secondary },
+                ]}
+              >
+                {subtitle}
+              </Text>
+            ) : null}
+          </View>
 
-        <Animated.View style={[styles.chevronWrap, chevronAnimatedStyle]}>
-          <AppSymbol
-            name="chevron.right"
-            size={14}
-            color={isExpanded ? theme.brand.primary : theme.text.secondary}
-            weight="semibold"
-          />
-        </Animated.View>
-      </Pressable>
+          <Animated.View style={[styles.chevronWrap, chevronAnimatedStyle]}>
+            <AppSymbol
+              name="chevron.right"
+              size={14}
+              color={isExpanded ? theme.brand.primary : theme.text.secondary}
+              weight="semibold"
+            />
+          </Animated.View>
+        </Pressable>
+      )}
 
       {isExpanded ? (
         <View
@@ -174,6 +248,23 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     gap: 2,
+  },
+  titleAccessoryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs + 2,
+  },
+  titleTextPressable: {
+    flexShrink: 1,
+  },
+  titleAccessoryWrap: {
+    flexShrink: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  titleFillerPressable: {
+    flex: 1,
+    alignSelf: 'stretch',
   },
   subtitleText: {
     fontVariant: ['tabular-nums'],
