@@ -13,6 +13,7 @@ import {
 } from '@/domain/rootSheetPresentation';
 import {
   borderWidths,
+  cobaltTheme,
   highContrastTheme,
   obsidianTheme,
   radii,
@@ -39,11 +40,13 @@ describe('rootSheetPresentation', () => {
   });
 
   it('resolves a borderless surface + top continuous radii for variant="sheet"', () => {
-    const darkSpec = resolveRootSheetSurfaceSpec('sheet', obsidianTheme);
+    const obsidianSpec = resolveRootSheetSurfaceSpec('sheet', obsidianTheme);
+    const cobaltSpec = resolveRootSheetSurfaceSpec('sheet', cobaltTheme);
     const lightSpec = resolveRootSheetSurfaceSpec('sheet', highContrastTheme);
 
     for (const [spec, theme] of [
-      [darkSpec, obsidianTheme],
+      [obsidianSpec, obsidianTheme],
+      [cobaltSpec, cobaltTheme],
       [lightSpec, highContrastTheme],
     ] as const) {
       expect(spec.backgroundColor).toBe(theme.overlay.sheetSurface);
@@ -62,11 +65,13 @@ describe('rootSheetPresentation', () => {
   });
 
   it('resolves a thin 1pt perimeter border + uniform continuous radii exclusively for variant="center"', () => {
-    const darkSpec = resolveRootSheetSurfaceSpec('center', obsidianTheme);
+    const obsidianSpec = resolveRootSheetSurfaceSpec('center', obsidianTheme);
+    const cobaltSpec = resolveRootSheetSurfaceSpec('center', cobaltTheme);
     const lightSpec = resolveRootSheetSurfaceSpec('center', highContrastTheme);
 
     for (const [spec, theme] of [
-      [darkSpec, obsidianTheme],
+      [obsidianSpec, obsidianTheme],
+      [cobaltSpec, cobaltTheme],
       [lightSpec, highContrastTheme],
     ] as const) {
       expect(spec.backgroundColor).toBe(theme.overlay.sheetSurface);
@@ -122,26 +127,26 @@ describe('rootSheetPresentation', () => {
     expect(isTapWithinMoveSlop(Number.NaN, 200, 100, 200)).toBe(false);
   });
 
-  it('maintains strict geometric parity between obsidian and highContrast for both variants', () => {
+  it('maintains strict geometric parity across obsidian, cobalt, and highContrast for both variants', () => {
     for (const variant of ['sheet', 'center'] as const) {
-      const darkSpec = resolveRootSheetSurfaceSpec(variant, obsidianTheme);
+      const obsidianSpec = resolveRootSheetSurfaceSpec(variant, obsidianTheme);
+      const cobaltSpec = resolveRootSheetSurfaceSpec(variant, cobaltTheme);
       const lightSpec = resolveRootSheetSurfaceSpec(variant, highContrastTheme);
 
-      expect({
-        borderCurve: darkSpec.borderCurve,
-        borderWidth: darkSpec.borderWidth,
-        borderTopLeftRadius: darkSpec.borderTopLeftRadius,
-        borderTopRightRadius: darkSpec.borderTopRightRadius,
-        borderBottomLeftRadius: darkSpec.borderBottomLeftRadius,
-        borderBottomRightRadius: darkSpec.borderBottomRightRadius,
-      }).toEqual({
-        borderCurve: lightSpec.borderCurve,
-        borderWidth: lightSpec.borderWidth,
-        borderTopLeftRadius: lightSpec.borderTopLeftRadius,
-        borderTopRightRadius: lightSpec.borderTopRightRadius,
-        borderBottomLeftRadius: lightSpec.borderBottomLeftRadius,
-        borderBottomRightRadius: lightSpec.borderBottomRightRadius,
+      const pickGeometry = (
+        spec: ReturnType<typeof resolveRootSheetSurfaceSpec>,
+      ) => ({
+        borderCurve: spec.borderCurve,
+        borderWidth: spec.borderWidth,
+        borderTopLeftRadius: spec.borderTopLeftRadius,
+        borderTopRightRadius: spec.borderTopRightRadius,
+        borderBottomLeftRadius: spec.borderBottomLeftRadius,
+        borderBottomRightRadius: spec.borderBottomRightRadius,
       });
+
+      expect(pickGeometry(cobaltSpec)).toEqual(pickGeometry(obsidianSpec));
+      expect(pickGeometry(lightSpec)).toEqual(pickGeometry(obsidianSpec));
+      expect(cobaltSpec.backgroundColor).toBe(obsidianSpec.backgroundColor);
     }
   });
 

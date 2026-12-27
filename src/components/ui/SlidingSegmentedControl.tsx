@@ -417,7 +417,7 @@ export function SlidingSegmentedControl<T extends string | number>({
         style={[styles.innerTrack, { padding: trackPadding }]}
         {...panResponder.panHandlers}
       >
-        {/* Solid Electric Indigo Sliding Pill (opaque, subtle scale expansion on press/drag) */}
+        {/* Solid Brand Sliding Pill (opaque, subtle scale expansion on press/drag) */}
         {isMeasured ? (
           <Animated.View
             pointerEvents="none"

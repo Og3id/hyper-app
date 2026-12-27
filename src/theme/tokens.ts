@@ -1,4 +1,26 @@
-export type ThemeMode = 'obsidian' | 'highContrast';
+export type ThemeMode = 'obsidian' | 'cobalt' | 'highContrast';
+
+export type ThemeId = ThemeMode;
+
+export const THEME_MODES: readonly ThemeMode[] = [
+  'obsidian',
+  'cobalt',
+  'highContrast',
+] as const;
+
+export function normalizeThemeMode(raw: unknown): ThemeMode {
+  if (raw === 'cobalt') {
+    return 'cobalt';
+  }
+  if (raw === 'highContrast') {
+    return 'highContrast';
+  }
+  return 'obsidian';
+}
+
+export function isDarkThemeMode(mode: ThemeMode): boolean {
+  return mode !== 'highContrast';
+}
 
 export type AmbientState = 'idle' | 'resting' | 'prUnlocked';
 
@@ -520,8 +542,101 @@ export const highContrastTheme: ThemeTokens = {
   },
 };
 
+export const cobaltTheme: ThemeTokens = {
+  mode: 'cobalt',
+  isDark: true,
+  bg: {
+    ...obsidianTheme.bg,
+  },
+  surface: {
+    ...obsidianTheme.surface,
+  },
+  glass: {
+    ...obsidianTheme.glass,
+    semanticTints: {
+      ...obsidianTheme.glass.semanticTints,
+      primary: 'rgba(59, 130, 246, 0.16)',
+    },
+  },
+  overlay: {
+    ...obsidianTheme.overlay,
+  },
+  button: {
+    ...obsidianTheme.button,
+    primaryBg: '#2563EB',
+    primaryPressedBg: '#1D4ED8',
+    primaryText: '#FFFFFF',
+  },
+  text: {
+    ...obsidianTheme.text,
+  },
+  brand: {
+    primary: '#2563EB',
+    onPrimary: '#FFFFFF',
+    pressed: '#1D4ED8',
+    accentText: '#60A5FA',
+    soft: 'rgba(59, 130, 246, 0.16)',
+    softSurfaceOpaque: '#182337',
+    border: 'rgba(59, 130, 246, 0.48)',
+  },
+  chart: {
+    primary: '#3B82F6',
+    areaStart: 'rgba(59, 130, 246, 0.24)',
+    areaEnd: 'rgba(59, 130, 246, 0.0)',
+  },
+  accent: {
+    ...obsidianTheme.accent,
+  },
+  ambient: {
+    ...obsidianTheme.ambient,
+  },
+  setBadges: {
+    ...obsidianTheme.setBadges,
+    D: { text: '#60A5FA', bg: 'rgba(59, 130, 246, 0.16)' },
+  },
+  sideBadges: {
+    ...obsidianTheme.sideBadges,
+  },
+  muscleVolume: {
+    none: {
+      ...obsidianTheme.muscleVolume.none,
+    },
+    belowMev: {
+      fill: '#7DD3FC',
+      gradientCenter: '#BAE6FD',
+      gradientEdge: '#60A5FA',
+      swatch: '#7DD3FC',
+      badgeBg: 'rgba(125, 211, 252, 0.16)',
+      badgeText: '#7DD3FC',
+      metricText: '#7DD3FC',
+      border: 'rgba(125, 211, 252, 0.45)',
+    },
+    productive: {
+      fill: '#2563EB',
+      gradientCenter: '#3B82F6',
+      gradientEdge: '#1D4ED8',
+      swatch: '#2563EB',
+      badgeBg: 'rgba(59, 130, 246, 0.16)',
+      badgeText: '#60A5FA',
+      metricText: '#60A5FA',
+      border: 'rgba(59, 130, 246, 0.48)',
+    },
+    aboveMav: {
+      fill: '#1E3A8A',
+      gradientCenter: '#2548A8',
+      gradientEdge: '#172E6E',
+      swatch: '#1E3A8A',
+      badgeBg: '#1E3A8A',
+      badgeText: '#FFFFFF',
+      metricText: '#FFFFFF',
+      border: 'rgba(125, 211, 252, 0.62)',
+    },
+  },
+};
+
 export const themes: Record<ThemeMode, ThemeTokens> = {
   obsidian: obsidianTheme,
+  cobalt: cobaltTheme,
   highContrast: highContrastTheme,
 };
 

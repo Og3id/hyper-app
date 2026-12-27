@@ -1,7 +1,12 @@
 import { create } from 'zustand';
 
 import { useSettingsStore } from '@/store/settingsStore';
-import { themes, type ThemeMode, type ThemeTokens } from '@/theme/tokens';
+import {
+  normalizeThemeMode,
+  themes,
+  type ThemeMode,
+  type ThemeTokens,
+} from '@/theme/tokens';
 
 interface ThemeState {
   mode: ThemeMode;
@@ -38,17 +43,21 @@ useSettingsStore.subscribe((state) => {
 export function useAppTheme(): {
   mode: ThemeMode;
   theme: ThemeTokens;
+  isDark: boolean;
   isHighContrast: boolean;
   setMode: (mode: ThemeMode) => void;
   toggleMode: () => void;
 } {
-  const mode = useSettingsStore((state) => state.settings.theme_mode);
+  const rawMode = useSettingsStore((state) => state.settings.theme_mode);
+  const mode = normalizeThemeMode(rawMode);
+  const theme = themes[mode];
   const setMode = useSettingsStore((state) => state.setThemeMode);
   const toggleMode = useSettingsStore((state) => state.toggleThemeMode);
 
   return {
     mode,
-    theme: themes[mode],
+    theme,
+    isDark: theme.isDark,
     isHighContrast: mode === 'highContrast',
     setMode,
     toggleMode,

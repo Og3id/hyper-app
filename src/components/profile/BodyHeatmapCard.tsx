@@ -167,7 +167,7 @@ function AnatomicalFigure({
           style={[StyleSheet.absoluteFill, styles.anatomyImage]}
         />
 
-        {/* Layer 2 (saturated 3-tone indigo radial fills) + Layer 3 (3D fiber shading & highlights over active muscles) + Top interactive hit targets */}
+        {/* Layer 2 (saturated 3-tone brand radial fills) + Layer 3 (3D fiber shading & highlights over active muscles) + Top interactive hit targets */}
         <Svg
           viewBox={ANATOMY_VIEWBOX}
           width="100%"
@@ -233,7 +233,7 @@ function AnatomicalFigure({
           </Defs>
 
           <G clipPath={`url(#${silhouetteClipId})`}>
-            {/* Layer 2: Soft-gradient 3-tone indigo fills for trained muscles only (evenodd + zero stroke, grouped by level to avoid sub-bundle overlap seams) */}
+            {/* Layer 2: Soft-gradient 3-tone brand fills for trained muscles only (evenodd + zero stroke, grouped by level to avoid sub-bundle overlap seams) */}
             {ACTIVE_ZONE_GRADIENT_LEVELS.map((level) => {
               const levelRegions = paths.filter(
                 (region) => (zoneLevels[region.muscleKey] ?? 'none') === level,

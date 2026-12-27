@@ -1,5 +1,5 @@
 import { getDatabase } from '@/db/client';
-import type { ThemeMode } from '@/theme/tokens';
+import { normalizeThemeMode, type ThemeMode } from '@/theme/tokens';
 import {
   DEFAULT_APP_SETTINGS,
   type AppSettingKey,
@@ -21,7 +21,7 @@ function sanitizeSettingValue<K extends AppSettingKey>(
 ): AppSettingsMap[K] {
   switch (key) {
     case 'theme_mode':
-      return (raw === 'highContrast' ? 'highContrast' : 'obsidian') as AppSettingsMap[K];
+      return normalizeThemeMode(raw) as AppSettingsMap[K];
     case 'weight_unit':
       return (raw === 'lb' ? 'lb' : 'kg') as AppSettingsMap[K];
     case 'distance_unit':
@@ -232,10 +232,9 @@ export function setSetting<K extends AppSettingKey>(
 }
 
 export function getPersistedThemeMode(): ThemeMode {
-  const value = getSetting('theme_mode');
-  return value === 'highContrast' ? 'highContrast' : 'obsidian';
+  return normalizeThemeMode(getSetting('theme_mode'));
 }
 
 export function persistThemeMode(mode: ThemeMode): void {
-  setSetting('theme_mode', mode);
+  setSetting('theme_mode', normalizeThemeMode(mode));
 }

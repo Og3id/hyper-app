@@ -12,7 +12,11 @@ import {
 import type { DistanceUnit, WeightUnit } from '@/domain/units';
 import { validateMyoRepRestSec } from '@/domain/validation';
 import { cancelRestTimerNotification } from '@/services/timerFeedback';
-import type { ThemeMode } from '@/theme/tokens';
+import {
+  isDarkThemeMode,
+  normalizeThemeMode,
+  type ThemeMode,
+} from '@/theme/tokens';
 import {
   DEFAULT_APP_SETTINGS,
   type AppSettingKey,
@@ -125,12 +129,18 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => {
       if (key === 'notifications_enabled' && value === false) {
         void cancelRestTimerNotification();
       }
+      if (key === 'theme_mode') {
+        persistAndSet(
+          'theme_mode',
+          normalizeThemeMode(value) as AppSettingsMap['theme_mode'],
+        );
+        return;
+      }
       persistAndSet(key, value);
     },
 
     setThemeMode: (mode) => {
-      const normalized: ThemeMode =
-        mode === 'highContrast' ? 'highContrast' : 'obsidian';
+      const normalized = normalizeThemeMode(mode);
       if (get().settings.theme_mode === normalized) {
         return;
       }
@@ -138,8 +148,9 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => {
     },
 
     toggleThemeMode: () => {
-      const next: ThemeMode =
-        get().settings.theme_mode === 'obsidian' ? 'highContrast' : 'obsidian';
+      const next: ThemeMode = isDarkThemeMode(get().settings.theme_mode)
+        ? 'highContrast'
+        : 'obsidian';
       persistAndSet('theme_mode', next);
     },
 

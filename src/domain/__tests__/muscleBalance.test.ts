@@ -27,7 +27,7 @@ import {
   type HeatmapMuscleKey,
   type MuscleVolumeRowInput,
 } from '../muscleBalance';
-import { highContrastTheme, obsidianTheme } from '@/theme/tokens';
+import { cobaltTheme, highContrastTheme, obsidianTheme } from '@/theme/tokens';
 import { CANONICAL_MUSCLE_KEYS } from '@/types/domain';
 
 describe('resolveHeatmapZoneLevels', () => {
@@ -270,7 +270,7 @@ function relativeLuminance(hex: string): number {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-describe('Monochrome 3-tone Electric Indigo muscle volume scale & heatmap overlay visuals', () => {
+describe('Monochrome 3-tone brand muscle volume scale & heatmap overlay visuals', () => {
   it('maps both HeatmapZoneLevel and MuscleVolumeZone aliases to the right token keys', () => {
     expect(getMuscleVolumeTokenKey('none')).toBe('none');
     expect(getMuscleVolumeTokenKey('zero')).toBe('none');
@@ -279,8 +279,8 @@ describe('Monochrome 3-tone Electric Indigo muscle volume scale & heatmap overla
     expect(getMuscleVolumeTokenKey('above_mav')).toBe('aboveMav');
   });
 
-  it('uses a strictly progressive 3-tone indigo scale with brand Electric Indigo for MEV–MAV in both themes', () => {
-    for (const theme of [obsidianTheme, highContrastTheme]) {
+  it('uses a strictly progressive 3-tone brand scale with brand primary for MEV–MAV across all 3 themes', () => {
+    for (const theme of [obsidianTheme, cobaltTheme, highContrastTheme]) {
       const none = getMuscleVolumeZoneColors('none', theme);
       const below = getMuscleVolumeZoneColors('below_mev', theme);
       const productive = getMuscleVolumeZoneColors('productive', theme);
@@ -290,15 +290,20 @@ describe('Monochrome 3-tone Electric Indigo muscle volume scale & heatmap overla
       expect(productive.fill).toBe(theme.brand.primary);
       expect(productive.swatch).toBe(theme.brand.primary);
 
-      // All 3 active indigo tones are distinct hex colors
+      // All 3 active tones are distinct hex colors
       expect(new Set([below.fill, productive.fill, above.fill]).size).toBe(3);
 
-      // Every active tone (fill + radial gradient center & edge) is unmistakably indigo (B > R > G)
+      // Every active tone belongs to its theme's hue family (indigo B > R > G; cobalt blue B > G > R)
       for (const zone of [below, productive, above]) {
         for (const hex of [zone.fill, zone.gradientCenter, zone.gradientEdge]) {
           const [r, g, b] = parseHexRgb(hex);
-          expect(b).toBeGreaterThan(r);
-          expect(r).toBeGreaterThan(g);
+          if (theme.mode === 'cobalt') {
+            expect(b).toBeGreaterThan(g);
+            expect(g).toBeGreaterThan(r);
+          } else {
+            expect(b).toBeGreaterThan(r);
+            expect(r).toBeGreaterThan(g);
+          }
         }
         // Radial gradient highlight center is brighter than outer edge
         expect(relativeLuminance(zone.gradientCenter)).toBeGreaterThan(
@@ -309,7 +314,7 @@ describe('Monochrome 3-tone Electric Indigo muscle volume scale & heatmap overla
         );
       }
 
-      // Strictly decreasing non-overlapping luminance: lavender (< MEV) > Electric Indigo (MEV–MAV) > deep indigo (> MAV)
+      // Strictly decreasing non-overlapping luminance: < MEV > MEV–MAV > > MAV
       expect(relativeLuminance(below.gradientEdge)).toBeGreaterThan(
         relativeLuminance(productive.gradientCenter),
       );
@@ -317,15 +322,17 @@ describe('Monochrome 3-tone Electric Indigo muscle volume scale & heatmap overla
         relativeLuminance(above.gradientCenter),
       );
 
-      // > MAV remains saturated deep indigo (not near-grey/black)
+      // > MAV remains saturated deep blue/indigo (not near-grey/black)
       const [aboveR, aboveG, aboveB] = parseHexRgb(above.fill);
       expect(aboveB - aboveR).toBeGreaterThanOrEqual(100);
-      expect(aboveB - aboveG).toBeGreaterThanOrEqual(120);
+      expect(aboveB - aboveG).toBeGreaterThanOrEqual(
+        theme.mode === 'cobalt' ? 75 : 120,
+      );
     }
   });
 
   it('calibrates high-saturation 3-layer overlay fillOpacity progressively and highlights selection', () => {
-    for (const theme of [obsidianTheme, highContrastTheme]) {
+    for (const theme of [obsidianTheme, cobaltTheme, highContrastTheme]) {
       const noneVisual = resolveHeatmapZoneOverlayVisual('none', false, theme);
       const belowVisual = resolveHeatmapZoneOverlayVisual(
         'below_mev',

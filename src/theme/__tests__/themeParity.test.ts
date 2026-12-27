@@ -2,11 +2,15 @@ import { describe, expect, it } from 'vitest';
 
 import {
   borderWidths,
+  cobaltTheme,
   highContrastTheme,
+  isDarkThemeMode,
   layoutMetrics,
+  normalizeThemeMode,
   obsidianTheme,
   radii,
   spacing,
+  THEME_MODES,
   themes,
   touchTargets,
   typography,
@@ -41,26 +45,59 @@ function collectNumericLeafPaths(
   return result;
 }
 
-describe('Theme mathematical dimension parity (obsidian vs highContrast)', () => {
-  it('exposes identical token schema between obsidian and highContrast', () => {
-    expect(collectKeys(themes.obsidian)).toEqual(
-      collectKeys(themes.highContrast),
-    );
+function relativeLuminance(hex: string): number {
+  const n = Number.parseInt(hex.slice(1), 16);
+  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((c) => {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+const ALL_THEMES = [obsidianTheme, cobaltTheme, highContrastTheme] as const;
+
+describe('Theme mathematical dimension parity (obsidian vs cobalt vs highContrast)', () => {
+  it('exposes identical token schema across all 3 themes', () => {
+    expect(THEME_MODES).toEqual(['obsidian', 'cobalt', 'highContrast']);
+    expect(Object.keys(themes).sort()).toEqual([...THEME_MODES].sort());
+
+    const obsidianKeys = collectKeys(themes.obsidian);
+    expect(collectKeys(themes.cobalt)).toEqual(obsidianKeys);
+    expect(collectKeys(themes.highContrast)).toEqual(obsidianKeys);
+
     expect(themes.obsidian).toBe(obsidianTheme);
+    expect(themes.cobalt).toBe(cobaltTheme);
     expect(themes.highContrast).toBe(highContrastTheme);
+
+    expect(obsidianTheme.mode).toBe('obsidian');
+    expect(cobaltTheme.mode).toBe('cobalt');
+    expect(highContrastTheme.mode).toBe('highContrast');
+
+    expect(obsidianTheme.isDark).toBe(true);
+    expect(cobaltTheme.isDark).toBe(true);
+    expect(highContrastTheme.isDark).toBe(false);
+
+    expect(isDarkThemeMode('obsidian')).toBe(true);
+    expect(isDarkThemeMode('cobalt')).toBe(true);
+    expect(isDarkThemeMode('highContrast')).toBe(false);
+
+    expect(normalizeThemeMode('obsidian')).toBe('obsidian');
+    expect(normalizeThemeMode('cobalt')).toBe('cobalt');
+    expect(normalizeThemeMode('highContrast')).toBe('highContrast');
+    expect(normalizeThemeMode('unknown')).toBe('obsidian');
+    expect(normalizeThemeMode(null)).toBe('obsidian');
   });
 
-  it('keeps surface borderWidth strictly identical across both themes', () => {
-    expect(obsidianTheme.surface.borderWidth).toBe(
-      highContrastTheme.surface.borderWidth,
-    );
-    expect(obsidianTheme.surface.borderWidth).toBe(borderWidths.surface);
-    expect(obsidianTheme.surface.borderWidth).toBeGreaterThan(0);
+  it('keeps surface borderWidth strictly identical across all 3 themes', () => {
+    for (const theme of ALL_THEMES) {
+      expect(theme.surface.borderWidth).toBe(borderWidths.surface);
+      expect(theme.surface.borderWidth).toBeGreaterThan(0);
+    }
     expect(borderWidths.glass).toBe(borderWidths.surface);
     expect(borderWidths.sheet).toBe(borderWidths.surface);
   });
 
-  it('guarantees no geometric numeric token diverges between obsidian and highContrast', () => {
+  it('guarantees no geometric numeric token diverges across obsidian, cobalt, and highContrast', () => {
     // Only non-geometric visual effect numbers (blur intensity, ambient opacity) may vary
     const allowedVisualOnlyNumericPaths = new Set([
       'glass.blurIntensity',
@@ -70,20 +107,83 @@ describe('Theme mathematical dimension parity (obsidian vs highContrast)', () =>
     ]);
 
     const obsidianNums = collectNumericLeafPaths(obsidianTheme);
+    const cobaltNums = collectNumericLeafPaths(cobaltTheme);
     const highContrastNums = collectNumericLeafPaths(highContrastTheme);
 
-    expect(Object.keys(obsidianNums).sort()).toEqual(
-      Object.keys(highContrastNums).sort(),
+    expect(Object.keys(cobaltNums).sort()).toEqual(
+      Object.keys(obsidianNums).sort(),
     );
+    expect(Object.keys(highContrastNums).sort()).toEqual(
+      Object.keys(obsidianNums).sort(),
+    );
+
+    // Cobalt inherits every single numeric token from obsidian verbatim
+    expect(cobaltNums).toEqual(obsidianNums);
 
     for (const key of Object.keys(obsidianNums)) {
       if (allowedVisualOnlyNumericPaths.has(key)) {
         continue;
       }
-      expect(obsidianNums[key], `Numeric token "${key}" must match`).toBe(
-        highContrastNums[key],
+      expect(cobaltNums[key], `Numeric token "${key}" (cobalt) must match`).toBe(
+        obsidianNums[key],
       );
+      expect(
+        highContrastNums[key],
+        `Numeric token "${key}" (highContrast) must match`,
+      ).toBe(obsidianNums[key]);
     }
+  });
+
+  it('inherits dark OLED surfaces, cards, text, overlays, ambient, and fixed semantic tokens from obsidian in cobalt', () => {
+    expect(cobaltTheme.bg).toEqual(obsidianTheme.bg);
+    expect(cobaltTheme.surface).toEqual(obsidianTheme.surface);
+    expect(cobaltTheme.overlay).toEqual(obsidianTheme.overlay);
+    expect(cobaltTheme.text).toEqual(obsidianTheme.text);
+    expect(cobaltTheme.accent).toEqual(obsidianTheme.accent);
+    expect(cobaltTheme.ambient).toEqual(obsidianTheme.ambient);
+    expect(cobaltTheme.sideBadges).toEqual(obsidianTheme.sideBadges);
+    expect(cobaltTheme.muscleVolume.none).toEqual(
+      obsidianTheme.muscleVolume.none,
+    );
+    expect(cobaltTheme.button.secondaryBg).toBe(
+      obsidianTheme.button.secondaryBg,
+    );
+    expect(cobaltTheme.button.secondaryText).toBe(
+      obsidianTheme.button.secondaryText,
+    );
+    expect(cobaltTheme.button.secondaryBorder).toBe(
+      obsidianTheme.button.secondaryBorder,
+    );
+    expect(cobaltTheme.glass.fallbackSurface).toBe(
+      obsidianTheme.glass.fallbackSurface,
+    );
+    expect(cobaltTheme.glass.border).toBe(obsidianTheme.glass.border);
+    expect(cobaltTheme.glass.blurIntensity).toBe(
+      obsidianTheme.glass.blurIntensity,
+    );
+    expect(cobaltTheme.glass.tintColor).toBe(obsidianTheme.glass.tintColor);
+    expect(cobaltTheme.glass.semanticTints.neutral).toBe(
+      obsidianTheme.glass.semanticTints.neutral,
+    );
+    expect(cobaltTheme.glass.semanticTints.rest).toBe(
+      obsidianTheme.glass.semanticTints.rest,
+    );
+    expect(cobaltTheme.glass.semanticTints.success).toBe(
+      obsidianTheme.glass.semanticTints.success,
+    );
+    expect(cobaltTheme.glass.semanticTints.warning).toBe(
+      obsidianTheme.glass.semanticTints.warning,
+    );
+    expect(cobaltTheme.glass.semanticTints.pr).toBe(
+      obsidianTheme.glass.semanticTints.pr,
+    );
+    expect(cobaltTheme.glass.semanticTints.danger).toBe(
+      obsidianTheme.glass.semanticTints.danger,
+    );
+    expect(cobaltTheme.setBadges.N).toEqual(obsidianTheme.setBadges.N);
+    expect(cobaltTheme.setBadges.W).toEqual(obsidianTheme.setBadges.W);
+    expect(cobaltTheme.setBadges.F).toEqual(obsidianTheme.setBadges.F);
+    expect(cobaltTheme.setBadges.M).toEqual(obsidianTheme.setBadges.M);
   });
 
   it('uses shared invariant typography metrics (fontSize, lineHeight, fontWeight, letterSpacing)', () => {
@@ -117,20 +217,20 @@ describe('Theme mathematical dimension parity (obsidian vs highContrast)', () =>
   });
 
   it('keeps SX and DX side badges on the exact same text/border color with a distinct darker background for DX', () => {
-    for (const theme of [obsidianTheme, highContrastTheme]) {
+    for (const theme of ALL_THEMES) {
       expect(theme.sideBadges.text).toBe(theme.text.secondary);
       expect(theme.sideBadges.border).toBe(theme.surface.border);
       expect(theme.sideBadges.bgRight).not.toBe(theme.sideBadges.bgLeft);
     }
   });
 
-  it('maintains calibrated translucent Liquid Glass parity across obsidian and highContrast', () => {
-    expect(highContrastTheme.glass.blurIntensity).toBe(
-      obsidianTheme.glass.blurIntensity,
-    );
-    expect(Object.keys(highContrastTheme.glass.semanticTints).sort()).toEqual(
-      Object.keys(obsidianTheme.glass.semanticTints).sort(),
-    );
+  it('maintains calibrated translucent Liquid Glass parity across all 3 themes', () => {
+    for (const theme of ALL_THEMES) {
+      expect(theme.glass.blurIntensity).toBe(obsidianTheme.glass.blurIntensity);
+      expect(Object.keys(theme.glass.semanticTints).sort()).toEqual(
+        Object.keys(obsidianTheme.glass.semanticTints).sort(),
+      );
+    }
 
     // Ensure highContrast glass neutral tint stays subtly translucent (<= 0.30 alpha)
     // so iOS 26 UIGlassEffect refraction is never washed out by opaque white.
@@ -144,8 +244,8 @@ describe('Theme mathematical dimension parity (obsidian vs highContrast)', () =>
     );
   });
 
-  it('defines Electric Indigo brand, 3-tone indigo muscleVolume, and Cyan chart tokens across both themes', () => {
-    // Obsidian Electric Indigo brand palette
+  it('preserves Electric Indigo tokens on obsidian/highContrast and defines classic Cobalt Blue tokens on cobalt', () => {
+    // Obsidian Electric Indigo brand palette (untouched)
     expect(obsidianTheme.brand.primary).toBe('#7C5CFF');
     expect(obsidianTheme.brand.onPrimary).toBe('#FFFFFF');
     expect(obsidianTheme.brand.pressed).toBe('#6A48F5');
@@ -156,7 +256,25 @@ describe('Theme mathematical dimension parity (obsidian vs highContrast)', () =>
     expect(obsidianTheme.button.primaryPressedBg).toBe('#6A48F5');
     expect(obsidianTheme.button.primaryText).toBe('#FFFFFF');
 
-    // HighContrast Electric Indigo brand palette
+    // Cobalt Blue brand palette on OLED dark base
+    expect(cobaltTheme.brand.primary).toBe('#2563EB');
+    expect(cobaltTheme.brand.onPrimary).toBe('#FFFFFF');
+    expect(cobaltTheme.brand.pressed).toBe('#1D4ED8');
+    expect(cobaltTheme.brand.accentText).toBe('#60A5FA');
+    expect(cobaltTheme.brand.soft).toBe('rgba(59, 130, 246, 0.16)');
+    expect(cobaltTheme.brand.border).toBe('rgba(59, 130, 246, 0.48)');
+    expect(cobaltTheme.button.primaryBg).toBe('#2563EB');
+    expect(cobaltTheme.button.primaryPressedBg).toBe('#1D4ED8');
+    expect(cobaltTheme.button.primaryText).toBe('#FFFFFF');
+    expect(cobaltTheme.glass.semanticTints.primary).toBe(
+      'rgba(59, 130, 246, 0.16)',
+    );
+    expect(cobaltTheme.setBadges.D).toEqual({
+      text: '#60A5FA',
+      bg: 'rgba(59, 130, 246, 0.16)',
+    });
+
+    // HighContrast Electric Indigo brand palette (untouched)
     expect(highContrastTheme.brand.primary).toBe('#5B3DF5');
     expect(highContrastTheme.brand.onPrimary).toBe('#FFFFFF');
     expect(highContrastTheme.brand.pressed).toBe('#4A2CE0');
@@ -167,33 +285,48 @@ describe('Theme mathematical dimension parity (obsidian vs highContrast)', () =>
     expect(highContrastTheme.button.primaryPressedBg).toBe('#4A2CE0');
     expect(highContrastTheme.button.primaryText).toBe('#FFFFFF');
 
-    // 3-tone monochrome indigo heatmap & volume scale
+    // 3-tone heatmap & volume scales
     expect(obsidianTheme.muscleVolume.belowMev.fill).toBe('#B8A6FF');
     expect(obsidianTheme.muscleVolume.productive.fill).toBe('#7C5CFF');
     expect(obsidianTheme.muscleVolume.aboveMav.fill).toBe('#4328C8');
+
+    expect(cobaltTheme.muscleVolume.belowMev.fill).toBe('#7DD3FC');
+    expect(cobaltTheme.muscleVolume.productive.fill).toBe('#2563EB');
+    expect(cobaltTheme.muscleVolume.aboveMav.fill).toBe('#1E3A8A');
+    expect(cobaltTheme.muscleVolume.aboveMav.border).toBe(
+      'rgba(125, 211, 252, 0.62)',
+    );
+
     expect(highContrastTheme.muscleVolume.belowMev.fill).toBe('#A594FF');
     expect(highContrastTheme.muscleVolume.productive.fill).toBe('#5B3DF5');
     expect(highContrastTheme.muscleVolume.aboveMav.fill).toBe('#3720A8');
 
-    // Dedicated Cyan data-viz tokens (distinct from Electric Indigo UI)
+    // Data-viz chart tokens
     expect(obsidianTheme.chart.primary).toBe('#22D3EE');
     expect(obsidianTheme.chart.areaStart).toBe('rgba(34, 211, 238, 0.24)');
     expect(obsidianTheme.chart.areaEnd).toBe('rgba(34, 211, 238, 0.0)');
+
+    expect(cobaltTheme.chart.primary).toBe('#3B82F6');
+    expect(cobaltTheme.chart.areaStart).toBe('rgba(59, 130, 246, 0.24)');
+    expect(cobaltTheme.chart.areaEnd).toBe('rgba(59, 130, 246, 0.0)');
+
     expect(highContrastTheme.chart.primary).toBe('#0284C7');
     expect(highContrastTheme.chart.areaStart).toBe('rgba(2, 132, 199, 0.18)');
     expect(highContrastTheme.chart.areaEnd).toBe('rgba(2, 132, 199, 0.0)');
 
-    // Functional semantic colors remain preserved
-    expect(obsidianTheme.accent.positive).toBe('#30D158');
-    expect(obsidianTheme.accent.warning).toBe('#FF9F0A');
-    expect(obsidianTheme.accent.pr).toBe('#FFD60A');
-    expect(obsidianTheme.accent.danger).toBe('#FF453A');
+    // Functional semantic colors remain preserved across all 3 themes
+    for (const darkTheme of [obsidianTheme, cobaltTheme]) {
+      expect(darkTheme.accent.positive).toBe('#30D158');
+      expect(darkTheme.accent.warning).toBe('#FF9F0A');
+      expect(darkTheme.accent.pr).toBe('#FFD60A');
+      expect(darkTheme.accent.danger).toBe('#FF453A');
+    }
     expect(highContrastTheme.accent.positive).toBe('#15803D');
     expect(highContrastTheme.accent.warning).toBe('#EA580C');
     expect(highContrastTheme.accent.pr).toBe('#B45309');
     expect(highContrastTheme.accent.danger).toBe('#DC2626');
 
-    for (const theme of [obsidianTheme, highContrastTheme]) {
+    for (const theme of ALL_THEMES) {
       expect(theme.muscleVolume.none.fill).toBe('transparent');
       expect(theme.muscleVolume.productive.fill).toBe(theme.brand.primary);
       expect(theme.muscleVolume.productive.swatch).toBe(theme.brand.primary);
@@ -209,18 +342,12 @@ describe('Theme mathematical dimension parity (obsidian vs highContrast)', () =>
       );
     }
 
-    // Verify high-contrast dark accent text (#9B84FF) achieves > 6:1 on obsidian card (#111113)
-    const luminance = (hex: string) => {
-      const n = Number.parseInt(hex.slice(1), 16);
-      const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((c) => {
-        const s = c / 255;
-        return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
-      });
-      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-    };
-    const darkCardContrast =
-      (luminance(obsidianTheme.brand.accentText) + 0.05) /
-      (luminance(obsidianTheme.surface.card) + 0.05);
-    expect(darkCardContrast).toBeGreaterThan(6);
+    // Verify high-contrast dark accent text achieves > 6:1 on dark OLED card (#111113) for both obsidian and cobalt
+    for (const darkTheme of [obsidianTheme, cobaltTheme]) {
+      const darkCardContrast =
+        (relativeLuminance(darkTheme.brand.accentText) + 0.05) /
+        (relativeLuminance(darkTheme.surface.card) + 0.05);
+      expect(darkCardContrast).toBeGreaterThan(6);
+    }
   });
 });

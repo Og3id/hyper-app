@@ -40,7 +40,7 @@ export default function RootLayout() {
 
   // Keep native iOS 26 UIKit chromes (NativeTabs Liquid Glass Tab Bar,
   // native formSheet grabbers/shadows, and system glass materials) synced
-  // with the active in-app theme (`obsidian` -> dark, `highContrast` -> light).
+  // with the active in-app theme (`obsidian`/`cobalt` -> dark, `highContrast` -> light).
   useEffect(() => {
     if (Platform.OS === 'web') {
       return;

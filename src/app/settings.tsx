@@ -100,8 +100,21 @@ const DISTANCE_UNIT_OPTIONS: readonly SlidingSegmentedOption<DistanceUnit>[] = [
 ];
 
 const THEME_MODE_OPTIONS: readonly SlidingSegmentedOption<ThemeMode>[] = [
-  { value: 'obsidian', label: 'Obsidian Glass', accessibilityLabel: 'Tema Obsidian Glass' },
-  { value: 'highContrast', label: 'High Contrast', accessibilityLabel: 'Tema High Contrast' },
+  {
+    value: 'obsidian',
+    label: 'Obsidian',
+    accessibilityLabel: 'Tema Obsidian (scuro Indaco Elettrico)',
+  },
+  {
+    value: 'cobalt',
+    label: 'Cobalto',
+    accessibilityLabel: 'Tema Cobalto (scuro Blu Cobalto)',
+  },
+  {
+    value: 'highContrast',
+    label: 'Chiaro',
+    accessibilityLabel: 'Tema Chiaro (High Contrast)',
+  },
 ];
 
 const WARNING_OPTIONS: readonly SlidingSegmentedOption<RestWarningThresholdSec>[] = [
