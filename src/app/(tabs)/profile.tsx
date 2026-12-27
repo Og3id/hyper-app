@@ -204,6 +204,9 @@ export default function ProfileScreen() {
   const [photoCompareInitialPose, setPhotoCompareInitialPose] = useState<
     ProgressPhotoPose | undefined
   >(undefined);
+  const [photoCompareInitialPhotoId, setPhotoCompareInitialPhotoId] = useState<
+    string | null
+  >(null);
 
   const pushLockRef = useRef(false);
   const selectedExerciseIdRef = useRef<string | null>(null);
@@ -624,8 +627,9 @@ export default function ProfileScreen() {
               referenceNowMs={referenceNowMs}
               onPressAddCheckIn={handleOpenAddCheckIn}
               onEditCheckIn={handleOpenEditCheckIn}
-              onPressCompare={(defaultPose) => {
+              onPressCompare={(defaultPose, focusPhotoId) => {
                 setPhotoCompareInitialPose(defaultPose);
+                setPhotoCompareInitialPhotoId(focusPhotoId ?? null);
                 setPhotoCompareSheetOpen(true);
               }}
               onDeletePhoto={deleteProgressPhoto}
@@ -665,7 +669,11 @@ export default function ProfileScreen() {
         weightUnit={weightUnit}
         hapticsEnabled={hapticsEnabled}
         initialPose={photoCompareInitialPose}
-        onClose={() => setPhotoCompareSheetOpen(false)}
+        initialPhotoId={photoCompareInitialPhotoId}
+        onClose={() => {
+          setPhotoCompareSheetOpen(false);
+          setPhotoCompareInitialPhotoId(null);
+        }}
       />
 
       <MesocycleSheet

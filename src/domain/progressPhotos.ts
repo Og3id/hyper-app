@@ -365,6 +365,65 @@ export function matchClosestWeightForDate(
   return bestWeightKg;
 }
 
+export interface InitialComparisonIds {
+  readonly leftId: string | null;
+  readonly rightId: string | null;
+}
+
+/**
+ * Resolves initial Prima (`leftId`) and Dopo (`rightId`) photo IDs when opening
+ * the comparison sheet from a specific photo:
+ * - Sorts photos of `pose` chronologically (`oldest -> newest`).
+ * - If `focusPhotoId` is absent or not found in `pose` (or `< 2` photos exist),
+ *   returns `{ leftId: null, rightId: null }` (default oldest vs newest).
+ * - If `focusPhotoId` is the oldest photo of `pose`, places it in `Prima`
+ *   compared against the newest (`{ leftId: focusPhotoId, rightId: newest.id }`).
+ * - Otherwise (newest or any intermediate photo), places it in `Dopo`
+ *   compared against the oldest (`{ leftId: oldest.id, rightId: focusPhotoId }`).
+ */
+export function resolveInitialComparisonIds(
+  photos: readonly ProgressPhoto[],
+  pose: ProgressPhotoPose,
+  focusPhotoId?: string | null,
+): InitialComparisonIds {
+  if (!focusPhotoId) {
+    return { leftId: null, rightId: null };
+  }
+
+  const posePhotosChronological = photos
+    .filter((photo) => photo.pose === pose)
+    .sort((a, b) => {
+      const dateCmp = a.taken_date.localeCompare(b.taken_date);
+      if (dateCmp !== 0) {
+        return dateCmp;
+      }
+      if (a.created_at !== b.created_at) {
+        return a.created_at - b.created_at;
+      }
+      return a.id.localeCompare(b.id);
+    });
+
+  if (posePhotosChronological.length < 2) {
+    return { leftId: null, rightId: null };
+  }
+
+  const found = posePhotosChronological.find(
+    (photo) => photo.id === focusPhotoId,
+  );
+  if (!found) {
+    return { leftId: null, rightId: null };
+  }
+
+  const oldest = posePhotosChronological[0];
+  const newest = posePhotosChronological[posePhotosChronological.length - 1];
+
+  if (focusPhotoId === oldest.id) {
+    return { leftId: focusPhotoId, rightId: newest.id };
+  }
+
+  return { leftId: oldest.id, rightId: focusPhotoId };
+}
+
 /**
  * Builds a Prima / Dopo comparison pair for a given pose:
  * - Defaults to the oldest (`Prima`) and most recent (`Dopo`) photo of the selected pose.

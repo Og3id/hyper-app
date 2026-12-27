@@ -55,7 +55,6 @@ import {
   getMuscleLabel,
   type Exercise,
   type RoutineTargetSet,
-  type SetType,
 } from '@/types/domain';
 
 export interface RoutineDraftExercise {
@@ -96,6 +95,7 @@ export interface RoutineExerciseEditorCardProps {
   onAddSet: () => void;
   onRemoveSet: (setId: string) => void;
   onUpdateSet: (setId: string, patch: Partial<RoutineTargetSet>) => void;
+  onOpenSetTypePicker: (setItem: RoutineTargetSet) => void;
   onPropagateSetWeight?: (setId: string, weightKg: number | null) => void;
   onPropagateSetReps?: (
     setId: string,
@@ -108,14 +108,6 @@ export interface RoutineExerciseEditorCardProps {
     error: string | null,
   ) => void;
 }
-
-const SET_TYPE_OPTIONS: readonly { type: SetType; label: string }[] = [
-  { type: 'N', label: 'Normale (N)' },
-  { type: 'W', label: 'Riscaldamento (W)' },
-  { type: 'D', label: 'Drop-set (D)' },
-  { type: 'M', label: 'Myo-reps (M)' },
-  { type: 'F', label: 'Cedimento (F)' },
-];
 
 type SetInputField = RoutineSetInputField;
 const ALL_SET_INPUT_FIELDS: readonly SetInputField[] = [
@@ -222,6 +214,7 @@ export function RoutineExerciseEditorCard({
   onAddSet,
   onRemoveSet,
   onUpdateSet,
+  onOpenSetTypePicker,
   onPropagateSetWeight,
   onPropagateSetReps,
   onFieldErrorChange,
@@ -586,20 +579,6 @@ export function RoutineExerciseEditorCard({
     }
   };
 
-  const handleOpenSetTypePicker = (setItem: RoutineTargetSet) => {
-    triggerLightHaptic();
-    showNativeActionMenu({
-      title: 'Tipo di serie',
-      options: SET_TYPE_OPTIONS.map((opt) => ({
-        label:
-          opt.type === setItem.setType ? `${opt.label} (attuale)` : opt.label,
-        onPress: () => {
-          onUpdateSet(setItem.id, { setType: opt.type });
-        },
-      })),
-    });
-  };
-
   const handleOpenExerciseMenu = () => {
     triggerLightHaptic();
     const options: ActionSheetOption[] = [
@@ -887,7 +866,10 @@ export function RoutineExerciseEditorCard({
                 <View style={styles.setRow}>
                   {/* Set Type / Index Badge */}
                 <Pressable
-                  onPress={() => handleOpenSetTypePicker(setItem)}
+                  onPress={() => {
+                    triggerLightHaptic();
+                    onOpenSetTypePicker(setItem);
+                  }}
                   accessibilityRole="button"
                   accessibilityLabel={`Tipo serie ${setItem.setType}`}
                   style={({ pressed }) => [

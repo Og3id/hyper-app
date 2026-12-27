@@ -5,6 +5,7 @@ import {
   buildComparisonPair,
   filterAndSortProgressPhotos,
   matchClosestWeightForDate,
+  resolveInitialComparisonIds,
   validateProgressPhotoInput,
   type ProgressPhoto,
 } from '@/domain/progressPhotos';
@@ -265,6 +266,79 @@ describe('buildComparisonPair', () => {
     expect(weightlessPair?.weightDeltaKg).toBeNull();
     expect(weightlessPair?.weightDelta).toBeNull();
     expect(weightlessPair?.summaryLabel).toBe('1 giorno');
+  });
+});
+
+describe('resolveInitialComparisonIds', () => {
+  const photos: ProgressPhoto[] = [
+    makePhoto({
+      id: 'f_mid',
+      taken_date: '2026-02-01',
+      pose: 'front',
+      created_at: 200,
+    }),
+    makePhoto({
+      id: 'f_new',
+      taken_date: '2026-03-01',
+      pose: 'front',
+      created_at: 300,
+    }),
+    makePhoto({
+      id: 'f_old',
+      taken_date: '2026-01-01',
+      pose: 'front',
+      created_at: 100,
+    }),
+    makePhoto({
+      id: 's_only',
+      taken_date: '2026-02-10',
+      pose: 'side',
+      created_at: 250,
+    }),
+  ];
+
+  it('places the oldest photo in Prima compared against the newest', () => {
+    expect(resolveInitialComparisonIds(photos, 'front', 'f_old')).toEqual({
+      leftId: 'f_old',
+      rightId: 'f_new',
+    });
+  });
+
+  it('places the newest photo in Dopo compared against the oldest', () => {
+    expect(resolveInitialComparisonIds(photos, 'front', 'f_new')).toEqual({
+      leftId: 'f_old',
+      rightId: 'f_new',
+    });
+  });
+
+  it('places an intermediate photo in Dopo compared against the oldest', () => {
+    expect(resolveInitialComparisonIds(photos, 'front', 'f_mid')).toEqual({
+      leftId: 'f_old',
+      rightId: 'f_mid',
+    });
+  });
+
+  it('falls back to default null IDs when focusPhotoId is missing, unknown, or pose has < 2 photos', () => {
+    expect(resolveInitialComparisonIds(photos, 'front')).toEqual({
+      leftId: null,
+      rightId: null,
+    });
+    expect(resolveInitialComparisonIds(photos, 'front', null)).toEqual({
+      leftId: null,
+      rightId: null,
+    });
+    expect(resolveInitialComparisonIds(photos, 'front', 'unknown_id')).toEqual({
+      leftId: null,
+      rightId: null,
+    });
+    expect(resolveInitialComparisonIds(photos, 'front', 's_only')).toEqual({
+      leftId: null,
+      rightId: null,
+    });
+    expect(resolveInitialComparisonIds(photos, 'side', 's_only')).toEqual({
+      leftId: null,
+      rightId: null,
+    });
   });
 });
 

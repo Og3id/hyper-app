@@ -162,7 +162,7 @@ export default function RootLayout() {
             name="exercise-picker-modal"
             options={{
               presentation: 'formSheet',
-              gestureEnabled: true,
+              gestureEnabled: !isSegmentedInteracting,
               sheetAllowedDetents: [0.9, 1.0],
               sheetGrabberVisible: true,
               sheetExpandsWhenScrolledToEdge: false,
@@ -175,7 +175,7 @@ export default function RootLayout() {
             name="session-preview-modal"
             options={{
               presentation: 'formSheet',
-              gestureEnabled: true,
+              gestureEnabled: !isSegmentedInteracting,
               sheetAllowedDetents: [0.68, 1.0],
               sheetGrabberVisible: true,
               sheetExpandsWhenScrolledToEdge: false,
@@ -214,7 +214,7 @@ export default function RootLayout() {
             name="plate-calculator-modal"
             options={{
               presentation: 'formSheet',
-              gestureEnabled: true,
+              gestureEnabled: !isSegmentedInteracting,
               sheetAllowedDetents: [0.88, 1.0],
               sheetGrabberVisible: true,
               sheetExpandsWhenScrolledToEdge: false,
@@ -227,7 +227,7 @@ export default function RootLayout() {
             name="warmup-generator-modal"
             options={{
               presentation: 'formSheet',
-              gestureEnabled: true,
+              gestureEnabled: !isSegmentedInteracting,
               sheetAllowedDetents: [0.84, 1.0],
               sheetGrabberVisible: false,
               sheetExpandsWhenScrolledToEdge: false,

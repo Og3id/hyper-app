@@ -23,6 +23,8 @@ import {
   useWindowDimensions,
 } from 'react-native';
 
+import { useIsSegmentedInteracting } from '@/store/gestureLockStore';
+
 const DEFAULT_FOCUS_MARGIN_PX = 24;
 const SHEET_COMPACT_PADDING_RATIO = 0.25;
 const SHEET_COMPACT_PADDING_MIN = 32;
@@ -444,11 +446,13 @@ export function KeyboardAwareScrollView({
   keyboardShouldPersistTaps = 'handled',
   keyboardDismissMode = 'on-drag',
   scrollEventThrottle = 16,
+  scrollEnabled,
   onScroll,
   ...rest
 }: KeyboardAwareScrollViewProps) {
   const internalRef = useRef<ComponentRef<typeof ScrollView> | null>(null);
   const activeScrollRef = externalRef ?? internalRef;
+  const isSegmentedInteracting = useIsSegmentedInteracting();
 
   const controller = useKeyboardScrollController({
     scrollViewRef: activeScrollRef,
@@ -494,6 +498,7 @@ export function KeyboardAwareScrollView({
     <KeyboardFocusScrollContext.Provider value={contextValue}>
       <ScrollView
         ref={activeScrollRef}
+        scrollEnabled={scrollEnabled !== false && !isSegmentedInteracting}
         keyboardShouldPersistTaps={keyboardShouldPersistTaps}
         keyboardDismissMode={keyboardDismissMode}
         scrollEventThrottle={scrollEventThrottle}

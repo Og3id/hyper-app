@@ -45,7 +45,7 @@ export interface ProgressPhotoDetailSheetProps {
   readonly weightUnit: WeightUnit;
   readonly hapticsEnabled: boolean;
   readonly onClose: () => void;
-  readonly onPressCompare: (pose: ProgressPhotoPose) => void;
+  readonly onPressCompare: (pose: ProgressPhotoPose, photoId: string) => void;
   readonly onPressShare?: () => void;
   readonly onDelete: (id: string) => void;
 }
@@ -86,8 +86,9 @@ function ProgressPhotoDetailSheetContent({
     }
     triggerLightHaptic(hapticsEnabled);
     const targetPose = photo.pose;
+    const targetPhotoId = photo.id;
     onClose();
-    onPressCompare(targetPose);
+    onPressCompare(targetPose, targetPhotoId);
   };
 
   const handleConfirmDelete = () => {

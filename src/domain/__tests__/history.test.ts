@@ -116,6 +116,26 @@ describe('history domain helpers', () => {
         '2026-12-14',
       );
 
+      // Spring-forward & fall-back DST week transitions stay at local Monday 00:00
+      const springBeforeDst = new Date(2026, 2, 23, 0, 0, 0, 0).getTime(); // Mon 2026-03-23
+      const springAfterDst = shiftLocalWeekStart(springBeforeDst, 1);
+      expect(toLocalDateKey(springAfterDst)).toBe('2026-03-30');
+      expect(new Date(springAfterDst).getDay()).toBe(1);
+      expect(new Date(springAfterDst).getHours()).toBe(0);
+      const springBounds = getLocalWeekBounds(springBeforeDst);
+      expect(
+        formatItalianWeekRange(springBounds.startMs, springBounds.endExclusiveMs),
+      ).toBe('23 – 29 mar 2026');
+
+      const fallBeforeDst = new Date(2026, 9, 19, 0, 0, 0, 0).getTime(); // Mon 2026-10-19
+      const fallAfterDst = shiftLocalWeekStart(fallBeforeDst, 1);
+      expect(toLocalDateKey(fallAfterDst)).toBe('2026-10-26');
+      expect(new Date(fallAfterDst).getDay()).toBe(1);
+      expect(new Date(fallAfterDst).getHours()).toBe(0);
+      expect(toLocalDateKey(shiftLocalWeekStart(fallAfterDst, -1))).toBe(
+        '2026-10-19',
+      );
+
       // Builds 7-day Monday-first strip
       const strip = buildCalendarWeekStrip(
         dec21,

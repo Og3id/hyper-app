@@ -38,6 +38,7 @@ import {
   type ActionSheetOption,
 } from '@/components/routines/routineHelpers';
 import { ReorderExercisesList } from '@/components/session/ReorderExercisesList';
+import { SetTypeSheet } from '@/components/session/SetTypeSheet';
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import type { WheelPickerOption } from '@/components/ui/IOSWheelPicker';
 import {
@@ -81,7 +82,11 @@ import {
   touchTargets,
   typography,
 } from '@/theme/tokens';
-import { getMuscleLabel, type RoutineTargetSet } from '@/types/domain';
+import {
+  getMuscleLabel,
+  type RoutineTargetSet,
+  type SetType,
+} from '@/types/domain';
 import { generateUuidV4 } from '@/utils/uuid';
 
 const BASE_REST_PRESETS_SEC = [
@@ -191,6 +196,12 @@ export default function RoutineEditorScreen() {
   const [supersetSourceExerciseId, setSupersetSourceExerciseId] = useState<
     string | null
   >(null);
+  const [setTypeSheetTarget, setSetTypeSheetTarget] = useState<{
+    readonly exerciseId: string;
+    readonly exerciseName: string;
+    readonly setId: string;
+    readonly currentSetType: SetType;
+  } | null>(null);
   const [folderOverlayVisible, setFolderOverlayVisible] = useState(false);
   const [isReorderMode, setIsReorderMode] = useState(false);
   const [isReorderOverlayMounted, setIsReorderOverlayMounted] = useState(false);
@@ -380,6 +391,7 @@ export default function RoutineEditorScreen() {
     Keyboard.dismiss();
     setRestPickerExerciseId(null);
     setSupersetSourceExerciseId(null);
+    setSetTypeSheetTarget(null);
     configureReorderModeLayoutAnimation(reduceMotion);
     if (Platform.OS !== 'web') {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
@@ -451,6 +463,10 @@ export default function RoutineEditorScreen() {
       }
       if (folderOverlayVisible) {
         setFolderOverlayVisible(false);
+        return true;
+      }
+      if (setTypeSheetTarget) {
+        setSetTypeSheetTarget(null);
         return true;
       }
       if (supersetSourceExerciseId) {
@@ -748,6 +764,49 @@ export default function RoutineEditorScreen() {
     }));
   };
 
+  const handleInsertLinkedSet = (
+    draftId: string,
+    anchorSetId: string,
+    setType: 'D' | 'M',
+  ) => {
+    updateEditorDraft((prev) => ({
+      ...prev,
+      exercises: prev.exercises.map((ex) => {
+        if (ex.id !== draftId) {
+          return ex;
+        }
+        const anchorIndex = ex.targetSets.findIndex(
+          (s) => s.id === anchorSetId,
+        );
+        if (anchorIndex < 0) {
+          return ex;
+        }
+        const anchorSet = ex.targetSets[anchorIndex];
+        const rootParentId = anchorSet.parentSetId ?? anchorSet.id;
+        let insertIndex = anchorIndex + 1;
+        while (
+          insertIndex < ex.targetSets.length &&
+          ex.targetSets[insertIndex].parentSetId === rootParentId
+        ) {
+          insertIndex += 1;
+        }
+        const linkedSet: RoutineTargetSet = {
+          ...anchorSet,
+          id: generateUuidV4(),
+          setType,
+          parentSetId: rootParentId,
+        };
+        const nextSets = [...ex.targetSets];
+        nextSets.splice(insertIndex, 0, linkedSet);
+        return {
+          ...ex,
+          targetSets: nextSets,
+        };
+      }),
+      isDirty: true,
+    }));
+  };
+
   const handlePropagateSetWeight = (
     draftId: string,
     setId: string,
@@ -955,6 +1014,15 @@ export default function RoutineEditorScreen() {
   const supersetCandidates = supersetSourceExercise
     ? exercises.filter((ex) => ex.id !== supersetSourceExercise.id)
     : [];
+  const setTypeSheetExercise = setTypeSheetTarget
+    ? exercises.find((ex) => ex.id === setTypeSheetTarget.exerciseId)
+    : undefined;
+  const canAddLinkedSetInSheet =
+    setTypeSheetTarget !== null &&
+    setTypeSheetExercise !== undefined &&
+    setTypeSheetTarget.currentSetType !== 'W' &&
+    setTypeSheetExercise.exercise.trackingMode !== 'timed' &&
+    setTypeSheetExercise.exercise.trackingMode !== 'cardio';
 
   return (
     <ScreenBackground glowPlacement="none">
@@ -1359,6 +1427,15 @@ export default function RoutineEditorScreen() {
                         onUpdateSet={(setId, patch) =>
                           handleUpdateSet(item.id, setId, patch)
                         }
+                        onOpenSetTypePicker={(setItem) => {
+                          Keyboard.dismiss();
+                          setSetTypeSheetTarget({
+                            exerciseId: item.id,
+                            exerciseName: item.exercise.name,
+                            setId: setItem.id,
+                            currentSetType: setItem.setType,
+                          });
+                        }}
                         onPropagateSetWeight={(setId, weightKg) =>
                           handlePropagateSetWeight(item.id, setId, weightKg)
                         }
@@ -1607,6 +1684,51 @@ export default function RoutineEditorScreen() {
           </View>
         ) : null}
       </RootSheetPortal>
+
+      {/* Set Type Picker Sheet (identical to Active Session) */}
+      <SetTypeSheet
+        visible={setTypeSheetTarget !== null}
+        exerciseName={setTypeSheetTarget?.exerciseName ?? ''}
+        currentSetType={setTypeSheetTarget?.currentSetType ?? 'N'}
+        canAddDropSet={canAddLinkedSetInSheet}
+        canAddMyoRep={canAddLinkedSetInSheet}
+        onSelectSetType={(nextType) => {
+          if (setTypeSheetTarget) {
+            handleUpdateSet(
+              setTypeSheetTarget.exerciseId,
+              setTypeSheetTarget.setId,
+              {
+                setType: nextType,
+                ...(nextType !== 'D' && nextType !== 'M'
+                  ? { parentSetId: null }
+                  : {}),
+              },
+            );
+          }
+          setSetTypeSheetTarget(null);
+        }}
+        onAddDropSet={() => {
+          if (setTypeSheetTarget) {
+            handleInsertLinkedSet(
+              setTypeSheetTarget.exerciseId,
+              setTypeSheetTarget.setId,
+              'D',
+            );
+          }
+          setSetTypeSheetTarget(null);
+        }}
+        onAddMyoRep={() => {
+          if (setTypeSheetTarget) {
+            handleInsertLinkedSet(
+              setTypeSheetTarget.exerciseId,
+              setTypeSheetTarget.setId,
+              'M',
+            );
+          }
+          setSetTypeSheetTarget(null);
+        }}
+        onClose={() => setSetTypeSheetTarget(null)}
+      />
 
       {/* Quick Create Folder Overlay */}
       <FolderEditorOverlay

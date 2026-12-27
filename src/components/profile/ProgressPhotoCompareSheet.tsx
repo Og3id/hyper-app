@@ -7,6 +7,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -35,6 +36,7 @@ import {
   getProgressPhotoPoseLabel,
   PROGRESS_PHOTO_POSE_OPTIONS,
   PROGRESS_PHOTO_POSES,
+  resolveInitialComparisonIds,
   type ProgressPhoto,
   type ProgressPhotoPose,
 } from '@/domain/progressPhotos';
@@ -72,6 +74,7 @@ export interface ProgressPhotoCompareSheetProps {
   readonly weightUnit: WeightUnit;
   readonly hapticsEnabled: boolean;
   readonly initialPose?: ProgressPhotoPose;
+  readonly initialPhotoId?: string | null;
   readonly onClose: () => void;
 }
 
@@ -114,17 +117,42 @@ function ProgressPhotoCompareSheetContent({
   weightUnit,
   hapticsEnabled,
   initialPose,
+  initialPhotoId,
   onClose,
 }: Omit<ProgressPhotoCompareSheetProps, 'visible'>) {
   const insets = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
   const { theme, isHighContrast } = useAppTheme();
   const isSegmentedInteracting = useIsSegmentedInteracting();
 
-  const [selectedPose, setSelectedPose] = useState<ProgressPhotoPose>(() =>
-    resolveInitialComparePose(photos, initialPose),
+  const compareStageHeight = Math.round(
+    Math.min(Math.max(windowHeight * 0.36, 250), 330),
   );
-  const [leftId, setLeftId] = useState<string | null>(null);
-  const [rightId, setRightId] = useState<string | null>(null);
+  const verticalStageHeight = Math.round(
+    Math.min(Math.max(windowHeight * 0.42, 300), 370),
+  );
+
+  const [initialSelection] = useState(() => {
+    const resolvedPose = resolveInitialComparePose(photos, initialPose);
+    const resolvedIds = resolveInitialComparisonIds(
+      photos,
+      resolvedPose,
+      initialPhotoId,
+    );
+    return {
+      pose: resolvedPose,
+      leftId: resolvedIds.leftId,
+      rightId: resolvedIds.rightId,
+    };
+  });
+
+  const [selectedPose, setSelectedPose] = useState<ProgressPhotoPose>(
+    initialSelection.pose,
+  );
+  const [leftId, setLeftId] = useState<string | null>(initialSelection.leftId);
+  const [rightId, setRightId] = useState<string | null>(
+    initialSelection.rightId,
+  );
   const [activeSlotPicker, setActiveSlotPicker] =
     useState<ActiveSlotPicker>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -235,6 +263,26 @@ function ProgressPhotoCompareSheetContent({
     }
     triggerSelectionHaptic(hapticsEnabled);
     setCompareLayout(nextLayout);
+    setCompareFraming((prev) => ({
+      before: {
+        scale: prev.before.scale,
+        offsetRatio: clampPhotoOffsetRatio({
+          offsetXRatio: prev.before.offsetRatio.x,
+          offsetYRatio: prev.before.offsetRatio.y,
+          scale: prev.before.scale,
+          maxScale: COMPARE_MAX_PHOTO_SCALE,
+        }),
+      },
+      after: {
+        scale: prev.after.scale,
+        offsetRatio: clampPhotoOffsetRatio({
+          offsetXRatio: prev.after.offsetRatio.x,
+          offsetYRatio: prev.after.offsetRatio.y,
+          scale: prev.after.scale,
+          maxScale: COMPARE_MAX_PHOTO_SCALE,
+        }),
+      },
+    }));
   };
 
   const handleClose = () => {
@@ -583,265 +631,256 @@ function ProgressPhotoCompareSheetContent({
                     </View>
                   </View>
 
-                  {/* Due riquadri zoomabili & trascinabili (Orizzontale o Verticale) */}
+                  {/* Due riquadri zoomabili & trascinabili a dimensione bloccata (Orizzontale o Verticale) */}
                   <View
-                    style={
+                    style={[
                       compareLayout === 'vertical'
-                        ? styles.stackedColumn
-                        : styles.sideBySideRow
-                    }
-                  >
-                    {/* Slot 1: PRIMA */}
-                    <View
-                      style={
-                        compareLayout === 'vertical'
-                          ? styles.compareRowBlock
-                          : styles.compareColumn
-                      }
-                    >
-                      <View
-                        style={[
+                        ? styles.compareStageVertical
+                        : styles.compareStageHorizontal,
+                      {
+                        height:
                           compareLayout === 'vertical'
-                            ? styles.comparePhotoFrameVertical
-                            : styles.comparePhotoFrame,
-                          subtleBoxStyle,
+                            ? verticalStageHeight
+                            : compareStageHeight,
+                      },
+                    ]}
+                  >
+                    {/* Riquadro 1: PRIMA */}
+                    <View
+                      style={[
+                        compareLayout === 'vertical'
+                          ? styles.comparePhotoFrameVertical
+                          : styles.comparePhotoFrameHorizontal,
+                        subtleBoxStyle,
+                      ]}
+                    >
+                      <DraggableFramedPhoto
+                        uri={comparison.left.file_uri}
+                        offsetRatio={compareFraming.before.offsetRatio}
+                        onOffsetRatioChange={(next) =>
+                          updateSlotOffsetRatio('before', next)
+                        }
+                        scale={compareFraming.before.scale}
+                        maxScale={COMPARE_MAX_PHOTO_SCALE}
+                        onScaleChange={(next) =>
+                          updateSlotScale('before', next)
+                        }
+                        onInteractStart={() => setActiveCompareSlot('before')}
+                        allowDownscaling={false}
+                        resizeMode="cover"
+                        enabled
+                        accessibilityLabel="Foto Prima zoomabile e trascinabile"
+                        style={StyleSheet.absoluteFill}
+                      />
+                      <View
+                        pointerEvents="none"
+                        style={styles.slotCornerBadge}
+                      >
+                        <Text
+                          style={[
+                            typography.microSubtle,
+                            styles.slotCornerBadgeText,
+                          ]}
+                        >
+                          PRIMA
+                        </Text>
+                      </View>
+                    </View>
+
+                    {/* Riquadro 2: DOPO */}
+                    <View
+                      style={[
+                        compareLayout === 'vertical'
+                          ? styles.comparePhotoFrameVertical
+                          : styles.comparePhotoFrameHorizontal,
+                        subtleBoxStyle,
+                      ]}
+                    >
+                      <DraggableFramedPhoto
+                        uri={comparison.right.file_uri}
+                        offsetRatio={compareFraming.after.offsetRatio}
+                        onOffsetRatioChange={(next) =>
+                          updateSlotOffsetRatio('after', next)
+                        }
+                        scale={compareFraming.after.scale}
+                        maxScale={COMPARE_MAX_PHOTO_SCALE}
+                        onScaleChange={(next) => updateSlotScale('after', next)}
+                        onInteractStart={() => setActiveCompareSlot('after')}
+                        allowDownscaling={false}
+                        resizeMode="cover"
+                        enabled
+                        accessibilityLabel="Foto Dopo zoomabile e trascinabile"
+                        style={StyleSheet.absoluteFill}
+                      />
+                      <View
+                        pointerEvents="none"
+                        style={[
+                          styles.slotCornerBadge,
+                          { backgroundColor: theme.brand.primary },
                         ]}
                       >
-                        <DraggableFramedPhoto
-                          uri={comparison.left.file_uri}
-                          offsetRatio={compareFraming.before.offsetRatio}
-                          onOffsetRatioChange={(next) =>
-                            updateSlotOffsetRatio('before', next)
-                          }
-                          scale={compareFraming.before.scale}
-                          maxScale={COMPARE_MAX_PHOTO_SCALE}
-                          onScaleChange={(next) =>
-                            updateSlotScale('before', next)
-                          }
-                          onInteractStart={() =>
-                            setActiveCompareSlot('before')
-                          }
-                          allowDownscaling={false}
-                          resizeMode="cover"
-                          enabled
-                          accessibilityLabel="Foto Prima zoomabile e trascinabile"
-                          style={StyleSheet.absoluteFill}
-                        />
-                        <View
-                          pointerEvents="none"
-                          style={styles.slotCornerBadge}
+                        <Text
+                          style={[
+                            typography.microSubtle,
+                            styles.slotCornerBadgeText,
+                            { color: theme.brand.onPrimary },
+                          ]}
                         >
-                          <Text
-                            style={[
-                              typography.microSubtle,
-                              styles.slotCornerBadgeText,
-                            ]}
-                          >
-                            PRIMA
-                          </Text>
-                        </View>
+                          DOPO
+                        </Text>
                       </View>
 
                       <Pressable
-                        onPress={() => {
-                          triggerSelectionHaptic(hapticsEnabled);
-                          setActiveSlotPicker((prev) =>
-                            prev === 'left' ? null : 'left',
-                          );
-                        }}
+                        onPress={handleOpenFullscreen}
                         accessibilityRole="button"
-                        accessibilityLabel={`Cambia foto Prima, attuale ${formatTakenDateShort(comparison.left.taken_date)}`}
+                        accessibilityLabel="Ingrandisci confronto Prima e Dopo a tutto schermo"
                         style={({ pressed }) => [
-                          styles.slotSelectorButton,
+                          styles.fullscreenTriggerButton,
                           {
-                            backgroundColor:
-                              activeSlotPicker === 'left'
-                                ? theme.brand.soft
-                                : theme.surface.cardSubtle,
-                            borderColor:
-                              activeSlotPicker === 'left'
-                                ? theme.brand.border
-                                : theme.surface.border,
-                            borderWidth: theme.surface.borderWidth,
-                            opacity: pressed ? 0.74 : 1,
+                            opacity: pressed ? 0.78 : 1,
+                            transform: [{ scale: pressed ? 0.94 : 1 }],
                           },
                         ]}
                       >
-                        <View style={styles.slotSelectorText}>
-                          <MonoText
-                            variant="caption"
-                            color={
-                              activeSlotPicker === 'left'
-                                ? theme.brand.primary
-                                : theme.text.primary
-                            }
-                            numberOfLines={1}
-                          >
-                            {formatTakenDateShort(comparison.left.taken_date)}
-                          </MonoText>
-                          <MonoText
-                            variant="micro"
-                            color={theme.text.secondary}
-                            numberOfLines={1}
-                          >
-                            {comparison.left.weight_kg !== null
-                              ? formatProgressPhotoWeight(
-                                  comparison.left.weight_kg,
-                                  weightUnit,
-                                )
-                              : 'Peso n/d'}
-                          </MonoText>
-                        </View>
                         <AppSymbol
-                          name="chevron.up.chevron.down"
-                          size={12}
+                          name="arrow.up.left.and.arrow.down.right"
+                          size={16}
+                          color="#FFFFFF"
+                          weight="semibold"
+                        />
+                      </Pressable>
+                    </View>
+                  </View>
+
+                  {/* Selettori compatti data/peso affiancati in un'unica riga sotto il riquadro */}
+                  <View style={styles.slotSelectorsRow}>
+                    <Pressable
+                      onPress={() => {
+                        triggerSelectionHaptic(hapticsEnabled);
+                        setActiveSlotPicker((prev) =>
+                          prev === 'left' ? null : 'left',
+                        );
+                      }}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Cambia foto Prima, attuale ${formatTakenDateShort(comparison.left.taken_date)}`}
+                      style={({ pressed }) => [
+                        styles.slotSelectorButton,
+                        {
+                          backgroundColor:
+                            activeSlotPicker === 'left'
+                              ? theme.brand.soft
+                              : theme.surface.cardSubtle,
+                          borderColor:
+                            activeSlotPicker === 'left'
+                              ? theme.brand.border
+                              : theme.surface.border,
+                          borderWidth: theme.surface.borderWidth,
+                          opacity: pressed ? 0.74 : 1,
+                        },
+                      ]}
+                    >
+                      <View style={styles.slotSelectorText}>
+                        <MonoText
+                          variant="caption"
                           color={
                             activeSlotPicker === 'left'
                               ? theme.brand.primary
-                              : theme.text.muted
+                              : theme.text.primary
                           }
-                          weight="semibold"
-                        />
-                      </Pressable>
-                    </View>
-
-                    {/* Slot 2: DOPO */}
-                    <View
-                      style={
-                        compareLayout === 'vertical'
-                          ? styles.compareRowBlock
-                          : styles.compareColumn
-                      }
-                    >
-                      <View
-                        style={[
-                          compareLayout === 'vertical'
-                            ? styles.comparePhotoFrameVertical
-                            : styles.comparePhotoFrame,
-                          subtleBoxStyle,
-                        ]}
-                      >
-                        <DraggableFramedPhoto
-                          uri={comparison.right.file_uri}
-                          offsetRatio={compareFraming.after.offsetRatio}
-                          onOffsetRatioChange={(next) =>
-                            updateSlotOffsetRatio('after', next)
-                          }
-                          scale={compareFraming.after.scale}
-                          maxScale={COMPARE_MAX_PHOTO_SCALE}
-                          onScaleChange={(next) =>
-                            updateSlotScale('after', next)
-                          }
-                          onInteractStart={() =>
-                            setActiveCompareSlot('after')
-                          }
-                          allowDownscaling={false}
-                          resizeMode="cover"
-                          enabled
-                          accessibilityLabel="Foto Dopo zoomabile e trascinabile"
-                          style={StyleSheet.absoluteFill}
-                        />
-                        <View
-                          pointerEvents="none"
-                          style={[
-                            styles.slotCornerBadge,
-                            { backgroundColor: theme.brand.primary },
-                          ]}
+                          numberOfLines={1}
                         >
-                          <Text
-                            style={[
-                              typography.microSubtle,
-                              styles.slotCornerBadgeText,
-                              { color: theme.brand.onPrimary },
-                            ]}
-                          >
-                            DOPO
-                          </Text>
-                        </View>
-
-                        <Pressable
-                          onPress={handleOpenFullscreen}
-                          accessibilityRole="button"
-                          accessibilityLabel="Ingrandisci confronto Prima e Dopo a tutto schermo"
-                          style={({ pressed }) => [
-                            styles.fullscreenTriggerButton,
-                            {
-                              opacity: pressed ? 0.78 : 1,
-                              transform: [{ scale: pressed ? 0.94 : 1 }],
-                            },
-                          ]}
+                          {compareLayout === 'vertical'
+                            ? `Prima · ${formatTakenDateShort(comparison.left.taken_date)}`
+                            : formatTakenDateShort(comparison.left.taken_date)}
+                        </MonoText>
+                        <MonoText
+                          variant="micro"
+                          color={theme.text.secondary}
+                          numberOfLines={1}
                         >
-                          <AppSymbol
-                            name="arrow.up.left.and.arrow.down.right"
-                            size={16}
-                            color="#FFFFFF"
-                            weight="semibold"
-                          />
-                        </Pressable>
+                          {comparison.left.weight_kg !== null
+                            ? formatProgressPhotoWeight(
+                                comparison.left.weight_kg,
+                                weightUnit,
+                              )
+                            : 'Peso n/d'}
+                        </MonoText>
                       </View>
+                      <AppSymbol
+                        name="chevron.up.chevron.down"
+                        size={12}
+                        color={
+                          activeSlotPicker === 'left'
+                            ? theme.brand.primary
+                            : theme.text.muted
+                        }
+                        weight="semibold"
+                      />
+                    </Pressable>
 
-                      <Pressable
-                        onPress={() => {
-                          triggerSelectionHaptic(hapticsEnabled);
-                          setActiveSlotPicker((prev) =>
-                            prev === 'right' ? null : 'right',
-                          );
-                        }}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Cambia foto Dopo, attuale ${formatTakenDateShort(comparison.right.taken_date)}`}
-                        style={({ pressed }) => [
-                          styles.slotSelectorButton,
-                          {
-                            backgroundColor:
-                              activeSlotPicker === 'right'
-                                ? theme.brand.soft
-                                : theme.surface.cardSubtle,
-                            borderColor:
-                              activeSlotPicker === 'right'
-                                ? theme.brand.border
-                                : theme.surface.border,
-                            borderWidth: theme.surface.borderWidth,
-                            opacity: pressed ? 0.74 : 1,
-                          },
-                        ]}
-                      >
-                        <View style={styles.slotSelectorText}>
-                          <MonoText
-                            variant="caption"
-                            color={
-                              activeSlotPicker === 'right'
-                                ? theme.brand.primary
-                                : theme.text.primary
-                            }
-                            numberOfLines={1}
-                          >
-                            {formatTakenDateShort(comparison.right.taken_date)}
-                          </MonoText>
-                          <MonoText
-                            variant="micro"
-                            color={theme.text.secondary}
-                            numberOfLines={1}
-                          >
-                            {comparison.right.weight_kg !== null
-                              ? formatProgressPhotoWeight(
-                                  comparison.right.weight_kg,
-                                  weightUnit,
-                                )
-                              : 'Peso n/d'}
-                          </MonoText>
-                        </View>
-                        <AppSymbol
-                          name="chevron.up.chevron.down"
-                          size={12}
+                    <Pressable
+                      onPress={() => {
+                        triggerSelectionHaptic(hapticsEnabled);
+                        setActiveSlotPicker((prev) =>
+                          prev === 'right' ? null : 'right',
+                        );
+                      }}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Cambia foto Dopo, attuale ${formatTakenDateShort(comparison.right.taken_date)}`}
+                      style={({ pressed }) => [
+                        styles.slotSelectorButton,
+                        {
+                          backgroundColor:
+                            activeSlotPicker === 'right'
+                              ? theme.brand.soft
+                              : theme.surface.cardSubtle,
+                          borderColor:
+                            activeSlotPicker === 'right'
+                              ? theme.brand.border
+                              : theme.surface.border,
+                          borderWidth: theme.surface.borderWidth,
+                          opacity: pressed ? 0.74 : 1,
+                        },
+                      ]}
+                    >
+                      <View style={styles.slotSelectorText}>
+                        <MonoText
+                          variant="caption"
                           color={
                             activeSlotPicker === 'right'
                               ? theme.brand.primary
-                              : theme.text.muted
+                              : theme.text.primary
                           }
-                          weight="semibold"
-                        />
-                      </Pressable>
-                    </View>
+                          numberOfLines={1}
+                        >
+                          {compareLayout === 'vertical'
+                            ? `Dopo · ${formatTakenDateShort(comparison.right.taken_date)}`
+                            : formatTakenDateShort(comparison.right.taken_date)}
+                        </MonoText>
+                        <MonoText
+                          variant="micro"
+                          color={theme.text.secondary}
+                          numberOfLines={1}
+                        >
+                          {comparison.right.weight_kg !== null
+                            ? formatProgressPhotoWeight(
+                                comparison.right.weight_kg,
+                                weightUnit,
+                              )
+                            : 'Peso n/d'}
+                        </MonoText>
+                      </View>
+                      <AppSymbol
+                        name="chevron.up.chevron.down"
+                        size={12}
+                        color={
+                          activeSlotPicker === 'right'
+                            ? theme.brand.primary
+                            : theme.text.muted
+                        }
+                        weight="semibold"
+                      />
+                    </Pressable>
                   </View>
 
                   {/* Micro-barra discreta zoom & centra indipendente: Prima | Dopo + Centra + (- 1.0x +) */}
@@ -1608,6 +1647,7 @@ export function ProgressPhotoCompareSheet({
   weightUnit,
   hapticsEnabled,
   initialPose,
+  initialPhotoId,
   onClose,
 }: ProgressPhotoCompareSheetProps) {
   return (
@@ -1621,10 +1661,12 @@ export function ProgressPhotoCompareSheet({
     >
       {visible ? (
         <ProgressPhotoCompareSheetContent
+          key={`${initialPose ?? 'auto'}:${initialPhotoId ?? 'default'}`}
           photos={photos}
           weightUnit={weightUnit}
           hapticsEnabled={hapticsEnabled}
           initialPose={initialPose}
+          initialPhotoId={initialPhotoId}
           onClose={onClose}
         />
       ) : null}
@@ -1751,37 +1793,35 @@ const styles = StyleSheet.create({
     textTransform: 'none',
     letterSpacing: 0,
   },
-  sideBySideRow: {
+  compareStageHorizontal: {
+    width: '100%',
     flexDirection: 'row',
     gap: spacing.sm,
   },
-  stackedColumn: {
+  compareStageVertical: {
+    width: '100%',
     flexDirection: 'column',
     gap: spacing.sm,
   },
-  compareColumn: {
+  comparePhotoFrameHorizontal: {
     flex: 1,
-    gap: spacing.xs,
-  },
-  compareRowBlock: {
-    width: '100%',
-    gap: spacing.xs,
-  },
-  comparePhotoFrame: {
-    width: '100%',
-    aspectRatio: 3 / 4,
+    height: '100%',
     borderRadius: radii.input,
     ...continuousCurve,
     overflow: 'hidden',
     position: 'relative',
   },
   comparePhotoFrameVertical: {
+    flex: 1,
     width: '100%',
-    aspectRatio: 4 / 3,
     borderRadius: radii.input,
     ...continuousCurve,
     overflow: 'hidden',
     position: 'relative',
+  },
+  slotSelectorsRow: {
+    flexDirection: 'row',
+    gap: spacing.sm,
   },
   zoomControlsBar: {
     flexDirection: 'row',
@@ -2069,6 +2109,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   slotSelectorButton: {
+    flex: 1,
     minHeight: touchTargets.min,
     borderRadius: radii.input,
     ...continuousCurve,

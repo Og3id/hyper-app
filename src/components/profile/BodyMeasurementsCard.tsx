@@ -71,7 +71,10 @@ export interface BodyMeasurementsCardProps {
   readonly referenceNowMs?: number;
   readonly onPressAddCheckIn: () => void;
   readonly onEditCheckIn: (entry: BodyCheckInEntry) => void;
-  readonly onPressCompare: (defaultPose?: ProgressPhotoPose) => void;
+  readonly onPressCompare: (
+    defaultPose?: ProgressPhotoPose,
+    focusPhotoId?: string,
+  ) => void;
   readonly onDeletePhoto: (id: string) => void;
 }
 
@@ -1262,7 +1265,7 @@ export function BodyMeasurementsCard({
         weightUnit={weightUnit}
         hapticsEnabled={hapticsEnabled}
         onClose={() => setSelectedPhotoId(null)}
-        onPressCompare={(pose) => onPressCompare(pose)}
+        onPressCompare={(pose, photoId) => onPressCompare(pose, photoId)}
         onPressShare={
           selectedPhoto && selectedPhotoEntry
             ? () => {
