@@ -99,12 +99,17 @@ describe('buildBodyMeasurementsCsv', () => {
         weight: 78.4,
         weightUnit: 'kg',
         bodyFatPct: 14.2,
-        waistCm: 80.5,
-        chestCm: 102,
+        leanMass: 67.3,
+        neckCm: 39.2,
         shouldersCm: 118.5,
-        hipsCm: 95,
+        chestCm: 102,
         armCm: 37.2,
+        forearmCm: 30.4,
+        waistCm: 80.5,
+        hipsCm: 95,
+        glutesCm: 98.5,
         thighCm: 59,
+        calfCm: 38.1,
         notes: 'Peso mattutino, "a digiuno"',
       },
       {
@@ -112,12 +117,17 @@ describe('buildBodyMeasurementsCsv', () => {
         weight: null,
         weightUnit: 'kg',
         bodyFatPct: null,
-        waistCm: 80,
-        chestCm: null,
+        leanMass: null,
+        neckCm: null,
         shouldersCm: null,
-        hipsCm: null,
+        chestCm: null,
         armCm: 37.5,
+        forearmCm: null,
+        waistCm: 80,
+        hipsCm: null,
+        glutesCm: null,
         thighCm: null,
+        calfCm: null,
         notes: 'Solo misure\ndopo allenamento',
       },
     ]);
@@ -125,13 +135,13 @@ describe('buildBodyMeasurementsCsv', () => {
     expect(csv.startsWith(UTF8_BOM)).toBe(true);
     const body = csv.slice(1);
     expect(body).toContain(
-      'data,peso,unita_peso,massa_grassa_pct,vita_cm,petto_cm,spalle_cm,fianchi_cm,braccio_cm,coscia_cm,note\r\n',
+      'data,peso,unita_peso,massa_grassa_pct,massa_magra,collo_cm,spalle_cm,petto_cm,braccio_cm,avambraccio_cm,vita_cm,fianchi_cm,glutei_cm,coscia_cm,polpaccio_cm,note\r\n',
     );
     expect(body).toContain(
-      '2026-06-15,78.4,kg,14.2,80.5,102,118.5,95,37.2,59,"Peso mattutino, ""a digiuno"""\r\n',
+      '2026-06-15,78.4,kg,14.2,67.3,39.2,118.5,102,37.2,30.4,80.5,95,98.5,59,38.1,"Peso mattutino, ""a digiuno"""\r\n',
     );
     expect(body).toContain(
-      '2026-06-16,,,,80,,,,37.5,,"Solo misure\ndopo allenamento"',
+      '2026-06-16,,,,,,,,37.5,,80,,,,,"Solo misure\ndopo allenamento"',
     );
   });
 
@@ -150,12 +160,17 @@ describe('buildBodyMeasurementsCsv', () => {
           weight: 172.8,
           weightUnit: 'lb',
           bodyFatPct: 14.2,
-          waistCm: 80.0, // 31.5 in
-          chestCm: 101.6, // 40 in
+          leanMass: 148.3,
+          neckCm: 38.1, // 15 in
           shouldersCm: null,
-          hipsCm: 95.0, // 37.4 in
+          chestCm: 101.6, // 40 in
           armCm: 38.1, // 15 in
+          forearmCm: 30.5, // 12 in
+          waistCm: 80.0, // 31.5 in
+          hipsCm: 95.0, // 37.4 in
+          glutesCm: 101.6, // 40 in
           thighCm: 58.4, // 23 in
+          calfCm: 38.1, // 15 in
           notes: 'Check-in imperiale',
         },
       ],
@@ -165,10 +180,10 @@ describe('buildBodyMeasurementsCsv', () => {
     expect(csv.startsWith(UTF8_BOM)).toBe(true);
     const body = csv.slice(1);
     expect(body).toContain(
-      'data,peso,unita_peso,massa_grassa_pct,vita_in,petto_in,spalle_in,fianchi_in,braccio_in,coscia_in,note\r\n',
+      'data,peso,unita_peso,massa_grassa_pct,massa_magra,collo_in,spalle_in,petto_in,braccio_in,avambraccio_in,vita_in,fianchi_in,glutei_in,coscia_in,polpaccio_in,note\r\n',
     );
     expect(body).toContain(
-      '2026-06-15,172.8,lb,14.2,31.5,40,,37.4,15,23,Check-in imperiale',
+      '2026-06-15,172.8,lb,14.2,148.3,15,,40,15,12,31.5,37.4,40,23,15,Check-in imperiale',
     );
   });
 });

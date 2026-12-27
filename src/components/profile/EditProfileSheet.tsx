@@ -373,14 +373,15 @@ function EditProfileSheetContent({
         </View>
 
         <View style={styles.headerRow}>
-          <View style={styles.headerTextBlock}>
-            <Text style={[typography.h2, { color: theme.text.primary }]}>
-              Modifica profilo
-            </Text>
-            <Text style={[typography.caption, { color: theme.text.secondary }]}>
-              Identità, obiettivo e privacy locale
-            </Text>
-          </View>
+          <Text
+            style={[
+              typography.h2,
+              styles.headerTitle,
+              { color: theme.text.primary },
+            ]}
+          >
+            Modifica profilo
+          </Text>
 
           <Pressable
             onPress={handleRequestDismiss}
@@ -555,13 +556,7 @@ function EditProfileSheetContent({
               },
             ]}
           >
-            <Text
-              style={[
-                typography.body,
-                styles.atPrefix,
-                { color: theme.text.muted },
-              ]}
-            >
+            <Text style={[styles.atPrefix, { color: theme.text.muted }]}>
               @
             </Text>
             <KeyboardAwareTextInput
@@ -580,6 +575,7 @@ function EditProfileSheetContent({
               placeholderTextColor={theme.text.muted}
               autoCapitalize="none"
               autoCorrect={false}
+              textAlignVertical="center"
               accessibilityLabel="Username"
               style={[styles.usernameInput, { color: theme.text.primary }]}
             />
@@ -1023,9 +1019,8 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: spacing.md,
   },
-  headerTextBlock: {
+  headerTitle: {
     flex: 1,
-    gap: 2,
   },
   closeButton: {
     width: touchTargets.min,
@@ -1122,7 +1117,7 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   usernameInputWrap: {
-    minHeight: touchTargets.sessionControl,
+    height: touchTargets.sessionControl,
     borderRadius: radii.input,
     ...continuousCurve,
     paddingHorizontal: spacing.md,
@@ -1131,15 +1126,21 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   atPrefix: {
+    fontSize: 15,
+    lineHeight: 20,
     fontWeight: '700',
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   usernameInput: {
     flex: 1,
-    minHeight: touchTargets.min,
-    paddingVertical: spacing.sm + 2,
+    height: '100%',
+    paddingVertical: 0,
     fontSize: 15,
     lineHeight: 20,
     fontWeight: '500',
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   bioInput: {
     minHeight: 88,

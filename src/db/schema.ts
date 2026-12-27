@@ -12,7 +12,7 @@ import {
   normalizeTrainingTypeKey,
 } from '@/types/domain';
 
-export const CURRENT_SCHEMA_VERSION = 11;
+export const CURRENT_SCHEMA_VERSION = 12;
 
 const SCHEMA_V1_SQL = `
 CREATE TABLE IF NOT EXISTS exercises (
@@ -674,6 +674,29 @@ export function migrateSocialFeedV11(db: SQLiteDatabase): void {
   `);
 }
 
+export function migrateBodyMeasurementsV12(db: SQLiteDatabase): void {
+  const columns = db.getAllSync<TableColumnInfoRow>(
+    'PRAGMA table_info(body_measurements);',
+  );
+  const existing = new Set(columns.map((col) => col.name));
+
+  if (!existing.has('lean_mass_kg')) {
+    db.execSync('ALTER TABLE body_measurements ADD COLUMN lean_mass_kg REAL;');
+  }
+  if (!existing.has('neck_cm')) {
+    db.execSync('ALTER TABLE body_measurements ADD COLUMN neck_cm REAL;');
+  }
+  if (!existing.has('forearm_cm')) {
+    db.execSync('ALTER TABLE body_measurements ADD COLUMN forearm_cm REAL;');
+  }
+  if (!existing.has('glutes_cm')) {
+    db.execSync('ALTER TABLE body_measurements ADD COLUMN glutes_cm REAL;');
+  }
+  if (!existing.has('calf_cm')) {
+    db.execSync('ALTER TABLE body_measurements ADD COLUMN calf_cm REAL;');
+  }
+}
+
 export function runMigrations(db: SQLiteDatabase): void {
   const versionRow = db.getFirstSync<UserVersionRow>('PRAGMA user_version;');
   const currentVersion = versionRow?.user_version ?? 0;
@@ -726,6 +749,10 @@ export function runMigrations(db: SQLiteDatabase): void {
     if (currentVersion < 11) {
       migrateSocialFeedV11(db);
       db.execSync('PRAGMA user_version = 11;');
+    }
+    if (currentVersion < 12) {
+      migrateBodyMeasurementsV12(db);
+      db.execSync('PRAGMA user_version = 12;');
     }
   });
 }

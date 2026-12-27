@@ -33,6 +33,7 @@ import {
   formatPhotoZoomLabel,
   getPopulatedCheckInMeasurementOptions,
   hasCheckInBodyFat,
+  hasCheckInLeanMass,
   isCompareSlotFramingModified,
   isPhotoFramingModified,
   MAX_PHOTO_FRAME_SCALE,
@@ -103,6 +104,7 @@ interface ShareToggleChipProps {
     | 'photo'
     | 'mappin.and.ellipse'
     | 'waveform.path'
+    | 'figure.strengthtraining.traditional'
     | 'ruler'
     | 'rectangle.split.2x1'
     | 'rectangle.split.1x2';
@@ -170,6 +172,7 @@ interface ShareCardStateSnapshot {
   readonly showDate: boolean;
   readonly showWeight: boolean;
   readonly showBodyFat: boolean;
+  readonly showLeanMass: boolean;
   readonly visibleMeasurementKeys: readonly CheckInMeasurementKey[] | undefined;
   readonly showPhoto: boolean;
   readonly showGym: boolean;
@@ -240,6 +243,7 @@ function renderShareCardNode({
           showDate: state.showDate,
           showWeight: state.showWeight,
           showBodyFat: state.showBodyFat,
+          showLeanMass: state.showLeanMass,
           visibleMeasurementKeys: state.visibleMeasurementKeys,
         }}
         format={state.format}
@@ -296,6 +300,7 @@ export function ShareCardPreviewSheet({
   const [showDate, setShowDate] = useState(true);
   const [showWeight, setShowWeight] = useState(true);
   const [showBodyFat, setShowBodyFat] = useState(true);
+  const [showLeanMass, setShowLeanMass] = useState(true);
   const [hiddenMeasurementKeys, setHiddenMeasurementKeys] = useState<
     Partial<Record<CheckInMeasurementKey, boolean>>
   >({});
@@ -351,6 +356,7 @@ export function ShareCardPreviewSheet({
       setShowDate(true);
       setShowWeight(true);
       setShowBodyFat(true);
+      setShowLeanMass(true);
       setHiddenMeasurementKeys({});
       setShowPhoto(true);
       setShowGym(true);
@@ -375,6 +381,8 @@ export function ShareCardPreviewSheet({
     hasFinitePositiveNumber(payload.data.weightKg);
   const hasCheckInFat =
     payload?.kind === 'checkin' && hasCheckInBodyFat(payload.data);
+  const hasCheckInLean =
+    payload?.kind === 'checkin' && hasCheckInLeanMass(payload.data);
   const populatedCheckInMeasurements =
     payload?.kind === 'checkin'
       ? getPopulatedCheckInMeasurementOptions(payload.data)
@@ -575,6 +583,7 @@ export function ShareCardPreviewSheet({
     showDate,
     showWeight,
     showBodyFat,
+    showLeanMass,
     visibleMeasurementKeys,
     showPhoto,
     showGym,
@@ -818,6 +827,18 @@ export function ShareCardPreviewSheet({
                         onPress={() => {
                           triggerLightHaptic(hapticsEnabled);
                           setShowBodyFat((prev) => !prev);
+                        }}
+                      />
+                    ) : null}
+                    {hasCheckInLean ? (
+                      <ShareToggleChip
+                        label="Massa magra"
+                        icon="figure.strengthtraining.traditional"
+                        active={showLeanMass}
+                        disabled={isExporting}
+                        onPress={() => {
+                          triggerLightHaptic(hapticsEnabled);
+                          setShowLeanMass((prev) => !prev);
                         }}
                       />
                     ) : null}

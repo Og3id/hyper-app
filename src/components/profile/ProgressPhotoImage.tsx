@@ -45,10 +45,17 @@ export function ProgressPhotoImage({
 
   useEffect(() => {
     let active = true;
-    const exists = checkStoredProgressPhotoExists(uri);
-    if (active && !exists) {
-      setMissingUri(uri);
-    }
+    Promise.resolve()
+      .then(() => {
+        if (!active) {
+          return;
+        }
+        const exists = checkStoredProgressPhotoExists(uri);
+        if (!exists) {
+          setMissingUri(uri);
+        }
+      })
+      .catch(() => {});
     return () => {
       active = false;
     };

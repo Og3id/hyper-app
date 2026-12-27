@@ -173,6 +173,7 @@ interface MetricChipItem {
 
 function buildCheckInMetricChips(
   measurement: BodyMeasurement | null,
+  weightUnit: WeightUnit,
   lengthUnit: LengthUnit,
 ): MetricChipItem[] {
   if (!measurement) {
@@ -185,16 +186,16 @@ function buildCheckInMetricChips(
       label: `MG ${formatItalianNumber(measurement.bodyFatPct, 1)}%`,
     });
   }
-  if (measurement.waistCm !== null) {
+  if (measurement.leanMassKg !== null && measurement.leanMassKg !== undefined) {
     chips.push({
-      key: 'waist',
-      label: `Vita ${formatCircumference(measurement.waistCm, lengthUnit)}`,
+      key: 'leanMass',
+      label: `MM ${formatItalianWeight(measurement.leanMassKg, weightUnit)}`,
     });
   }
-  if (measurement.chestCm !== null) {
+  if (measurement.neckCm !== null && measurement.neckCm !== undefined) {
     chips.push({
-      key: 'chest',
-      label: `Petto ${formatCircumference(measurement.chestCm, lengthUnit)}`,
+      key: 'neck',
+      label: `Collo ${formatCircumference(measurement.neckCm, lengthUnit)}`,
     });
   }
   if (
@@ -206,10 +207,10 @@ function buildCheckInMetricChips(
       label: `Spalle ${formatCircumference(measurement.shouldersCm, lengthUnit)}`,
     });
   }
-  if (measurement.hipsCm !== null && measurement.hipsCm !== undefined) {
+  if (measurement.chestCm !== null) {
     chips.push({
-      key: 'hips',
-      label: `Fianchi ${formatCircumference(measurement.hipsCm, lengthUnit)}`,
+      key: 'chest',
+      label: `Petto ${formatCircumference(measurement.chestCm, lengthUnit)}`,
     });
   }
   if (measurement.armCm !== null) {
@@ -218,10 +219,40 @@ function buildCheckInMetricChips(
       label: `Braccio ${formatCircumference(measurement.armCm, lengthUnit)}`,
     });
   }
+  if (measurement.forearmCm !== null && measurement.forearmCm !== undefined) {
+    chips.push({
+      key: 'forearm',
+      label: `Avambraccio ${formatCircumference(measurement.forearmCm, lengthUnit)}`,
+    });
+  }
+  if (measurement.waistCm !== null) {
+    chips.push({
+      key: 'waist',
+      label: `Vita ${formatCircumference(measurement.waistCm, lengthUnit)}`,
+    });
+  }
+  if (measurement.hipsCm !== null && measurement.hipsCm !== undefined) {
+    chips.push({
+      key: 'hips',
+      label: `Fianchi ${formatCircumference(measurement.hipsCm, lengthUnit)}`,
+    });
+  }
+  if (measurement.glutesCm !== null && measurement.glutesCm !== undefined) {
+    chips.push({
+      key: 'glutes',
+      label: `Glutei ${formatCircumference(measurement.glutesCm, lengthUnit)}`,
+    });
+  }
   if (measurement.thighCm !== null) {
     chips.push({
       key: 'thigh',
       label: `Coscia ${formatCircumference(measurement.thighCm, lengthUnit)}`,
+    });
+  }
+  if (measurement.calfCm !== null && measurement.calfCm !== undefined) {
+    chips.push({
+      key: 'calf',
+      label: `Polpaccio ${formatCircumference(measurement.calfCm, lengthUnit)}`,
     });
   }
   return chips;
@@ -307,12 +338,17 @@ export function BodyMeasurementsCard({
         weightKg: entry.displayWeightKg,
         previousWeightKg,
         bodyFatPct: entry.measurement?.bodyFatPct ?? null,
-        waistCm: entry.measurement?.waistCm ?? null,
-        chestCm: entry.measurement?.chestCm ?? null,
+        leanMassKg: entry.measurement?.leanMassKg ?? null,
+        neckCm: entry.measurement?.neckCm ?? null,
         shouldersCm: entry.measurement?.shouldersCm ?? null,
-        hipsCm: entry.measurement?.hipsCm ?? null,
+        chestCm: entry.measurement?.chestCm ?? null,
         armCm: entry.measurement?.armCm ?? null,
+        forearmCm: entry.measurement?.forearmCm ?? null,
+        waistCm: entry.measurement?.waistCm ?? null,
+        hipsCm: entry.measurement?.hipsCm ?? null,
+        glutesCm: entry.measurement?.glutesCm ?? null,
         thighCm: entry.measurement?.thighCm ?? null,
+        calfCm: entry.measurement?.calfCm ?? null,
         photoUri: chosenPhoto?.file_uri ?? null,
         photoPoseLabel: chosenPhoto
           ? getProgressPhotoPoseLabel(chosenPhoto.pose)
@@ -956,6 +992,7 @@ export function BodyMeasurementsCard({
               {visibleTimelineEntries.map((entry) => {
                 const metricChips = buildCheckInMetricChips(
                   entry.measurement,
+                  weightUnit,
                   lengthUnit,
                 );
                 const shortDate = formatTakenDateShort(entry.date);

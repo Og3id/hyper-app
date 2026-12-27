@@ -731,12 +731,16 @@ export function formatWorkoutShareCard(
 // ---------------------------------------------------------------------------
 
 export type CheckInMeasurementKey =
-  | 'waistCm'
-  | 'chestCm'
+  | 'neckCm'
   | 'shouldersCm'
-  | 'hipsCm'
+  | 'chestCm'
   | 'armCm'
-  | 'thighCm';
+  | 'forearmCm'
+  | 'waistCm'
+  | 'hipsCm'
+  | 'glutesCm'
+  | 'thighCm'
+  | 'calfCm';
 
 export interface CheckInMeasurementOption {
   readonly key: CheckInMeasurementKey;
@@ -745,12 +749,16 @@ export interface CheckInMeasurementOption {
 
 export const CHECKIN_MEASUREMENT_OPTIONS: readonly CheckInMeasurementOption[] =
   [
-    { key: 'waistCm', label: 'Vita' },
-    { key: 'chestCm', label: 'Petto' },
+    { key: 'neckCm', label: 'Collo' },
     { key: 'shouldersCm', label: 'Spalle' },
-    { key: 'hipsCm', label: 'Fianchi' },
+    { key: 'chestCm', label: 'Petto' },
     { key: 'armCm', label: 'Braccio' },
+    { key: 'forearmCm', label: 'Avambraccio' },
+    { key: 'waistCm', label: 'Vita' },
+    { key: 'hipsCm', label: 'Fianchi' },
+    { key: 'glutesCm', label: 'Glutei' },
     { key: 'thighCm', label: 'Coscia' },
+    { key: 'calfCm', label: 'Polpaccio' },
   ] as const;
 
 export interface CheckInShareCardInput {
@@ -758,18 +766,24 @@ export interface CheckInShareCardInput {
   readonly weightKg: number | null | undefined;
   readonly previousWeightKg?: number | null | undefined;
   readonly bodyFatPct?: number | null | undefined;
-  readonly waistCm?: number | null | undefined;
-  readonly chestCm?: number | null | undefined;
+  readonly leanMassKg?: number | null | undefined;
+  readonly neckCm?: number | null | undefined;
   readonly shouldersCm?: number | null | undefined;
-  readonly hipsCm?: number | null | undefined;
+  readonly chestCm?: number | null | undefined;
   readonly armCm?: number | null | undefined;
+  readonly forearmCm?: number | null | undefined;
+  readonly waistCm?: number | null | undefined;
+  readonly hipsCm?: number | null | undefined;
+  readonly glutesCm?: number | null | undefined;
   readonly thighCm?: number | null | undefined;
+  readonly calfCm?: number | null | undefined;
   readonly photoUri?: string | null | undefined;
   readonly photoPoseLabel?: string | null | undefined;
   readonly note?: string | null | undefined;
   readonly showDate?: boolean;
   readonly showWeight?: boolean;
   readonly showBodyFat?: boolean;
+  readonly showLeanMass?: boolean;
   readonly visibleMeasurementKeys?: readonly CheckInMeasurementKey[];
   readonly weightUnit: WeightUnit;
   readonly lengthUnit: LengthUnit;
@@ -781,10 +795,25 @@ export function hasCheckInBodyFat(
   return isFinitePositive(input.bodyFatPct);
 }
 
+export function hasCheckInLeanMass(
+  input: Pick<CheckInShareCardInput, 'leanMassKg'>,
+): boolean {
+  return isFinitePositive(input.leanMassKg);
+}
+
 export function getPopulatedCheckInMeasurementOptions(
   input: Pick<
     CheckInShareCardInput,
-    'waistCm' | 'chestCm' | 'shouldersCm' | 'hipsCm' | 'armCm' | 'thighCm'
+    | 'neckCm'
+    | 'shouldersCm'
+    | 'chestCm'
+    | 'armCm'
+    | 'forearmCm'
+    | 'waistCm'
+    | 'hipsCm'
+    | 'glutesCm'
+    | 'thighCm'
+    | 'calfCm'
   >,
 ): readonly CheckInMeasurementOption[] {
   return CHECKIN_MEASUREMENT_OPTIONS.filter((opt) =>
@@ -848,6 +877,7 @@ export function formatCheckInShareCard(
   const showDate = input.showDate !== false;
   const showWeight = input.showWeight !== false;
   const showBodyFat = input.showBodyFat !== false;
+  const showLeanMass = input.showLeanMass !== false;
   const visibleMeasurementSet =
     input.visibleMeasurementKeys !== undefined
       ? new Set<CheckInMeasurementKey>(input.visibleMeasurementKeys)
@@ -881,6 +911,20 @@ export function formatCheckInShareCard(
       label: 'Massa grassa',
       value: `${formatItalianDecimal(input.bodyFatPct, 1)}%`,
     });
+  }
+  if (showLeanMass && isFinitePositive(input.leanMassKg)) {
+    const formattedLeanMass = formatShareWeight(
+      input.leanMassKg,
+      input.weightUnit,
+      1,
+    );
+    if (formattedLeanMass) {
+      metrics.push({
+        key: 'leanMassKg',
+        label: 'Massa magra',
+        value: formattedLeanMass,
+      });
+    }
   }
   for (const opt of CHECKIN_MEASUREMENT_OPTIONS) {
     const rawValue = input[opt.key];

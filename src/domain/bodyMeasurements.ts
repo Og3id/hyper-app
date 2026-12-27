@@ -3,23 +3,54 @@ import {
   validateBodyWeightKg,
   validateOptionalBodyFatPct,
   validateOptionalCircumferenceCm,
+  validateOptionalLeanMassKg,
   type NumericInput,
 } from '@/domain/validation';
 
 export const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 export const MAX_MEASUREMENT_NOTE_LENGTH = 160;
 
+/**
+ * Estimates canonical lean body mass in kg from body weight (kg) and body fat (%):
+ * `roundClean(weightKg * (1 - bodyFatPct / 100), 1)`.
+ * Returns `null` when either input is missing, non-finite, or outside `(0, 100)` for body fat %.
+ */
+export function estimateLeanMassKg(
+  weightKg: number | null | undefined,
+  bodyFatPct: number | null | undefined,
+): number | null {
+  if (
+    weightKg === null ||
+    weightKg === undefined ||
+    !Number.isFinite(weightKg) ||
+    weightKg <= 0 ||
+    bodyFatPct === null ||
+    bodyFatPct === undefined ||
+    !Number.isFinite(bodyFatPct) ||
+    bodyFatPct <= 0 ||
+    bodyFatPct >= 100
+  ) {
+    return null;
+  }
+  return roundClean(weightKg * (1 - bodyFatPct / 100), 1);
+}
+
 export interface BodyMeasurement {
   readonly id: string;
   readonly recordedAtMs: number;
   readonly weightKg: number | null;
   readonly bodyFatPct?: number | null;
-  readonly waistCm: number | null;
-  readonly chestCm: number | null;
+  readonly leanMassKg?: number | null;
+  readonly neckCm?: number | null;
   readonly shouldersCm?: number | null;
-  readonly hipsCm?: number | null;
+  readonly chestCm: number | null;
   readonly armCm: number | null;
+  readonly forearmCm?: number | null;
+  readonly waistCm: number | null;
+  readonly hipsCm?: number | null;
+  readonly glutesCm?: number | null;
   readonly thighCm: number | null;
+  readonly calfCm?: number | null;
   readonly note: string | null;
   readonly createdAtMs: number;
 }
@@ -29,12 +60,17 @@ export interface BodyMeasurementDraftInput {
   readonly weightUnit: WeightUnit;
   readonly lengthUnit?: 'cm' | 'in';
   readonly bodyFatPctInput?: NumericInput;
-  readonly waistCmInput?: NumericInput;
-  readonly chestCmInput?: NumericInput;
+  readonly leanMassInput?: NumericInput;
+  readonly neckCmInput?: NumericInput;
   readonly shouldersCmInput?: NumericInput;
-  readonly hipsCmInput?: NumericInput;
+  readonly chestCmInput?: NumericInput;
   readonly armCmInput?: NumericInput;
+  readonly forearmCmInput?: NumericInput;
+  readonly waistCmInput?: NumericInput;
+  readonly hipsCmInput?: NumericInput;
+  readonly glutesCmInput?: NumericInput;
   readonly thighCmInput?: NumericInput;
+  readonly calfCmInput?: NumericInput;
   readonly note?: string | null;
   readonly recordedAtMs?: number;
 }
@@ -43,24 +79,34 @@ export interface ValidatedBodyMeasurementInput {
   readonly recordedAtMs: number;
   readonly weightKg: number | null;
   readonly bodyFatPct: number | null;
-  readonly waistCm: number | null;
-  readonly chestCm: number | null;
+  readonly leanMassKg: number | null;
+  readonly neckCm: number | null;
   readonly shouldersCm: number | null;
-  readonly hipsCm: number | null;
+  readonly chestCm: number | null;
   readonly armCm: number | null;
+  readonly forearmCm: number | null;
+  readonly waistCm: number | null;
+  readonly hipsCm: number | null;
+  readonly glutesCm: number | null;
   readonly thighCm: number | null;
+  readonly calfCm: number | null;
   readonly note: string | null;
 }
 
 export type BodyMeasurementField =
   | 'weight'
   | 'bodyFatPct'
-  | 'waist'
-  | 'chest'
+  | 'leanMass'
+  | 'neck'
   | 'shoulders'
-  | 'hips'
+  | 'chest'
   | 'arm'
+  | 'forearm'
+  | 'waist'
+  | 'hips'
+  | 'glutes'
   | 'thigh'
+  | 'calf'
   | 'note';
 
 export type BodyMeasurementValidationResult =
@@ -152,24 +198,24 @@ export function validateBodyMeasurementInput(
     return { ok: false, error: bodyFatResult.error, field: 'bodyFatPct' };
   }
 
-  const lengthUnit = input.lengthUnit ?? 'cm';
-
-  const waistResult = validateOptionalCircumferenceCm(
-    input.waistCmInput,
-    'Vita',
-    lengthUnit,
+  const leanMassResult = validateOptionalLeanMassKg(
+    input.leanMassInput,
+    input.weightUnit,
+    weightKg,
   );
-  if (!waistResult.ok) {
-    return { ok: false, error: waistResult.error, field: 'waist' };
+  if (!leanMassResult.ok) {
+    return { ok: false, error: leanMassResult.error, field: 'leanMass' };
   }
 
-  const chestResult = validateOptionalCircumferenceCm(
-    input.chestCmInput,
-    'Petto',
+  const lengthUnit = input.lengthUnit ?? 'cm';
+
+  const neckResult = validateOptionalCircumferenceCm(
+    input.neckCmInput,
+    'Collo',
     lengthUnit,
   );
-  if (!chestResult.ok) {
-    return { ok: false, error: chestResult.error, field: 'chest' };
+  if (!neckResult.ok) {
+    return { ok: false, error: neckResult.error, field: 'neck' };
   }
 
   const shouldersResult = validateOptionalCircumferenceCm(
@@ -181,13 +227,13 @@ export function validateBodyMeasurementInput(
     return { ok: false, error: shouldersResult.error, field: 'shoulders' };
   }
 
-  const hipsResult = validateOptionalCircumferenceCm(
-    input.hipsCmInput,
-    'Fianchi',
+  const chestResult = validateOptionalCircumferenceCm(
+    input.chestCmInput,
+    'Petto',
     lengthUnit,
   );
-  if (!hipsResult.ok) {
-    return { ok: false, error: hipsResult.error, field: 'hips' };
+  if (!chestResult.ok) {
+    return { ok: false, error: chestResult.error, field: 'chest' };
   }
 
   const armResult = validateOptionalCircumferenceCm(
@@ -199,6 +245,42 @@ export function validateBodyMeasurementInput(
     return { ok: false, error: armResult.error, field: 'arm' };
   }
 
+  const forearmResult = validateOptionalCircumferenceCm(
+    input.forearmCmInput,
+    'Avambraccio',
+    lengthUnit,
+  );
+  if (!forearmResult.ok) {
+    return { ok: false, error: forearmResult.error, field: 'forearm' };
+  }
+
+  const waistResult = validateOptionalCircumferenceCm(
+    input.waistCmInput,
+    'Vita',
+    lengthUnit,
+  );
+  if (!waistResult.ok) {
+    return { ok: false, error: waistResult.error, field: 'waist' };
+  }
+
+  const hipsResult = validateOptionalCircumferenceCm(
+    input.hipsCmInput,
+    'Fianchi',
+    lengthUnit,
+  );
+  if (!hipsResult.ok) {
+    return { ok: false, error: hipsResult.error, field: 'hips' };
+  }
+
+  const glutesResult = validateOptionalCircumferenceCm(
+    input.glutesCmInput,
+    'Glutei',
+    lengthUnit,
+  );
+  if (!glutesResult.ok) {
+    return { ok: false, error: glutesResult.error, field: 'glutes' };
+  }
+
   const thighResult = validateOptionalCircumferenceCm(
     input.thighCmInput,
     'Coscia',
@@ -208,21 +290,35 @@ export function validateBodyMeasurementInput(
     return { ok: false, error: thighResult.error, field: 'thigh' };
   }
 
+  const calfResult = validateOptionalCircumferenceCm(
+    input.calfCmInput,
+    'Polpaccio',
+    lengthUnit,
+  );
+  if (!calfResult.ok) {
+    return { ok: false, error: calfResult.error, field: 'calf' };
+  }
+
   const hasAnyMetric =
     weightKg !== null ||
     bodyFatResult.value !== null ||
-    waistResult.value !== null ||
-    chestResult.value !== null ||
+    leanMassResult.value !== null ||
+    neckResult.value !== null ||
     shouldersResult.value !== null ||
-    hipsResult.value !== null ||
+    chestResult.value !== null ||
     armResult.value !== null ||
-    thighResult.value !== null;
+    forearmResult.value !== null ||
+    waistResult.value !== null ||
+    hipsResult.value !== null ||
+    glutesResult.value !== null ||
+    thighResult.value !== null ||
+    calfResult.value !== null;
 
   if (!hasAnyMetric) {
     return {
       ok: false,
       error:
-        'Inserisci almeno un valore (peso, massa grassa o una circonferenza).',
+        'Inserisci almeno un valore (peso, massa grassa, massa magra o una circonferenza).',
       field: 'weight',
     };
   }
@@ -249,12 +345,17 @@ export function validateBodyMeasurementInput(
       recordedAtMs,
       weightKg,
       bodyFatPct: bodyFatResult.value,
-      waistCm: waistResult.value,
-      chestCm: chestResult.value,
+      leanMassKg: leanMassResult.value,
+      neckCm: neckResult.value,
       shouldersCm: shouldersResult.value,
-      hipsCm: hipsResult.value,
+      chestCm: chestResult.value,
       armCm: armResult.value,
+      forearmCm: forearmResult.value,
+      waistCm: waistResult.value,
+      hipsCm: hipsResult.value,
+      glutesCm: glutesResult.value,
       thighCm: thighResult.value,
+      calfCm: calfResult.value,
       note,
     },
   };

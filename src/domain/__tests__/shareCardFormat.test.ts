@@ -18,6 +18,7 @@ import {
   formatWorkoutShareCard,
   getPopulatedCheckInMeasurementOptions,
   hasCheckInBodyFat,
+  hasCheckInLeanMass,
   isCompareSlotFramingModified,
   isPhotoFramingModified,
   isPhotoOffsetMoved,
@@ -247,9 +248,9 @@ describe('formatCheckInShareCard & findPreviousCheckInWeightKg', () => {
     expect(result.weightDeltaDirection).toBe('down');
     expect(result.metrics).toEqual([
       { key: 'bodyFatPct', label: 'Massa grassa', value: '13,5%' },
-      { key: 'waistCm', label: 'Vita', value: '79 cm' },
       { key: 'chestCm', label: 'Petto', value: '104,5 cm' },
       { key: 'armCm', label: 'Braccio', value: '38,2 cm' },
+      { key: 'waistCm', label: 'Vita', value: '79 cm' },
     ]);
     assertNoInvalidTokens(result);
   });
@@ -272,8 +273,8 @@ describe('formatCheckInShareCard & findPreviousCheckInWeightKg', () => {
     expect(result.weightDeltaLabel).toBe('+3,3 lb');
     expect(result.weightDeltaDirection).toBe('up');
     expect(result.metrics).toEqual([
-      { key: 'waistCm', label: 'Vita', value: '32 in' },
       { key: 'shouldersCm', label: 'Spalle', value: '48 in' },
+      { key: 'waistCm', label: 'Vita', value: '32 in' },
     ]);
     assertNoInvalidTokens(result);
   });
@@ -783,33 +784,44 @@ describe('shareCardFormat — R33A dynamic zoom, normalized ratios & granular ch
     expect(isPhotoFramingModified({ x: 0.05, y: 0 }, 1.15)).toBe(true);
   });
 
-  it('filters bodyFatPct and individual circumferences independently via showBodyFat & visibleMeasurementKeys', () => {
+  it('filters bodyFatPct, leanMassKg, and all 10 circumferences independently via showBodyFat, showLeanMass & visibleMeasurementKeys', () => {
     const fullCheckIn = {
       date: '2026-12-27',
       weightKg: 78.4,
       previousWeightKg: 79.0,
       bodyFatPct: 12.8,
-      waistCm: 78,
-      chestCm: 105,
+      leanMassKg: 68.4,
+      neckCm: 39.5,
       shouldersCm: 122,
-      hipsCm: 95,
+      chestCm: 105,
       armCm: 39,
+      forearmCm: 31,
+      waistCm: 78,
+      hipsCm: 95,
+      glutesCm: 100,
       thighCm: 58,
+      calfCm: 38.5,
       photoUri: 'file:///photos/front.jpg',
       weightUnit: 'kg' as const,
       lengthUnit: 'cm' as const,
     };
 
     expect(hasCheckInBodyFat(fullCheckIn)).toBe(true);
+    expect(hasCheckInLeanMass(fullCheckIn)).toBe(true);
+    expect(hasCheckInLeanMass({ leanMassKg: null })).toBe(false);
     expect(
       getPopulatedCheckInMeasurementOptions(fullCheckIn).map((o) => o.key),
     ).toEqual([
-      'waistCm',
-      'chestCm',
+      'neckCm',
       'shouldersCm',
-      'hipsCm',
+      'chestCm',
       'armCm',
+      'forearmCm',
+      'waistCm',
+      'hipsCm',
+      'glutesCm',
       'thighCm',
+      'calfCm',
     ]);
 
     const hideBodyFatOnly = formatCheckInShareCard({
@@ -817,28 +829,55 @@ describe('shareCardFormat — R33A dynamic zoom, normalized ratios & granular ch
       showBodyFat: false,
     });
     expect(hideBodyFatOnly.metrics.map((m) => m.key)).toEqual([
-      'waistCm',
-      'chestCm',
+      'leanMassKg',
+      'neckCm',
       'shouldersCm',
-      'hipsCm',
+      'chestCm',
       'armCm',
+      'forearmCm',
+      'waistCm',
+      'hipsCm',
+      'glutesCm',
       'thighCm',
+      'calfCm',
     ]);
+    expect(hideBodyFatOnly.metrics[0]).toEqual({
+      key: 'leanMassKg',
+      label: 'Massa magra',
+      value: '68,4 kg',
+    });
 
-    const subsetOnly = formatCheckInShareCard({
+    const hideLeanMassOnly = formatCheckInShareCard({
       ...fullCheckIn,
       showBodyFat: true,
-      visibleMeasurementKeys: ['waistCm', 'armCm'],
+      showLeanMass: false,
+      visibleMeasurementKeys: ['neckCm', 'forearmCm', 'glutesCm', 'calfCm'],
     });
-    expect(subsetOnly.metrics.map((m) => m.key)).toEqual([
-      'bodyFatPct',
-      'waistCm',
-      'armCm',
+    expect(hideLeanMassOnly.metrics).toEqual([
+      { key: 'bodyFatPct', label: 'Massa grassa', value: '12,8%' },
+      { key: 'neckCm', label: 'Collo', value: '39,5 cm' },
+      { key: 'forearmCm', label: 'Avambraccio', value: '31 cm' },
+      { key: 'glutesCm', label: 'Glutei', value: '100 cm' },
+      { key: 'calfCm', label: 'Polpaccio', value: '38,5 cm' },
+    ]);
+
+    const leanMassInLb = formatCheckInShareCard({
+      ...fullCheckIn,
+      weightUnit: 'lb',
+      lengthUnit: 'in',
+      showBodyFat: false,
+      showLeanMass: true,
+      visibleMeasurementKeys: ['calfCm'],
+    });
+    expect(leanMassInLb.metrics).toEqual([
+      { key: 'leanMassKg', label: 'Massa magra', value: '150,8 lb' },
+      { key: 'calfCm', label: 'Polpaccio', value: '15,2 in' },
     ]);
 
     const allMetricsHidden = formatCheckInShareCard({
       ...fullCheckIn,
       showBodyFat: false,
+      showLeanMass: false,
       visibleMeasurementKeys: [],
     });
     expect(allMetricsHidden.metrics).toEqual([]);

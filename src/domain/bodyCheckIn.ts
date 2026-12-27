@@ -60,8 +60,8 @@ function isPositiveFinite(value: number | null | undefined): value is number {
 }
 
 /**
- * Counts how many body circumference districts (waist, chest, shoulders,
- * hips, arm, thigh) are populated on a measurement record.
+ * Counts how many body circumference districts (neck, shoulders, chest, arm,
+ * forearm, waist, hips, glutes, thigh, calf) are populated on a measurement record.
  */
 export function countMeasurementCircumferences(
   measurement: BodyMeasurement | null | undefined,
@@ -70,12 +70,16 @@ export function countMeasurementCircumferences(
     return 0;
   }
   let count = 0;
-  if (isPositiveFinite(measurement.waistCm)) count += 1;
-  if (isPositiveFinite(measurement.chestCm)) count += 1;
+  if (isPositiveFinite(measurement.neckCm)) count += 1;
   if (isPositiveFinite(measurement.shouldersCm)) count += 1;
-  if (isPositiveFinite(measurement.hipsCm)) count += 1;
+  if (isPositiveFinite(measurement.chestCm)) count += 1;
   if (isPositiveFinite(measurement.armCm)) count += 1;
+  if (isPositiveFinite(measurement.forearmCm)) count += 1;
+  if (isPositiveFinite(measurement.waistCm)) count += 1;
+  if (isPositiveFinite(measurement.hipsCm)) count += 1;
+  if (isPositiveFinite(measurement.glutesCm)) count += 1;
   if (isPositiveFinite(measurement.thighCm)) count += 1;
+  if (isPositiveFinite(measurement.calfCm)) count += 1;
   return count;
 }
 
@@ -616,12 +620,17 @@ export interface BodyCheckInDraftSnapshot {
   readonly date: string;
   readonly weightText: string;
   readonly bodyFatText: string;
-  readonly waistText: string;
-  readonly chestText: string;
+  readonly leanMassText?: string;
+  readonly neckText?: string;
   readonly shouldersText: string;
-  readonly hipsText: string;
+  readonly chestText: string;
   readonly armText: string;
+  readonly forearmText?: string;
+  readonly waistText: string;
+  readonly hipsText: string;
+  readonly glutesText?: string;
   readonly thighText: string;
+  readonly calfText?: string;
   readonly noteText: string;
 }
 
@@ -633,15 +642,15 @@ export interface BodyCheckInDirtyParams {
   readonly existingSavedPhotosCount?: number;
 }
 
-function normDraft(value: string): string {
-  return value.trim();
+function normDraft(value: string | undefined): string {
+  return (value ?? '').trim();
 }
 
 /**
  * Pure dirty-check for the `Nuovo / Modifica Check-in` sheet:
  * Returns `true` when the user has entered or modified any check-in datum
  * relative to the initial opening snapshot:
- * - any change on weight, body fat %, any circumference, or note
+ * - any change on weight, body fat %, lean mass, any circumference, or note
  * - any pending photo added or marked for replacement
  * - date changed while at least one datum (text field or photo) is present
  */
@@ -653,12 +662,17 @@ export function hasUnsavedBodyCheckInChanges(
   const textFieldChanged =
     normDraft(initial.weightText) !== normDraft(current.weightText) ||
     normDraft(initial.bodyFatText) !== normDraft(current.bodyFatText) ||
-    normDraft(initial.waistText) !== normDraft(current.waistText) ||
-    normDraft(initial.chestText) !== normDraft(current.chestText) ||
+    normDraft(initial.leanMassText) !== normDraft(current.leanMassText) ||
+    normDraft(initial.neckText) !== normDraft(current.neckText) ||
     normDraft(initial.shouldersText) !== normDraft(current.shouldersText) ||
-    normDraft(initial.hipsText) !== normDraft(current.hipsText) ||
+    normDraft(initial.chestText) !== normDraft(current.chestText) ||
     normDraft(initial.armText) !== normDraft(current.armText) ||
+    normDraft(initial.forearmText) !== normDraft(current.forearmText) ||
+    normDraft(initial.waistText) !== normDraft(current.waistText) ||
+    normDraft(initial.hipsText) !== normDraft(current.hipsText) ||
+    normDraft(initial.glutesText) !== normDraft(current.glutesText) ||
     normDraft(initial.thighText) !== normDraft(current.thighText) ||
+    normDraft(initial.calfText) !== normDraft(current.calfText) ||
     normDraft(initial.noteText) !== normDraft(current.noteText);
 
   if (textFieldChanged) {
@@ -690,12 +704,17 @@ export function hasUnsavedBodyCheckInChanges(
   const hasAnyDataPresent =
     normDraft(current.weightText).length > 0 ||
     normDraft(current.bodyFatText).length > 0 ||
-    normDraft(current.waistText).length > 0 ||
-    normDraft(current.chestText).length > 0 ||
+    normDraft(current.leanMassText).length > 0 ||
+    normDraft(current.neckText).length > 0 ||
     normDraft(current.shouldersText).length > 0 ||
-    normDraft(current.hipsText).length > 0 ||
+    normDraft(current.chestText).length > 0 ||
     normDraft(current.armText).length > 0 ||
+    normDraft(current.forearmText).length > 0 ||
+    normDraft(current.waistText).length > 0 ||
+    normDraft(current.hipsText).length > 0 ||
+    normDraft(current.glutesText).length > 0 ||
     normDraft(current.thighText).length > 0 ||
+    normDraft(current.calfText).length > 0 ||
     normDraft(current.noteText).length > 0 ||
     existingSavedPhotos > 0;
 

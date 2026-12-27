@@ -4,15 +4,18 @@ import {
   ANOMALOUS_SESSION_DURATION_SEC,
   aggregateWeeklyMuscleVolume,
   buildCalendarMonthGrid,
+  buildCalendarWeekStrip,
   buildLocalDateKeysInRange,
   computeExerciseProgress,
   computeMonthlyHistorySummary,
   filterHistorySessions,
+  formatItalianWeekRange,
   formatYearMonth,
   getLocalMonthBounds,
   getLocalWeekBounds,
   isAnomalousSessionDuration,
   parseYearMonth,
+  shiftLocalWeekStart,
   shiftYearMonth,
   toLocalDateKey,
   validateManualDurationMinutes,
@@ -74,6 +77,64 @@ describe('history domain helpers', () => {
 
       const todayCell = cells.find((c) => c.isToday);
       expect(todayCell?.dateKey).toBe('2026-12-17');
+    });
+
+    it('shifts local week starts cleanly across month, year, and DST boundaries and formats Italian week ranges', () => {
+      // Monday 2026-12-21 .. Sunday 2026-12-27 (same month)
+      const dec21 = new Date(2026, 11, 21, 0, 0, 0, 0).getTime();
+      const dec21Bounds = getLocalWeekBounds(dec21);
+      expect(
+        formatItalianWeekRange(dec21Bounds.startMs, dec21Bounds.endExclusiveMs),
+      ).toBe('21 – 27 dic 2026');
+
+      // Shift +1 week -> Monday 2026-12-28 .. Sunday 2027-01-03 (cross-year)
+      const dec28Start = shiftLocalWeekStart(dec21, 1);
+      expect(toLocalDateKey(dec28Start)).toBe('2026-12-28');
+      const dec28Bounds = getLocalWeekBounds(dec28Start);
+      expect(
+        formatItalianWeekRange(dec28Bounds.startMs, dec28Bounds.endExclusiveMs),
+      ).toBe('28 dic – 3 gen 2027');
+
+      // Cross-year example 2025/2026: Monday 2025-12-29 .. Sunday 2026-01-04
+      const dec29_2025 = new Date(2025, 11, 29, 0, 0, 0, 0).getTime();
+      const dec29Bounds = getLocalWeekBounds(dec29_2025);
+      expect(
+        formatItalianWeekRange(dec29Bounds.startMs, dec29Bounds.endExclusiveMs),
+      ).toBe('29 dic – 4 gen 2026');
+
+      // Cross-month same year: Monday 2026-11-30 .. Sunday 2026-12-06
+      const nov30 = shiftLocalWeekStart(dec21, -3);
+      expect(toLocalDateKey(nov30)).toBe('2026-11-30');
+      const nov30Bounds = getLocalWeekBounds(nov30);
+      expect(
+        formatItalianWeekRange(nov30Bounds.startMs, nov30Bounds.endExclusiveMs),
+      ).toBe('30 nov – 6 dic 2026');
+
+      // Normalizes mid-week input (Wednesday) to Monday before shifting
+      const wedDec23 = new Date(2026, 11, 23, 15, 45, 0, 0).getTime();
+      expect(toLocalDateKey(shiftLocalWeekStart(wedDec23, -1))).toBe(
+        '2026-12-14',
+      );
+
+      // Builds 7-day Monday-first strip
+      const strip = buildCalendarWeekStrip(
+        dec21,
+        new Date(2026, 11, 24, 12, 0, 0, 0).getTime(),
+      );
+      expect(strip).toHaveLength(7);
+      expect(strip.map((c) => c.weekdayShort)).toEqual([
+        'Lun',
+        'Mar',
+        'Mer',
+        'Gio',
+        'Ven',
+        'Sab',
+        'Dom',
+      ]);
+      expect(strip.map((c) => c.dayOfMonth)).toEqual([
+        21, 22, 23, 24, 25, 26, 27,
+      ]);
+      expect(strip.find((c) => c.isToday)?.dateKey).toBe('2026-12-24');
     });
   });
 

@@ -23,12 +23,17 @@ export interface BodyMeasurementCsvRow {
   readonly weight: number | null;
   readonly weightUnit: WeightUnit;
   readonly bodyFatPct: number | null;
-  readonly waistCm: number | null;
-  readonly chestCm: number | null;
+  readonly leanMass?: number | null;
+  readonly neckCm?: number | null;
   readonly shouldersCm: number | null;
-  readonly hipsCm: number | null;
+  readonly chestCm: number | null;
   readonly armCm: number | null;
+  readonly forearmCm?: number | null;
+  readonly waistCm: number | null;
+  readonly hipsCm: number | null;
+  readonly glutesCm?: number | null;
   readonly thighCm: number | null;
+  readonly calfCm?: number | null;
   readonly notes: string | null;
 }
 
@@ -52,12 +57,17 @@ export const BODY_MEASUREMENTS_CSV_HEADERS = [
   'peso',
   'unita_peso',
   'massa_grassa_pct',
-  'vita_cm',
-  'petto_cm',
+  'massa_magra',
+  'collo_cm',
   'spalle_cm',
-  'fianchi_cm',
+  'petto_cm',
   'braccio_cm',
+  'avambraccio_cm',
+  'vita_cm',
+  'fianchi_cm',
+  'glutei_cm',
   'coscia_cm',
+  'polpaccio_cm',
   'note',
 ] as const;
 
@@ -66,12 +76,17 @@ export const BODY_MEASUREMENTS_CSV_HEADERS_IN = [
   'peso',
   'unita_peso',
   'massa_grassa_pct',
-  'vita_in',
-  'petto_in',
+  'massa_magra',
+  'collo_in',
   'spalle_in',
-  'fianchi_in',
+  'petto_in',
   'braccio_in',
+  'avambraccio_in',
+  'vita_in',
+  'fianchi_in',
+  'glutei_in',
   'coscia_in',
+  'polpaccio_in',
   'note',
 ] as const;
 
@@ -168,14 +183,21 @@ export function buildBodyMeasurementsCsv(
     rows.map((row) => [
       row.date,
       row.weight,
-      row.weight !== null ? row.weightUnit : '',
+      row.weight !== null || (row.leanMass !== null && row.leanMass !== undefined)
+        ? row.weightUnit
+        : '',
       row.bodyFatPct,
-      convertOptionalCircumferenceForCsv(row.waistCm, lengthUnit),
-      convertOptionalCircumferenceForCsv(row.chestCm, lengthUnit),
+      row.leanMass ?? null,
+      convertOptionalCircumferenceForCsv(row.neckCm ?? null, lengthUnit),
       convertOptionalCircumferenceForCsv(row.shouldersCm, lengthUnit),
-      convertOptionalCircumferenceForCsv(row.hipsCm, lengthUnit),
+      convertOptionalCircumferenceForCsv(row.chestCm, lengthUnit),
       convertOptionalCircumferenceForCsv(row.armCm, lengthUnit),
+      convertOptionalCircumferenceForCsv(row.forearmCm ?? null, lengthUnit),
+      convertOptionalCircumferenceForCsv(row.waistCm, lengthUnit),
+      convertOptionalCircumferenceForCsv(row.hipsCm, lengthUnit),
+      convertOptionalCircumferenceForCsv(row.glutesCm ?? null, lengthUnit),
       convertOptionalCircumferenceForCsv(row.thighCm, lengthUnit),
+      convertOptionalCircumferenceForCsv(row.calfCm ?? null, lengthUnit),
       row.notes,
     ]),
   );

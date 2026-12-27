@@ -21,6 +21,7 @@ export type ValidationResult<T> =
 
 export const LIMITS = {
   bodyWeightKg: { min: 25, max: 300 },
+  leanMassKg: { min: 15, max: 200 },
   bodyFatPct: { min: 3, max: 60 },
   circumferenceCm: { min: 15, max: 200 },
   loadKg: { min: 0, max: 1000 },
@@ -153,6 +154,42 @@ export function validateBodyWeightKg(
         ? `Peso corporeo: inserisci un valore tra ${roundTo(min / KG_PER_LB, 0)} e ${roundTo(max / KG_PER_LB, 0)} lb.`
         : `Peso corporeo: inserisci un valore tra ${min} e ${max} kg.`,
     );
+  }
+  return succeed(kg);
+}
+
+/** Massa magra opzionale: vuoto -> null, altrimenti 15–200 kg (input in `unit`, output in kg canonici) e <= weightKg se presente. */
+export function validateOptionalLeanMassKg(
+  raw: NumericInput,
+  unit: 'kg' | 'lb' = 'kg',
+  weightKg?: number | null,
+): ValidationResult<number | null> {
+  if (isEmpty(raw)) {
+    return succeed(null);
+  }
+  const parsed = parseNumericInput(raw);
+  if (parsed === null) {
+    return fail('Massa magra: valore non valido.');
+  }
+  if (parsed <= 0 || (typeof raw === 'string' && raw.trim().startsWith('-'))) {
+    return fail('Massa magra: il valore deve essere positivo.');
+  }
+  const kg = roundTo(unit === 'lb' ? parsed * KG_PER_LB : parsed, 2);
+  const { min, max } = LIMITS.leanMassKg;
+  if (kg < min || kg > max) {
+    return fail(
+      unit === 'lb'
+        ? `Massa magra: inserisci un valore tra ${roundTo(min / KG_PER_LB, 0)} e ${roundTo(max / KG_PER_LB, 0)} lb.`
+        : `Massa magra: inserisci un valore tra ${min} e ${max} kg.`,
+    );
+  }
+  if (
+    weightKg !== null &&
+    weightKg !== undefined &&
+    Number.isFinite(weightKg) &&
+    kg > weightKg
+  ) {
+    return fail('Massa magra: non può superare il peso corporeo.');
   }
   return succeed(kg);
 }

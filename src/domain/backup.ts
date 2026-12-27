@@ -167,16 +167,21 @@ export interface BackupBodyMeasurementRow {
   readonly recorded_at_ms: number;
   readonly body_weight_kg: number | null;
   readonly body_fat_pct?: number | null;
+  readonly lean_mass_kg?: number | null;
+  readonly neck_cm?: number | null;
   readonly chest_cm: number | null;
   readonly waist_cm: number | null;
   readonly shoulders_cm?: number | null;
   readonly hips_cm: number | null;
+  readonly glutes_cm?: number | null;
   readonly arm_left_cm: number | null;
   readonly arm_right_cm: number | null;
   readonly thigh_left_cm: number | null;
   readonly thigh_right_cm: number | null;
   readonly arm_cm?: number | null;
+  readonly forearm_cm?: number | null;
   readonly thigh_cm?: number | null;
+  readonly calf_cm?: number | null;
   readonly notes: string | null;
   readonly created_at_ms?: number | null;
 }
@@ -1049,7 +1054,7 @@ export function validateBackupPayload(raw: unknown): BackupValidationResult {
     }
   }
 
-  // Validate body_measurements (backward-compatible with v1/v2 backups lacking newer columns)
+  // Validate body_measurements (backward-compatible with v1/v2/v11 backups lacking newer columns)
   const bodyMeasurements: BackupBodyMeasurementRow[] = [];
   for (const item of bodyMeasurementsRaw as unknown[]) {
     if (
@@ -1058,16 +1063,21 @@ export function validateBackupPayload(raw: unknown): BackupValidationResult {
       !isFiniteNumber(item.recorded_at_ms) ||
       !isNullableFiniteNumber(item.body_weight_kg) ||
       !isOptionalNullableFiniteNumber(item.body_fat_pct) ||
+      !isOptionalNullableFiniteNumber(item.lean_mass_kg) ||
+      !isOptionalNullableFiniteNumber(item.neck_cm) ||
       !isOptionalNullableFiniteNumber(item.chest_cm) ||
       !isOptionalNullableFiniteNumber(item.waist_cm) ||
       !isOptionalNullableFiniteNumber(item.shoulders_cm) ||
       !isOptionalNullableFiniteNumber(item.hips_cm) ||
+      !isOptionalNullableFiniteNumber(item.glutes_cm) ||
       !isOptionalNullableFiniteNumber(item.arm_left_cm) ||
       !isOptionalNullableFiniteNumber(item.arm_right_cm) ||
       !isOptionalNullableFiniteNumber(item.thigh_left_cm) ||
       !isOptionalNullableFiniteNumber(item.thigh_right_cm) ||
       !isOptionalNullableFiniteNumber(item.arm_cm) ||
+      !isOptionalNullableFiniteNumber(item.forearm_cm) ||
       !isOptionalNullableFiniteNumber(item.thigh_cm) ||
+      !isOptionalNullableFiniteNumber(item.calf_cm) ||
       !(item.notes === undefined || isNullableString(item.notes)) ||
       !isOptionalNullableFiniteNumber(item.created_at_ms)
     ) {
@@ -1080,18 +1090,25 @@ export function validateBackupPayload(raw: unknown): BackupValidationResult {
       ...(item.body_fat_pct !== undefined
         ? { body_fat_pct: item.body_fat_pct }
         : {}),
+      ...(item.lean_mass_kg !== undefined
+        ? { lean_mass_kg: item.lean_mass_kg }
+        : {}),
+      ...(item.neck_cm !== undefined ? { neck_cm: item.neck_cm } : {}),
       chest_cm: item.chest_cm ?? null,
       waist_cm: item.waist_cm ?? null,
       ...(item.shoulders_cm !== undefined
         ? { shoulders_cm: item.shoulders_cm }
         : {}),
       hips_cm: item.hips_cm ?? null,
+      ...(item.glutes_cm !== undefined ? { glutes_cm: item.glutes_cm } : {}),
       arm_left_cm: item.arm_left_cm ?? null,
       arm_right_cm: item.arm_right_cm ?? null,
       thigh_left_cm: item.thigh_left_cm ?? null,
       thigh_right_cm: item.thigh_right_cm ?? null,
       ...(item.arm_cm !== undefined ? { arm_cm: item.arm_cm } : {}),
+      ...(item.forearm_cm !== undefined ? { forearm_cm: item.forearm_cm } : {}),
       ...(item.thigh_cm !== undefined ? { thigh_cm: item.thigh_cm } : {}),
+      ...(item.calf_cm !== undefined ? { calf_cm: item.calf_cm } : {}),
       notes: item.notes ?? null,
       ...(item.created_at_ms !== undefined
         ? { created_at_ms: item.created_at_ms }

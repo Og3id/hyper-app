@@ -35,6 +35,7 @@ import {
   type BodyCheckInEntry,
 } from '@/domain/bodyCheckIn';
 import {
+  estimateLeanMassKg,
   MAX_MEASUREMENT_NOTE_LENGTH,
   validateBodyMeasurementInput,
   type BodyMeasurement,
@@ -55,7 +56,11 @@ import {
   type ProgressPhotoPose,
 } from '@/domain/progressPhotos';
 import { kgToLb, roundClean, type WeightUnit } from '@/domain/units';
-import { sanitizeDecimalInput } from '@/domain/validation';
+import {
+  sanitizeDecimalInput,
+  validateBodyWeightKg,
+  validateOptionalBodyFatPct,
+} from '@/domain/validation';
 import type { AddProgressPhotoParams } from '@/store/progressPhotoStore';
 import { useAppTheme } from '@/store/themeStore';
 import {
@@ -117,6 +122,18 @@ function toEditableDecimalString(value: number | null | undefined): string {
   return String(roundClean(value, 1)).replace('.', ',');
 }
 
+function toEditableWeightString(
+  kgValue: number | null | undefined,
+  weightUnit: WeightUnit,
+): string {
+  if (kgValue === null || kgValue === undefined || !Number.isFinite(kgValue)) {
+    return '';
+  }
+  const converted =
+    weightUnit === 'lb' ? kgToLb(kgValue, 1) : roundClean(kgValue, 1);
+  return String(converted).replace('.', ',');
+}
+
 function toEditableCircumferenceString(
   cmValue: number | null | undefined,
   lengthUnit: LengthUnit,
@@ -136,12 +153,17 @@ function hasAnyOptionalMetrics(
   }
   return (
     (item.bodyFatPct !== null && item.bodyFatPct !== undefined) ||
-    item.waistCm !== null ||
-    item.chestCm !== null ||
+    (item.leanMassKg !== null && item.leanMassKg !== undefined) ||
+    (item.neckCm !== null && item.neckCm !== undefined) ||
     (item.shouldersCm !== null && item.shouldersCm !== undefined) ||
-    (item.hipsCm !== null && item.hipsCm !== undefined) ||
+    item.chestCm !== null ||
     item.armCm !== null ||
-    item.thighCm !== null
+    (item.forearmCm !== null && item.forearmCm !== undefined) ||
+    item.waistCm !== null ||
+    (item.hipsCm !== null && item.hipsCm !== undefined) ||
+    (item.glutesCm !== null && item.glutesCm !== undefined) ||
+    item.thighCm !== null ||
+    (item.calfCm !== null && item.calfCm !== undefined)
   );
 }
 
@@ -175,41 +197,57 @@ function BodyCheckInSheetContent({
   const isEditing = initialEntry !== null;
 
   const [initialSnapshot] = useState<BodyCheckInDraftSnapshot>(() => {
-    const initialWeightText =
-      initialMeasurement?.weightKg == null
-        ? ''
-        : String(
-            weightUnit === 'lb'
-              ? kgToLb(initialMeasurement.weightKg, 1)
-              : roundClean(initialMeasurement.weightKg, 1),
-          ).replace('.', ',');
+    const initialWeightText = toEditableWeightString(
+      initialMeasurement?.weightKg,
+      weightUnit,
+    );
     const existingPhotoNote = initialEntry?.photos.find((p) => p.notes)?.notes;
     return {
       date: initialEntry?.date ?? todayIso,
       weightText: initialWeightText,
       bodyFatText: toEditableDecimalString(initialMeasurement?.bodyFatPct),
-      waistText: toEditableCircumferenceString(
-        initialMeasurement?.waistCm,
-        lengthUnit,
+      leanMassText: toEditableWeightString(
+        initialMeasurement?.leanMassKg,
+        weightUnit,
       ),
-      chestText: toEditableCircumferenceString(
-        initialMeasurement?.chestCm,
+      neckText: toEditableCircumferenceString(
+        initialMeasurement?.neckCm,
         lengthUnit,
       ),
       shouldersText: toEditableCircumferenceString(
         initialMeasurement?.shouldersCm,
         lengthUnit,
       ),
-      hipsText: toEditableCircumferenceString(
-        initialMeasurement?.hipsCm,
+      chestText: toEditableCircumferenceString(
+        initialMeasurement?.chestCm,
         lengthUnit,
       ),
       armText: toEditableCircumferenceString(
         initialMeasurement?.armCm,
         lengthUnit,
       ),
+      forearmText: toEditableCircumferenceString(
+        initialMeasurement?.forearmCm,
+        lengthUnit,
+      ),
+      waistText: toEditableCircumferenceString(
+        initialMeasurement?.waistCm,
+        lengthUnit,
+      ),
+      hipsText: toEditableCircumferenceString(
+        initialMeasurement?.hipsCm,
+        lengthUnit,
+      ),
+      glutesText: toEditableCircumferenceString(
+        initialMeasurement?.glutesCm,
+        lengthUnit,
+      ),
       thighText: toEditableCircumferenceString(
         initialMeasurement?.thighCm,
+        lengthUnit,
+      ),
+      calfText: toEditableCircumferenceString(
+        initialMeasurement?.calfCm,
         lengthUnit,
       ),
       noteText: initialMeasurement?.note ?? existingPhotoNote ?? '',
@@ -225,21 +263,39 @@ function BodyCheckInSheetContent({
   const [bodyFatText, setBodyFatText] = useState<string>(
     () => initialSnapshot.bodyFatText,
   );
-  const [waistText, setWaistText] = useState<string>(
-    () => initialSnapshot.waistText,
+  const [leanMassText, setLeanMassText] = useState<string>(
+    () => initialSnapshot.leanMassText ?? '',
   );
-  const [chestText, setChestText] = useState<string>(
-    () => initialSnapshot.chestText,
+  const [leanMassManual, setLeanMassManual] = useState<boolean>(
+    () => (initialSnapshot.leanMassText ?? '').trim().length > 0,
+  );
+  const [neckText, setNeckText] = useState<string>(
+    () => initialSnapshot.neckText ?? '',
   );
   const [shouldersText, setShouldersText] = useState<string>(
     () => initialSnapshot.shouldersText,
   );
+  const [chestText, setChestText] = useState<string>(
+    () => initialSnapshot.chestText,
+  );
+  const [armText, setArmText] = useState<string>(() => initialSnapshot.armText);
+  const [forearmText, setForearmText] = useState<string>(
+    () => initialSnapshot.forearmText ?? '',
+  );
+  const [waistText, setWaistText] = useState<string>(
+    () => initialSnapshot.waistText,
+  );
   const [hipsText, setHipsText] = useState<string>(
     () => initialSnapshot.hipsText,
   );
-  const [armText, setArmText] = useState<string>(() => initialSnapshot.armText);
+  const [glutesText, setGlutesText] = useState<string>(
+    () => initialSnapshot.glutesText ?? '',
+  );
   const [thighText, setThighText] = useState<string>(
     () => initialSnapshot.thighText,
+  );
+  const [calfText, setCalfText] = useState<string>(
+    () => initialSnapshot.calfText ?? '',
   );
   const [noteText, setNoteText] = useState<string>(
     () => initialSnapshot.noteText,
@@ -273,13 +329,44 @@ function BodyCheckInSheetContent({
   const hasAnyMeasurementDraftText = [
     weightText,
     bodyFatText,
-    waistText,
-    chestText,
+    leanMassText,
+    neckText,
     shouldersText,
-    hipsText,
+    chestText,
     armText,
+    forearmText,
+    waistText,
+    hipsText,
+    glutesText,
     thighText,
+    calfText,
   ].some((val) => val.trim().length > 0);
+
+  const parsedWeightForEstimate =
+    weightText.trim().length > 0
+      ? validateBodyWeightKg(weightText, weightUnit)
+      : null;
+  const parsedBodyFatForEstimate =
+    bodyFatText.trim().length > 0
+      ? validateOptionalBodyFatPct(bodyFatText, 'Massa grassa')
+      : null;
+  const estimatedLeanMassKg =
+    parsedWeightForEstimate?.ok &&
+    parsedBodyFatForEstimate?.ok &&
+    parsedBodyFatForEstimate.value !== null
+      ? estimateLeanMassKg(
+          parsedWeightForEstimate.value,
+          parsedBodyFatForEstimate.value,
+        )
+      : null;
+  const estimatedLeanMassDisplay =
+    estimatedLeanMassKg !== null
+      ? toEditableWeightString(estimatedLeanMassKg, weightUnit)
+      : null;
+  const showLeanMassSuggestion =
+    estimatedLeanMassDisplay !== null &&
+    !leanMassManual &&
+    leanMassText.trim() !== estimatedLeanMassDisplay;
 
   const resolvedRecordedAtMs = resolveMeasurementTimestampForIsoDate(
     checkInDate,
@@ -292,12 +379,17 @@ function BodyCheckInSheetContent({
     weightUnit,
     lengthUnit,
     bodyFatPctInput: bodyFatText,
-    waistCmInput: waistText,
-    chestCmInput: chestText,
+    leanMassInput: leanMassText,
+    neckCmInput: neckText,
     shouldersCmInput: shouldersText,
-    hipsCmInput: hipsText,
+    chestCmInput: chestText,
     armCmInput: armText,
+    forearmCmInput: forearmText,
+    waistCmInput: waistText,
+    hipsCmInput: hipsText,
+    glutesCmInput: glutesText,
     thighCmInput: thighText,
+    calfCmInput: calfText,
     note: noteText,
     recordedAtMs: resolvedRecordedAtMs,
   };
@@ -328,12 +420,17 @@ function BodyCheckInSheetContent({
 
   const filledOptionalCount = [
     bodyFatText,
-    waistText,
-    chestText,
+    leanMassText,
+    neckText,
     shouldersText,
-    hipsText,
+    chestText,
     armText,
+    forearmText,
+    waistText,
+    hipsText,
+    glutesText,
     thighText,
+    calfText,
   ].filter((val) => val.trim().length > 0).length;
 
   const totalSlotPhotosCount = PROGRESS_PHOTO_POSES.reduce((acc, pose) => {
@@ -356,12 +453,17 @@ function BodyCheckInSheetContent({
       date: checkInDate,
       weightText,
       bodyFatText,
-      waistText,
-      chestText,
+      leanMassText,
+      neckText,
       shouldersText,
-      hipsText,
+      chestText,
       armText,
+      forearmText,
+      waistText,
+      hipsText,
+      glutesText,
       thighText,
+      calfText,
       noteText,
     },
     pendingPhotosCount: pendingPoseList.length,
@@ -807,6 +909,27 @@ function BodyCheckInSheetContent({
       }
     };
 
+  const handleChangeLeanMass = (text: string) => {
+    const cleaned = sanitizeDecimalInput(text, { maxDecimals: 1 });
+    setLeanMassText(cleaned);
+    setLeanMassManual(cleaned.trim().length > 0);
+    if (errorMessage) {
+      setErrorMessage(null);
+    }
+  };
+
+  const handleApplyEstimatedLeanMass = () => {
+    if (!estimatedLeanMassDisplay) {
+      return;
+    }
+    triggerSelectionHaptic(hapticsEnabled);
+    setLeanMassText(estimatedLeanMassDisplay);
+    setLeanMassManual(false);
+    if (errorMessage) {
+      setErrorMessage(null);
+    }
+  };
+
   return (
     <View style={styles.sheetInner}>
       {/* 1 solo grabber + fascia drag-to-dismiss dedicata */}
@@ -1182,159 +1305,363 @@ function BodyCheckInSheetContent({
                         },
                       ]}
                     >
-                      <View style={styles.twoColGrid}>
-                        <View style={styles.halfField}>
-                          <Text
-                            style={[
-                              typography.caption,
-                              { color: theme.text.secondary },
-                            ]}
-                          >
-                            Massa grassa (%)
-                          </Text>
-                          <KeyboardAwareTextInput
-                            value={bodyFatText}
-                            onChangeText={makeDecimalHandler(setBodyFatText)}
-                            keyboardType="decimal-pad"
-                            accessibilityLabel="Percentuale massa grassa"
-                            style={[
-                              styles.numericInput,
-                              inputSurfaceStyle,
-                              { backgroundColor: theme.overlay.sheetSurface },
-                            ]}
-                          />
+                      {/* Area Composizione Corporea: Massa grassa (%) | Massa magra (kg/lb) */}
+                      <View style={styles.compositionSection}>
+                        <Text
+                          style={[
+                            typography.micro,
+                            { color: theme.text.secondary },
+                          ]}
+                        >
+                          COMPOSIZIONE CORPOREA
+                        </Text>
+
+                        <View style={styles.twoColGrid}>
+                          <View style={styles.halfField}>
+                            <Text
+                              style={[
+                                typography.caption,
+                                { color: theme.text.secondary },
+                              ]}
+                            >
+                              Massa grassa (%)
+                            </Text>
+                            <KeyboardAwareTextInput
+                              value={bodyFatText}
+                              onChangeText={makeDecimalHandler(setBodyFatText)}
+                              keyboardType="decimal-pad"
+                              placeholder="Es. 14,0"
+                              placeholderTextColor={theme.text.muted}
+                              accessibilityLabel="Percentuale massa grassa"
+                              style={[
+                                styles.numericInput,
+                                inputSurfaceStyle,
+                                { backgroundColor: theme.overlay.sheetSurface },
+                              ]}
+                            />
+                          </View>
+
+                          <View style={styles.halfField}>
+                            <Text
+                              style={[
+                                typography.caption,
+                                { color: theme.text.secondary },
+                              ]}
+                            >
+                              {`Massa magra (${weightUnit})`}
+                            </Text>
+                            <KeyboardAwareTextInput
+                              value={leanMassText}
+                              onChangeText={handleChangeLeanMass}
+                              keyboardType="decimal-pad"
+                              placeholder={
+                                estimatedLeanMassDisplay
+                                  ? `Stima ${estimatedLeanMassDisplay}`
+                                  : weightUnit === 'lb'
+                                    ? 'Es. 142,0'
+                                    : 'Es. 64,5'
+                              }
+                              placeholderTextColor={theme.text.muted}
+                              accessibilityLabel={`Massa magra in ${weightUnit}`}
+                              style={[
+                                styles.numericInput,
+                                inputSurfaceStyle,
+                                { backgroundColor: theme.overlay.sheetSurface },
+                              ]}
+                            />
+                          </View>
                         </View>
 
-                        <View style={styles.halfField}>
-                          <Text
-                            style={[
-                              typography.caption,
-                              { color: theme.text.secondary },
+                        {showLeanMassSuggestion && estimatedLeanMassDisplay ? (
+                          <Pressable
+                            onPress={handleApplyEstimatedLeanMass}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Applica stima automatica massa magra ${estimatedLeanMassDisplay} ${weightUnit}`}
+                            style={({ pressed }) => [
+                              styles.leanEstimatePill,
+                              {
+                                backgroundColor: theme.brand.soft,
+                                borderColor: theme.brand.border,
+                                borderWidth: theme.surface.borderWidth,
+                                opacity: pressed ? 0.75 : 1,
+                              },
                             ]}
                           >
-                            {`Vita (${lengthUnit})`}
-                          </Text>
-                          <KeyboardAwareTextInput
-                            value={waistText}
-                            onChangeText={makeDecimalHandler(setWaistText)}
-                            keyboardType="decimal-pad"
-                            accessibilityLabel={`Circonferenza vita in ${lengthUnit === 'in' ? 'pollici' : 'centimetri'}`}
-                            style={[
-                              styles.numericInput,
-                              inputSurfaceStyle,
-                              { backgroundColor: theme.overlay.sheetSurface },
-                            ]}
-                          />
-                        </View>
+                            <View style={styles.leanEstimateLeft}>
+                              <AppSymbol
+                                name="sparkles"
+                                size={13}
+                                color={theme.brand.accentText}
+                                weight="semibold"
+                              />
+                              <Text
+                                numberOfLines={1}
+                                style={[
+                                  typography.caption,
+                                  { color: theme.text.secondary },
+                                ]}
+                              >
+                                Stima automatica:{' '}
+                              </Text>
+                              <MonoText
+                                variant="caption"
+                                color={theme.brand.accentText}
+                                style={styles.leanEstimateValue}
+                              >
+                                {`${estimatedLeanMassDisplay} ${weightUnit}`}
+                              </MonoText>
+                            </View>
+                            <Text
+                              style={[
+                                typography.micro,
+                                styles.leanEstimateAction,
+                                { color: theme.brand.accentText },
+                              ]}
+                            >
+                              USA STIMA
+                            </Text>
+                          </Pressable>
+                        ) : null}
+                      </View>
 
-                        <View style={styles.halfField}>
-                          <Text
-                            style={[
-                              typography.caption,
-                              { color: theme.text.secondary },
-                            ]}
-                          >
-                            {`Petto (${lengthUnit})`}
-                          </Text>
-                          <KeyboardAwareTextInput
-                            value={chestText}
-                            onChangeText={makeDecimalHandler(setChestText)}
-                            keyboardType="decimal-pad"
-                            accessibilityLabel={`Circonferenza petto in ${lengthUnit === 'in' ? 'pollici' : 'centimetri'}`}
-                            style={[
-                              styles.numericInput,
-                              inputSurfaceStyle,
-                              { backgroundColor: theme.overlay.sheetSurface },
-                            ]}
-                          />
-                        </View>
+                      <View
+                        style={[
+                          styles.sectionDivider,
+                          { backgroundColor: theme.surface.border },
+                        ]}
+                      />
 
-                        <View style={styles.halfField}>
-                          <Text
-                            style={[
-                              typography.caption,
-                              { color: theme.text.secondary },
-                            ]}
-                          >
-                            {`Spalle (${lengthUnit})`}
-                          </Text>
-                          <KeyboardAwareTextInput
-                            value={shouldersText}
-                            onChangeText={makeDecimalHandler(setShouldersText)}
-                            keyboardType="decimal-pad"
-                            accessibilityLabel={`Circonferenza spalle in ${lengthUnit === 'in' ? 'pollici' : 'centimetri'}`}
-                            style={[
-                              styles.numericInput,
-                              inputSurfaceStyle,
-                              { backgroundColor: theme.overlay.sheetSurface },
-                            ]}
-                          />
-                        </View>
+                      {/* 10 Circonferenze Muscolari ordinate dall'alto verso il basso */}
+                      <View style={styles.circumferencesSection}>
+                        <Text
+                          style={[
+                            typography.micro,
+                            { color: theme.text.secondary },
+                          ]}
+                        >
+                          {`CIRCONFERENZE (${lengthUnit.toUpperCase()})`}
+                        </Text>
 
-                        <View style={styles.halfField}>
-                          <Text
-                            style={[
-                              typography.caption,
-                              { color: theme.text.secondary },
-                            ]}
-                          >
-                            {`Fianchi (${lengthUnit})`}
-                          </Text>
-                          <KeyboardAwareTextInput
-                            value={hipsText}
-                            onChangeText={makeDecimalHandler(setHipsText)}
-                            keyboardType="decimal-pad"
-                            accessibilityLabel={`Circonferenza fianchi in ${lengthUnit === 'in' ? 'pollici' : 'centimetri'}`}
-                            style={[
-                              styles.numericInput,
-                              inputSurfaceStyle,
-                              { backgroundColor: theme.overlay.sheetSurface },
-                            ]}
-                          />
-                        </View>
+                        <View style={styles.twoColGrid}>
+                          <View style={styles.halfField}>
+                            <Text
+                              style={[
+                                typography.caption,
+                                { color: theme.text.secondary },
+                              ]}
+                            >
+                              {`Collo (${lengthUnit})`}
+                            </Text>
+                            <KeyboardAwareTextInput
+                              value={neckText}
+                              onChangeText={makeDecimalHandler(setNeckText)}
+                              keyboardType="decimal-pad"
+                              accessibilityLabel={`Circonferenza collo in ${lengthUnit === 'in' ? 'pollici' : 'centimetri'}`}
+                              style={[
+                                styles.numericInput,
+                                inputSurfaceStyle,
+                                { backgroundColor: theme.overlay.sheetSurface },
+                              ]}
+                            />
+                          </View>
 
-                        <View style={styles.halfField}>
-                          <Text
-                            style={[
-                              typography.caption,
-                              { color: theme.text.secondary },
-                            ]}
-                          >
-                            {`Braccio (${lengthUnit})`}
-                          </Text>
-                          <KeyboardAwareTextInput
-                            value={armText}
-                            onChangeText={makeDecimalHandler(setArmText)}
-                            keyboardType="decimal-pad"
-                            accessibilityLabel={`Circonferenza braccio in ${lengthUnit === 'in' ? 'pollici' : 'centimetri'}`}
-                            style={[
-                              styles.numericInput,
-                              inputSurfaceStyle,
-                              { backgroundColor: theme.overlay.sheetSurface },
-                            ]}
-                          />
-                        </View>
+                          <View style={styles.halfField}>
+                            <Text
+                              style={[
+                                typography.caption,
+                                { color: theme.text.secondary },
+                              ]}
+                            >
+                              {`Spalle (${lengthUnit})`}
+                            </Text>
+                            <KeyboardAwareTextInput
+                              value={shouldersText}
+                              onChangeText={makeDecimalHandler(setShouldersText)}
+                              keyboardType="decimal-pad"
+                              accessibilityLabel={`Circonferenza spalle in ${lengthUnit === 'in' ? 'pollici' : 'centimetri'}`}
+                              style={[
+                                styles.numericInput,
+                                inputSurfaceStyle,
+                                { backgroundColor: theme.overlay.sheetSurface },
+                              ]}
+                            />
+                          </View>
 
-                        <View style={styles.halfField}>
-                          <Text
-                            style={[
-                              typography.caption,
-                              { color: theme.text.secondary },
-                            ]}
-                          >
-                            {`Coscia (${lengthUnit})`}
-                          </Text>
-                          <KeyboardAwareTextInput
-                            value={thighText}
-                            onChangeText={makeDecimalHandler(setThighText)}
-                            keyboardType="decimal-pad"
-                            accessibilityLabel={`Circonferenza coscia in ${lengthUnit === 'in' ? 'pollici' : 'centimetri'}`}
-                            style={[
-                              styles.numericInput,
-                              inputSurfaceStyle,
-                              { backgroundColor: theme.overlay.sheetSurface },
-                            ]}
-                          />
+                          <View style={styles.halfField}>
+                            <Text
+                              style={[
+                                typography.caption,
+                                { color: theme.text.secondary },
+                              ]}
+                            >
+                              {`Petto (${lengthUnit})`}
+                            </Text>
+                            <KeyboardAwareTextInput
+                              value={chestText}
+                              onChangeText={makeDecimalHandler(setChestText)}
+                              keyboardType="decimal-pad"
+                              accessibilityLabel={`Circonferenza petto in ${lengthUnit === 'in' ? 'pollici' : 'centimetri'}`}
+                              style={[
+                                styles.numericInput,
+                                inputSurfaceStyle,
+                                { backgroundColor: theme.overlay.sheetSurface },
+                              ]}
+                            />
+                          </View>
+
+                          <View style={styles.halfField}>
+                            <Text
+                              style={[
+                                typography.caption,
+                                { color: theme.text.secondary },
+                              ]}
+                            >
+                              {`Braccio (${lengthUnit})`}
+                            </Text>
+                            <KeyboardAwareTextInput
+                              value={armText}
+                              onChangeText={makeDecimalHandler(setArmText)}
+                              keyboardType="decimal-pad"
+                              accessibilityLabel={`Circonferenza braccio in ${lengthUnit === 'in' ? 'pollici' : 'centimetri'}`}
+                              style={[
+                                styles.numericInput,
+                                inputSurfaceStyle,
+                                { backgroundColor: theme.overlay.sheetSurface },
+                              ]}
+                            />
+                          </View>
+
+                          <View style={styles.halfField}>
+                            <Text
+                              style={[
+                                typography.caption,
+                                { color: theme.text.secondary },
+                              ]}
+                            >
+                              {`Avambraccio (${lengthUnit})`}
+                            </Text>
+                            <KeyboardAwareTextInput
+                              value={forearmText}
+                              onChangeText={makeDecimalHandler(setForearmText)}
+                              keyboardType="decimal-pad"
+                              accessibilityLabel={`Circonferenza avambraccio in ${lengthUnit === 'in' ? 'pollici' : 'centimetri'}`}
+                              style={[
+                                styles.numericInput,
+                                inputSurfaceStyle,
+                                { backgroundColor: theme.overlay.sheetSurface },
+                              ]}
+                            />
+                          </View>
+
+                          <View style={styles.halfField}>
+                            <Text
+                              style={[
+                                typography.caption,
+                                { color: theme.text.secondary },
+                              ]}
+                            >
+                              {`Vita (${lengthUnit})`}
+                            </Text>
+                            <KeyboardAwareTextInput
+                              value={waistText}
+                              onChangeText={makeDecimalHandler(setWaistText)}
+                              keyboardType="decimal-pad"
+                              accessibilityLabel={`Circonferenza vita in ${lengthUnit === 'in' ? 'pollici' : 'centimetri'}`}
+                              style={[
+                                styles.numericInput,
+                                inputSurfaceStyle,
+                                { backgroundColor: theme.overlay.sheetSurface },
+                              ]}
+                            />
+                          </View>
+
+                          <View style={styles.halfField}>
+                            <Text
+                              style={[
+                                typography.caption,
+                                { color: theme.text.secondary },
+                              ]}
+                            >
+                              {`Fianchi (${lengthUnit})`}
+                            </Text>
+                            <KeyboardAwareTextInput
+                              value={hipsText}
+                              onChangeText={makeDecimalHandler(setHipsText)}
+                              keyboardType="decimal-pad"
+                              accessibilityLabel={`Circonferenza fianchi in ${lengthUnit === 'in' ? 'pollici' : 'centimetri'}`}
+                              style={[
+                                styles.numericInput,
+                                inputSurfaceStyle,
+                                { backgroundColor: theme.overlay.sheetSurface },
+                              ]}
+                            />
+                          </View>
+
+                          <View style={styles.halfField}>
+                            <Text
+                              style={[
+                                typography.caption,
+                                { color: theme.text.secondary },
+                              ]}
+                            >
+                              {`Glutei (${lengthUnit})`}
+                            </Text>
+                            <KeyboardAwareTextInput
+                              value={glutesText}
+                              onChangeText={makeDecimalHandler(setGlutesText)}
+                              keyboardType="decimal-pad"
+                              accessibilityLabel={`Circonferenza glutei in ${lengthUnit === 'in' ? 'pollici' : 'centimetri'}`}
+                              style={[
+                                styles.numericInput,
+                                inputSurfaceStyle,
+                                { backgroundColor: theme.overlay.sheetSurface },
+                              ]}
+                            />
+                          </View>
+
+                          <View style={styles.halfField}>
+                            <Text
+                              style={[
+                                typography.caption,
+                                { color: theme.text.secondary },
+                              ]}
+                            >
+                              {`Coscia (${lengthUnit})`}
+                            </Text>
+                            <KeyboardAwareTextInput
+                              value={thighText}
+                              onChangeText={makeDecimalHandler(setThighText)}
+                              keyboardType="decimal-pad"
+                              accessibilityLabel={`Circonferenza coscia in ${lengthUnit === 'in' ? 'pollici' : 'centimetri'}`}
+                              style={[
+                                styles.numericInput,
+                                inputSurfaceStyle,
+                                { backgroundColor: theme.overlay.sheetSurface },
+                              ]}
+                            />
+                          </View>
+
+                          <View style={styles.halfField}>
+                            <Text
+                              style={[
+                                typography.caption,
+                                { color: theme.text.secondary },
+                              ]}
+                            >
+                              {`Polpaccio (${lengthUnit})`}
+                            </Text>
+                            <KeyboardAwareTextInput
+                              value={calfText}
+                              onChangeText={makeDecimalHandler(setCalfText)}
+                              keyboardType="decimal-pad"
+                              accessibilityLabel={`Circonferenza polpaccio in ${lengthUnit === 'in' ? 'pollici' : 'centimetri'}`}
+                              style={[
+                                styles.numericInput,
+                                inputSurfaceStyle,
+                                { backgroundColor: theme.overlay.sheetSurface },
+                              ]}
+                            />
+                          </View>
                         </View>
                       </View>
                     </View>
@@ -1663,6 +1990,39 @@ const styles = StyleSheet.create({
   accordionBody: {
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.md,
+    gap: spacing.md,
+  },
+  compositionSection: {
+    gap: spacing.xs + 2,
+  },
+  circumferencesSection: {
+    gap: spacing.xs + 2,
+  },
+  sectionDivider: {
+    height: StyleSheet.hairlineWidth,
+  },
+  leanEstimatePill: {
+    minHeight: touchTargets.min,
+    borderRadius: radii.cardCompact,
+    ...continuousCurve,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs + 2,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  leanEstimateLeft: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  leanEstimateValue: {
+    fontWeight: '700',
+  },
+  leanEstimateAction: {
+    fontWeight: '700',
   },
   twoColGrid: {
     flexDirection: 'row',

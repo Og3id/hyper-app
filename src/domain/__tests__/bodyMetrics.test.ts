@@ -289,11 +289,11 @@ describe('computeAdaptiveBodyMetrics', () => {
 
     const metrics = computeAdaptiveBodyMetrics(entries);
 
-    // Only Massa Grassa, Vita, Braccio were recorded (Petto, Spalle, Fianchi, Coscia excluded!)
+    // Only Massa Grassa, Braccio, Vita were recorded (ordered top-to-bottom)
     expect(metrics.map((m) => m.key)).toEqual([
       'bodyFatPct',
-      'waistCm',
       'armCm',
+      'waistCm',
     ]);
 
     const fat = metrics.find((m) => m.key === 'bodyFatPct');

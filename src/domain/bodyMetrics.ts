@@ -164,17 +164,22 @@ export interface BodyWeightChartSeries {
 
 export type AdaptiveBodyMetricKey =
   | 'bodyFatPct'
-  | 'waistCm'
-  | 'chestCm'
+  | 'leanMassKg'
+  | 'neckCm'
   | 'shouldersCm'
-  | 'hipsCm'
+  | 'chestCm'
   | 'armCm'
-  | 'thighCm';
+  | 'forearmCm'
+  | 'waistCm'
+  | 'hipsCm'
+  | 'glutesCm'
+  | 'thighCm'
+  | 'calfCm';
 
 export interface AdaptiveBodyMetricSummary {
   readonly key: AdaptiveBodyMetricKey;
   readonly label: string;
-  readonly unit: LengthUnit | '%';
+  readonly unit: LengthUnit | WeightUnit | '%';
   readonly latestValue: number;
   readonly latestRecordedAtMs: number;
   readonly previousValue: number | null;
@@ -185,7 +190,7 @@ export interface AdaptiveBodyMetricSummary {
 interface AdaptiveMetricSpec {
   readonly key: AdaptiveBodyMetricKey;
   readonly label: string;
-  readonly unit: 'cm' | '%';
+  readonly unit: 'cm' | 'kg' | '%';
   readonly extract: (item: BodyMeasurement) => number | null | undefined;
 }
 
@@ -197,16 +202,16 @@ export const ADAPTIVE_BODY_METRIC_SPECS: readonly AdaptiveMetricSpec[] = [
     extract: (item) => item.bodyFatPct,
   },
   {
-    key: 'waistCm',
-    label: 'Vita',
-    unit: 'cm',
-    extract: (item) => item.waistCm,
+    key: 'leanMassKg',
+    label: 'Massa Magra',
+    unit: 'kg',
+    extract: (item) => item.leanMassKg,
   },
   {
-    key: 'chestCm',
-    label: 'Petto',
+    key: 'neckCm',
+    label: 'Collo',
     unit: 'cm',
-    extract: (item) => item.chestCm,
+    extract: (item) => item.neckCm,
   },
   {
     key: 'shouldersCm',
@@ -215,10 +220,10 @@ export const ADAPTIVE_BODY_METRIC_SPECS: readonly AdaptiveMetricSpec[] = [
     extract: (item) => item.shouldersCm,
   },
   {
-    key: 'hipsCm',
-    label: 'Fianchi',
+    key: 'chestCm',
+    label: 'Petto',
     unit: 'cm',
-    extract: (item) => item.hipsCm,
+    extract: (item) => item.chestCm,
   },
   {
     key: 'armCm',
@@ -227,10 +232,40 @@ export const ADAPTIVE_BODY_METRIC_SPECS: readonly AdaptiveMetricSpec[] = [
     extract: (item) => item.armCm,
   },
   {
+    key: 'forearmCm',
+    label: 'Avambraccio',
+    unit: 'cm',
+    extract: (item) => item.forearmCm,
+  },
+  {
+    key: 'waistCm',
+    label: 'Vita',
+    unit: 'cm',
+    extract: (item) => item.waistCm,
+  },
+  {
+    key: 'hipsCm',
+    label: 'Fianchi',
+    unit: 'cm',
+    extract: (item) => item.hipsCm,
+  },
+  {
+    key: 'glutesCm',
+    label: 'Glutei',
+    unit: 'cm',
+    extract: (item) => item.glutesCm,
+  },
+  {
     key: 'thighCm',
     label: 'Coscia',
     unit: 'cm',
     extract: (item) => item.thighCm,
+  },
+  {
+    key: 'calfCm',
+    label: 'Polpaccio',
+    unit: 'cm',
+    extract: (item) => item.calfCm,
   },
 ] as const;
 
@@ -522,6 +557,7 @@ export function computeBodyWeightChartSeries(params: {
 export function computeAdaptiveBodyMetrics(
   measurements: readonly BodyMeasurement[],
   lengthUnit: LengthUnit = 'cm',
+  weightUnit: WeightUnit = 'kg',
 ): AdaptiveBodyMetricSummary[] {
   const newestFirst = [...measurements]
     .filter((item) => Number.isFinite(item.recordedAtMs))
@@ -552,7 +588,9 @@ export function computeAdaptiveBodyMetrics(
       const displayVal =
         spec.unit === 'cm'
           ? convertCircumferenceFromCm(raw, lengthUnit, 1)
-          : roundClean(raw, 1);
+          : spec.unit === 'kg'
+            ? convertWeightDisplay(raw, weightUnit)
+            : roundClean(raw, 1);
       if (latestValue === null) {
         latestValue = displayVal;
         latestRecordedAtMs = entry.recordedAtMs;
@@ -567,7 +605,12 @@ export function computeAdaptiveBodyMetrics(
       summaries.push({
         key: spec.key,
         label: spec.label,
-        unit: spec.unit === 'cm' ? lengthUnit : '%',
+        unit:
+          spec.unit === 'cm'
+            ? lengthUnit
+            : spec.unit === 'kg'
+              ? weightUnit
+              : '%',
         latestValue,
         latestRecordedAtMs,
         previousValue,

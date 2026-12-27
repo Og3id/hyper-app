@@ -9,16 +9,21 @@ interface BodyMeasurementRow {
   recorded_at_ms: number;
   body_weight_kg: number | null;
   body_fat_pct: number | null;
+  lean_mass_kg: number | null;
+  neck_cm: number | null;
   chest_cm: number | null;
   waist_cm: number | null;
   shoulders_cm: number | null;
   hips_cm: number | null;
+  glutes_cm: number | null;
   arm_left_cm: number | null;
   arm_right_cm: number | null;
   thigh_left_cm: number | null;
   thigh_right_cm: number | null;
   arm_cm: number | null;
+  forearm_cm: number | null;
   thigh_cm: number | null;
+  calf_cm: number | null;
   notes: string | null;
   created_at_ms: number | null;
 }
@@ -42,26 +47,36 @@ function toPositiveFiniteOrNull(value: number | null | undefined): number | null
 function mapMeasurementRow(row: BodyMeasurementRow): BodyMeasurement | null {
   const weightKg = toPositiveFiniteOrNull(row.body_weight_kg);
   const bodyFatPct = toPositiveFiniteOrNull(row.body_fat_pct);
-  const waistCm = toPositiveFiniteOrNull(row.waist_cm);
-  const chestCm = toPositiveFiniteOrNull(row.chest_cm);
+  const leanMassKg = toPositiveFiniteOrNull(row.lean_mass_kg);
+  const neckCm = toPositiveFiniteOrNull(row.neck_cm);
   const shouldersCm = toPositiveFiniteOrNull(row.shoulders_cm);
-  const hipsCm = toPositiveFiniteOrNull(row.hips_cm);
+  const chestCm = toPositiveFiniteOrNull(row.chest_cm);
   const armCm = toPositiveFiniteOrNull(
     row.arm_cm ?? row.arm_right_cm ?? row.arm_left_cm,
   );
+  const forearmCm = toPositiveFiniteOrNull(row.forearm_cm);
+  const waistCm = toPositiveFiniteOrNull(row.waist_cm);
+  const hipsCm = toPositiveFiniteOrNull(row.hips_cm);
+  const glutesCm = toPositiveFiniteOrNull(row.glutes_cm);
   const thighCm = toPositiveFiniteOrNull(
     row.thigh_cm ?? row.thigh_right_cm ?? row.thigh_left_cm,
   );
+  const calfCm = toPositiveFiniteOrNull(row.calf_cm);
 
   const hasAnyMetric =
     weightKg !== null ||
     bodyFatPct !== null ||
-    waistCm !== null ||
-    chestCm !== null ||
+    leanMassKg !== null ||
+    neckCm !== null ||
     shouldersCm !== null ||
-    hipsCm !== null ||
+    chestCm !== null ||
     armCm !== null ||
-    thighCm !== null;
+    forearmCm !== null ||
+    waistCm !== null ||
+    hipsCm !== null ||
+    glutesCm !== null ||
+    thighCm !== null ||
+    calfCm !== null;
 
   if (!hasAnyMetric) {
     return null;
@@ -72,12 +87,17 @@ function mapMeasurementRow(row: BodyMeasurementRow): BodyMeasurement | null {
     recordedAtMs: row.recorded_at_ms,
     weightKg,
     bodyFatPct,
-    waistCm,
-    chestCm,
+    leanMassKg,
+    neckCm,
     shouldersCm,
-    hipsCm,
+    chestCm,
     armCm,
+    forearmCm,
+    waistCm,
+    hipsCm,
+    glutesCm,
     thighCm,
+    calfCm,
     note: row.notes,
     createdAtMs: row.created_at_ms ?? row.recorded_at_ms,
   };
@@ -97,16 +117,21 @@ export function listMeasurements(limit?: number): BodyMeasurement[] {
            recorded_at_ms,
            body_weight_kg,
            body_fat_pct,
+           lean_mass_kg,
+           neck_cm,
            chest_cm,
            waist_cm,
            shoulders_cm,
            hips_cm,
+           glutes_cm,
            arm_left_cm,
            arm_right_cm,
            thigh_left_cm,
            thigh_right_cm,
            arm_cm,
+           forearm_cm,
            thigh_cm,
+           calf_cm,
            notes,
            created_at_ms
          FROM body_measurements
@@ -150,37 +175,52 @@ export function saveMeasurement(
          recorded_at_ms,
          body_weight_kg,
          body_fat_pct,
+         lean_mass_kg,
+         neck_cm,
          chest_cm,
          waist_cm,
          shoulders_cm,
          hips_cm,
+         glutes_cm,
          arm_cm,
+         forearm_cm,
          thigh_cm,
+         calf_cm,
          notes,
          created_at_ms
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET
          recorded_at_ms = excluded.recorded_at_ms,
          body_weight_kg = excluded.body_weight_kg,
          body_fat_pct = excluded.body_fat_pct,
+         lean_mass_kg = excluded.lean_mass_kg,
+         neck_cm = excluded.neck_cm,
          chest_cm = excluded.chest_cm,
          waist_cm = excluded.waist_cm,
          shoulders_cm = excluded.shoulders_cm,
          hips_cm = excluded.hips_cm,
+         glutes_cm = excluded.glutes_cm,
          arm_cm = excluded.arm_cm,
+         forearm_cm = excluded.forearm_cm,
          thigh_cm = excluded.thigh_cm,
+         calf_cm = excluded.calf_cm,
          notes = excluded.notes;`,
       [
         id,
         recordedAtMs,
         params.weightKg,
         params.bodyFatPct,
+        params.leanMassKg,
+        params.neckCm,
         params.chestCm,
         params.waistCm,
         params.shouldersCm,
         params.hipsCm,
+        params.glutesCm,
         params.armCm,
+        params.forearmCm,
         params.thighCm,
+        params.calfCm,
         note,
         nowMs,
       ],
@@ -192,12 +232,17 @@ export function saveMeasurement(
     recordedAtMs,
     weightKg: params.weightKg,
     bodyFatPct: params.bodyFatPct,
-    waistCm: params.waistCm,
-    chestCm: params.chestCm,
+    leanMassKg: params.leanMassKg,
+    neckCm: params.neckCm,
     shouldersCm: params.shouldersCm,
-    hipsCm: params.hipsCm,
+    chestCm: params.chestCm,
     armCm: params.armCm,
+    forearmCm: params.forearmCm,
+    waistCm: params.waistCm,
+    hipsCm: params.hipsCm,
+    glutesCm: params.glutesCm,
     thighCm: params.thighCm,
+    calfCm: params.calfCm,
     note,
     createdAtMs: nowMs,
   };

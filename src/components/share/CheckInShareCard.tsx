@@ -376,40 +376,46 @@ export function CheckInShareCard({
             </Text>
           )}
 
-          {/* Populated Circumferences & Body Fat Grid */}
+          {/* Populated Circumferences & Body Composition Grid */}
           {visibleMetrics.length > 0 ? (
             <View style={styles.typoMetricsGrid}>
-              {visibleMetrics.map((metric) => (
-                <View
-                  key={metric.key}
-                  style={[
-                    styles.typoMetricTile,
-                    {
-                      backgroundColor: theme.surface.card,
-                      borderColor: theme.surface.border,
-                      borderWidth: theme.surface.borderWidth,
-                    },
-                  ]}
-                >
-                  <Text
-                    numberOfLines={1}
+              {visibleMetrics.map((metric) => {
+                const compactTile = visibleMetrics.length > 6;
+                return (
+                  <View
+                    key={metric.key}
                     style={[
-                      typography.microSubtle,
-                      { color: theme.text.secondary },
+                      compactTile
+                        ? styles.typoMetricTileCompact
+                        : styles.typoMetricTile,
+                      {
+                        backgroundColor: theme.surface.card,
+                        borderColor: theme.surface.border,
+                        borderWidth: theme.surface.borderWidth,
+                      },
                     ]}
                   >
-                    {metric.label.toUpperCase()}
-                  </Text>
-                  <MonoText
-                    variant="body"
-                    color={theme.text.primary}
-                    numberOfLines={1}
-                    style={styles.typoMetricValue}
-                  >
-                    {metric.value}
-                  </MonoText>
-                </View>
-              ))}
+                    <Text
+                      numberOfLines={1}
+                      style={[
+                        typography.microSubtle,
+                        { color: theme.text.secondary },
+                      ]}
+                    >
+                      {metric.label.toUpperCase()}
+                    </Text>
+                    <MonoText
+                      variant={compactTile ? 'caption' : 'body'}
+                      color={theme.text.primary}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      style={styles.typoMetricValue}
+                    >
+                      {metric.value}
+                    </MonoText>
+                  </View>
+                );
+              })}
             </View>
           ) : null}
 
@@ -655,6 +661,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm + 2,
     gap: 2,
+  },
+  typoMetricTileCompact: {
+    width: '31.4%',
+    flexGrow: 1,
+    borderRadius: radii.input,
+    ...continuousCurve,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs + 2,
+    gap: 1,
   },
   typoMetricValue: {
     fontWeight: '700',

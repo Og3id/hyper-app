@@ -179,16 +179,21 @@ export async function exportFullBackupJson(): Promise<ExportResult> {
        recorded_at_ms,
        body_weight_kg,
        body_fat_pct,
+       lean_mass_kg,
+       neck_cm,
        chest_cm,
        waist_cm,
        shoulders_cm,
        hips_cm,
+       glutes_cm,
        arm_left_cm,
        arm_right_cm,
        thigh_left_cm,
        thigh_right_cm,
        arm_cm,
+       forearm_cm,
        thigh_cm,
+       calf_cm,
        notes,
        created_at_ms
      FROM body_measurements
@@ -275,16 +280,21 @@ interface BodyMeasurementCsvQueryRow {
   recorded_at_ms: number;
   body_weight_kg: number | null;
   body_fat_pct: number | null;
+  lean_mass_kg: number | null;
+  neck_cm: number | null;
   chest_cm: number | null;
   waist_cm: number | null;
   shoulders_cm: number | null;
   hips_cm: number | null;
+  glutes_cm: number | null;
   arm_left_cm: number | null;
   arm_right_cm: number | null;
   thigh_left_cm: number | null;
   thigh_right_cm: number | null;
   arm_cm: number | null;
+  forearm_cm: number | null;
   thigh_cm: number | null;
+  calf_cm: number | null;
   notes: string | null;
 }
 
@@ -499,16 +509,21 @@ export async function exportBodyMeasurementsCsv(
        recorded_at_ms,
        body_weight_kg,
        body_fat_pct,
+       lean_mass_kg,
+       neck_cm,
        chest_cm,
        waist_cm,
        shoulders_cm,
        hips_cm,
+       glutes_cm,
        arm_left_cm,
        arm_right_cm,
        thigh_left_cm,
        thigh_right_cm,
        arm_cm,
+       forearm_cm,
        thigh_cm,
+       calf_cm,
        notes
      FROM body_measurements
      ORDER BY recorded_at_ms DESC, COALESCE(created_at_ms, recorded_at_ms) DESC;`,
@@ -524,6 +539,15 @@ export async function exportBodyMeasurementsCsv(
           : roundClean(row.body_weight_kg, 1)
         : null;
 
+    const displayLeanMass =
+      row.lean_mass_kg !== null &&
+      Number.isFinite(row.lean_mass_kg) &&
+      row.lean_mass_kg > 0
+        ? globalWeightUnit === 'lb'
+          ? kgToLb(row.lean_mass_kg, 1)
+          : roundClean(row.lean_mass_kg, 1)
+        : null;
+
     const armCm = row.arm_cm ?? row.arm_right_cm ?? row.arm_left_cm ?? null;
     const thighCm =
       row.thigh_cm ?? row.thigh_right_cm ?? row.thigh_left_cm ?? null;
@@ -536,26 +560,43 @@ export async function exportBodyMeasurementsCsv(
         row.body_fat_pct !== null && Number.isFinite(row.body_fat_pct)
           ? roundClean(row.body_fat_pct, 1)
           : null,
-      waistCm:
-        row.waist_cm !== null && Number.isFinite(row.waist_cm)
-          ? roundClean(row.waist_cm, 1)
-          : null,
-      chestCm:
-        row.chest_cm !== null && Number.isFinite(row.chest_cm)
-          ? roundClean(row.chest_cm, 1)
+      leanMass: displayLeanMass,
+      neckCm:
+        row.neck_cm !== null && Number.isFinite(row.neck_cm)
+          ? roundClean(row.neck_cm, 1)
           : null,
       shouldersCm:
         row.shoulders_cm !== null && Number.isFinite(row.shoulders_cm)
           ? roundClean(row.shoulders_cm, 1)
           : null,
+      chestCm:
+        row.chest_cm !== null && Number.isFinite(row.chest_cm)
+          ? roundClean(row.chest_cm, 1)
+          : null,
+      armCm: armCm !== null && Number.isFinite(armCm) ? roundClean(armCm, 1) : null,
+      forearmCm:
+        row.forearm_cm !== null && Number.isFinite(row.forearm_cm)
+          ? roundClean(row.forearm_cm, 1)
+          : null,
+      waistCm:
+        row.waist_cm !== null && Number.isFinite(row.waist_cm)
+          ? roundClean(row.waist_cm, 1)
+          : null,
       hipsCm:
         row.hips_cm !== null && Number.isFinite(row.hips_cm)
           ? roundClean(row.hips_cm, 1)
           : null,
-      armCm: armCm !== null && Number.isFinite(armCm) ? roundClean(armCm, 1) : null,
+      glutesCm:
+        row.glutes_cm !== null && Number.isFinite(row.glutes_cm)
+          ? roundClean(row.glutes_cm, 1)
+          : null,
       thighCm:
         thighCm !== null && Number.isFinite(thighCm)
           ? roundClean(thighCm, 1)
+          : null,
+      calfCm:
+        row.calf_cm !== null && Number.isFinite(row.calf_cm)
+          ? roundClean(row.calf_cm, 1)
           : null,
       notes: row.notes && row.notes.trim().length > 0 ? row.notes.trim() : null,
     };
@@ -913,25 +954,31 @@ export function restoreBackupPayload(payload: HyperBackupPayload): void {
     for (const bm of payload.data.body_measurements) {
       db.runSync(
         `INSERT INTO body_measurements (
-          id, recorded_at_ms, body_weight_kg, body_fat_pct, chest_cm, waist_cm,
-          shoulders_cm, hips_cm, arm_left_cm, arm_right_cm, thigh_left_cm,
-          thigh_right_cm, arm_cm, thigh_cm, notes, created_at_ms
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
+          id, recorded_at_ms, body_weight_kg, body_fat_pct, lean_mass_kg,
+          neck_cm, chest_cm, waist_cm, shoulders_cm, hips_cm, glutes_cm,
+          arm_left_cm, arm_right_cm, thigh_left_cm, thigh_right_cm,
+          arm_cm, forearm_cm, thigh_cm, calf_cm, notes, created_at_ms
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
         [
           bm.id,
           bm.recorded_at_ms,
           bm.body_weight_kg,
           bm.body_fat_pct ?? null,
+          bm.lean_mass_kg ?? null,
+          bm.neck_cm ?? null,
           bm.chest_cm,
           bm.waist_cm,
           bm.shoulders_cm ?? null,
           bm.hips_cm,
+          bm.glutes_cm ?? null,
           bm.arm_left_cm,
           bm.arm_right_cm,
           bm.thigh_left_cm,
           bm.thigh_right_cm,
           bm.arm_cm ?? null,
+          bm.forearm_cm ?? null,
           bm.thigh_cm ?? null,
+          bm.calf_cm ?? null,
           bm.notes,
           bm.created_at_ms ?? bm.recorded_at_ms,
         ],

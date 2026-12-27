@@ -25,6 +25,10 @@ import { AppSymbol } from '@/components/ui/AppSymbol';
 import { LiquidGlassButton } from '@/components/ui/LiquidGlassButton';
 import { MonoText } from '@/components/ui/MonoText';
 import { ScreenBackground } from '@/components/ui/ScreenBackground';
+import {
+  SlidingSegmentedControl,
+  type SlidingSegmentedOption,
+} from '@/components/ui/SlidingSegmentedControl';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
 import {
   getCompletedSessionDaysByMonth,
@@ -32,17 +36,20 @@ import {
 } from '@/db/repositories/historyRepository';
 import {
   buildCalendarMonthGrid,
+  buildCalendarWeekStrip,
   buildLocalDateKeysInRange,
   computeMonthlyHistorySummary,
   filterHistorySessions,
+  formatItalianWeekRange,
   formatYearMonth,
   getLocalWeekBounds,
   isAnomalousSessionDuration,
+  shiftLocalWeekStart,
   shiftYearMonth,
-  toLocalDateKey,
 } from '@/domain/history';
 import { formatVolumeCompact } from '@/domain/profileStats';
 import { useActiveSessionStore } from '@/store/activeSessionStore';
+import { useIsSegmentedInteracting } from '@/store/gestureLockStore';
 import { useAppTheme } from '@/store/themeStore';
 import {
   continuousCurve,
@@ -54,10 +61,27 @@ import {
 } from '@/theme/tokens';
 import type { CompletedSessionListItem } from '@/types/domain';
 
+type HistoryCalendarMode = 'month' | 'week';
+
+const HISTORY_CALENDAR_MODE_OPTIONS: readonly SlidingSegmentedOption<HistoryCalendarMode>[] =
+  [
+    {
+      value: 'month',
+      label: 'Mese',
+      accessibilityLabel: 'Vista mensile',
+    },
+    {
+      value: 'week',
+      label: 'Settimana',
+      accessibilityLabel: 'Vista settimanale',
+    },
+  ] as const;
+
 export default function HistoryScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { theme } = useAppTheme();
+  const isSegmentedInteracting = useIsSegmentedInteracting();
   const params = useLocalSearchParams<{ scope?: string }>();
   const initialWeekScope = params.scope === 'week';
 
@@ -66,6 +90,9 @@ export default function HistoryScreen() {
   );
 
   const initialDate = new Date();
+  const [calendarMode, setCalendarMode] = useState<HistoryCalendarMode>(() =>
+    initialWeekScope ? 'week' : 'month',
+  );
   const [viewMonth, setViewMonth] = useState<{
     year: number;
     month: number;
@@ -73,18 +100,19 @@ export default function HistoryScreen() {
     year: initialDate.getFullYear(),
     month: initialDate.getMonth() + 1,
   }));
+  const [viewWeekStartMs, setViewWeekStartMs] = useState<number>(
+    () => getLocalWeekBounds(initialDate.getTime()).startMs,
+  );
   const [selectedDateKey, setSelectedDateKey] = useState<string | null>(null);
-  const [weekFilterActive, setWeekFilterActive] =
-    useState<boolean>(initialWeekScope);
   const [searchOpen, setSearchOpen] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
 
   const [monthSessions, setMonthSessions] = useState<
     CompletedSessionListItem[]
   >([]);
-  const [currentWeekSessions, setCurrentWeekSessions] = useState<
-    CompletedSessionListItem[]
-  >([]);
+  const [weekSessions, setWeekSessions] = useState<CompletedSessionListItem[]>(
+    [],
+  );
   const [allCompletedSessions, setAllCompletedSessions] = useState<
     CompletedSessionListItem[]
   >([]);
@@ -100,46 +128,69 @@ export default function HistoryScreen() {
   useEffect(() => {
     if (params.scope === 'week') {
       const current = new Date();
+      setCalendarMode('week');
       setViewMonth({
         year: current.getFullYear(),
         month: current.getMonth() + 1,
       });
+      setViewWeekStartMs(getLocalWeekBounds(current.getTime()).startMs);
       setSelectedDateKey(null);
-      setWeekFilterActive(true);
     }
   }, [params.scope]);
 
-  const loadHistoryData = useCallback((year: number, month: number) => {
-    const nowMs = Date.now();
-    const yearMonth = formatYearMonth(year, month);
-    const weekBounds = getLocalWeekBounds(nowMs);
-    const sessions = getCompletedSessions({ yearMonth });
-    const days = getCompletedSessionDaysByMonth(year, month);
-    const weekSessions = getCompletedSessions({
-      startMs: weekBounds.startMs,
-      endExclusiveMs: weekBounds.endExclusiveMs,
-    });
-    const allSessions = getCompletedSessions({ limit: 200 });
+  const loadHistoryData = useCallback(
+    (year: number, month: number, weekStartMs: number) => {
+      const nowMs = Date.now();
+      const yearMonth = formatYearMonth(year, month);
+      const weekBounds = getLocalWeekBounds(weekStartMs);
+      const sessions = getCompletedSessions({ yearMonth });
+      const days = getCompletedSessionDaysByMonth(year, month);
+      const viewedWeekSessions = getCompletedSessions({
+        startMs: weekBounds.startMs,
+        endExclusiveMs: weekBounds.endExclusiveMs,
+      });
+      const allSessions = getCompletedSessions({ limit: 200 });
 
-    setReferenceNowMs(nowMs);
-    setMonthSessions(sessions);
-    setWorkoutDays(days);
-    setCurrentWeekSessions(weekSessions);
-    setAllCompletedSessions(allSessions);
-  }, []);
+      setReferenceNowMs(nowMs);
+      setMonthSessions(sessions);
+      setWorkoutDays(days);
+      setWeekSessions(viewedWeekSessions);
+      setAllCompletedSessions(allSessions);
+    },
+    [],
+  );
 
   useFocusEffect(
     useCallback(() => {
       isLeavingRef.current = false;
       pushLockRef.current = false;
-      loadHistoryData(viewMonth.year, viewMonth.month);
-    }, [loadHistoryData, viewMonth.month, viewMonth.year]),
+      loadHistoryData(viewMonth.year, viewMonth.month, viewWeekStartMs);
+    }, [loadHistoryData, viewMonth.month, viewMonth.year, viewWeekStartMs]),
   );
 
   const now = new Date(referenceNowMs);
   const isCurrentCalendarMonth =
     viewMonth.year === now.getFullYear() &&
     viewMonth.month === now.getMonth() + 1;
+
+  const currentWeekBounds = getLocalWeekBounds(referenceNowMs);
+  const isCurrentCalendarWeek = viewWeekStartMs === currentWeekBounds.startMs;
+  const isCurrentOrFutureWeek = viewWeekStartMs >= currentWeekBounds.startMs;
+
+  const viewedWeekBounds = getLocalWeekBounds(viewWeekStartMs);
+  const viewedWeekRangeLabel = formatItalianWeekRange(
+    viewedWeekBounds.startMs,
+    viewedWeekBounds.endExclusiveMs,
+  );
+  const weekStripCells = buildCalendarWeekStrip(
+    viewedWeekBounds.startMs,
+    referenceNowMs,
+  );
+  const weekWorkoutDaySet = new Set(weekSessions.map((s) => s.localDateKey));
+  const weekDateKeys = buildLocalDateKeysInRange(
+    viewedWeekBounds.startMs,
+    viewedWeekBounds.endExclusiveMs,
+  );
 
   const calendarCells = buildCalendarMonthGrid(
     viewMonth.year,
@@ -148,35 +199,32 @@ export default function HistoryScreen() {
   );
   const workoutDaySet = new Set(workoutDays);
 
-  const weekBounds = getLocalWeekBounds(referenceNowMs);
-  const weekStartKey = toLocalDateKey(weekBounds.startMs);
-  const weekEndKey = toLocalDateKey(weekBounds.endExclusiveMs - 1);
-  const weekDateKeys = buildLocalDateKeysInRange(
-    weekBounds.startMs,
-    weekBounds.endExclusiveMs,
-  );
-
   const calendarRows: (typeof calendarCells)[] = [];
   for (let i = 0; i < calendarCells.length; i += 7) {
     calendarRows.push(calendarCells.slice(i, i + 7));
   }
 
-  const monthSummary = computeMonthlyHistorySummary(monthSessions);
+  const isWeekMode = calendarMode === 'week';
+  const periodSummary = computeMonthlyHistorySummary(
+    isWeekMode ? weekSessions : monthSessions,
+  );
   const trimmedQuery = searchQuery.trim();
   const isSearching = trimmedQuery.length > 0;
   const totalCompletedCount = allCompletedSessions.length;
 
   const selectedDates: readonly string[] = selectedDateKey
     ? [selectedDateKey]
-    : weekFilterActive
+    : isWeekMode
       ? weekDateKeys
       : [];
   const hasDateSelection = selectedDates.length > 0;
 
   const baseSessions = selectedDateKey
-    ? monthSessions
-    : weekFilterActive
-      ? currentWeekSessions
+    ? isWeekMode
+      ? weekSessions
+      : monthSessions
+    : isWeekMode
+      ? weekSessions
       : isSearching
         ? allCompletedSessions
         : monthSessions;
@@ -215,8 +263,18 @@ export default function HistoryScreen() {
     if (Platform.OS !== 'web') {
       Haptics.selectionAsync().catch(() => {});
     }
+    if (selectedDateKey) {
+      setSelectedDateKey(null);
+      return;
+    }
+    if (isWeekMode) {
+      setCalendarMode('month');
+    }
+  };
+
+  const handleChangeCalendarMode = (nextMode: HistoryCalendarMode) => {
+    setCalendarMode(nextMode);
     setSelectedDateKey(null);
-    setWeekFilterActive(false);
   };
 
   const handleShiftMonth = (delta: number) => {
@@ -226,7 +284,6 @@ export default function HistoryScreen() {
     const next = shiftYearMonth(viewMonth.year, viewMonth.month, delta);
     setViewMonth(next);
     setSelectedDateKey(null);
-    setWeekFilterActive(false);
   };
 
   const handleJumpToday = () => {
@@ -239,7 +296,30 @@ export default function HistoryScreen() {
       month: current.getMonth() + 1,
     });
     setSelectedDateKey(null);
-    setWeekFilterActive(false);
+  };
+
+  const handleShiftWeek = (deltaWeeks: number) => {
+    if (deltaWeeks > 0 && isCurrentOrFutureWeek) {
+      return;
+    }
+    if (Platform.OS !== 'web') {
+      Haptics.selectionAsync().catch(() => {});
+    }
+    const shifted = shiftLocalWeekStart(viewWeekStartMs, deltaWeeks);
+    const clamped =
+      shifted > currentWeekBounds.startMs
+        ? currentWeekBounds.startMs
+        : shifted;
+    setViewWeekStartMs(clamped);
+    setSelectedDateKey(null);
+  };
+
+  const handleJumpCurrentWeek = () => {
+    if (Platform.OS !== 'web') {
+      Haptics.selectionAsync().catch(() => {});
+    }
+    setViewWeekStartMs(getLocalWeekBounds(Date.now()).startMs);
+    setSelectedDateKey(null);
   };
 
   const handleSelectDay = (dateKey: string, hasWorkout: boolean) => {
@@ -249,7 +329,6 @@ export default function HistoryScreen() {
     if (Platform.OS !== 'web') {
       Haptics.selectionAsync().catch(() => {});
     }
-    setWeekFilterActive(false);
     setSelectedDateKey((prev) => (prev === dateKey ? null : dateKey));
   };
 
@@ -284,18 +363,18 @@ export default function HistoryScreen() {
     });
   };
 
-  const monthSummarySessionsLabel =
-    monthSummary.sessionsCount === 1
+  const periodSummarySessionsLabel =
+    periodSummary.sessionsCount === 1
       ? '1 seduta'
-      : `${monthSummary.sessionsCount} sedute`;
-  const monthSummaryVolumeLabel = formatVolumeCompact(
-    monthSummary.totalVolumeKg,
+      : `${periodSummary.sessionsCount} sedute`;
+  const periodSummaryVolumeLabel = formatVolumeCompact(
+    periodSummary.totalVolumeKg,
     globalWeightUnit,
   );
-  const monthSummaryAvgLabel =
-    monthSummary.averageDurationSec !== null &&
-    monthSummary.averageDurationSec > 0
-      ? `Media ${formatDurationCompact(monthSummary.averageDurationSec)}`
+  const periodSummaryAvgLabel =
+    periodSummary.averageDurationSec !== null &&
+    periodSummary.averageDurationSec > 0
+      ? `Media ${formatDurationCompact(periodSummary.averageDurationSec)}`
       : null;
 
   return (
@@ -405,6 +484,7 @@ export default function HistoryScreen() {
       ) : null}
 
       <ScrollView
+        scrollEnabled={!isSegmentedInteracting}
         contentContainerStyle={[
           styles.scrollContent,
           {
@@ -414,112 +494,113 @@ export default function HistoryScreen() {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        {/* Monthly Calendar Card */}
+        {/* Calendar Card: Mese | Settimana */}
         <SurfaceCard>
-          <View style={styles.calendarHeader}>
-            <Pressable
-              onPress={() => handleShiftMonth(-1)}
-              accessibilityRole="button"
-              accessibilityLabel="Mese precedente"
-              style={({ pressed }) => [
-                styles.calendarNavBtn,
-                {
-                  backgroundColor: theme.surface.cardSubtle,
-                  opacity: pressed ? 0.72 : 1,
-                },
-              ]}
-            >
-              <AppSymbol
-                name="chevron.left"
-                size={15}
-                color={theme.text.primary}
-                weight="bold"
-              />
-            </Pressable>
+          <SlidingSegmentedControl
+            options={HISTORY_CALENDAR_MODE_OPTIONS}
+            value={calendarMode}
+            onChange={handleChangeCalendarMode}
+            size="sm"
+            surface="subtle"
+            accessibilityRole="tablist"
+            itemAccessibilityRole="tab"
+            style={styles.modeSegmentControl}
+          />
 
-            <View style={styles.calendarMonthCenter}>
-              <Text
-                style={[
-                  typography.h2,
-                  styles.calendarMonthTitle,
-                  { color: theme.text.primary },
-                ]}
-              >
-                {formatItalianMonthYear(viewMonth.year, viewMonth.month)}
-              </Text>
-              {!isCurrentCalendarMonth ? (
+          {isWeekMode ? (
+            <>
+              <View style={styles.calendarHeader}>
                 <Pressable
-                  onPress={handleJumpToday}
+                  onPress={() => handleShiftWeek(-1)}
                   accessibilityRole="button"
-                  accessibilityLabel="Torna al mese corrente"
+                  accessibilityLabel="Settimana precedente"
                   style={({ pressed }) => [
-                    styles.todayJumpButton,
-                    { opacity: pressed ? 0.7 : 1 },
+                    styles.calendarNavBtn,
+                    {
+                      backgroundColor: theme.surface.cardSubtle,
+                      opacity: pressed ? 0.72 : 1,
+                    },
                   ]}
                 >
-                  <Text
-                    style={[
-                      typography.micro,
-                      { color: theme.brand.accentText },
-                    ]}
-                  >
-                    TORNA A OGGI
-                  </Text>
+                  <AppSymbol
+                    name="chevron.left"
+                    size={15}
+                    color={theme.text.primary}
+                    weight="bold"
+                  />
                 </Pressable>
-              ) : null}
-            </View>
 
-            <Pressable
-              onPress={() => handleShiftMonth(1)}
-              accessibilityRole="button"
-              accessibilityLabel="Mese successivo"
-              style={({ pressed }) => [
-                styles.calendarNavBtn,
-                {
-                  backgroundColor: theme.surface.cardSubtle,
-                  opacity: pressed ? 0.72 : 1,
-                },
-              ]}
-            >
-              <AppSymbol
-                name="chevron.right"
-                size={15}
-                color={theme.text.primary}
-                weight="bold"
-              />
-            </Pressable>
-          </View>
+                <View style={styles.calendarMonthCenter}>
+                  <MonoText
+                    variant="h2"
+                    color={theme.text.primary}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    style={styles.calendarWeekTitle}
+                  >
+                    {viewedWeekRangeLabel}
+                  </MonoText>
+                  {!isCurrentCalendarWeek ? (
+                    <Pressable
+                      onPress={handleJumpCurrentWeek}
+                      hitSlop={6}
+                      accessibilityRole="button"
+                      accessibilityLabel="Torna a questa settimana"
+                      style={({ pressed }) => [
+                        styles.currentWeekChip,
+                        {
+                          backgroundColor: theme.brand.soft,
+                          borderColor: theme.brand.border,
+                          borderWidth: theme.surface.borderWidth,
+                          opacity: pressed ? 0.72 : 1,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          typography.micro,
+                          styles.currentWeekChipLabel,
+                          { color: theme.brand.accentText },
+                        ]}
+                      >
+                        Questa sett.
+                      </Text>
+                    </Pressable>
+                  ) : null}
+                </View>
 
-          {/* Weekday Headers */}
-          <View style={styles.weekdayRow}>
-            {CALENDAR_WEEKDAY_HEADERS.map((label, idx) => (
-              <View key={`${idx}-${label}`} style={styles.weekdayCell}>
-                <Text
-                  style={[
-                    typography.micro,
-                    styles.weekdayLabel,
-                    { color: theme.text.muted },
+                <Pressable
+                  onPress={() => handleShiftWeek(1)}
+                  disabled={isCurrentOrFutureWeek}
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: isCurrentOrFutureWeek }}
+                  accessibilityLabel="Settimana successiva"
+                  style={({ pressed }) => [
+                    styles.calendarNavBtn,
+                    {
+                      backgroundColor: theme.surface.cardSubtle,
+                      opacity: isCurrentOrFutureWeek
+                        ? 0.32
+                        : pressed
+                          ? 0.72
+                          : 1,
+                    },
                   ]}
                 >
-                  {label}
-                </Text>
+                  <AppSymbol
+                    name="chevron.right"
+                    size={15}
+                    color={theme.text.primary}
+                    weight="bold"
+                  />
+                </Pressable>
               </View>
-            ))}
-          </View>
 
-          {/* Day Grid */}
-          <View style={styles.calendarGrid}>
-            {calendarRows.map((row, rowIdx) => (
-              <View key={`row-${rowIdx}`} style={styles.calendarWeekRow}>
-                {row.map((cell) => {
-                  const hasWorkout =
-                    cell.inCurrentMonth && workoutDaySet.has(cell.dateKey);
+              {/* Compact 7-day strip (Lun..Dom) */}
+              <View style={styles.weekStripRow}>
+                {weekStripCells.map((cell) => {
+                  const hasWorkout = weekWorkoutDaySet.has(cell.dateKey);
                   const isSelected = selectedDateKey === cell.dateKey;
-                  const isInActiveWeek =
-                    weekFilterActive &&
-                    !selectedDateKey &&
-                    cell.dateKey >= weekStartKey &&
-                    cell.dateKey <= weekEndKey;
 
                   return (
                     <Pressable
@@ -529,18 +610,28 @@ export default function HistoryScreen() {
                       accessibilityRole={hasWorkout ? 'button' : 'text'}
                       accessibilityLabel={
                         hasWorkout
-                          ? `${cell.dayOfMonth} ${formatItalianMonthYear(viewMonth.year, viewMonth.month)}, allenamento completato`
-                          : `${cell.dayOfMonth}`
+                          ? `${cell.weekdayShort} ${cell.dayOfMonth}, allenamento completato`
+                          : `${cell.weekdayShort} ${cell.dayOfMonth}`
                       }
                       style={({ pressed }) => [
-                        styles.dayCell,
-                        isInActiveWeek && {
-                          backgroundColor: theme.brand.soft,
-                          borderRadius: radii.badge,
-                        },
+                        styles.weekStripCell,
                         { opacity: pressed && hasWorkout ? 0.75 : 1 },
                       ]}
                     >
+                      <Text
+                        style={[
+                          typography.micro,
+                          styles.weekStripWeekdayLabel,
+                          {
+                            color: cell.isToday
+                              ? theme.brand.accentText
+                              : theme.text.muted,
+                          },
+                        ]}
+                      >
+                        {cell.weekdayShort}
+                      </Text>
+
                       <View
                         style={[
                           styles.dayCircle,
@@ -552,8 +643,7 @@ export default function HistoryScreen() {
                               backgroundColor: theme.accent.positiveSoft,
                             },
                           !isSelected &&
-                            cell.isToday &&
-                            cell.inCurrentMonth && {
+                            cell.isToday && {
                               borderColor: theme.brand.primary,
                               borderWidth: 1,
                             },
@@ -564,20 +654,16 @@ export default function HistoryScreen() {
                           color={
                             isSelected
                               ? theme.brand.onPrimary
-                              : !cell.inCurrentMonth
-                                ? theme.text.muted
-                                : hasWorkout
-                                  ? theme.accent.positive
-                                  : theme.text.primary
+                              : hasWorkout
+                                ? theme.accent.positive
+                                : theme.text.primary
                           }
-                          style={[
-                            !cell.inCurrentMonth && styles.outsideMonthText,
-                            (hasWorkout || isSelected) && styles.dayStrongText,
-                          ]}
+                          style={(hasWorkout || isSelected) && styles.dayStrongText}
                         >
                           {cell.dayOfMonth}
                         </MonoText>
                       </View>
+
                       <View
                         style={[
                           styles.workoutDot,
@@ -594,59 +680,280 @@ export default function HistoryScreen() {
                   );
                 })}
               </View>
-            ))}
-          </View>
 
-          {selectedDateKey || weekFilterActive ? (
-            <View
-              style={[
-                styles.filterBanner,
-                {
-                  borderTopColor: theme.surface.border,
-                  borderTopWidth: theme.surface.borderWidth,
-                },
-              ]}
-            >
-              <Text
-                numberOfLines={1}
-                style={[
-                  typography.caption,
-                  styles.filterBannerText,
-                  { color: theme.text.secondary },
-                ]}
-              >
-                {selectedDateKey
-                  ? `Filtro giorno: ${formatLocalDateKeyLabel(selectedDateKey)}`
-                  : 'Filtro: Questa settimana (Lun–Dom)'}
-              </Text>
-              <Pressable
-                onPress={handleClearDateSelection}
-                accessibilityRole="button"
-                accessibilityLabel="Mostra tutto il mese"
-                style={({ pressed }) => [
-                  styles.clearFilterPill,
-                  {
-                    backgroundColor: theme.button.secondaryBg,
-                    borderColor: theme.button.secondaryBorder,
-                    opacity: pressed ? 0.75 : 1,
-                  },
-                ]}
-              >
-                <Text
+              {selectedDateKey ? (
+                <View
                   style={[
-                    typography.caption,
-                    styles.clearFilterLabel,
-                    { color: theme.text.primary },
+                    styles.filterBanner,
+                    {
+                      borderTopColor: theme.surface.border,
+                      borderTopWidth: theme.surface.borderWidth,
+                    },
                   ]}
                 >
-                  Mostra tutto il mese
-                </Text>
-              </Pressable>
-            </View>
-          ) : null}
+                  <Text
+                    numberOfLines={1}
+                    style={[
+                      typography.caption,
+                      styles.filterBannerText,
+                      { color: theme.text.secondary },
+                    ]}
+                  >
+                    {`Filtro giorno: ${formatLocalDateKeyLabel(selectedDateKey)}`}
+                  </Text>
+                  <Pressable
+                    onPress={handleClearDateSelection}
+                    accessibilityRole="button"
+                    accessibilityLabel="Mostra tutta la settimana"
+                    style={({ pressed }) => [
+                      styles.clearFilterPill,
+                      {
+                        backgroundColor: theme.button.secondaryBg,
+                        borderColor: theme.button.secondaryBorder,
+                        opacity: pressed ? 0.75 : 1,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        typography.caption,
+                        styles.clearFilterLabel,
+                        { color: theme.text.primary },
+                      ]}
+                    >
+                      Tutta la settimana
+                    </Text>
+                  </Pressable>
+                </View>
+              ) : null}
+            </>
+          ) : (
+            <>
+              <View style={styles.calendarHeader}>
+                <Pressable
+                  onPress={() => handleShiftMonth(-1)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Mese precedente"
+                  style={({ pressed }) => [
+                    styles.calendarNavBtn,
+                    {
+                      backgroundColor: theme.surface.cardSubtle,
+                      opacity: pressed ? 0.72 : 1,
+                    },
+                  ]}
+                >
+                  <AppSymbol
+                    name="chevron.left"
+                    size={15}
+                    color={theme.text.primary}
+                    weight="bold"
+                  />
+                </Pressable>
+
+                <View style={styles.calendarMonthCenter}>
+                  <Text
+                    style={[
+                      typography.h2,
+                      styles.calendarMonthTitle,
+                      { color: theme.text.primary },
+                    ]}
+                  >
+                    {formatItalianMonthYear(viewMonth.year, viewMonth.month)}
+                  </Text>
+                  {!isCurrentCalendarMonth ? (
+                    <Pressable
+                      onPress={handleJumpToday}
+                      accessibilityRole="button"
+                      accessibilityLabel="Torna al mese corrente"
+                      style={({ pressed }) => [
+                        styles.todayJumpButton,
+                        { opacity: pressed ? 0.7 : 1 },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          typography.micro,
+                          { color: theme.brand.accentText },
+                        ]}
+                      >
+                        TORNA A OGGI
+                      </Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+
+                <Pressable
+                  onPress={() => handleShiftMonth(1)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Mese successivo"
+                  style={({ pressed }) => [
+                    styles.calendarNavBtn,
+                    {
+                      backgroundColor: theme.surface.cardSubtle,
+                      opacity: pressed ? 0.72 : 1,
+                    },
+                  ]}
+                >
+                  <AppSymbol
+                    name="chevron.right"
+                    size={15}
+                    color={theme.text.primary}
+                    weight="bold"
+                  />
+                </Pressable>
+              </View>
+
+              {/* Weekday Headers */}
+              <View style={styles.weekdayRow}>
+                {CALENDAR_WEEKDAY_HEADERS.map((label, idx) => (
+                  <View key={`${idx}-${label}`} style={styles.weekdayCell}>
+                    <Text
+                      style={[
+                        typography.micro,
+                        styles.weekdayLabel,
+                        { color: theme.text.muted },
+                      ]}
+                    >
+                      {label}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+
+              {/* Day Grid */}
+              <View style={styles.calendarGrid}>
+                {calendarRows.map((row, rowIdx) => (
+                  <View key={`row-${rowIdx}`} style={styles.calendarWeekRow}>
+                    {row.map((cell) => {
+                      const hasWorkout =
+                        cell.inCurrentMonth && workoutDaySet.has(cell.dateKey);
+                      const isSelected = selectedDateKey === cell.dateKey;
+
+                      return (
+                        <Pressable
+                          key={cell.dateKey}
+                          disabled={!hasWorkout}
+                          onPress={() =>
+                            handleSelectDay(cell.dateKey, hasWorkout)
+                          }
+                          accessibilityRole={hasWorkout ? 'button' : 'text'}
+                          accessibilityLabel={
+                            hasWorkout
+                              ? `${cell.dayOfMonth} ${formatItalianMonthYear(viewMonth.year, viewMonth.month)}, allenamento completato`
+                              : `${cell.dayOfMonth}`
+                          }
+                          style={({ pressed }) => [
+                            styles.dayCell,
+                            { opacity: pressed && hasWorkout ? 0.75 : 1 },
+                          ]}
+                        >
+                          <View
+                            style={[
+                              styles.dayCircle,
+                              isSelected && {
+                                backgroundColor: theme.brand.primary,
+                              },
+                              !isSelected &&
+                                hasWorkout && {
+                                  backgroundColor: theme.accent.positiveSoft,
+                                },
+                              !isSelected &&
+                                cell.isToday &&
+                                cell.inCurrentMonth && {
+                                  borderColor: theme.brand.primary,
+                                  borderWidth: 1,
+                                },
+                            ]}
+                          >
+                            <MonoText
+                              variant="caption"
+                              color={
+                                isSelected
+                                  ? theme.brand.onPrimary
+                                  : !cell.inCurrentMonth
+                                    ? theme.text.muted
+                                    : hasWorkout
+                                      ? theme.accent.positive
+                                      : theme.text.primary
+                              }
+                              style={[
+                                !cell.inCurrentMonth && styles.outsideMonthText,
+                                (hasWorkout || isSelected) &&
+                                  styles.dayStrongText,
+                              ]}
+                            >
+                              {cell.dayOfMonth}
+                            </MonoText>
+                          </View>
+                          <View
+                            style={[
+                              styles.workoutDot,
+                              {
+                                backgroundColor: hasWorkout
+                                  ? isSelected
+                                    ? theme.brand.primary
+                                    : theme.accent.positive
+                                  : 'transparent',
+                              },
+                            ]}
+                          />
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                ))}
+              </View>
+
+              {selectedDateKey ? (
+                <View
+                  style={[
+                    styles.filterBanner,
+                    {
+                      borderTopColor: theme.surface.border,
+                      borderTopWidth: theme.surface.borderWidth,
+                    },
+                  ]}
+                >
+                  <Text
+                    numberOfLines={1}
+                    style={[
+                      typography.caption,
+                      styles.filterBannerText,
+                      { color: theme.text.secondary },
+                    ]}
+                  >
+                    {`Filtro giorno: ${formatLocalDateKeyLabel(selectedDateKey)}`}
+                  </Text>
+                  <Pressable
+                    onPress={handleClearDateSelection}
+                    accessibilityRole="button"
+                    accessibilityLabel="Mostra tutto il mese"
+                    style={({ pressed }) => [
+                      styles.clearFilterPill,
+                      {
+                        backgroundColor: theme.button.secondaryBg,
+                        borderColor: theme.button.secondaryBorder,
+                        opacity: pressed ? 0.75 : 1,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        typography.caption,
+                        styles.clearFilterLabel,
+                        { color: theme.text.primary },
+                      ]}
+                    >
+                      Mostra tutto il mese
+                    </Text>
+                  </Pressable>
+                </View>
+              ) : null}
+            </>
+          )}
         </SurfaceCard>
 
-        {/* Striscia riepilogo del mese visualizzato */}
+        {/* Striscia riepilogo del periodo visualizzato (mese o settimana) */}
         <View
           style={[
             styles.monthSummaryStrip,
@@ -658,13 +965,13 @@ export default function HistoryScreen() {
           ]}
         >
           <MonoText variant="caption" color={theme.text.primary}>
-            {monthSummarySessionsLabel}
+            {periodSummarySessionsLabel}
           </MonoText>
           <Text style={[typography.caption, { color: theme.text.muted }]}>
             ·
           </Text>
           <MonoText variant="caption" color={theme.text.primary}>
-            {monthSummaryVolumeLabel}
+            {periodSummaryVolumeLabel}
           </MonoText>
           <Text style={[typography.caption, { color: theme.text.muted }]}>
             ·
@@ -672,20 +979,20 @@ export default function HistoryScreen() {
           <MonoText
             variant="caption"
             color={
-              monthSummary.totalPrCount > 0
+              periodSummary.totalPrCount > 0
                 ? theme.accent.pr
                 : theme.text.secondary
             }
           >
-            {`${monthSummary.totalPrCount} PR`}
+            {`${periodSummary.totalPrCount} PR`}
           </MonoText>
-          {monthSummaryAvgLabel ? (
+          {periodSummaryAvgLabel ? (
             <>
               <Text style={[typography.caption, { color: theme.text.muted }]}>
                 ·
               </Text>
               <MonoText variant="caption" color={theme.text.secondary}>
-                {monthSummaryAvgLabel}
+                {periodSummaryAvgLabel}
               </MonoText>
             </>
           ) : null}
@@ -704,13 +1011,13 @@ export default function HistoryScreen() {
             {isSearching
               ? selectedDateKey
                 ? `RISULTATI DEL ${formatLocalDateKeyLabel(selectedDateKey).toUpperCase()}`
-                : weekFilterActive
-                  ? 'RISULTATI DI QUESTA SETTIMANA'
+                : isWeekMode
+                  ? 'RISULTATI DELLA SETTIMANA'
                   : `RISULTATI PER "${trimmedQuery.toUpperCase()}"`
               : selectedDateKey
                 ? `SESSIONI DEL ${formatLocalDateKeyLabel(selectedDateKey).toUpperCase()}`
-                : weekFilterActive
-                  ? 'SESSIONI DI QUESTA SETTIMANA'
+                : isWeekMode
+                  ? 'SESSIONI DELLA SETTIMANA'
                   : `SESSIONI DI ${formatItalianMonthYear(viewMonth.year, viewMonth.month).toUpperCase()}`}
           </Text>
           <MonoText variant="caption" color={theme.text.muted}>
@@ -928,8 +1235,10 @@ export default function HistoryScreen() {
                     : 'Nessun allenamento trovato'
                   : totalCompletedCount === 0
                     ? 'Nessun allenamento nello storico'
-                    : weekFilterActive
-                      ? 'Nessuna sessione questa settimana'
+                    : isWeekMode
+                      ? isCurrentCalendarWeek
+                        ? 'Nessuna sessione questa settimana'
+                        : 'Nessuna sessione in questa settimana'
                       : 'Nessuna sessione in questo mese'}
               </Text>
               <Text
@@ -942,13 +1251,15 @@ export default function HistoryScreen() {
                 {isSearching
                   ? selectedDateKey
                     ? `Nessuna seduta del ${formatLocalDateKeyLabel(selectedDateKey)} corrisponde a "${trimmedQuery}".`
-                    : weekFilterActive
-                      ? `Nessuna seduta di questa settimana corrisponde a "${trimmedQuery}".`
+                    : isWeekMode
+                      ? `Nessuna seduta della settimana (${viewedWeekRangeLabel}) corrisponde a "${trimmedQuery}".`
                       : `Nessuna seduta o esercizio corrisponde a "${trimmedQuery}".`
                   : totalCompletedCount === 0
                     ? 'Completa la tua prima sessione dalla tab Allenamento per vedere il calendario, i volumi e i PR sbloccati.'
-                    : weekFilterActive
-                      ? 'Avvia un allenamento per iniziare la settimana oppure visualizza tutto il mese.'
+                    : isWeekMode
+                      ? isCurrentCalendarWeek
+                        ? 'Avvia un allenamento per iniziare la settimana oppure scorri le settimane precedenti.'
+                        : 'Usa le frecce per esplorare altre settimane oppure torna a questa settimana.'
                       : 'Usa le frecce del calendario per esplorare altri mesi oppure avvia un nuovo allenamento.'}
               </Text>
               {isSearching ? (
@@ -1057,6 +1368,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: layoutMetrics.screenPaddingHorizontal,
     gap: spacing.lg,
   },
+  modeSegmentControl: {
+    marginBottom: spacing.md,
+  },
   calendarHeader: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1074,10 +1388,47 @@ const styles = StyleSheet.create({
   calendarMonthCenter: {
     flex: 1,
     alignItems: 'center',
-    gap: 2,
+    gap: 4,
   },
   calendarMonthTitle: {
     textAlign: 'center',
+  },
+  calendarWeekTitle: {
+    textAlign: 'center',
+    fontSize: 16,
+    lineHeight: 22,
+  },
+  currentWeekChip: {
+    minHeight: 28,
+    paddingHorizontal: spacing.sm + 4,
+    paddingVertical: 4,
+    borderRadius: radii.pill,
+    ...continuousCurve,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  currentWeekChipLabel: {
+    fontWeight: '700',
+    textTransform: 'none',
+    letterSpacing: 0,
+  },
+  weekStripRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: spacing.xs,
+  },
+  weekStripCell: {
+    flex: 1,
+    minHeight: touchTargets.sessionControl + 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+  },
+  weekStripWeekdayLabel: {
+    fontWeight: '700',
+    textTransform: 'none',
+    letterSpacing: 0,
   },
   todayJumpButton: {
     minHeight: touchTargets.min,

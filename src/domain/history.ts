@@ -24,6 +24,38 @@ export interface CalendarDayCell {
   readonly isToday: boolean;
 }
 
+export interface CalendarWeekDayCell {
+  readonly dateKey: string;
+  readonly dayOfMonth: number;
+  readonly weekdayShort: string;
+  readonly isToday: boolean;
+}
+
+const ITALIAN_MONTHS_SHORT_LOWER = [
+  'gen',
+  'feb',
+  'mar',
+  'apr',
+  'mag',
+  'giu',
+  'lug',
+  'ago',
+  'set',
+  'ott',
+  'nov',
+  'dic',
+] as const;
+
+const ITALIAN_WEEKDAYS_MON_FIRST = [
+  'Lun',
+  'Mar',
+  'Mer',
+  'Gio',
+  'Ven',
+  'Sab',
+  'Dom',
+] as const;
+
 export interface WeeklyMuscleVolumeItem {
   readonly muscleKey: string;
   readonly label: string;
@@ -186,6 +218,95 @@ export function getLocalWeekBounds(
     startMs: start.getTime(),
     endExclusiveMs: endExclusive.getTime(),
   };
+}
+
+/**
+ * Shifts a local week start timestamp by `deltaWeeks` whole weeks using local
+ * calendar arithmetic (DST-safe), always normalizing to Monday 00:00:00.000.
+ */
+export function shiftLocalWeekStart(
+  weekStartMs: number,
+  deltaWeeks: number,
+): number {
+  const safeStartMs = Number.isFinite(weekStartMs) ? weekStartMs : Date.now();
+  const normalizedMondayMs = getLocalWeekBounds(safeStartMs).startMs;
+  const safeDelta = Number.isFinite(deltaWeeks) ? Math.trunc(deltaWeeks) : 0;
+  const base = new Date(normalizedMondayMs);
+  return new Date(
+    base.getFullYear(),
+    base.getMonth(),
+    base.getDate() + safeDelta * 7,
+    0,
+    0,
+    0,
+    0,
+  ).getTime();
+}
+
+/**
+ * Formats a Monday–Sunday local week range `[weekStartMs, endExclusiveMs)` in compact Italian:
+ * - Same month & year: `22 – 28 dic 2026`
+ * - Across months or years: `29 dic – 4 gen 2027`
+ */
+export function formatItalianWeekRange(
+  weekStartMs: number,
+  endExclusiveMs: number,
+): string {
+  if (!Number.isFinite(weekStartMs) || !Number.isFinite(endExclusiveMs)) {
+    return '';
+  }
+  const start = new Date(weekStartMs);
+  const endInclusive = new Date(Math.max(weekStartMs, endExclusiveMs - 1));
+
+  const startDay = start.getDate();
+  const startMonth = start.getMonth();
+  const startYear = start.getFullYear();
+
+  const endDay = endInclusive.getDate();
+  const endMonth = endInclusive.getMonth();
+  const endYear = endInclusive.getFullYear();
+
+  const startMonthLabel = ITALIAN_MONTHS_SHORT_LOWER[startMonth] ?? '';
+  const endMonthLabel = ITALIAN_MONTHS_SHORT_LOWER[endMonth] ?? '';
+
+  if (startYear === endYear && startMonth === endMonth) {
+    return `${startDay} – ${endDay} ${endMonthLabel} ${endYear}`;
+  }
+  return `${startDay} ${startMonthLabel} – ${endDay} ${endMonthLabel} ${endYear}`;
+}
+
+/**
+ * Builds the 7 Monday-first day cells (`Lun`..`Dom`) for the week containing `weekStartMs`.
+ */
+export function buildCalendarWeekStrip(
+  weekStartMs: number,
+  todayMs = Date.now(),
+): CalendarWeekDayCell[] {
+  const mondayMs = getLocalWeekBounds(weekStartMs).startMs;
+  const monday = new Date(mondayMs);
+  const todayKey = toLocalDateKey(todayMs);
+  const cells: CalendarWeekDayCell[] = [];
+
+  for (let i = 0; i < 7; i += 1) {
+    const dayDate = new Date(
+      monday.getFullYear(),
+      monday.getMonth(),
+      monday.getDate() + i,
+      0,
+      0,
+      0,
+      0,
+    );
+    const dateKey = toLocalDateKey(dayDate.getTime());
+    cells.push({
+      dateKey,
+      dayOfMonth: dayDate.getDate(),
+      weekdayShort: ITALIAN_WEEKDAYS_MON_FIRST[i] ?? '',
+      isToday: dateKey === todayKey,
+    });
+  }
+
+  return cells;
 }
 
 /**

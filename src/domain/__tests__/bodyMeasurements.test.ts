@@ -7,6 +7,7 @@ import {
 } from '@/domain/backup';
 import {
   computeBodyWeightSevenDayTrend,
+  estimateLeanMassKg,
   SEVEN_DAYS_MS,
   validateBodyMeasurementInput,
   type BodyMeasurement,
@@ -162,6 +163,115 @@ describe('validateBodyMeasurementInput', () => {
     if (!negativeArm.ok) {
       expect(negativeArm.field).toBe('arm');
     }
+  });
+
+  it('estimates lean mass cleanly from weight and body fat percentage', () => {
+    expect(estimateLeanMassKg(80, 15)).toBe(68);
+    expect(estimateLeanMassKg(78.4, 13.5)).toBe(67.8);
+    expect(estimateLeanMassKg(null, 15)).toBeNull();
+    expect(estimateLeanMassKg(80, null)).toBeNull();
+    expect(estimateLeanMassKg(0, 15)).toBeNull();
+    expect(estimateLeanMassKg(80, 0)).toBeNull();
+    expect(estimateLeanMassKg(80, 100)).toBeNull();
+    expect(estimateLeanMassKg(Number.NaN, 15)).toBeNull();
+  });
+
+  it('validates leanMassKg (15–200 kg, <= weightKg) and the 4 new circumferences (neck, forearm, glutes, calf)', () => {
+    const valid = validateBodyMeasurementInput({
+      weightInput: '80,0',
+      weightUnit: 'kg',
+      bodyFatPctInput: '15,0',
+      leanMassInput: '68,0',
+      neckCmInput: '39,5',
+      forearmCmInput: '30,2',
+      glutesCmInput: '98,5',
+      calfCmInput: '38,8',
+      recordedAtMs: BASE_TS,
+    });
+    expect(valid.ok).toBe(true);
+    if (valid.ok) {
+      expect(valid.value.leanMassKg).toBe(68);
+      expect(valid.value.neckCm).toBe(39.5);
+      expect(valid.value.forearmCm).toBe(30.2);
+      expect(valid.value.glutesCm).toBe(98.5);
+      expect(valid.value.calfCm).toBe(38.8);
+    }
+
+    // Allows leanMassKg equal to weightKg and standalone leanMassKg without weight
+    const equalToWeight = validateBodyMeasurementInput({
+      weightInput: '75',
+      weightUnit: 'kg',
+      leanMassInput: '75',
+    });
+    expect(equalToWeight.ok).toBe(true);
+
+    const leanOnlyLb = validateBodyMeasurementInput({
+      weightUnit: 'lb',
+      leanMassInput: '150',
+    });
+    expect(leanOnlyLb.ok).toBe(true);
+    if (leanOnlyLb.ok) {
+      expect(leanOnlyLb.value.leanMassKg).toBeCloseTo(68.04, 1);
+    }
+
+    // Rejects leanMassKg > weightKg
+    const exceedsWeight = validateBodyMeasurementInput({
+      weightInput: '75',
+      weightUnit: 'kg',
+      leanMassInput: '76',
+    });
+    expect(exceedsWeight.ok).toBe(false);
+    if (!exceedsWeight.ok) {
+      expect(exceedsWeight.field).toBe('leanMass');
+    }
+
+    // Rejects leanMassKg outside 15–200 kg
+    const leanTooLow = validateBodyMeasurementInput({
+      weightUnit: 'kg',
+      leanMassInput: '14,9',
+    });
+    expect(leanTooLow.ok).toBe(false);
+    if (!leanTooLow.ok) {
+      expect(leanTooLow.field).toBe('leanMass');
+    }
+
+    const leanTooHigh = validateBodyMeasurementInput({
+      weightUnit: 'kg',
+      leanMassInput: '201',
+    });
+    expect(leanTooHigh.ok).toBe(false);
+    if (!leanTooHigh.ok) {
+      expect(leanTooHigh.field).toBe('leanMass');
+    }
+
+    // Rejects out-of-range neck, forearm, glutes, calf
+    const badNeck = validateBodyMeasurementInput({
+      weightUnit: 'kg',
+      neckCmInput: '12',
+    });
+    expect(badNeck.ok).toBe(false);
+    if (!badNeck.ok) expect(badNeck.field).toBe('neck');
+
+    const badForearm = validateBodyMeasurementInput({
+      weightUnit: 'kg',
+      forearmCmInput: '210',
+    });
+    expect(badForearm.ok).toBe(false);
+    if (!badForearm.ok) expect(badForearm.field).toBe('forearm');
+
+    const badGlutes = validateBodyMeasurementInput({
+      weightUnit: 'kg',
+      glutesCmInput: '-95',
+    });
+    expect(badGlutes.ok).toBe(false);
+    if (!badGlutes.ok) expect(badGlutes.field).toBe('glutes');
+
+    const badCalf = validateBodyMeasurementInput({
+      weightUnit: 'kg',
+      calfCmInput: '10',
+    });
+    expect(badCalf.ok).toBe(false);
+    if (!badCalf.ok) expect(badCalf.field).toBe('calf');
   });
 });
 

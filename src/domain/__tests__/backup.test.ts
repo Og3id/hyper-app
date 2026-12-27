@@ -715,6 +715,62 @@ describe('validateBackupPayload', () => {
       );
     }
   });
+
+  it('preserves v12 body_measurements (lean_mass_kg, neck, forearm, glutes, calf) and stays backward-compatible with v11 backups', () => {
+    const v11Base = createValidBackupPayload();
+    const v11Res = validateBackupPayload(v11Base);
+    expect(v11Res.ok).toBe(true);
+    if (v11Res.ok) {
+      const bm = v11Res.payload.data.body_measurements[0];
+      expect(bm?.lean_mass_kg).toBeUndefined();
+      expect(bm?.neck_cm).toBeUndefined();
+      expect(bm?.forearm_cm).toBeUndefined();
+      expect(bm?.glutes_cm).toBeUndefined();
+      expect(bm?.calf_cm).toBeUndefined();
+    }
+
+    const v12Res = validateBackupPayload({
+      ...v11Base,
+      data: {
+        ...v11Base.data,
+        body_measurements: [
+          {
+            ...v11Base.data.body_measurements[0],
+            body_fat_pct: 14.5,
+            lean_mass_kg: 67.1,
+            neck_cm: 39.2,
+            shoulders_cm: 120.0,
+            forearm_cm: 30.5,
+            glutes_cm: 99.0,
+            calf_cm: 38.4,
+          },
+        ],
+      },
+    });
+    expect(v12Res.ok).toBe(true);
+    if (v12Res.ok) {
+      const bm = v12Res.payload.data.body_measurements[0];
+      expect(bm?.lean_mass_kg).toBe(67.1);
+      expect(bm?.neck_cm).toBe(39.2);
+      expect(bm?.forearm_cm).toBe(30.5);
+      expect(bm?.glutes_cm).toBe(99.0);
+      expect(bm?.calf_cm).toBe(38.4);
+    }
+
+    const badV12 = validateBackupPayload({
+      ...v11Base,
+      data: {
+        ...v11Base.data,
+        body_measurements: [
+          {
+            ...v11Base.data.body_measurements[0],
+            lean_mass_kg: 'not-a-number',
+          },
+        ],
+      },
+    });
+    expect(badV12.ok).toBe(false);
+  });
 });
 
 describe('escapeCsvField & generateHistoryCsv', () => {
