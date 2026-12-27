@@ -225,8 +225,9 @@ export function MuscleVolumeDrilldownSheet({
                 style={({ pressed }) => [
                   styles.sheetDoneButton,
                   {
-                    backgroundColor: theme.brand.primary,
-                    opacity: pressed ? 0.82 : 1,
+                    backgroundColor: pressed
+                      ? theme.brand.pressed
+                      : theme.brand.primary,
                   },
                 ]}
               >
@@ -750,7 +751,7 @@ export function MuscleVolumeAnalysisCard({
                   style={[
                     typography.caption,
                     styles.expandLabel,
-                    { color: theme.brand.primary },
+                    { color: theme.brand.accentText },
                   ]}
                 >
                   {expandedActive
@@ -760,7 +761,7 @@ export function MuscleVolumeAnalysisCard({
                 <AppSymbol
                   name={expandedActive ? 'chevron.up' : 'chevron.down'}
                   size={12}
-                  color={theme.brand.primary}
+                  color={theme.brand.accentText}
                   weight="bold"
                 />
               </Pressable>

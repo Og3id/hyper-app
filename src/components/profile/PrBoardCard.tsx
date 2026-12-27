@@ -172,7 +172,7 @@ export function PrBoardCard({
                         styles.exerciseName,
                         {
                           color: isActive
-                            ? theme.brand.primary
+                            ? theme.brand.accentText
                             : theme.text.primary,
                         },
                       ]}
@@ -197,7 +197,7 @@ export function PrBoardCard({
                   <AppSymbol
                     name="chevron.right"
                     size={11}
-                    color={isActive ? theme.brand.primary : theme.text.muted}
+                    color={isActive ? theme.brand.accentText : theme.text.muted}
                     weight="semibold"
                   />
                 </View>

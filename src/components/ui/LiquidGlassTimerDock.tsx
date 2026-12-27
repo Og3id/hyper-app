@@ -210,7 +210,9 @@ export function LiquidGlassTimerDock({
           name="timer"
           size={13}
           color={
-            clock.mode === 'timer' ? theme.brand.primary : theme.text.secondary
+            clock.mode === 'timer'
+              ? theme.brand.accentText
+              : theme.text.secondary
           }
           weight="semibold"
         />
@@ -220,7 +222,7 @@ export function LiquidGlassTimerDock({
             {
               color:
                 clock.mode === 'timer'
-                  ? theme.brand.primary
+                  ? theme.brand.accentText
                   : theme.text.secondary,
             },
           ]}
@@ -246,7 +248,7 @@ export function LiquidGlassTimerDock({
           size={13}
           color={
             clock.mode === 'stopwatch'
-              ? theme.brand.primary
+              ? theme.brand.accentText
               : theme.text.secondary
           }
           weight="semibold"
@@ -257,7 +259,7 @@ export function LiquidGlassTimerDock({
             {
               color:
                 clock.mode === 'stopwatch'
-                  ? theme.brand.primary
+                  ? theme.brand.accentText
                   : theme.text.secondary,
             },
           ]}

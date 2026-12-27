@@ -460,7 +460,7 @@ export default function HistoryScreen() {
                   <Text
                     style={[
                       typography.micro,
-                      { color: theme.brand.primary },
+                      { color: theme.brand.accentText },
                     ]}
                   >
                     TORNA A OGGI
@@ -995,7 +995,7 @@ export default function HistoryScreen() {
                         style={[
                           typography.caption,
                           styles.clearFilterLabel,
-                          { color: theme.brand.primary },
+                          { color: theme.brand.accentText },
                         ]}
                       >
                         Rimuovi filtro giorni

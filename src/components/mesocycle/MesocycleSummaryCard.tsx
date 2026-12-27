@@ -91,7 +91,7 @@ export function MesocycleSummaryCard({
       : `Target RIR ${weekState.targetRir}`;
     const compactToneColor = weekState.isDeloadWeek
       ? theme.accent.warning
-      : theme.brand.primary;
+      : theme.brand.accentText;
     const compactToneBg = weekState.isDeloadWeek
       ? theme.accent.warningSoft
       : theme.brand.soft;
@@ -194,8 +194,9 @@ export function MesocycleSummaryCard({
           style={({ pressed }) => [
             styles.emptyCtaButton,
             {
-              backgroundColor: theme.brand.primary,
-              opacity: pressed ? 0.86 : 1,
+              backgroundColor: pressed
+                ? theme.brand.pressed
+                : theme.brand.primary,
               transform: [{ scale: pressed ? 0.985 : 1 }],
             },
           ]}
@@ -221,7 +222,7 @@ export function MesocycleSummaryCard({
   }
 
   const isDeload = weekState.isDeloadWeek;
-  const targetColor = isDeload ? theme.accent.warning : theme.brand.primary;
+  const targetColor = isDeload ? theme.accent.warning : theme.brand.accentText;
   const targetSoftBg = isDeload ? theme.accent.warningSoft : theme.brand.soft;
   const targetText = isDeload
     ? 'Deload · -15% / -1 serie'

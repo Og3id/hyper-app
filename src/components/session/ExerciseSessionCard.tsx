@@ -1689,7 +1689,7 @@ const SetRowItem = memo(function SetRowItem({
                             },
                           ]}
                         >
-                          <MonoText variant="micro" color={theme.brand.primary}>
+                          <MonoText variant="micro" color={theme.brand.accentText}>
                             {formatRirBadgeLabel(setItem.rir)}
                           </MonoText>
                         </Pressable>
@@ -2578,7 +2578,7 @@ export const ExerciseSessionCard = memo(function ExerciseSessionCard({
                       : progressionHint.tone === 'warning'
                         ? theme.accent.warning
                         : progressionHint.tone === 'brand'
-                          ? theme.brand.primary
+                          ? theme.brand.accentText
                           : theme.text.secondary
                   }
                   weight="semibold"
@@ -2591,7 +2591,7 @@ export const ExerciseSessionCard = memo(function ExerciseSessionCard({
                       : progressionHint.tone === 'warning'
                         ? theme.accent.warning
                         : progressionHint.tone === 'brand'
-                          ? theme.brand.primary
+                          ? theme.brand.accentText
                           : theme.text.secondary
                   }
                   numberOfLines={1}

@@ -169,7 +169,7 @@ export function ProfileOverviewSection({
                   ? theme.brand.primary
                   : 'transparent';
               const labelColor = day.isToday
-                ? theme.brand.primary
+                ? theme.brand.accentText
                 : day.hasWorkout
                   ? theme.text.primary
                   : theme.text.muted;
@@ -493,7 +493,7 @@ export function ProfileOverviewSection({
               style={[
                 typography.caption,
                 styles.viewAllLabel,
-                { color: theme.brand.primary },
+                { color: theme.brand.accentText },
               ]}
             >
               Vedi tutti
@@ -501,7 +501,7 @@ export function ProfileOverviewSection({
             <AppSymbol
               name="chevron.right"
               size={11}
-              color={theme.brand.primary}
+              color={theme.brand.accentText}
               weight="bold"
             />
           </Pressable>

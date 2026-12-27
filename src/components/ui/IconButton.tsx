@@ -150,7 +150,10 @@ export function IconButton({
           width: dimension,
           height: dimension,
           borderRadius: radii.pill,
-          backgroundColor,
+          backgroundColor:
+            variant === 'primary' && pressed
+              ? theme.button.primaryPressedBg
+              : backgroundColor,
           borderColor,
           borderWidth:
             variant === 'secondary' || variant === 'positive'

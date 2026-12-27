@@ -128,7 +128,7 @@ function MesocycleReportSheetContent({
                       <Text
                         style={[
                           typography.micro,
-                          { color: theme.brand.primary },
+                          { color: theme.brand.accentText },
                         ]}
                       >
                         REPORT MESOCICLO
@@ -154,7 +154,7 @@ function MesocycleReportSheetContent({
                             {
                               color: isCompleted
                                 ? theme.accent.positive
-                                : theme.brand.primary,
+                                : theme.brand.accentText,
                             },
                           ]}
                         >
@@ -235,7 +235,7 @@ function MesocycleReportSheetContent({
                         >
                           {report.sessionsCompleted}
                         </MonoText>
-                        <MonoText variant="micro" color={theme.brand.primary}>
+                        <MonoText variant="micro" color={theme.brand.accentText}>
                           {report.adherencePct}% aderenza ({report.sessionsCompleted}/
                           {report.expectedSessions})
                         </MonoText>

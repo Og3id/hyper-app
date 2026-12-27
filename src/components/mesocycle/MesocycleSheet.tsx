@@ -837,14 +837,14 @@ function MesocycleSheetContent({
                         <AppSymbol
                           name="chart.bar.doc.horizontal"
                           size={14}
-                          color={theme.brand.primary}
+                          color={theme.brand.accentText}
                           weight="semibold"
                         />
                         <Text
                           style={[
                             typography.caption,
                             styles.quickBtnLabel,
-                            { color: theme.brand.primary },
+                            { color: theme.brand.accentText },
                           ]}
                         >
                           Report parziale
@@ -936,7 +936,7 @@ function MesocycleSheetContent({
                         >
                           Durata
                         </Text>
-                        <MonoText variant="caption" color={theme.brand.primary}>
+                        <MonoText variant="caption" color={theme.brand.accentText}>
                           {plannedWeeks} sett.
                         </MonoText>
                       </View>

@@ -1102,7 +1102,7 @@ function BodyCheckInSheetContent({
                         size={16}
                         color={
                           calendarOpen
-                            ? theme.brand.primary
+                            ? theme.brand.accentText
                             : theme.text.secondary
                         }
                         weight="semibold"
@@ -1111,7 +1111,7 @@ function BodyCheckInSheetContent({
                         variant="body"
                         color={
                           calendarOpen
-                            ? theme.brand.primary
+                            ? theme.brand.accentText
                             : theme.text.primary
                         }
                         style={styles.datePickerValue}
@@ -1346,7 +1346,7 @@ function BodyCheckInSheetContent({
                       FOTO PROGRESSI (OPZIONALI)
                     </Text>
                     {totalSlotPhotosCount > 0 ? (
-                      <MonoText variant="micro" color={theme.brand.primary}>
+                      <MonoText variant="micro" color={theme.brand.accentText}>
                         {`${totalSlotPhotosCount}/3`}
                       </MonoText>
                     ) : (
@@ -1539,7 +1539,7 @@ function BodyCheckInSheetContent({
                             { backgroundColor: theme.brand.soft },
                           ]}
                         >
-                          <MonoText variant="micro" color={theme.brand.primary}>
+                          <MonoText variant="micro" color={theme.brand.accentText}>
                             {String(filledOptionalCount)}
                           </MonoText>
                         </View>

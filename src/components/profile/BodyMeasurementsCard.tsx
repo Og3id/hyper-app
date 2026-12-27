@@ -256,7 +256,7 @@ export function BodyMeasurementsCard({
         ) ?? null)
       : null;
 
-  // Primary series: actual daily weigh-ins (foreground Cobalt Blue smooth curve + markers)
+  // Primary series: actual daily weigh-ins (foreground Cyan smooth curve + markers)
   const actualWeightLinePoints: LineChartPoint[] = weightSeries.points.map(
     (pt) => {
       const rollingLabel = `${formatItalianNumber(pt.rolling7dDisplay, 1)} ${weightUnit}`;
@@ -413,7 +413,7 @@ export function BodyMeasurementsCard({
                   style={[
                     typography.caption,
                     styles.inlinePillLabel,
-                    { color: theme.brand.primary },
+                    { color: theme.brand.accentText },
                   ]}
                 >
                   Mostra tutto
@@ -433,7 +433,7 @@ export function BodyMeasurementsCard({
                   </Text>
                   <MonoText
                     variant="h2"
-                    color={theme.brand.primary}
+                    color={theme.chart.primary}
                     numberOfLines={1}
                     adjustsFontSizeToFit
                   >
@@ -524,7 +524,7 @@ export function BodyMeasurementsCard({
                 </View>
               </View>
 
-              {/* Grafico Peso Attuale (Blu Cobalto) + Media 7g (Grigio Neutro) */}
+              {/* Grafico Peso Attuale (Ciano dati) + Media 7g (Grigio Neutro) */}
               <View style={[styles.chartContainer, subtleBoxStyle]}>
                 {activePoint ? (
                   <View style={styles.chartCaptionRow}>
@@ -545,10 +545,10 @@ export function BodyMeasurementsCard({
                         <View
                           style={[
                             styles.captionColorDot,
-                            { backgroundColor: theme.brand.primary },
+                            { backgroundColor: theme.chart.primary },
                           ]}
                         />
-                        <MonoText variant="caption" color={theme.brand.primary}>
+                        <MonoText variant="caption" color={theme.chart.primary}>
                           {`${formatItalianNumber(activePoint.rawDisplay, 1)} ${weightUnit}`}
                         </MonoText>
                       </View>
@@ -572,7 +572,9 @@ export function BodyMeasurementsCard({
                   secondaryDashed
                   secondaryShowDots={false}
                   height={136}
-                  lineColor={theme.brand.primary}
+                  lineColor={theme.chart.primary}
+                  areaStartColor={theme.chart.areaStart}
+                  areaEndColor={theme.chart.areaEnd}
                   formatYLabel={(val) =>
                     `${String(roundClean(val, 1)).replace('.', ',')}`
                   }
@@ -583,20 +585,20 @@ export function BodyMeasurementsCard({
                   }}
                 />
 
-                {/* Legenda minimale: Blu = Peso attuale, Grigio = Media 7g */}
+                {/* Legenda minimale: Ciano = Peso attuale, Grigio = Media 7g */}
                 <View style={styles.legendRow}>
                   <View style={styles.legendItem}>
                     <View style={styles.legendPrimarySwatchWrap}>
                       <View
                         style={[
                           styles.legendLineSwatch,
-                          { backgroundColor: theme.brand.primary },
+                          { backgroundColor: theme.chart.primary },
                         ]}
                       />
                       <View
                         style={[
                           styles.legendDotOnLine,
-                          { backgroundColor: theme.brand.primary },
+                          { backgroundColor: theme.chart.primary },
                         ]}
                       />
                     </View>
@@ -707,7 +709,7 @@ export function BodyMeasurementsCard({
                   name="rectangle.split.2x1"
                   size={14}
                   color={
-                    canComparePhotos ? theme.brand.primary : theme.text.muted
+                    canComparePhotos ? theme.brand.accentText : theme.text.muted
                   }
                   weight="semibold"
                 />
@@ -718,7 +720,7 @@ export function BodyMeasurementsCard({
                     styles.addButtonLabel,
                     {
                       color: canComparePhotos
-                        ? theme.brand.primary
+                        ? theme.brand.accentText
                         : theme.text.muted,
                     },
                   ]}
@@ -737,10 +739,13 @@ export function BodyMeasurementsCard({
                 style={({ pressed }) => [
                   styles.registryActionButton,
                   {
-                    backgroundColor: theme.brand.primary,
-                    borderColor: theme.brand.primary,
+                    backgroundColor: pressed
+                      ? theme.brand.pressed
+                      : theme.brand.primary,
+                    borderColor: pressed
+                      ? theme.brand.pressed
+                      : theme.brand.primary,
                     borderWidth: theme.surface.borderWidth,
-                    opacity: pressed ? 0.82 : 1,
                   },
                 ]}
               >
@@ -854,7 +859,7 @@ export function BodyMeasurementsCard({
                   style={[
                     typography.caption,
                     styles.inlinePillLabel,
-                    { color: theme.brand.primary },
+                    { color: theme.brand.accentText },
                   ]}
                 >
                   Mostra tutti
@@ -906,7 +911,7 @@ export function BodyMeasurementsCard({
                           >
                             <MonoText
                               variant="micro"
-                              color={theme.brand.primary}
+                              color={theme.brand.accentText}
                             >
                               {shortDate}
                             </MonoText>
@@ -980,7 +985,7 @@ export function BodyMeasurementsCard({
                         <AppSymbol
                           name="pencil"
                           size={14}
-                          color={theme.brand.primary}
+                          color={theme.brand.accentText}
                           weight="semibold"
                         />
                       </View>
@@ -1068,7 +1073,7 @@ export function BodyMeasurementsCard({
                     style={[
                       typography.caption,
                       styles.inlinePillLabel,
-                      { color: theme.brand.primary },
+                      { color: theme.brand.accentText },
                     ]}
                   >
                     {showAllCheckIns

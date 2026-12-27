@@ -204,9 +204,7 @@ export function NoteTypeSheet({
                       surfaceTone="sheetRow"
                       cutoutColor={
                         isSelected
-                          ? theme.isDark
-                            ? '#13243B'
-                            : '#E1EDFF'
+                          ? theme.brand.softSurfaceOpaque
                           : undefined
                       }
                     />

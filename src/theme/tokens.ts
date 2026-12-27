@@ -34,6 +34,12 @@ export interface MuscleVolumeTokens {
   readonly aboveMav: MuscleVolumeZoneColorTokens;
 }
 
+export interface ChartTokens {
+  readonly primary: string;
+  readonly areaStart: string;
+  readonly areaEnd: string;
+}
+
 export type SemanticTone =
   | 'neutral'
   | 'primary'
@@ -75,6 +81,7 @@ export interface ThemeTokens {
   };
   readonly button: {
     readonly primaryBg: string;
+    readonly primaryPressedBg: string;
     readonly primaryText: string;
     readonly secondaryBg: string;
     readonly secondaryText: string;
@@ -88,9 +95,13 @@ export interface ThemeTokens {
   readonly brand: {
     readonly primary: string;
     readonly onPrimary: string;
+    readonly pressed: string;
+    readonly accentText: string;
     readonly soft: string;
+    readonly softSurfaceOpaque: string;
     readonly border: string;
   };
+  readonly chart: ChartTokens;
   readonly accent: {
     readonly positive: string;
     readonly positiveSoft: string;
@@ -239,7 +250,7 @@ export const obsidianTheme: ThemeTokens = {
     tintColor: undefined,
     semanticTints: {
       neutral: undefined,
-      primary: 'rgba(10, 132, 255, 0.16)',
+      primary: 'rgba(124, 92, 255, 0.16)',
       rest: 'rgba(48, 209, 88, 0.20)',
       success: 'rgba(48, 209, 88, 0.20)',
       warning: 'rgba(255, 159, 10, 0.24)',
@@ -256,7 +267,8 @@ export const obsidianTheme: ThemeTokens = {
     keyboardAccessoryBorder: 'rgba(255, 255, 255, 0.16)',
   },
   button: {
-    primaryBg: '#0A84FF',
+    primaryBg: '#7C5CFF',
+    primaryPressedBg: '#6A48F5',
     primaryText: '#FFFFFF',
     secondaryBg: 'rgba(255, 255, 255, 0.10)',
     secondaryText: '#FFFFFF',
@@ -268,10 +280,18 @@ export const obsidianTheme: ThemeTokens = {
     muted: '#71717A',
   },
   brand: {
-    primary: '#0A84FF',
+    primary: '#7C5CFF',
     onPrimary: '#FFFFFF',
-    soft: 'rgba(10, 132, 255, 0.16)',
-    border: 'rgba(10, 132, 255, 0.45)',
+    pressed: '#6A48F5',
+    accentText: '#9B84FF',
+    soft: 'rgba(124, 92, 255, 0.16)',
+    softSurfaceOpaque: '#231E3A',
+    border: 'rgba(124, 92, 255, 0.48)',
+  },
+  chart: {
+    primary: '#22D3EE',
+    areaStart: 'rgba(34, 211, 238, 0.24)',
+    areaEnd: 'rgba(34, 211, 238, 0.0)',
   },
   accent: {
     positive: '#30D158',
@@ -300,7 +320,7 @@ export const obsidianTheme: ThemeTokens = {
   setBadges: {
     N: { text: '#A1A1AA', bg: '#1C1C1F' },
     W: { text: '#FF9F0A', bg: 'rgba(255, 159, 10, 0.16)' },
-    D: { text: '#0A84FF', bg: 'rgba(10, 132, 255, 0.16)' },
+    D: { text: '#9B84FF', bg: 'rgba(124, 92, 255, 0.16)' },
     F: { text: '#FF453A', bg: 'rgba(255, 69, 58, 0.16)' },
     M: { text: '#30D158', bg: 'rgba(48, 209, 88, 0.16)' },
   },
@@ -322,34 +342,34 @@ export const obsidianTheme: ThemeTokens = {
       border: 'rgba(255, 255, 255, 0.18)',
     },
     belowMev: {
-      fill: '#7DD3FC',
-      gradientCenter: '#A5E3FF',
-      gradientEdge: '#5EB8F5',
-      swatch: '#7DD3FC',
-      badgeBg: 'rgba(125, 211, 252, 0.16)',
-      badgeText: '#7DD3FC',
-      metricText: '#7DD3FC',
-      border: 'rgba(125, 211, 252, 0.45)',
+      fill: '#B8A6FF',
+      gradientCenter: '#D4C8FF',
+      gradientEdge: '#9E88FA',
+      swatch: '#B8A6FF',
+      badgeBg: 'rgba(184, 166, 255, 0.16)',
+      badgeText: '#B8A6FF',
+      metricText: '#B8A6FF',
+      border: 'rgba(184, 166, 255, 0.45)',
     },
     productive: {
-      fill: '#0A84FF',
-      gradientCenter: '#3B9EFF',
-      gradientEdge: '#086AE0',
-      swatch: '#0A84FF',
-      badgeBg: 'rgba(10, 132, 255, 0.16)',
-      badgeText: '#0A84FF',
-      metricText: '#0A84FF',
-      border: 'rgba(10, 132, 255, 0.45)',
+      fill: '#7C5CFF',
+      gradientCenter: '#9E85FF',
+      gradientEdge: '#6240EB',
+      swatch: '#7C5CFF',
+      badgeBg: 'rgba(124, 92, 255, 0.16)',
+      badgeText: '#9B84FF',
+      metricText: '#9B84FF',
+      border: 'rgba(124, 92, 255, 0.48)',
     },
     aboveMav: {
-      fill: '#1E40AF',
-      gradientCenter: '#2E5CD6',
-      gradientEdge: '#183494',
-      swatch: '#1E40AF',
-      badgeBg: '#1E40AF',
+      fill: '#4328C8',
+      gradientCenter: '#5B3EE0',
+      gradientEdge: '#331BA8',
+      swatch: '#4328C8',
+      badgeBg: '#4328C8',
       badgeText: '#FFFFFF',
       metricText: '#FFFFFF',
-      border: 'rgba(147, 197, 253, 0.62)',
+      border: 'rgba(184, 166, 255, 0.62)',
     },
   },
 };
@@ -376,7 +396,7 @@ export const highContrastTheme: ThemeTokens = {
     tintColor: 'rgba(242, 244, 248, 0.22)',
     semanticTints: {
       neutral: 'rgba(242, 244, 248, 0.22)',
-      primary: 'rgba(0, 102, 255, 0.14)',
+      primary: 'rgba(91, 61, 245, 0.12)',
       rest: 'rgba(21, 128, 61, 0.16)',
       success: 'rgba(21, 128, 61, 0.16)',
       warning: 'rgba(234, 88, 12, 0.18)',
@@ -393,7 +413,8 @@ export const highContrastTheme: ThemeTokens = {
     keyboardAccessoryBorder: 'rgba(0, 0, 0, 0.14)',
   },
   button: {
-    primaryBg: '#0066FF',
+    primaryBg: '#5B3DF5',
+    primaryPressedBg: '#4A2CE0',
     primaryText: '#FFFFFF',
     secondaryBg: '#EAEAEE',
     secondaryText: '#09090B',
@@ -405,10 +426,18 @@ export const highContrastTheme: ThemeTokens = {
     muted: '#71717A',
   },
   brand: {
-    primary: '#0066FF',
+    primary: '#5B3DF5',
     onPrimary: '#FFFFFF',
-    soft: 'rgba(0, 102, 255, 0.12)',
-    border: 'rgba(0, 102, 255, 0.38)',
+    pressed: '#4A2CE0',
+    accentText: '#5B3DF5',
+    soft: 'rgba(91, 61, 245, 0.10)',
+    softSurfaceOpaque: '#EAE7FB',
+    border: 'rgba(91, 61, 245, 0.42)',
+  },
+  chart: {
+    primary: '#0284C7',
+    areaStart: 'rgba(2, 132, 199, 0.18)',
+    areaEnd: 'rgba(2, 132, 199, 0.0)',
   },
   accent: {
     positive: '#15803D',
@@ -437,7 +466,7 @@ export const highContrastTheme: ThemeTokens = {
   setBadges: {
     N: { text: '#52525B', bg: '#EAEAEE' },
     W: { text: '#EA580C', bg: 'rgba(234, 88, 12, 0.12)' },
-    D: { text: '#0066FF', bg: 'rgba(0, 102, 255, 0.12)' },
+    D: { text: '#5B3DF5', bg: 'rgba(91, 61, 245, 0.10)' },
     F: { text: '#DC2626', bg: 'rgba(220, 38, 38, 0.12)' },
     M: { text: '#15803D', bg: 'rgba(21, 128, 61, 0.12)' },
   },
@@ -459,34 +488,34 @@ export const highContrastTheme: ThemeTokens = {
       border: 'rgba(0, 0, 0, 0.18)',
     },
     belowMev: {
-      fill: '#60A5FA',
-      gradientCenter: '#8CC5FD',
-      gradientEdge: '#4794F0',
-      swatch: '#60A5FA',
-      badgeBg: 'rgba(96, 165, 250, 0.20)',
-      badgeText: '#0284C7',
-      metricText: '#0284C7',
-      border: 'rgba(96, 165, 250, 0.55)',
+      fill: '#A594FF',
+      gradientCenter: '#C4B8FF',
+      gradientEdge: '#8B77F5',
+      swatch: '#A594FF',
+      badgeBg: 'rgba(165, 148, 255, 0.20)',
+      badgeText: '#5B3DF5',
+      metricText: '#5B3DF5',
+      border: 'rgba(165, 148, 255, 0.55)',
     },
     productive: {
-      fill: '#0066FF',
-      gradientCenter: '#2E86FF',
-      gradientEdge: '#0052D6',
-      swatch: '#0066FF',
-      badgeBg: 'rgba(0, 102, 255, 0.12)',
-      badgeText: '#0066FF',
-      metricText: '#0066FF',
-      border: 'rgba(0, 102, 255, 0.38)',
+      fill: '#5B3DF5',
+      gradientCenter: '#7D63FF',
+      gradientEdge: '#4D30E6',
+      swatch: '#5B3DF5',
+      badgeBg: 'rgba(91, 61, 245, 0.10)',
+      badgeText: '#5B3DF5',
+      metricText: '#5B3DF5',
+      border: 'rgba(91, 61, 245, 0.42)',
     },
     aboveMav: {
-      fill: '#1E3A8A',
-      gradientCenter: '#294DB8',
-      gradientEdge: '#162C70',
-      swatch: '#1E3A8A',
-      badgeBg: '#1E3A8A',
+      fill: '#3720A8',
+      gradientCenter: '#462BC0',
+      gradientEdge: '#281585',
+      swatch: '#3720A8',
+      badgeBg: '#3720A8',
       badgeText: '#FFFFFF',
-      metricText: '#1E3A8A',
-      border: 'rgba(30, 58, 138, 0.45)',
+      metricText: '#3720A8',
+      border: 'rgba(55, 32, 168, 0.48)',
     },
   },
 };

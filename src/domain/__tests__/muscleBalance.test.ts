@@ -268,7 +268,7 @@ function relativeLuminance(hex: string): number {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-describe('Monochrome 3-tone blue muscle volume scale & heatmap overlay visuals', () => {
+describe('Monochrome 3-tone Electric Indigo muscle volume scale & heatmap overlay visuals', () => {
   it('maps both HeatmapZoneLevel and MuscleVolumeZone aliases to the right token keys', () => {
     expect(getMuscleVolumeTokenKey('none')).toBe('none');
     expect(getMuscleVolumeTokenKey('zero')).toBe('none');
@@ -277,7 +277,7 @@ describe('Monochrome 3-tone blue muscle volume scale & heatmap overlay visuals',
     expect(getMuscleVolumeTokenKey('above_mav')).toBe('aboveMav');
   });
 
-  it('uses a strictly progressive 3-tone blue scale with brand cobalt for MEV–MAV in both themes', () => {
+  it('uses a strictly progressive 3-tone indigo scale with brand Electric Indigo for MEV–MAV in both themes', () => {
     for (const theme of [obsidianTheme, highContrastTheme]) {
       const none = getMuscleVolumeZoneColors('none', theme);
       const below = getMuscleVolumeZoneColors('below_mev', theme);
@@ -288,15 +288,15 @@ describe('Monochrome 3-tone blue muscle volume scale & heatmap overlay visuals',
       expect(productive.fill).toBe(theme.brand.primary);
       expect(productive.swatch).toBe(theme.brand.primary);
 
-      // All 3 active blue tones are distinct hex colors
+      // All 3 active indigo tones are distinct hex colors
       expect(new Set([below.fill, productive.fill, above.fill]).size).toBe(3);
 
-      // Every active tone (fill + radial gradient center & edge) is unmistakably blue
+      // Every active tone (fill + radial gradient center & edge) is unmistakably indigo (B > R > G)
       for (const zone of [below, productive, above]) {
         for (const hex of [zone.fill, zone.gradientCenter, zone.gradientEdge]) {
           const [r, g, b] = parseHexRgb(hex);
           expect(b).toBeGreaterThan(r);
-          expect(b).toBeGreaterThan(g);
+          expect(r).toBeGreaterThan(g);
         }
         // Radial gradient highlight center is brighter than outer edge
         expect(relativeLuminance(zone.gradientCenter)).toBeGreaterThan(
@@ -307,18 +307,18 @@ describe('Monochrome 3-tone blue muscle volume scale & heatmap overlay visuals',
         );
       }
 
-      // Strictly decreasing luminance: light blue (< MEV) > cobalt (MEV–MAV) > dark blue (> MAV)
-      expect(relativeLuminance(below.fill)).toBeGreaterThan(
-        relativeLuminance(productive.fill),
+      // Strictly decreasing non-overlapping luminance: lavender (< MEV) > Electric Indigo (MEV–MAV) > deep indigo (> MAV)
+      expect(relativeLuminance(below.gradientEdge)).toBeGreaterThan(
+        relativeLuminance(productive.gradientCenter),
       );
-      expect(relativeLuminance(productive.fill)).toBeGreaterThan(
-        relativeLuminance(above.fill),
+      expect(relativeLuminance(productive.gradientEdge)).toBeGreaterThan(
+        relativeLuminance(above.gradientCenter),
       );
 
-      // > MAV remains saturated deep blue (not near-grey/black)
+      // > MAV remains saturated deep indigo (not near-grey/black)
       const [aboveR, aboveG, aboveB] = parseHexRgb(above.fill);
       expect(aboveB - aboveR).toBeGreaterThanOrEqual(100);
-      expect(aboveB - aboveG).toBeGreaterThanOrEqual(75);
+      expect(aboveB - aboveG).toBeGreaterThanOrEqual(120);
     }
   });
 

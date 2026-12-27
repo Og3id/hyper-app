@@ -81,7 +81,7 @@ function triggerHaptic(haptic: ButtonHapticStyle): void {
 
 function getForegroundColor(theme: ThemeTokens, tone: SemanticTone): string {
   if (tone === 'primary') {
-    return theme.brand.primary;
+    return theme.brand.accentText;
   }
   if (tone === 'rest') {
     return theme.accent.rest;

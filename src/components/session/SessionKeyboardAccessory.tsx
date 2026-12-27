@@ -627,7 +627,7 @@ export function SessionKeyboardAccessory({
                 <AppSymbol
                   name="scalemass.fill"
                   size={15}
-                  color={theme.brand.primary}
+                  color={theme.brand.accentText}
                   weight="semibold"
                 />
                 <Text
@@ -662,7 +662,7 @@ export function SessionKeyboardAccessory({
               >
                 <MonoText
                   variant="caption"
-                  color={hasRirValue ? theme.brand.primary : theme.text.primary}
+                  color={hasRirValue ? theme.brand.accentText : theme.text.primary}
                   style={styles.rirLabel}
                 >
                   {rirLabel}
@@ -692,7 +692,7 @@ export function SessionKeyboardAccessory({
             <AppSymbol
               name="keyboard.chevron.compact.down"
               size={19}
-              color={theme.brand.primary}
+              color={theme.brand.accentText}
               weight="semibold"
             />
           </Pressable>

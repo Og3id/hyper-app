@@ -54,6 +54,8 @@ export interface LineChartProps {
   readonly showAreaFill?: boolean;
   readonly height?: number;
   readonly lineColor?: string;
+  readonly areaStartColor?: string;
+  readonly areaEndColor?: string;
   readonly formatYLabel?: (value: number) => string;
   readonly selectedPointId?: string | null;
   readonly onSelectPoint?: (point: LineChartPoint) => void;
@@ -78,6 +80,29 @@ function defaultFormatYLabel(value: number): string {
   return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
 }
 
+function resolveGradientStop(
+  rgbaOrHex: string | undefined,
+  fallbackColor: string,
+  fallbackOpacity: number,
+): { readonly stopColor: string; readonly stopOpacity: number } {
+  if (!rgbaOrHex) {
+    return { stopColor: fallbackColor, stopOpacity: fallbackOpacity };
+  }
+  const rgbaMatch =
+    /^rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*([0-9.]+)\s*\)$/i.exec(
+      rgbaOrHex.trim(),
+    );
+  if (rgbaMatch) {
+    const [, r, g, b, alpha] = rgbaMatch;
+    const parsedAlpha = Number(alpha);
+    return {
+      stopColor: `rgb(${r}, ${g}, ${b})`,
+      stopOpacity: Number.isFinite(parsedAlpha) ? parsedAlpha : fallbackOpacity,
+    };
+  }
+  return { stopColor: rgbaOrHex, stopOpacity: fallbackOpacity };
+}
+
 export function LineChart({
   points,
   secondaryPoints,
@@ -91,6 +116,8 @@ export function LineChart({
   showAreaFill = true,
   height = DEFAULT_PLOT_HEIGHT,
   lineColor,
+  areaStartColor,
+  areaEndColor,
   formatYLabel = defaultFormatYLabel,
   selectedPointId = null,
   onSelectPoint,
@@ -102,7 +129,18 @@ export function LineChart({
   const areaGradientId = `line-area-${rawGradientId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const [plotWidth, setPlotWidth] = useState(0);
 
-  const resolvedLineColor = lineColor ?? theme.brand.primary;
+  const resolvedLineColor = lineColor ?? theme.chart.primary;
+  const usesDefaultChartColor = resolvedLineColor === theme.chart.primary;
+  const areaStartStop = resolveGradientStop(
+    areaStartColor ?? (usesDefaultChartColor ? theme.chart.areaStart : undefined),
+    resolvedLineColor,
+    theme.isDark ? 0.24 : 0.18,
+  );
+  const areaEndStop = resolveGradientStop(
+    areaEndColor ?? (usesDefaultChartColor ? theme.chart.areaEnd : undefined),
+    resolvedLineColor,
+    0,
+  );
   const resolvedSecondaryLineColor = secondaryLineColor ?? theme.text.muted;
   const resolvedSecondaryDotColor = secondaryDotColor ?? theme.text.secondary;
 
@@ -355,13 +393,13 @@ export function LineChart({
                   >
                     <Stop
                       offset="0"
-                      stopColor={resolvedLineColor}
-                      stopOpacity={theme.isDark ? 0.22 : 0.16}
+                      stopColor={areaStartStop.stopColor}
+                      stopOpacity={areaStartStop.stopOpacity}
                     />
                     <Stop
                       offset="1"
-                      stopColor={resolvedLineColor}
-                      stopOpacity={0}
+                      stopColor={areaEndStop.stopColor}
+                      stopOpacity={areaEndStop.stopOpacity}
                     />
                   </LinearGradient>
                 </Defs>

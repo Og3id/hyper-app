@@ -510,10 +510,10 @@ function ProgressPhotoCompareSheetContent({
                       <AppSymbol
                         name="arrow.left.arrow.right"
                         size={13}
-                        color={theme.brand.primary}
+                        color={theme.brand.accentText}
                         weight="semibold"
                       />
-                      <MonoText variant="caption" color={theme.brand.primary}>
+                      <MonoText variant="caption" color={theme.brand.accentText}>
                         {comparison.summaryLabel}
                       </MonoText>
                     </View>
@@ -542,7 +542,7 @@ function ProgressPhotoCompareSheetContent({
                           <Text
                             style={[
                               typography.micro,
-                              { color: theme.brand.primary },
+                              { color: theme.brand.accentText },
                             ]}
                           >
                             Chiudi

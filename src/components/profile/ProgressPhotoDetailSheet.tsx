@@ -223,7 +223,7 @@ function ProgressPhotoDetailSheetContent({
                   ]}
                 >
                   <Text
-                    style={[typography.micro, { color: theme.brand.primary }]}
+                    style={[typography.micro, { color: theme.brand.accentText }]}
                   >
                     {poseLabel.toUpperCase()}
                   </Text>

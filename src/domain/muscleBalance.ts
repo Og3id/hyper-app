@@ -214,7 +214,7 @@ export function resolveHeatmapZoneLevels(
 
 /**
  * Maps a domain muscle volume zone (`HeatmapZoneLevel` or `MuscleVolumeZone`)
- * to its corresponding monochrome blue-scale token key on `theme.muscleVolume`.
+ * to its corresponding monochrome 3-tone Electric Indigo token key on `theme.muscleVolume`.
  */
 export function getMuscleVolumeTokenKey(
   level: HeatmapZoneLevel | MuscleVolumeZone,
@@ -245,13 +245,13 @@ export function getMuscleVolumeZoneColors(
 
 /**
  * Resolves calibrated SVG/3D overlay gradient stops and fill opacity for the
- * 3-layer anatomical rendering stack (base clay -> saturated blue RadialGradient
- * fills -> 3D muscle fiber shading PNG on top):
+ * 3-layer anatomical rendering stack (base clay -> saturated 3-tone indigo
+ * RadialGradient fills -> 3D muscle fiber shading PNG on top):
  * - `none`: neutral transparent (untouched base clay anatomy)
- * - `below_mev`: luminous light blue (`fillOpacity` 0.76)
- * - `productive`: brand cobalt blue (`theme.brand.primary`, `fillOpacity` 0.80)
- * - `above_mav`: deep saturated dark blue (`fillOpacity` 0.84) that reads
- *   clearly darker than cobalt without appearing grey or black on OLED dark surfaces
+ * - `below_mev`: luminous lavender / light indigo (`fillOpacity` 0.76)
+ * - `productive`: brand Electric Indigo (`theme.brand.primary`, `fillOpacity` 0.80)
+ * - `above_mav`: deep saturated dark indigo (`fillOpacity` 0.84) that reads
+ *   clearly darker than primary without appearing grey or black on OLED dark surfaces
  * - Zero contour stroke on unselected muscles so the inset body silhouette stays
  *   razor-clean on pure black OLED (`obsidian`) with zero jagged border artifacts.
  */

@@ -254,7 +254,7 @@ export function ExerciseProgressChart({
     };
   });
 
-  const lineColor = theme.brand.primary;
+  const lineColor = theme.chart.primary;
 
   return (
     <SurfaceCard>
@@ -330,6 +330,8 @@ export function ExerciseProgressChart({
           points={linePoints}
           height={128}
           lineColor={lineColor}
+          areaStartColor={theme.chart.areaStart}
+          areaEndColor={theme.chart.areaEnd}
           formatYLabel={(rawValue) =>
             formatMetricValue(
               rawValue,

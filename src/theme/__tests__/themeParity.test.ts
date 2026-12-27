@@ -144,11 +144,60 @@ describe('Theme mathematical dimension parity (obsidian vs highContrast)', () =>
     );
   });
 
-  it('anchors muscleVolume productive zone to brand cobalt primary across both themes', () => {
+  it('defines Electric Indigo brand, 3-tone indigo muscleVolume, and Cyan chart tokens across both themes', () => {
+    // Obsidian Electric Indigo brand palette
+    expect(obsidianTheme.brand.primary).toBe('#7C5CFF');
+    expect(obsidianTheme.brand.onPrimary).toBe('#FFFFFF');
+    expect(obsidianTheme.brand.pressed).toBe('#6A48F5');
+    expect(obsidianTheme.brand.accentText).toBe('#9B84FF');
+    expect(obsidianTheme.brand.soft).toBe('rgba(124, 92, 255, 0.16)');
+    expect(obsidianTheme.brand.border).toBe('rgba(124, 92, 255, 0.48)');
+    expect(obsidianTheme.button.primaryBg).toBe('#7C5CFF');
+    expect(obsidianTheme.button.primaryPressedBg).toBe('#6A48F5');
+    expect(obsidianTheme.button.primaryText).toBe('#FFFFFF');
+
+    // HighContrast Electric Indigo brand palette
+    expect(highContrastTheme.brand.primary).toBe('#5B3DF5');
+    expect(highContrastTheme.brand.onPrimary).toBe('#FFFFFF');
+    expect(highContrastTheme.brand.pressed).toBe('#4A2CE0');
+    expect(highContrastTheme.brand.accentText).toBe('#5B3DF5');
+    expect(highContrastTheme.brand.soft).toBe('rgba(91, 61, 245, 0.10)');
+    expect(highContrastTheme.brand.border).toBe('rgba(91, 61, 245, 0.42)');
+    expect(highContrastTheme.button.primaryBg).toBe('#5B3DF5');
+    expect(highContrastTheme.button.primaryPressedBg).toBe('#4A2CE0');
+    expect(highContrastTheme.button.primaryText).toBe('#FFFFFF');
+
+    // 3-tone monochrome indigo heatmap & volume scale
+    expect(obsidianTheme.muscleVolume.belowMev.fill).toBe('#B8A6FF');
+    expect(obsidianTheme.muscleVolume.productive.fill).toBe('#7C5CFF');
+    expect(obsidianTheme.muscleVolume.aboveMav.fill).toBe('#4328C8');
+    expect(highContrastTheme.muscleVolume.belowMev.fill).toBe('#A594FF');
+    expect(highContrastTheme.muscleVolume.productive.fill).toBe('#5B3DF5');
+    expect(highContrastTheme.muscleVolume.aboveMav.fill).toBe('#3720A8');
+
+    // Dedicated Cyan data-viz tokens (distinct from Electric Indigo UI)
+    expect(obsidianTheme.chart.primary).toBe('#22D3EE');
+    expect(obsidianTheme.chart.areaStart).toBe('rgba(34, 211, 238, 0.24)');
+    expect(obsidianTheme.chart.areaEnd).toBe('rgba(34, 211, 238, 0.0)');
+    expect(highContrastTheme.chart.primary).toBe('#0284C7');
+    expect(highContrastTheme.chart.areaStart).toBe('rgba(2, 132, 199, 0.18)');
+    expect(highContrastTheme.chart.areaEnd).toBe('rgba(2, 132, 199, 0.0)');
+
+    // Functional semantic colors remain preserved
+    expect(obsidianTheme.accent.positive).toBe('#30D158');
+    expect(obsidianTheme.accent.warning).toBe('#FF9F0A');
+    expect(obsidianTheme.accent.pr).toBe('#FFD60A');
+    expect(obsidianTheme.accent.danger).toBe('#FF453A');
+    expect(highContrastTheme.accent.positive).toBe('#15803D');
+    expect(highContrastTheme.accent.warning).toBe('#EA580C');
+    expect(highContrastTheme.accent.pr).toBe('#B45309');
+    expect(highContrastTheme.accent.danger).toBe('#DC2626');
+
     for (const theme of [obsidianTheme, highContrastTheme]) {
       expect(theme.muscleVolume.none.fill).toBe('transparent');
       expect(theme.muscleVolume.productive.fill).toBe(theme.brand.primary);
       expect(theme.muscleVolume.productive.swatch).toBe(theme.brand.primary);
+      expect(theme.chart.primary).not.toBe(theme.brand.primary);
       expect(theme.muscleVolume.belowMev.fill).not.toBe(
         theme.muscleVolume.productive.fill,
       );
@@ -159,5 +208,19 @@ describe('Theme mathematical dimension parity (obsidian vs highContrast)', () =>
         theme.muscleVolume.aboveMav.fill,
       );
     }
+
+    // Verify high-contrast dark accent text (#9B84FF) achieves > 6:1 on obsidian card (#111113)
+    const luminance = (hex: string) => {
+      const n = Number.parseInt(hex.slice(1), 16);
+      const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((c) => {
+        const s = c / 255;
+        return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const darkCardContrast =
+      (luminance(obsidianTheme.brand.accentText) + 0.05) /
+      (luminance(obsidianTheme.surface.card) + 0.05);
+    expect(darkCardContrast).toBeGreaterThan(6);
   });
 });

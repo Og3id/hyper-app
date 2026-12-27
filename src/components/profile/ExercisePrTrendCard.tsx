@@ -391,7 +391,7 @@ export function ExercisePrPickerSheet({
                                   isSelected && styles.pickerNameSelected,
                                   {
                                     color: isSelected
-                                      ? theme.brand.primary
+                                      ? theme.brand.accentText
                                       : theme.text.primary,
                                   },
                                 ]}
@@ -782,7 +782,7 @@ export function ExercisePrTrendCard({
                     style={[
                       typography.caption,
                       styles.showAllLabel,
-                      { color: theme.brand.primary },
+                      { color: theme.brand.accentText },
                     ]}
                   >
                     Mostra Tutto
@@ -844,7 +844,7 @@ export function ExercisePrTrendCard({
                     style={[
                       typography.caption,
                       styles.showAllLabel,
-                      { color: theme.brand.primary },
+                      { color: theme.brand.accentText },
                     ]}
                   >
                     Mostra Tutto ({totalMetricPointsAllTime} sedute)
@@ -876,7 +876,9 @@ export function ExercisePrTrendCard({
               <LineChart
                 points={linePoints}
                 height={132}
-                lineColor={theme.brand.primary}
+                lineColor={theme.chart.primary}
+                areaStartColor={theme.chart.areaStart}
+                areaEndColor={theme.chart.areaEnd}
                 formatYLabel={(val) =>
                   `${String(roundClean(val, 1))} ${effectiveUnit}`
                 }

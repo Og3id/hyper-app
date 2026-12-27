@@ -257,7 +257,7 @@ export function ExerciseFilterBar({
               : theme.surface.border;
 
           const fgColor = isActive
-            ? theme.brand.primary
+            ? theme.brand.accentText
             : theme.text.primary;
 
           return (
@@ -288,7 +288,7 @@ export function ExerciseFilterBar({
               <AppSymbol
                 name={button.sfSymbol}
                 size={13}
-                color={isActive ? theme.brand.primary : theme.text.secondary}
+                color={isActive ? theme.brand.accentText : theme.text.secondary}
                 weight="semibold"
               />
               <Text
@@ -304,7 +304,7 @@ export function ExerciseFilterBar({
               {isActive ? (
                 <MonoText
                   variant="caption"
-                  color={theme.brand.primary}
+                  color={theme.brand.accentText}
                   style={styles.countText}
                 >
                   ({count})
@@ -313,7 +313,7 @@ export function ExerciseFilterBar({
               <AppSymbol
                 name={isOpen ? 'chevron.up' : 'chevron.down'}
                 size={10}
-                color={isActive ? theme.brand.primary : theme.text.muted}
+                color={isActive ? theme.brand.accentText : theme.text.muted}
                 weight="bold"
               />
             </Pressable>

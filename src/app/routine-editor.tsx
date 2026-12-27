@@ -1264,13 +1264,13 @@ export default function RoutineEditorScreen() {
                   <AppSymbol
                     name="arrow.up.arrow.down"
                     size={12}
-                    color={theme.brand.primary}
+                    color={theme.brand.accentText}
                     weight="semibold"
                   />
                   <Text
                     style={[
                       typography.micro,
-                      { color: theme.brand.primary },
+                      { color: theme.brand.accentText },
                     ]}
                   >
                     Riordina

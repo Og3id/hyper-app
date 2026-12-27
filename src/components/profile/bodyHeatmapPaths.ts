@@ -12,7 +12,7 @@ export const ANATOMY_CENTER_X = anatomyGeometry.centerX;
 
 /**
  * Exact pixel-snapped body silhouette clip paths from `assets/anatomy/anatomy_geometry.json` (v3).
- * Clipping fills and shading inside these paths guarantees zero blue bleed or halo outside the body.
+ * Clipping fills and shading inside these paths guarantees zero indigo bleed or halo outside the body.
  */
 export const FRONT_BODY_CLIP_PATH = anatomyGeometry.silhouetteClipPathFront;
 export const BACK_BODY_CLIP_PATH = anatomyGeometry.silhouetteClipPathBack;

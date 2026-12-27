@@ -326,7 +326,7 @@ function FilterMultiSelectSheetContent({
                           { backgroundColor: theme.brand.soft },
                         ]}
                       >
-                        <MonoText variant="micro" color={theme.brand.primary}>
+                        <MonoText variant="micro" color={theme.brand.accentText}>
                           {draftValues.length}
                         </MonoText>
                       </View>
