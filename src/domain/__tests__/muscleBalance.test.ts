@@ -1,20 +1,19 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  ANATOMICAL_BANDS_Y,
   ANATOMY_ASPECT_RATIO,
   ANATOMY_CENTER_X,
+  ANATOMY_GEOMETRY_VERSION,
   ANATOMY_IMAGE_HEIGHT,
   ANATOMY_IMAGE_WIDTH,
   ANATOMY_VIEWBOX,
   BACK_ANATOMY_PATHS,
   BACK_BODY_CLIP_PATH,
-  BACK_REGION_SEEDS,
+  BACK_GEOMETRY_MUSCLE_MAP,
   FRONT_ANATOMY_PATHS,
   FRONT_BODY_CLIP_PATH,
-  FRONT_REGION_SEEDS,
+  FRONT_GEOMETRY_MUSCLE_MAP,
   buildActiveMusclesClipPath,
-  mirrorSvgPathX,
 } from '@/components/profile/bodyHeatmapPaths';
 import anatomyGeometry from '../../../assets/anatomy/anatomy_geometry.json';
 import {
@@ -357,13 +356,19 @@ describe('Monochrome 3-tone blue muscle volume scale & heatmap overlay visuals',
       expect(productiveVisual.fill).toBe(theme.brand.primary);
       expect(aboveVisual.fill).toBe(theme.muscleVolume.aboveMav.fill);
 
-      // High-saturation fillOpacity (0.78–0.86) works with the 3D fiber shading layer on top
+      // Calibrated fillOpacity (0.76–0.84) with zero stroke on unselected muscles to prevent jagged edges on obsidian
       expect(belowVisual.fillOpacity).toBeGreaterThanOrEqual(0.76);
-      expect(aboveVisual.fillOpacity).toBeLessThanOrEqual(0.88);
+      expect(aboveVisual.fillOpacity).toBeLessThanOrEqual(0.84);
       expect(belowVisual.fillOpacity).toBeLessThan(productiveVisual.fillOpacity);
       expect(productiveVisual.fillOpacity).toBeLessThan(
         aboveVisual.fillOpacity,
       );
+
+      for (const visual of [belowVisual, productiveVisual, aboveVisual]) {
+        expect(visual.stroke).toBe('transparent');
+        expect(visual.strokeOpacity).toBe(0);
+        expect(visual.strokeWidth).toBe(0);
+      }
 
       const selectedAbove = resolveHeatmapZoneOverlayVisual(
         'above_mav',
@@ -395,8 +400,9 @@ function extractSvgPathPoints(
   return points;
 }
 
-describe('600x1100 anatomical heatmap geometry and 16-muscle calibration', () => {
-  it('uses exact 600x1100 geometry, aspect ratio, centerX, and silhouette clip paths from anatomy_geometry.json', () => {
+describe('600x1100 anatomical heatmap geometry (v3) pixel-snapped contours', () => {
+  it('uses exact v3 600x1100 geometry, aspect ratio, centerX, and silhouette clip paths from anatomy_geometry.json', () => {
+    expect(ANATOMY_GEOMETRY_VERSION).toBe(3);
     expect(ANATOMY_IMAGE_WIDTH).toBe(600);
     expect(ANATOMY_IMAGE_HEIGHT).toBe(1100);
     expect(ANATOMY_ASPECT_RATIO).toBeCloseTo(600 / 1100, 6);
@@ -410,29 +416,82 @@ describe('600x1100 anatomical heatmap geometry and 16-muscle calibration', () =>
     expect(BACK_BODY_CLIP_PATH.endsWith('Z')).toBe(true);
   });
 
-  it('maps all 16 canonical HeatmapMuscleKey values across front and back with valid in-bounds coordinates', () => {
-    const expected16 = CANONICAL_MUSCLE_KEYS.filter(
-      (key): key is HeatmapMuscleKey => key !== 'full_body',
-    );
-    expect(expected16).toHaveLength(16);
+  it('uses exclusively verbatim paths from anatomy_geometry.json with zero legacy hardcoded paths', () => {
+    const frontExpectedKeys = Object.keys(anatomyGeometry.musclePaths.front);
+    const backExpectedKeys = Object.keys(anatomyGeometry.musclePaths.back);
 
+    expect(Object.keys(FRONT_GEOMETRY_MUSCLE_MAP).sort()).toEqual(
+      [...frontExpectedKeys].sort(),
+    );
+    expect(Object.keys(BACK_GEOMETRY_MUSCLE_MAP).sort()).toEqual(
+      [...backExpectedKeys].sort(),
+    );
+
+    const expectedFrontPaths = Object.values(
+      anatomyGeometry.musclePaths.front,
+    ).flat();
+    const expectedBackPaths = Object.values(
+      anatomyGeometry.musclePaths.back,
+    ).flat();
+
+    expect(FRONT_ANATOMY_PATHS).toHaveLength(expectedFrontPaths.length);
+    expect(BACK_ANATOMY_PATHS).toHaveLength(expectedBackPaths.length);
+
+    const frontPathSet = new Set(FRONT_ANATOMY_PATHS.map((p) => p.d));
+    for (const [key, rawPaths] of Object.entries(
+      anatomyGeometry.musclePaths.front,
+    )) {
+      for (const d of rawPaths) {
+        expect(
+          frontPathSet.has(d),
+          `Expected verbatim front path for "${key}" from anatomy_geometry.json`,
+        ).toBe(true);
+      }
+    }
+
+    const backPathSet = new Set(BACK_ANATOMY_PATHS.map((p) => p.d));
+    for (const [key, rawPaths] of Object.entries(
+      anatomyGeometry.musclePaths.back,
+    )) {
+      for (const d of rawPaths) {
+        expect(
+          backPathSet.has(d),
+          `Expected verbatim back path for "${key}" from anatomy_geometry.json`,
+        ).toBe(true);
+      }
+    }
+  });
+
+  it('maps every v3 geometry key to a canonical HeatmapMuscleKey with valid in-bounds coordinates', () => {
+    const validHeatmapKeys = new Set(
+      CANONICAL_MUSCLE_KEYS.filter(
+        (key): key is HeatmapMuscleKey => key !== 'full_body',
+      ),
+    );
     const allPaths = [...FRONT_ANATOMY_PATHS, ...BACK_ANATOMY_PATHS];
     const coveredMuscles = new Set(allPaths.map((p) => p.muscleKey));
 
-    expect(coveredMuscles.size).toBe(16);
-    for (const key of expected16) {
-      expect(coveredMuscles.has(key), `Missing anatomy path for "${key}"`).toBe(
-        true,
-      );
+    expect(coveredMuscles.size).toBe(14);
+    for (const key of coveredMuscles) {
+      expect(validHeatmapKeys.has(key)).toBe(true);
     }
+
+    // Verify key domain consolidations
+    expect(FRONT_GEOMETRY_MUSCLE_MAP.traps_front).toBe('back_upper');
+    expect(FRONT_GEOMETRY_MUSCLE_MAP.obliques).toBe('abs');
+    expect(FRONT_GEOMETRY_MUSCLE_MAP.front_delts).toBe('shoulders');
+    expect(FRONT_GEOMETRY_MUSCLE_MAP.side_delts).toBe('shoulders');
+    expect(BACK_GEOMETRY_MUSCLE_MAP.upper_back).toBe('back_upper');
+    expect(BACK_GEOMETRY_MUSCLE_MAP.rear_delts).toBe('shoulders');
+    expect(BACK_GEOMETRY_MUSCLE_MAP.lats).toBe('back_lats');
 
     // All path IDs must be unique and every coordinate must stay inside 0..600 x 0..1100
     const seenIds = new Set<string>();
     for (const region of allPaths) {
       expect(seenIds.has(region.id)).toBe(false);
       seenIds.add(region.id);
-      expect(region.d.startsWith('M ')).toBe(true);
-      expect(region.d.endsWith(' Z')).toBe(true);
+      expect(/^M\s*-?\d/.test(region.d)).toBe(true);
+      expect(region.d.endsWith('Z')).toBe(true);
 
       const points = extractSvgPathPoints(region.d);
       expect(points.length).toBeGreaterThanOrEqual(4);
@@ -445,87 +504,54 @@ describe('600x1100 anatomical heatmap geometry and 16-muscle calibration', () =>
         expect(y).toBeLessThanOrEqual(ANATOMY_IMAGE_HEIGHT);
       }
     }
-  });
 
-  it('mirrors paired left/right regions symmetrically around centerX = 300', () => {
-    for (const seeds of [FRONT_REGION_SEEDS, BACK_REGION_SEEDS]) {
-      for (const seed of seeds) {
-        if (!seed.mirror) {
-          continue;
-        }
-        const leftPoints = extractSvgPathPoints(seed.d);
-        const rightPoints = extractSvgPathPoints(
-          mirrorSvgPathX(seed.d, ANATOMY_CENTER_X),
-        );
-        expect(rightPoints).toHaveLength(leftPoints.length);
-        for (let i = 0; i < leftPoints.length; i++) {
-          expect(leftPoints[i][0] + rightPoints[i][0]).toBeCloseTo(
-            2 * ANATOMY_CENTER_X,
-            1,
-          );
-          expect(rightPoints[i][1]).toBe(leftPoints[i][1]);
-        }
-      }
+    // Abs + obliques stay cleanly above the groin area (y <= 550)
+    const absPaths = FRONT_ANATOMY_PATHS.filter((p) => p.muscleKey === 'abs');
+    expect(absPaths.length).toBe(3); // 1 rectus + 2 obliques
+    for (const region of absPaths) {
+      const maxY = Math.max(...extractSvgPathPoints(region.d).map(([, y]) => y));
+      expect(maxY).toBeLessThanOrEqual(550);
     }
   });
 
-  it('aligns key front and back muscle vertical centroids with anatomicalBandsY', () => {
-    const bandMidpoint = (band: readonly number[]) => (band[0] + band[1]) / 2;
-    const regionMidY = (d: string) => {
-      const ys = extractSvgPathPoints(d).map(([, y]) => y);
-      return (Math.min(...ys) + Math.max(...ys)) / 2;
-    };
+  it('positions paired left/right v3 pixel-snapped contours symmetrically around centerX = 300', () => {
+    const pairedGroups = [
+      ...Object.entries(anatomyGeometry.musclePaths.front),
+      ...Object.entries(anatomyGeometry.musclePaths.back),
+    ].filter(([, paths]) => paths.length === 2);
 
-    const frontById = Object.fromEntries(
-      FRONT_REGION_SEEDS.map((s) => [s.id, s]),
-    );
-    const backById = Object.fromEntries(
-      BACK_REGION_SEEDS.map((s) => [s.id, s]),
-    );
+    expect(pairedGroups.length).toBeGreaterThan(0);
 
-    const checks: readonly [string, string, readonly number[]][] = [
-      ['f-chest', frontById['f-chest'].d, ANATOMICAL_BANDS_Y.chest_pecs],
-      [
-        'f-shoulders',
-        frontById['f-shoulders'].d,
-        ANATOMICAL_BANDS_Y.shoulders_delts,
-      ],
-      [
-        'f-biceps',
-        frontById['f-biceps'].d,
-        ANATOMICAL_BANDS_Y.biceps_triceps_upper_arm,
-      ],
-      ['f-forearms', frontById['f-forearms'].d, ANATOMICAL_BANDS_Y.forearms],
-      ['f-abs-rectus', frontById['f-abs-rectus'].d, ANATOMICAL_BANDS_Y.abs_core],
-      ['f-quads', frontById['f-quads'].d, ANATOMICAL_BANDS_Y.quads_front],
-      [
-        'f-adductors',
-        frontById['f-adductors'].d,
-        ANATOMICAL_BANDS_Y.adductors_inner_thigh,
-      ],
-      ['f-calves', frontById['f-calves'].d, ANATOMICAL_BANDS_Y.calves],
-      ['b-traps', backById['b-traps'].d, ANATOMICAL_BANDS_Y.upper_back_traps],
-      ['b-lats', backById['b-lats'].d, ANATOMICAL_BANDS_Y.lats],
-      [
-        'b-lower-back',
-        backById['b-lower-back'].d,
-        ANATOMICAL_BANDS_Y.lower_back,
-      ],
-      ['b-glutes', backById['b-glutes'].d, ANATOMICAL_BANDS_Y.glutes],
-      [
-        'b-hamstrings',
-        backById['b-hamstrings'].d,
-        ANATOMICAL_BANDS_Y.hamstrings_back,
-      ],
-      ['b-calves', backById['b-calves'].d, ANATOMICAL_BANDS_Y.calves],
-    ];
+    for (const [key, [leftD, rightD]] of pairedGroups) {
+      const leftPts = extractSvgPathPoints(leftD);
+      const rightPts = extractSvgPathPoints(rightD);
 
-    for (const [label, d, band] of checks) {
-      const midY = regionMidY(d);
+      const leftMinX = Math.min(...leftPts.map(([x]) => x));
+      const leftMaxX = Math.max(...leftPts.map(([x]) => x));
+      const rightMinX = Math.min(...rightPts.map(([x]) => x));
+      const rightMaxX = Math.max(...rightPts.map(([x]) => x));
+
+      const leftMinY = Math.min(...leftPts.map(([, y]) => y));
+      const leftMaxY = Math.max(...leftPts.map(([, y]) => y));
+      const rightMinY = Math.min(...rightPts.map(([, y]) => y));
+      const rightMaxY = Math.max(...rightPts.map(([, y]) => y));
+
+      expect(leftMaxX, `${key} left contour should stay left of centerX`).toBeLessThan(
+        ANATOMY_CENTER_X,
+      );
+      expect(rightMinX, `${key} right contour should stay right of centerX`).toBeGreaterThan(
+        ANATOMY_CENTER_X,
+      );
       expect(
-        Math.abs(midY - bandMidpoint(band)),
-        `${label} midY=${midY} should align with band [${band[0]}, ${band[1]}]`,
-      ).toBeLessThanOrEqual(25);
+        Math.abs(leftMinX + rightMaxX - 2 * ANATOMY_CENTER_X),
+        `${key} outer X symmetry`,
+      ).toBeLessThanOrEqual(2);
+      expect(
+        Math.abs(leftMaxX + rightMinX - 2 * ANATOMY_CENTER_X),
+        `${key} inner X symmetry`,
+      ).toBeLessThanOrEqual(3);
+      expect(Math.abs(leftMinY - rightMinY), `${key} top Y symmetry`).toBeLessThanOrEqual(1);
+      expect(Math.abs(leftMaxY - rightMaxY), `${key} bottom Y symmetry`).toBeLessThanOrEqual(1);
     }
   });
 
@@ -552,7 +578,7 @@ describe('600x1100 anatomical heatmap geometry and 16-muscle calibration', () =>
     );
     // chest (L+R) + quads (L+R) = 4 active paths on front
     expect(activeClip.activeCount).toBe(4);
-    expect(activeClip.signature).toBe('f-chest-l_f-chest-r_f-quads-l_f-quads-r');
+    expect(activeClip.signature).toBe('f-chest-0_f-chest-1_f-quads-0_f-quads-1');
     expect(activeClip.pathD.length).toBeGreaterThan(0);
 
     // Back has neither chest nor quads -> 0 active paths so back receives zero shading overlay

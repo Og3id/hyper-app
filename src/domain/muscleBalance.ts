@@ -244,14 +244,16 @@ export function getMuscleVolumeZoneColors(
 }
 
 /**
- * Resolves calibrated SVG/3D overlay gradient stops, high-saturation fill opacity,
- * and contour stroke for the 3-layer anatomical rendering stack (base clay ->
- * saturated blue RadialGradient fills -> 3D muscle fiber shading PNG on top):
+ * Resolves calibrated SVG/3D overlay gradient stops and fill opacity for the
+ * 3-layer anatomical rendering stack (base clay -> saturated blue RadialGradient
+ * fills -> 3D muscle fiber shading PNG on top):
  * - `none`: neutral transparent (untouched base clay anatomy)
- * - `below_mev`: luminous light blue (`fillOpacity` ~ 0.78)
- * - `productive`: brand cobalt blue (`theme.brand.primary`, `fillOpacity` ~ 0.82)
- * - `above_mav`: deep saturated dark blue (`fillOpacity` ~ 0.86) that reads
+ * - `below_mev`: luminous light blue (`fillOpacity` 0.76)
+ * - `productive`: brand cobalt blue (`theme.brand.primary`, `fillOpacity` 0.80)
+ * - `above_mav`: deep saturated dark blue (`fillOpacity` 0.84) that reads
  *   clearly darker than cobalt without appearing grey or black on OLED dark surfaces
+ * - Zero contour stroke on unselected muscles so the inset body silhouette stays
+ *   razor-clean on pure black OLED (`obsidian`) with zero jagged border artifacts.
  */
 export function resolveHeatmapZoneOverlayVisual(
   level: HeatmapZoneLevel,
@@ -261,6 +263,10 @@ export function resolveHeatmapZoneOverlayVisual(
   const tokenKey = getMuscleVolumeTokenKey(level);
   const colors = theme.muscleVolume[tokenKey];
 
+  const selectionStroke = isSelected ? theme.text.primary : 'transparent';
+  const selectionStrokeOpacity = isSelected ? 0.9 : 0;
+  const selectionStrokeWidth = isSelected ? 2 : 0;
+
   switch (level) {
     case 'below_mev':
       return {
@@ -269,10 +275,10 @@ export function resolveHeatmapZoneOverlayVisual(
         fill: colors.fill,
         gradientCenter: colors.gradientCenter,
         gradientEdge: colors.gradientEdge,
-        fillOpacity: 0.78,
-        stroke: isSelected ? theme.text.primary : colors.gradientEdge,
-        strokeOpacity: isSelected ? 0.92 : 0.3,
-        strokeWidth: isSelected ? 2.5 : 1,
+        fillOpacity: 0.76,
+        stroke: selectionStroke,
+        strokeOpacity: selectionStrokeOpacity,
+        strokeWidth: selectionStrokeWidth,
       };
     case 'productive':
       return {
@@ -281,10 +287,10 @@ export function resolveHeatmapZoneOverlayVisual(
         fill: colors.fill,
         gradientCenter: colors.gradientCenter,
         gradientEdge: colors.gradientEdge,
-        fillOpacity: 0.82,
-        stroke: isSelected ? theme.text.primary : colors.gradientEdge,
-        strokeOpacity: isSelected ? 0.92 : 0.34,
-        strokeWidth: isSelected ? 2.5 : 1,
+        fillOpacity: 0.8,
+        stroke: selectionStroke,
+        strokeOpacity: selectionStrokeOpacity,
+        strokeWidth: selectionStrokeWidth,
       };
     case 'above_mav':
       return {
@@ -293,14 +299,10 @@ export function resolveHeatmapZoneOverlayVisual(
         fill: colors.fill,
         gradientCenter: colors.gradientCenter,
         gradientEdge: colors.gradientEdge,
-        fillOpacity: 0.86,
-        stroke: isSelected
-          ? theme.text.primary
-          : theme.isDark
-            ? colors.border
-            : colors.gradientEdge,
-        strokeOpacity: isSelected ? 0.94 : theme.isDark ? 0.42 : 0.36,
-        strokeWidth: isSelected ? 2.5 : 1,
+        fillOpacity: 0.84,
+        stroke: selectionStroke,
+        strokeOpacity: selectionStrokeOpacity,
+        strokeWidth: selectionStrokeWidth,
       };
     case 'none':
       return {
@@ -310,9 +312,9 @@ export function resolveHeatmapZoneOverlayVisual(
         gradientCenter: colors.gradientCenter,
         gradientEdge: colors.gradientEdge,
         fillOpacity: 0,
-        stroke: isSelected ? theme.text.primary : 'transparent',
-        strokeOpacity: isSelected ? 0.9 : 0,
-        strokeWidth: isSelected ? 2.5 : 0,
+        stroke: selectionStroke,
+        strokeOpacity: selectionStrokeOpacity,
+        strokeWidth: selectionStrokeWidth,
       };
   }
 }

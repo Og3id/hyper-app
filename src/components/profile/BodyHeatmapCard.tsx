@@ -160,7 +160,7 @@ function AnatomicalFigure({
         {/* Layer 1: Base 3D sculpted grey clay anatomy (untouched for 0-set muscles) */}
         <Image
           source={baseImageSource}
-          resizeMode="contain"
+          resizeMode="stretch"
           fadeDuration={0}
           accessibilityIgnoresInvertColors
           style={[StyleSheet.absoluteFill, styles.anatomyImage]}
@@ -171,6 +171,7 @@ function AnatomicalFigure({
           viewBox={ANATOMY_VIEWBOX}
           width="100%"
           height="100%"
+          preserveAspectRatio="xMidYMid meet"
           style={StyleSheet.absoluteFill}
         >
           <Defs>
@@ -223,10 +224,12 @@ function AnatomicalFigure({
           </Defs>
 
           <G clipPath={`url(#${silhouetteClipId})`}>
-            {/* Layer 2: High-saturation 3-tone blue RadialGradient fills for trained muscles only */}
-            {paths.map((region) => {
-              const level = zoneLevels[region.muscleKey] ?? 'none';
-              if (level === 'none') {
+            {/* Layer 2: Soft-gradient 3-tone blue fills for trained muscles only (zero stroke, grouped by level to avoid sub-bundle overlap seams) */}
+            {ACTIVE_ZONE_GRADIENT_LEVELS.map((level) => {
+              const levelRegions = paths.filter(
+                (region) => (zoneLevels[region.muscleKey] ?? 'none') === level,
+              );
+              if (levelRegions.length === 0) {
                 return null;
               }
               const visual = resolveHeatmapZoneOverlayVisual(
@@ -235,22 +238,25 @@ function AnatomicalFigure({
                 theme,
               );
               return (
-                <Path
-                  key={`${region.id}-fill`}
-                  d={region.d}
-                  fill={`url(#${side}-zone-${level})`}
-                  fillOpacity={visual.fillOpacity}
-                  stroke={visual.stroke}
-                  strokeOpacity={visual.strokeOpacity}
-                  strokeWidth={visual.strokeWidth}
-                  strokeLinejoin="round"
-                  strokeLinecap="round"
+                <G
+                  key={`${side}-fill-group-${level}`}
+                  opacity={visual.fillOpacity}
                   pointerEvents="none"
-                />
+                >
+                  {levelRegions.map((region) => (
+                    <Path
+                      key={`${region.id}-fill`}
+                      d={region.d}
+                      fill={`url(#${side}-zone-${level})`}
+                      stroke="none"
+                      pointerEvents="none"
+                    />
+                  ))}
+                </G>
               );
             })}
 
-            {/* Layer 3: 3D striations, dark grooves & specular highlights strictly clipped to active muscles */}
+            {/* Layer 3: 3D striations, dark grooves & specular highlights strictly double-clipped to inset silhouette & active muscles only */}
             {activeClip.activeCount > 0 ? (
               <SvgImage
                 href={shadingImageSource}
@@ -259,12 +265,13 @@ function AnatomicalFigure({
                 width={ANATOMY_IMAGE_WIDTH}
                 height={ANATOMY_IMAGE_HEIGHT}
                 preserveAspectRatio="xMidYMid meet"
+                opacity={0.92}
                 clipPath={`url(#${activeClipId})`}
                 pointerEvents="none"
               />
             ) : null}
 
-            {/* Interactive transparent hit-target & selection outline layer on top (covers trained and 0-set muscles) */}
+            {/* Layer 4: Transparent interactive hit-targets on top (0-set muscles stay transparent; selection outline only when tapped) */}
             {paths.map((region) => {
               const level = zoneLevels[region.muscleKey] ?? 'none';
               const isSelected = selectedMuscleKey === region.muscleKey;
@@ -278,7 +285,7 @@ function AnatomicalFigure({
                   key={`${region.id}-hit`}
                   d={region.d}
                   fill="transparent"
-                  stroke={selectedVisual ? selectedVisual.stroke : 'transparent'}
+                  stroke={selectedVisual ? selectedVisual.stroke : 'none'}
                   strokeOpacity={selectedVisual ? selectedVisual.strokeOpacity : 0}
                   strokeWidth={selectedVisual ? selectedVisual.strokeWidth : 0}
                   strokeLinejoin="round"
