@@ -415,8 +415,7 @@ export default function WorkoutScreen() {
               <Text
                 style={[typography.caption, { color: theme.text.secondary }]}
               >
-                Registra esercizi, serie e recuperi UTC con salvataggio continuo
-                su database locale.
+                Allenati senza scheda: scegli gli esercizi al momento
               </Text>
             </View>
 

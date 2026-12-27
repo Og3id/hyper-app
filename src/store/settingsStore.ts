@@ -13,6 +13,10 @@ import type { DistanceUnit, WeightUnit } from '@/domain/units';
 import { validateMyoRepRestSec } from '@/domain/validation';
 import { cancelRestTimerNotification } from '@/services/timerFeedback';
 import {
+  normalizeColorBlindMode,
+  type ColorBlindMode,
+} from '@/theme/colorBlind';
+import {
   isDarkThemeMode,
   normalizeThemeMode,
   type ThemeMode,
@@ -28,6 +32,7 @@ export type RestWarningThresholdSec = 0 | 3 | 5;
 
 interface SettingsStoreState {
   settings: AppSettingsMap;
+  colorBlindMode: ColorBlindMode;
   distanceUnit: DistanceUnit;
   myoRepRestSeconds: number;
   isHydrated: boolean;
@@ -40,6 +45,7 @@ interface SettingsStoreState {
 
   setThemeMode: (mode: ThemeMode) => void;
   toggleThemeMode: () => void;
+  setColorBlindMode: (mode: ColorBlindMode) => void;
   setWeightUnit: (unit: WeightUnit) => void;
   setDistanceUnit: (unit: DistanceUnit) => void;
   setUserBodyWeightKg: (kg: number | null) => void;
@@ -87,6 +93,7 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => {
     };
     set({
       settings: nextSettings,
+      colorBlindMode: nextSettings.color_blind_mode,
       distanceUnit: nextSettings.distance_unit,
       myoRepRestSeconds: nextSettings.myo_rep_rest_sec,
     });
@@ -99,6 +106,7 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => {
 
   return {
     settings: createDefaultSnapshot(),
+    colorBlindMode: DEFAULT_APP_SETTINGS.color_blind_mode,
     distanceUnit: DEFAULT_APP_SETTINGS.distance_unit,
     myoRepRestSeconds: DEFAULT_APP_SETTINGS.myo_rep_rest_sec,
     isHydrated: false,
@@ -106,17 +114,26 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => {
     hydrateSettings: () => {
       try {
         const loaded = getAllSettings();
+        const normalizedColorBlind = normalizeColorBlindMode(
+          loaded.color_blind_mode,
+        );
+        const sanitizedLoaded: AppSettingsMap = {
+          ...loaded,
+          color_blind_mode: normalizedColorBlind,
+        };
         set({
-          settings: loaded,
-          distanceUnit: loaded.distance_unit,
-          myoRepRestSeconds: loaded.myo_rep_rest_sec,
+          settings: sanitizedLoaded,
+          colorBlindMode: normalizedColorBlind,
+          distanceUnit: sanitizedLoaded.distance_unit,
+          myoRepRestSeconds: sanitizedLoaded.myo_rep_rest_sec,
           isHydrated: true,
         });
-        return loaded;
+        return sanitizedLoaded;
       } catch {
         const fallback = createDefaultSnapshot();
         set({
           settings: fallback,
+          colorBlindMode: fallback.color_blind_mode,
           distanceUnit: fallback.distance_unit,
           myoRepRestSeconds: fallback.myo_rep_rest_sec,
           isHydrated: true,
@@ -136,6 +153,13 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => {
         );
         return;
       }
+      if (key === 'color_blind_mode') {
+        persistAndSet(
+          'color_blind_mode',
+          normalizeColorBlindMode(value) as AppSettingsMap['color_blind_mode'],
+        );
+        return;
+      }
       persistAndSet(key, value);
     },
 
@@ -152,6 +176,14 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => {
         ? 'highContrast'
         : 'obsidian';
       persistAndSet('theme_mode', next);
+    },
+
+    setColorBlindMode: (mode) => {
+      const normalized = normalizeColorBlindMode(mode);
+      if (get().settings.color_blind_mode === normalized) {
+        return;
+      }
+      persistAndSet('color_blind_mode', normalized);
     },
 
     setWeightUnit: (unit) => {

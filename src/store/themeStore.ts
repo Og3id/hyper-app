@@ -2,6 +2,11 @@ import { create } from 'zustand';
 
 import { useSettingsStore } from '@/store/settingsStore';
 import {
+  normalizeColorBlindMode,
+  resolveThemeWithColorBlindMode,
+  type ColorBlindMode,
+} from '@/theme/colorBlind';
+import {
   normalizeThemeMode,
   themes,
   type ThemeMode,
@@ -42,24 +47,35 @@ useSettingsStore.subscribe((state) => {
 
 export function useAppTheme(): {
   mode: ThemeMode;
+  colorBlindMode: ColorBlindMode;
   theme: ThemeTokens;
   isDark: boolean;
   isHighContrast: boolean;
   setMode: (mode: ThemeMode) => void;
   toggleMode: () => void;
+  setColorBlindMode: (mode: ColorBlindMode) => void;
 } {
   const rawMode = useSettingsStore((state) => state.settings.theme_mode);
+  const rawColorBlindMode = useSettingsStore(
+    (state) => state.settings.color_blind_mode,
+  );
   const mode = normalizeThemeMode(rawMode);
-  const theme = themes[mode];
+  const colorBlindMode = normalizeColorBlindMode(rawColorBlindMode);
+  const theme = resolveThemeWithColorBlindMode(themes[mode], colorBlindMode);
   const setMode = useSettingsStore((state) => state.setThemeMode);
   const toggleMode = useSettingsStore((state) => state.toggleThemeMode);
+  const setColorBlindMode = useSettingsStore(
+    (state) => state.setColorBlindMode,
+  );
 
   return {
     mode,
+    colorBlindMode,
     theme,
     isDark: theme.isDark,
     isHighContrast: mode === 'highContrast',
     setMode,
     toggleMode,
+    setColorBlindMode,
   };
 }

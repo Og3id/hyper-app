@@ -323,7 +323,8 @@ export function BodyHeatmapCard({
   onSelectPeriod,
   onSelectMuscle,
 }: BodyHeatmapCardProps) {
-  const { theme } = useAppTheme();
+  const { theme, colorBlindMode } = useAppTheme();
+  const isColorBlindActive = colorBlindMode !== 'none';
 
   const handlePressMuscle = (muscleKey: HeatmapMuscleKey) => {
     triggerLightHaptic(hapticsEnabled);
@@ -447,9 +448,13 @@ export function BodyHeatmapCard({
               style={[
                 styles.legendSwatch,
                 {
-                  backgroundColor: theme.muscleVolume.none.swatch,
+                  backgroundColor: isColorBlindActive
+                    ? 'transparent'
+                    : theme.muscleVolume.none.swatch,
                   borderColor: theme.muscleVolume.none.border,
-                  borderWidth: theme.surface.borderWidth,
+                  borderWidth: isColorBlindActive
+                    ? 1.5
+                    : theme.surface.borderWidth,
                 },
               ]}
             />
@@ -462,13 +467,28 @@ export function BodyHeatmapCard({
             <View
               style={[
                 styles.legendSwatch,
-                {
-                  backgroundColor: theme.muscleVolume.belowMev.swatch,
-                  borderColor: theme.muscleVolume.belowMev.border,
-                  borderWidth: theme.surface.borderWidth,
-                },
+                isColorBlindActive
+                  ? {
+                      backgroundColor: 'transparent',
+                      borderColor: theme.muscleVolume.belowMev.border,
+                      borderWidth: 1,
+                    }
+                  : {
+                      backgroundColor: theme.muscleVolume.belowMev.swatch,
+                      borderColor: theme.muscleVolume.belowMev.border,
+                      borderWidth: theme.surface.borderWidth,
+                    },
               ]}
-            />
+            >
+              {isColorBlindActive ? (
+                <View
+                  style={[
+                    styles.legendDotSmall,
+                    { backgroundColor: theme.muscleVolume.belowMev.swatch },
+                  ]}
+                />
+              ) : null}
+            </View>
             <Text
               style={[typography.microSubtle, { color: theme.text.secondary }]}
             >
@@ -480,13 +500,28 @@ export function BodyHeatmapCard({
             <View
               style={[
                 styles.legendSwatch,
-                {
-                  backgroundColor: theme.muscleVolume.productive.swatch,
-                  borderColor: theme.muscleVolume.productive.border,
-                  borderWidth: theme.surface.borderWidth,
-                },
+                isColorBlindActive
+                  ? {
+                      backgroundColor: 'transparent',
+                      borderColor: theme.muscleVolume.productive.border,
+                      borderWidth: 1,
+                    }
+                  : {
+                      backgroundColor: theme.muscleVolume.productive.swatch,
+                      borderColor: theme.muscleVolume.productive.border,
+                      borderWidth: theme.surface.borderWidth,
+                    },
               ]}
-            />
+            >
+              {isColorBlindActive ? (
+                <View
+                  style={[
+                    styles.legendDotMedium,
+                    { backgroundColor: theme.muscleVolume.productive.swatch },
+                  ]}
+                />
+              ) : null}
+            </View>
             <Text
               style={[typography.microSubtle, { color: theme.text.secondary }]}
             >
@@ -501,7 +536,9 @@ export function BodyHeatmapCard({
                 {
                   backgroundColor: theme.muscleVolume.aboveMav.swatch,
                   borderColor: theme.muscleVolume.aboveMav.border,
-                  borderWidth: theme.surface.borderWidth,
+                  borderWidth: isColorBlindActive
+                    ? 1.5
+                    : theme.surface.borderWidth,
                 },
               ]}
             />
@@ -606,6 +643,18 @@ const styles = StyleSheet.create({
     width: 10,
     height: 10,
     borderRadius: 5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  legendDotSmall: {
+    width: 4,
+    height: 4,
+    borderRadius: 2,
+  },
+  legendDotMedium: {
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
   },
   hintRow: {
     flexDirection: 'row',

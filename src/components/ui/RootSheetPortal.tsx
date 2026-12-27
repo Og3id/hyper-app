@@ -72,6 +72,7 @@ import {
   type RootSheetBackdropStrength,
   type RootSheetVariant,
 } from '@/domain/rootSheetPresentation';
+import { useIsSegmentedInteracting } from '@/store/gestureLockStore';
 import { useAppTheme } from '@/store/themeStore';
 import {
   borderWidths,
@@ -371,17 +372,36 @@ export function useRootSheetSwipeDismiss(
   const dragY = useContext(RootSheetDragYContext);
   const fallbackDragY = useSharedValue(0);
   const activeDragY = dragY ?? fallbackDragY;
+  const isSegmentedInteracting = useIsSegmentedInteracting();
+  const isSegmentedLockedSv = useSharedValue(isSegmentedInteracting ? 1 : 0);
+
+  useEffect(() => {
+    isSegmentedLockedSv.value = isSegmentedInteracting ? 1 : 0;
+  }, [isSegmentedInteracting, isSegmentedLockedSv]);
 
   return Gesture.Pan()
-    .enabled(enabled)
+    .enabled(enabled && !isSegmentedInteracting)
     .activeOffsetY(10)
     .onBegin(() => {
+      if (isSegmentedLockedSv.value === 1) {
+        return;
+      }
       cancelAnimation(activeDragY);
     })
     .onUpdate((event) => {
+      if (isSegmentedLockedSv.value === 1) {
+        return;
+      }
       activeDragY.value = Math.max(0, event.translationY);
     })
     .onEnd((event) => {
+      if (isSegmentedLockedSv.value === 1) {
+        activeDragY.value = withTiming(0, {
+          duration: 180,
+          easing: Easing.out(Easing.cubic),
+        });
+        return;
+      }
       if (
         event.translationY >= SHEET_SWIPE_DISMISS_DISTANCE_PT ||
         event.velocityY >= SHEET_SWIPE_DISMISS_VELOCITY

@@ -1,6 +1,7 @@
 import type { SFSymbol } from 'sf-symbols-typescript';
 
 import taxonomyRaw from '@/data/taxonomy.json';
+import type { ColorBlindMode } from '@/theme/colorBlind';
 import type { ThemeMode } from '@/theme/tokens';
 
 export type TrackingMode =
@@ -633,6 +634,7 @@ export function clampWeeklyWorkoutGoal(goal: number): number {
 
 export interface AppSettingsMap {
   theme_mode: ThemeMode;
+  color_blind_mode: ColorBlindMode;
   weight_unit: 'kg' | 'lb';
   distance_unit: 'km' | 'mi';
   user_bodyweight_kg: number | null;
@@ -665,6 +667,7 @@ export type AppSettingKey = keyof AppSettingsMap;
 
 export const DEFAULT_APP_SETTINGS: AppSettingsMap = {
   theme_mode: 'obsidian',
+  color_blind_mode: 'none',
   weight_unit: 'kg',
   distance_unit: 'km',
   user_bodyweight_kg: null,

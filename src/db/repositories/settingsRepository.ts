@@ -1,4 +1,5 @@
 import { getDatabase } from '@/db/client';
+import { normalizeColorBlindMode } from '@/theme/colorBlind';
 import { normalizeThemeMode, type ThemeMode } from '@/theme/tokens';
 import {
   DEFAULT_APP_SETTINGS,
@@ -22,6 +23,8 @@ function sanitizeSettingValue<K extends AppSettingKey>(
   switch (key) {
     case 'theme_mode':
       return normalizeThemeMode(raw) as AppSettingsMap[K];
+    case 'color_blind_mode':
+      return normalizeColorBlindMode(raw) as AppSettingsMap[K];
     case 'weight_unit':
       return (raw === 'lb' ? 'lb' : 'kg') as AppSettingsMap[K];
     case 'distance_unit':

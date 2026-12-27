@@ -34,6 +34,7 @@ import {
   type ProgressPhotoPose,
 } from '@/domain/progressPhotos';
 import type { WeightUnit } from '@/domain/units';
+import { useIsSegmentedInteracting } from '@/store/gestureLockStore';
 import { useAppTheme } from '@/store/themeStore';
 import {
   continuousCurve,
@@ -95,6 +96,7 @@ function ProgressPhotoCompareSheetContent({
 }: Omit<ProgressPhotoCompareSheetProps, 'visible'>) {
   const insets = useSafeAreaInsets();
   const { theme, isHighContrast } = useAppTheme();
+  const isSegmentedInteracting = useIsSegmentedInteracting();
 
   const [selectedPose, setSelectedPose] = useState<ProgressPhotoPose>(() =>
     resolveInitialComparePose(photos, initialPose),
@@ -239,6 +241,7 @@ function ProgressPhotoCompareSheetContent({
       </RootSheetDragHeader>
 
             <ScrollView
+              scrollEnabled={!isSegmentedInteracting}
               bounces={false}
               alwaysBounceVertical={false}
               overScrollMode="never"

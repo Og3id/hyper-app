@@ -85,6 +85,7 @@ import {
   type ProgressPhotoPose,
 } from '@/domain/progressPhotos';
 import { useActiveSessionStore } from '@/store/activeSessionStore';
+import { useIsSegmentedInteracting } from '@/store/gestureLockStore';
 import { useMesocycleStore } from '@/store/mesocycleStore';
 import { useProgressPhotoStore } from '@/store/progressPhotoStore';
 import { useSettingsStore } from '@/store/settingsStore';
@@ -115,6 +116,7 @@ export default function ProfileScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { theme } = useAppTheme();
+  const isSegmentedInteracting = useIsSegmentedInteracting();
 
   const hapticsEnabled = useSettingsStore(
     (state) => state.settings.haptics_enabled,
@@ -492,6 +494,7 @@ export default function ProfileScreen() {
         <ScrollView
           key={activeSegment}
           ref={scrollRef}
+          scrollEnabled={!isSegmentedInteracting}
           style={styles.scrollView}
           bounces={false}
           alwaysBounceVertical={false}

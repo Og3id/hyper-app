@@ -24,6 +24,7 @@ import { RootSheetPortalProvider } from '@/components/ui/RootSheetPortal';
 import { initializeDatabase } from '@/db/seed';
 import { useActiveSessionStore } from '@/store/activeSessionStore';
 import { useExerciseStore } from '@/store/exerciseStore';
+import { useIsSegmentedInteracting } from '@/store/gestureLockStore';
 import { useMesocycleStore } from '@/store/mesocycleStore';
 import { useProgressPhotoStore } from '@/store/progressPhotoStore';
 import { useRoutineStore } from '@/store/routineStore';
@@ -35,6 +36,7 @@ SplashScreen.preventAutoHideAsync().catch(() => {});
 
 export default function RootLayout() {
   const { theme } = useAppTheme();
+  const isSegmentedInteracting = useIsSegmentedInteracting();
   const [dbReady, setDbReady] = useState(false);
   const [bootError, setBootError] = useState<string | null>(null);
 
@@ -104,6 +106,7 @@ export default function RootLayout() {
             <Stack
               screenOptions={{
                 headerShown: false,
+                gestureEnabled: !isSegmentedInteracting,
                 contentStyle: { backgroundColor: theme.bg.canvas },
               }}
             >
@@ -112,6 +115,7 @@ export default function RootLayout() {
             name="history"
             options={{
               headerShown: false,
+              gestureEnabled: !isSegmentedInteracting,
               contentStyle: { backgroundColor: theme.bg.canvas },
             }}
           />
@@ -120,6 +124,7 @@ export default function RootLayout() {
             options={{
               headerShown: false,
               animation: 'slide_from_right',
+              gestureEnabled: !isSegmentedInteracting,
               contentStyle: { backgroundColor: theme.bg.canvas },
             }}
           />
@@ -127,6 +132,7 @@ export default function RootLayout() {
             name="session-detail"
             options={{
               headerShown: false,
+              gestureEnabled: !isSegmentedInteracting,
               contentStyle: { backgroundColor: theme.bg.canvas },
             }}
           />
@@ -178,7 +184,7 @@ export default function RootLayout() {
             name="exercise-detail-modal"
             options={{
               presentation: 'formSheet',
-              gestureEnabled: true,
+              gestureEnabled: !isSegmentedInteracting,
               sheetAllowedDetents: [0.86, 1.0],
               sheetGrabberVisible: true,
               sheetExpandsWhenScrolledToEdge: false,
@@ -191,7 +197,7 @@ export default function RootLayout() {
             name="exercise-form-modal"
             options={{
               presentation: 'formSheet',
-              gestureEnabled: true,
+              gestureEnabled: !isSegmentedInteracting,
               sheetAllowedDetents: [0.92, 1.0],
               sheetGrabberVisible: true,
               sheetExpandsWhenScrolledToEdge: false,

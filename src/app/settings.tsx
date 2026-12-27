@@ -58,12 +58,17 @@ import {
   requestTimerNotificationPermission,
 } from '@/services/timerFeedback';
 import { useActiveSessionStore } from '@/store/activeSessionStore';
+import { useIsSegmentedInteracting } from '@/store/gestureLockStore';
 import {
   useSettingsStore,
   type RestWarningThresholdSec,
 } from '@/store/settingsStore';
 import { useAppTheme } from '@/store/themeStore';
 import { useUiPreviewStore } from '@/store/uiPreviewStore';
+import {
+  getColorBlindModeDescription,
+  type ColorBlindMode,
+} from '@/theme/colorBlind';
 import {
   continuousCurve,
   layoutMetrics,
@@ -117,6 +122,30 @@ const THEME_MODE_OPTIONS: readonly SlidingSegmentedOption<ThemeMode>[] = [
   },
 ];
 
+const COLOR_BLIND_MODE_OPTIONS: readonly SlidingSegmentedOption<ColorBlindMode>[] =
+  [
+    {
+      value: 'none',
+      label: 'Off',
+      accessibilityLabel: 'Modalità daltonismo disattivata',
+    },
+    {
+      value: 'protanopia',
+      label: 'Protan.',
+      accessibilityLabel: 'Modalità daltonismo Protanopia',
+    },
+    {
+      value: 'deuteranopia',
+      label: 'Deuter.',
+      accessibilityLabel: 'Modalità daltonismo Deuteranopia',
+    },
+    {
+      value: 'tritanopia',
+      label: 'Tritan.',
+      accessibilityLabel: 'Modalità daltonismo Tritanopia',
+    },
+  ];
+
 const WARNING_OPTIONS: readonly SlidingSegmentedOption<RestWarningThresholdSec>[] = [
   { value: 0, label: 'Off', accessibilityLabel: 'Pre-avviso fine timer Off' },
   { value: 3, label: '3s', accessibilityLabel: 'Pre-avviso fine timer 3s' },
@@ -158,7 +187,9 @@ function triggerHapticIfEnabled(enabled: boolean): void {
 export default function SettingsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { mode, theme, setMode } = useAppTheme();
+  const { mode, colorBlindMode, theme, setMode, setColorBlindMode } =
+    useAppTheme();
+  const isSegmentedInteracting = useIsSegmentedInteracting();
 
   const settings = useSettingsStore((state) => state.settings);
   const setWeightUnit = useSettingsStore((state) => state.setWeightUnit);
@@ -557,6 +588,7 @@ export default function SettingsScreen() {
         </View>
 
         <ScrollView
+          scrollEnabled={!isSegmentedInteracting}
           bounces={false}
           alwaysBounceVertical={false}
           overScrollMode="never"
@@ -1162,6 +1194,33 @@ export default function SettingsScreen() {
                   accessibilityRole="radiogroup"
                   itemAccessibilityRole="radio"
                 />
+              </View>
+
+              <View
+                style={[styles.divider, { backgroundColor: dividerColor }]}
+              />
+
+              {/* Modalità daltonismo */}
+              <View style={styles.stackedBlock}>
+                <Text style={[typography.body, { color: theme.text.primary }]}>
+                  Modalità daltonismo
+                </Text>
+                <SlidingSegmentedControl
+                  options={COLOR_BLIND_MODE_OPTIONS}
+                  value={colorBlindMode}
+                  onChange={setColorBlindMode}
+                  size="md"
+                  surface="subtle"
+                  hapticsEnabled={settings.haptics_enabled}
+                  accessibilityRole="radiogroup"
+                  itemAccessibilityRole="radio"
+                />
+                <Text
+                  numberOfLines={1}
+                  style={[typography.caption, { color: secondaryTextColor }]}
+                >
+                  {getColorBlindModeDescription(colorBlindMode)}
+                </Text>
               </View>
             </View>
           </SurfaceCard>

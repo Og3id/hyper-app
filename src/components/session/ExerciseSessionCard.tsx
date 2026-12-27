@@ -1649,7 +1649,7 @@ const SetRowItem = memo(function SetRowItem({
                 </Pressable>
               </View>
 
-              {/* Unified sub-row: static "Precedente:" label + RIR & PR badges */}
+              {/* Unified sub-row: Precedente + RIR on the same horizontal row, PR Carico stacked cleanly below RIR */}
               {showSubRow ? (
                 <View
                   style={[
@@ -1657,20 +1657,23 @@ const SetRowItem = memo(function SetRowItem({
                     { paddingLeft: subRowPaddingLeft },
                   ]}
                 >
-                  {previousMicroText ? (
-                    <MonoText
-                      variant="microSubtle"
-                      color={theme.text.secondary}
-                      numberOfLines={1}
-                      style={styles.previousMicroStaticText}
-                    >
-                      {`Precedente: ${previousMicroText}`}
-                    </MonoText>
-                  ) : null}
+                  {hasRir ? (
+                    <>
+                      <View style={styles.setSubRowTopLine}>
+                        <View style={styles.previousMetaCol}>
+                          {previousMicroText ? (
+                            <MonoText
+                              variant="microSubtle"
+                              color={theme.text.secondary}
+                              numberOfLines={1}
+                              ellipsizeMode="tail"
+                              style={styles.previousMicroStaticText}
+                            >
+                              {`Precedente: ${previousMicroText}`}
+                            </MonoText>
+                          ) : null}
+                        </View>
 
-                  {hasRir || hasPr ? (
-                    <View style={styles.metaBadgesCluster}>
-                      {hasRir ? (
                         <Pressable
                           onPress={() => {
                             closeAllOpenSwipeRows();
@@ -1693,12 +1696,60 @@ const SetRowItem = memo(function SetRowItem({
                             {formatRirBadgeLabel(setItem.rir)}
                           </MonoText>
                         </Pressable>
+                      </View>
+
+                      {hasPr ? (
+                        <View style={styles.prSubRow}>
+                          <View
+                            style={[
+                              styles.prPill,
+                              { backgroundColor: theme.accent.prSoft },
+                            ]}
+                          >
+                            <AppSymbol
+                              name="trophy.fill"
+                              size={11}
+                              color={theme.accent.pr}
+                              weight="semibold"
+                            />
+                            <Text
+                              numberOfLines={1}
+                              style={[
+                                typography.micro,
+                                { color: theme.accent.pr },
+                              ]}
+                            >
+                              {[
+                                setItem.isPrWeight ? 'PR Carico' : null,
+                                setItem.isPrE1rm ? 'PR 1RM' : null,
+                                setItem.isPrSetVolume ? 'PR Volume' : null,
+                              ]
+                                .filter(Boolean)
+                                .join(' · ')}
+                            </Text>
+                          </View>
+                        </View>
+                      ) : null}
+                    </>
+                  ) : (
+                    <View style={styles.setSubRowFallbackLine}>
+                      {previousMicroText ? (
+                        <MonoText
+                          variant="microSubtle"
+                          color={theme.text.secondary}
+                          numberOfLines={1}
+                          ellipsizeMode="tail"
+                          style={styles.previousMicroStaticText}
+                        >
+                          {`Precedente: ${previousMicroText}`}
+                        </MonoText>
                       ) : null}
 
                       {hasPr ? (
                         <View
                           style={[
                             styles.prPill,
+                            styles.prPillAlignEnd,
                             { backgroundColor: theme.accent.prSoft },
                           ]}
                         >
@@ -1709,6 +1760,7 @@ const SetRowItem = memo(function SetRowItem({
                             weight="semibold"
                           />
                           <Text
+                            numberOfLines={1}
                             style={[
                               typography.micro,
                               { color: theme.accent.pr },
@@ -1725,7 +1777,7 @@ const SetRowItem = memo(function SetRowItem({
                         </View>
                       ) : null}
                     </View>
-                  ) : null}
+                  )}
                 </View>
               ) : null}
             </View>
@@ -3288,26 +3340,34 @@ const styles = StyleSheet.create({
   },
   setSubRow: {
     marginTop: 2,
+    gap: 4,
+    paddingRight: 2,
+  },
+  setSubRowTopLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    columnGap: spacing.sm,
+  },
+  setSubRowFallbackLine: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
     columnGap: spacing.sm,
-    rowGap: 3,
-    paddingRight: 2,
+    rowGap: 4,
+  },
+  previousMetaCol: {
+    flex: 1,
+    minWidth: 0,
   },
   previousMicroStaticText: {
     fontSize: 10.5,
     lineHeight: 14,
     flexShrink: 1,
   },
-  metaBadgesCluster: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: 5,
-  },
   rirBadgeTouchTarget: {
+    flexShrink: 0,
     minHeight: 22,
     paddingHorizontal: 6,
     paddingVertical: 2,
@@ -3315,6 +3375,10 @@ const styles = StyleSheet.create({
     ...continuousCurve,
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  prSubRow: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
   },
   prPill: {
     flexDirection: 'row',
@@ -3324,6 +3388,9 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
     borderRadius: radii.badge,
     ...continuousCurve,
+  },
+  prPillAlignEnd: {
+    marginLeft: 'auto',
   },
   addSetButton: {
     minHeight: 34,
