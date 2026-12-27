@@ -19,6 +19,7 @@ import Svg, {
 
 import {
   ANATOMY_ASPECT_RATIO,
+  ANATOMY_FILL_RULE,
   ANATOMY_IMAGE_HEIGHT,
   ANATOMY_IMAGE_WIDTH,
   ANATOMY_VIEWBOX,
@@ -176,7 +177,11 @@ function AnatomicalFigure({
         >
           <Defs>
             <ClipPath id={silhouetteClipId}>
-              <Path d={clipPathD} />
+              <Path
+                d={clipPathD}
+                fillRule={ANATOMY_FILL_RULE}
+                clipRule={ANATOMY_FILL_RULE}
+              />
             </ClipPath>
 
             {ACTIVE_ZONE_GRADIENT_LEVELS.map((level) => {
@@ -218,13 +223,17 @@ function AnatomicalFigure({
 
             {activeClip.activeCount > 0 ? (
               <ClipPath id={activeClipId}>
-                <Path d={activeClip.pathD} />
+                <Path
+                  d={activeClip.pathD}
+                  fillRule={ANATOMY_FILL_RULE}
+                  clipRule={ANATOMY_FILL_RULE}
+                />
               </ClipPath>
             ) : null}
           </Defs>
 
           <G clipPath={`url(#${silhouetteClipId})`}>
-            {/* Layer 2: Soft-gradient 3-tone indigo fills for trained muscles only (zero stroke, grouped by level to avoid sub-bundle overlap seams) */}
+            {/* Layer 2: Soft-gradient 3-tone indigo fills for trained muscles only (evenodd + zero stroke, grouped by level to avoid sub-bundle overlap seams) */}
             {ACTIVE_ZONE_GRADIENT_LEVELS.map((level) => {
               const levelRegions = paths.filter(
                 (region) => (zoneLevels[region.muscleKey] ?? 'none') === level,
@@ -248,6 +257,7 @@ function AnatomicalFigure({
                       key={`${region.id}-fill`}
                       d={region.d}
                       fill={`url(#${side}-zone-${level})`}
+                      fillRule={ANATOMY_FILL_RULE}
                       stroke="none"
                       pointerEvents="none"
                     />
@@ -285,6 +295,7 @@ function AnatomicalFigure({
                   key={`${region.id}-hit`}
                   d={region.d}
                   fill="transparent"
+                  fillRule={ANATOMY_FILL_RULE}
                   stroke={selectedVisual ? selectedVisual.stroke : 'none'}
                   strokeOpacity={selectedVisual ? selectedVisual.strokeOpacity : 0}
                   strokeWidth={selectedVisual ? selectedVisual.strokeWidth : 0}
