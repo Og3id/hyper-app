@@ -91,6 +91,7 @@ import { useMesocycleStore } from '@/store/mesocycleStore';
 import { useProfileStore } from '@/store/profileStore';
 import { useProgressPhotoStore } from '@/store/progressPhotoStore';
 import { useSettingsStore } from '@/store/settingsStore';
+import { useSocialStore } from '@/store/socialStore';
 import { useAppTheme } from '@/store/themeStore';
 import {
   layoutMetrics,
@@ -123,6 +124,7 @@ export default function ProfileScreen() {
   const hapticsEnabled = useSettingsStore(
     (state) => state.settings.haptics_enabled,
   );
+  const ownPostsCount = useSocialStore((state) => state.ownPostsCount);
   const weightUnit = useSettingsStore((state) => state.settings.weight_unit);
   const distanceUnit = useSettingsStore(
     (state) => state.settings.distance_unit,
@@ -516,6 +518,7 @@ export default function ProfileScreen() {
         {activeSegment === 'overview' ? (
           <ProfileOverviewSection
             userProfile={userProfile}
+            postsCount={ownPostsCount}
             onPressEditProfile={() => {
               triggerHapticIfEnabled(hapticsEnabled);
               setEditProfileSheetOpen(true);

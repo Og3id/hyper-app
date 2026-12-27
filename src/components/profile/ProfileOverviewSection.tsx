@@ -43,6 +43,7 @@ const PERIOD_OPTIONS: readonly SlidingSegmentedOption<ProfileSummaryPeriod>[] = 
 
 export interface ProfileOverviewSectionProps {
   readonly userProfile: UserProfile;
+  readonly postsCount?: number;
   readonly onPressEditProfile: () => void;
   readonly weekOverview: CurrentWeekOverview;
   readonly period: ProfileSummaryPeriod;
@@ -61,6 +62,7 @@ export interface ProfileOverviewSectionProps {
 
 export function ProfileOverviewSection({
   userProfile,
+  postsCount = 0,
   onPressEditProfile,
   weekOverview,
   period,
@@ -98,6 +100,7 @@ export function ProfileOverviewSection({
       {/* 0. Card Identità Profilo Utente */}
       <ProfileIdentityCard
         profile={userProfile}
+        postsCount={postsCount}
         onPressEdit={onPressEditProfile}
       />
 

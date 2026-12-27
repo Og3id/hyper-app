@@ -85,6 +85,7 @@ import {
   computeSupersetBadgeMap,
   formatRestDurationCompact,
 } from '@/domain/sessionTools';
+import { shouldAutoPublishSessionToFeed } from '@/domain/socialFeed';
 import {
   useActiveSessionStore,
   type DeletedSetUndoSnapshot,
@@ -92,6 +93,7 @@ import {
 import { useMesocycleStore } from '@/store/mesocycleStore';
 import { useRoutineStore } from '@/store/routineStore';
 import { useSettingsStore } from '@/store/settingsStore';
+import { useSocialStore } from '@/store/socialStore';
 import { useAppTheme } from '@/store/themeStore';
 import { useUiPreviewStore } from '@/store/uiPreviewStore';
 import {
@@ -1233,13 +1235,25 @@ export const ActiveSessionContent = memo(function ActiveSessionContent({
     }
     setFinishConfirmState(null);
     setSummaryModalMounted(true);
-    finishActiveSession({
+    const finishedSummary = finishActiveSession({
       removeIncompleteSets: payload.removeIncompleteSets,
       sessionDateIso: payload.sessionDateIso,
       gymName: payload.gymName,
       visibility: payload.visibility,
       photoUri: payload.photoUri,
     });
+    if (
+      finishedSummary &&
+      shouldAutoPublishSessionToFeed(payload.visibility, payload.publishToFeed)
+    ) {
+      void useSocialStore.getState().publishCompletedWorkoutToFeed({
+        summary: finishedSummary,
+        visibility: payload.visibility,
+        publishToFeed: payload.publishToFeed,
+        gymName: payload.gymName,
+        photoUri: payload.photoUri,
+      });
+    }
   };
 
   const handleConfirmDiscardFromFinish = () => {

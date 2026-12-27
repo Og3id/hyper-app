@@ -36,6 +36,7 @@ interface SettingsStoreState {
   colorBlindMode: ColorBlindMode;
   distanceUnit: DistanceUnit;
   myoRepRestSeconds: number;
+  sampleFeedDismissed: boolean;
   isHydrated: boolean;
 
   hydrateSettings: () => AppSettingsMap;
@@ -72,6 +73,7 @@ interface SettingsStoreState {
   setNotificationsEnabled: (enabled: boolean) => void;
   setKeepAwakeEnabled: (enabled: boolean) => void;
   setLastGymName: (gymName: string | null) => void;
+  setSampleFeedDismissed: (dismissed: boolean) => void;
 }
 
 function createDefaultSnapshot(): AppSettingsMap {
@@ -98,6 +100,7 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => {
       colorBlindMode: nextSettings.color_blind_mode,
       distanceUnit: nextSettings.distance_unit,
       myoRepRestSeconds: nextSettings.myo_rep_rest_sec,
+      sampleFeedDismissed: nextSettings.sample_feed_dismissed,
     });
     try {
       setSetting(key, value);
@@ -111,6 +114,7 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => {
     colorBlindMode: DEFAULT_APP_SETTINGS.color_blind_mode,
     distanceUnit: DEFAULT_APP_SETTINGS.distance_unit,
     myoRepRestSeconds: DEFAULT_APP_SETTINGS.myo_rep_rest_sec,
+    sampleFeedDismissed: DEFAULT_APP_SETTINGS.sample_feed_dismissed,
     isHydrated: false,
 
     hydrateSettings: () => {
@@ -128,6 +132,7 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => {
           colorBlindMode: normalizedColorBlind,
           distanceUnit: sanitizedLoaded.distance_unit,
           myoRepRestSeconds: sanitizedLoaded.myo_rep_rest_sec,
+          sampleFeedDismissed: sanitizedLoaded.sample_feed_dismissed,
           isHydrated: true,
         });
         return sanitizedLoaded;
@@ -138,6 +143,7 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => {
           colorBlindMode: fallback.color_blind_mode,
           distanceUnit: fallback.distance_unit,
           myoRepRestSeconds: fallback.myo_rep_rest_sec,
+          sampleFeedDismissed: fallback.sample_feed_dismissed,
           isHydrated: true,
         });
         return fallback;
@@ -405,6 +411,14 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => {
         return;
       }
       persistAndSet('last_gym_name', normalized);
+    },
+
+    setSampleFeedDismissed: (dismissed) => {
+      const normalized = Boolean(dismissed);
+      if (get().settings.sample_feed_dismissed === normalized) {
+        return;
+      }
+      persistAndSet('sample_feed_dismissed', normalized);
     },
   };
 });

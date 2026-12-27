@@ -665,6 +665,7 @@ export interface AppSettingsMap {
   routine_folder_order: string[];
   routine_day_notes: Record<string, string>;
   last_gym_name: string | null;
+  sample_feed_dismissed: boolean;
 }
 
 export type AppSettingKey = keyof AppSettingsMap;
@@ -699,6 +700,7 @@ export const DEFAULT_APP_SETTINGS: AppSettingsMap = {
   routine_folder_order: [],
   routine_day_notes: {},
   last_gym_name: null,
+  sample_feed_dismissed: false,
 };
 
 export interface SessionSet {

@@ -12,7 +12,7 @@ import {
   normalizeTrainingTypeKey,
 } from '@/types/domain';
 
-export const CURRENT_SCHEMA_VERSION = 10;
+export const CURRENT_SCHEMA_VERSION = 11;
 
 const SCHEMA_V1_SQL = `
 CREATE TABLE IF NOT EXISTS exercises (
@@ -625,6 +625,55 @@ export function migrateUserProfileV10(db: SQLiteDatabase): void {
   `);
 }
 
+export function migrateSocialFeedV11(db: SQLiteDatabase): void {
+  db.execSync(`
+    CREATE TABLE IF NOT EXISTS social_posts (
+      id TEXT PRIMARY KEY NOT NULL,
+      author_id TEXT NOT NULL,
+      author_name TEXT NOT NULL,
+      author_username TEXT NOT NULL,
+      author_avatar_uri TEXT,
+      is_own INTEGER NOT NULL DEFAULT 0,
+      is_sample INTEGER NOT NULL DEFAULT 0,
+      post_type TEXT NOT NULL,
+      visibility TEXT NOT NULL DEFAULT 'public',
+      caption TEXT NOT NULL DEFAULT '',
+      gym_name TEXT,
+      photo_uri TEXT,
+      payload_json TEXT,
+      likes_count INTEGER NOT NULL DEFAULT 0,
+      liked_by_me INTEGER NOT NULL DEFAULT 0,
+      bookmarked_by_me INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS social_comments (
+      id TEXT PRIMARY KEY NOT NULL,
+      post_id TEXT NOT NULL REFERENCES social_posts(id) ON DELETE CASCADE,
+      author_name TEXT NOT NULL,
+      author_username TEXT NOT NULL,
+      is_own INTEGER NOT NULL DEFAULT 0,
+      body TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS social_hidden_authors (
+      author_id TEXT PRIMARY KEY NOT NULL,
+      reason TEXT,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_social_posts_created_at
+      ON social_posts(created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_social_posts_author
+      ON social_posts(author_id, is_own);
+    CREATE INDEX IF NOT EXISTS idx_social_posts_sample
+      ON social_posts(is_sample);
+    CREATE INDEX IF NOT EXISTS idx_social_comments_post_id
+      ON social_comments(post_id, created_at ASC);
+  `);
+}
+
 export function runMigrations(db: SQLiteDatabase): void {
   const versionRow = db.getFirstSync<UserVersionRow>('PRAGMA user_version;');
   const currentVersion = versionRow?.user_version ?? 0;
@@ -673,6 +722,10 @@ export function runMigrations(db: SQLiteDatabase): void {
     if (currentVersion < 10) {
       migrateUserProfileV10(db);
       db.execSync('PRAGMA user_version = 10;');
+    }
+    if (currentVersion < 11) {
+      migrateSocialFeedV11(db);
+      db.execSync('PRAGMA user_version = 11;');
     }
   });
 }

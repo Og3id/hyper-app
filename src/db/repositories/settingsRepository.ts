@@ -142,6 +142,7 @@ function sanitizeSettingValue<K extends AppSettingKey>(
     case 'haptics_enabled':
     case 'keep_awake_enabled':
     case 'onboarding_completed':
+    case 'sample_feed_dismissed':
       return (
         typeof raw === 'boolean' ? raw : DEFAULT_APP_SETTINGS[key]
       ) as AppSettingsMap[K];

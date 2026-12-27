@@ -140,6 +140,16 @@ const NON_IOS_FALLBACK_MAP: Partial<Record<SFSymbol, FallbackGlyph>> = {
   globe: 'globe-outline',
   'person.crop.circle.fill': 'person-circle',
   'rectangle.stack': 'layers-outline',
+  bolt: 'flash-outline',
+  'bubble.left': 'chatbubble-outline',
+  bookmark: 'bookmark-outline',
+  'bookmark.fill': 'bookmark',
+  'arrow.up.circle.fill': 'arrow-up-circle',
+  'mappin.and.ellipse': 'location-outline',
+  'square.and.arrow.down': 'download-outline',
+  flag: 'flag-outline',
+  'eye.slash': 'eye-off-outline',
+  'text.bubble': 'chatbox-outline',
 };
 
 export interface AppSymbolProps {

@@ -7,6 +7,7 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   View,
@@ -64,6 +65,7 @@ export interface FinishSessionConfirmPayload {
   readonly sessionDateIso: string;
   readonly gymName: string | null;
   readonly visibility: SessionVisibility;
+  readonly publishToFeed: boolean;
   readonly photoUri: string | null;
 }
 
@@ -134,6 +136,7 @@ function FinishSessionSheetContent({
   }>({ year: todayParts.year, month: todayParts.month });
   const [gymInput, setGymInput] = useState<string>('');
   const [visibility, setVisibility] = useState<SessionVisibility>('private');
+  const [publishToFeed, setPublishToFeed] = useState<boolean>(true);
   const [pendingPhotoUri, setPendingPhotoUri] = useState<string | null>(null);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [isPickingPhoto, setIsPickingPhoto] = useState(false);
@@ -287,6 +290,7 @@ function FinishSessionSheetContent({
         sessionDateIso,
         gymName: normalizedGym,
         visibility,
+        publishToFeed: visibility !== 'private' && publishToFeed,
         photoUri: persistedPhotoUri,
       });
     } catch {
@@ -778,6 +782,57 @@ function FinishSessionSheetContent({
           >
             {getSessionVisibilityCaption(visibility)}
           </Text>
+
+          {visibility !== 'private' ? (
+            <View
+              style={[
+                styles.publishFeedRow,
+                {
+                  backgroundColor: theme.surface.cardSubtle,
+                  borderColor: theme.surface.border,
+                  borderWidth: theme.surface.borderWidth,
+                },
+              ]}
+            >
+              <View style={styles.publishFeedTextCol}>
+                <Text
+                  numberOfLines={1}
+                  style={[
+                    typography.caption,
+                    styles.publishFeedTitle,
+                    { color: theme.text.primary },
+                  ]}
+                >
+                  Pubblica anche nel Feed di Esplora
+                </Text>
+                <Text
+                  numberOfLines={1}
+                  style={[
+                    typography.microSubtle,
+                    { color: theme.text.secondary },
+                  ]}
+                >
+                  {visibility === 'public'
+                    ? 'Post allenamento visibile come Pubblica'
+                    : 'Post allenamento visibile come Amici'}
+                </Text>
+              </View>
+              <Switch
+                value={publishToFeed}
+                onValueChange={(next) => {
+                  triggerSelectionHaptic(hapticsEnabled);
+                  setPublishToFeed(next);
+                }}
+                disabled={isSaving}
+                trackColor={{
+                  false: theme.surface.borderHighlight,
+                  true: theme.brand.primary,
+                }}
+                thumbColor={theme.brand.onPrimary}
+                accessibilityLabel="Pubblica anche nel Feed di Esplora"
+              />
+            </View>
+          ) : null}
         </View>
 
         {/* 4. Foto allenamento */}
@@ -1349,6 +1404,26 @@ const styles = StyleSheet.create({
   visibilityCaption: {
     paddingHorizontal: 2,
     lineHeight: 16,
+  },
+  publishFeedRow: {
+    marginTop: spacing.xs,
+    minHeight: touchTargets.sessionControl,
+    borderRadius: radii.input,
+    ...continuousCurve,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  publishFeedTextCol: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  publishFeedTitle: {
+    fontWeight: '600',
   },
   addPhotoButton: {
     minHeight: touchTargets.sessionControl,

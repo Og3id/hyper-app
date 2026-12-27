@@ -30,6 +30,7 @@ import { useProfileStore } from '@/store/profileStore';
 import { useProgressPhotoStore } from '@/store/progressPhotoStore';
 import { useRoutineStore } from '@/store/routineStore';
 import { useSettingsStore } from '@/store/settingsStore';
+import { useSocialStore } from '@/store/socialStore';
 import { useAppTheme } from '@/store/themeStore';
 import { spacing, typography } from '@/theme/tokens';
 
@@ -61,6 +62,7 @@ export default function RootLayout() {
       useMesocycleStore.getState().loadMesocycles();
       useProgressPhotoStore.getState().loadProgressPhotos();
       void useProfileStore.getState().hydrateProfile();
+      void useSocialStore.getState().hydrateSocialFeed();
       useActiveSessionStore.getState().hydrateActiveSession();
       setDbReady(true);
     } catch (error) {
