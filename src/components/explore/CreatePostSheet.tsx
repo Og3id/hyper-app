@@ -10,13 +10,11 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 
 import {
-  GymHelpButton,
-  GymInfoDialog,
+  GYM_INFO_HINT_POINTS,
   GymPickerSheet,
 } from '@/components/common/GymPickerSheet';
 import {
@@ -25,6 +23,11 @@ import {
 } from '@/components/history/historyHelpers';
 import { ProgressPhotoImage } from '@/components/profile/ProgressPhotoImage';
 import { AppSymbol } from '@/components/ui/AppSymbol';
+import { InfoHintButton } from '@/components/ui/InfoHintButton';
+import {
+  KeyboardAwareScrollView,
+  KeyboardAwareTextInput,
+} from '@/components/ui/KeyboardAwareScrollView';
 import { MonoText } from '@/components/ui/MonoText';
 import {
   RootSheetDragHeader,
@@ -192,7 +195,6 @@ function CreatePostSheetContent({
     null,
   );
   const [gymPickerOpen, setGymPickerOpen] = useState(false);
-  const [gymInfoOpen, setGymInfoOpen] = useState(false);
   const [moderationError, setModerationError] = useState<string | null>(null);
   const [isPublishing, setIsPublishing] = useState(false);
 
@@ -252,20 +254,30 @@ function CreatePostSheetContent({
     }
     setPhotoError(null);
 
-    promptSocialPhotoSource((source) => {
-      setIsPickingPhoto(true);
-      void pickSocialPhotoFromSource(source)
-        .then((result) => {
-          if (result.status === 'picked') {
-            setPendingPhotoUri(result.uri);
-            setPhotoError(null);
-          } else if (result.status === 'denied' || result.status === 'error') {
-            setPhotoError(result.message);
-          }
-        })
-        .finally(() => {
-          setIsPickingPhoto(false);
-        });
+    promptSocialPhotoSource({
+      hasPhoto: Boolean(pendingPhotoUri),
+      onSelect: (source) => {
+        setIsPickingPhoto(true);
+        void pickSocialPhotoFromSource(source)
+          .then((result) => {
+            if (result.status === 'picked') {
+              setPendingPhotoUri(result.uri);
+              setPhotoError(null);
+            } else if (result.status === 'denied' || result.status === 'error') {
+              setPhotoError(result.message);
+            }
+          })
+          .finally(() => {
+            setIsPickingPhoto(false);
+          });
+      },
+      onRemove: () => {
+        if (hapticsEnabled && Platform.OS !== 'web') {
+          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+        }
+        setPendingPhotoUri(null);
+        setPhotoError(null);
+      },
     });
   };
 
@@ -505,12 +517,11 @@ function CreatePostSheetContent({
           />
         </RootSheetDragHeader>
 
-        <ScrollView
+        <KeyboardAwareScrollView
           scrollEnabled={!isSegmentedInteracting}
+          keyboardPaddingMode="sheet"
           style={styles.scroll}
           contentContainerStyle={styles.scrollContent}
-          keyboardDismissMode="on-drag"
-          keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
           {/* Author Identity Strip */}
@@ -869,7 +880,7 @@ function CreatePostSheetContent({
                 },
               ]}
             >
-              <TextInput
+              <KeyboardAwareTextInput
                 value={caption}
                 onChangeText={(text) => {
                   setCaption(text);
@@ -942,23 +953,46 @@ function CreatePostSheetContent({
               </Text>
 
               {pendingPhotoUri ? (
-                <View
-                  style={[
+                <Pressable
+                  onPress={handlePickPhoto}
+                  disabled={isPickingPhoto || isPublishing}
+                  accessibilityRole="button"
+                  accessibilityLabel="Gestisci foto allegata al post"
+                  style={({ pressed }) => [
                     styles.photoPreviewRow,
                     {
                       backgroundColor: theme.surface.cardSubtle,
                       borderColor: theme.surface.border,
                       borderWidth: theme.surface.borderWidth,
+                      opacity: pressed || isPickingPhoto ? 0.78 : 1,
                     },
                   ]}
                 >
-                  <View style={styles.photoThumbWrap}>
-                    <ProgressPhotoImage
-                      uri={pendingPhotoUri}
-                      resizeMode="cover"
-                      fallbackCompact
-                      style={styles.photoThumb}
-                    />
+                  <View style={styles.photoThumbContainer}>
+                    <View style={styles.photoThumbWrap}>
+                      <ProgressPhotoImage
+                        uri={pendingPhotoUri}
+                        resizeMode="cover"
+                        fallbackCompact
+                        style={styles.photoThumb}
+                      />
+                    </View>
+                    <View
+                      style={[
+                        styles.photoCornerBadge,
+                        {
+                          backgroundColor: theme.brand.primary,
+                          borderColor: theme.surface.cardSubtle,
+                        },
+                      ]}
+                    >
+                      <AppSymbol
+                        name="camera.fill"
+                        size={10}
+                        color={theme.brand.onPrimary}
+                        weight="semibold"
+                      />
+                    </View>
                   </View>
 
                   <View style={styles.photoMetaCol}>
@@ -979,58 +1013,14 @@ function CreatePostSheetContent({
                         { color: theme.text.secondary },
                       ]}
                     >
-                      Salvata localmente in social_photos
+                      Tocca la foto per sostituirla o rimuoverla
                     </Text>
                   </View>
 
-                  <Pressable
-                    onPress={handlePickPhoto}
-                    disabled={isPickingPhoto || isPublishing}
-                    accessibilityRole="button"
-                    accessibilityLabel="Cambia foto"
-                    style={({ pressed }) => [
-                      styles.photoSmallBtn,
-                      {
-                        backgroundColor: theme.button.secondaryBg,
-                        borderColor: theme.surface.border,
-                        borderWidth: theme.surface.borderWidth,
-                        opacity: pressed ? 0.72 : 1,
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        typography.caption,
-                        { color: theme.text.primary, fontWeight: '600' },
-                      ]}
-                    >
-                      Cambia
-                    </Text>
-                  </Pressable>
-
-                  <Pressable
-                    onPress={() => setPendingPhotoUri(null)}
-                    disabled={isPublishing}
-                    accessibilityRole="button"
-                    accessibilityLabel="Rimuovi foto"
-                    style={({ pressed }) => [
-                      styles.photoIconBtn,
-                      {
-                        backgroundColor: theme.surface.card,
-                        borderColor: theme.surface.border,
-                        borderWidth: theme.surface.borderWidth,
-                        opacity: pressed ? 0.72 : 1,
-                      },
-                    ]}
-                  >
-                    <AppSymbol
-                      name="trash"
-                      size={14}
-                      color={theme.accent.danger}
-                      weight="semibold"
-                    />
-                  </Pressable>
-                </View>
+                  {isPickingPhoto ? (
+                    <ActivityIndicator size="small" color={theme.text.primary} />
+                  ) : null}
+                </Pressable>
               ) : (
                 <Pressable
                   onPress={handlePickPhoto}
@@ -1095,11 +1085,13 @@ function CreatePostSheetContent({
                 >
                   Palestra (opzionale)
                 </Text>
-                <GymHelpButton
-                  onPress={() => {
-                    Keyboard.dismiss();
-                    setGymInfoOpen(true);
-                  }}
+                <InfoHintButton
+                  title="Come funziona la palestra"
+                  headerIcon="mappin.and.ellipse"
+                  points={GYM_INFO_HINT_POINTS}
+                  hapticsEnabled={hapticsEnabled}
+                  zIndex={112}
+                  accessibilityLabel="Come funziona la palestra"
                 />
               </View>
 
@@ -1232,7 +1224,7 @@ function CreatePostSheetContent({
               </Text>
             ) : null}
           </View>
-        </ScrollView>
+        </KeyboardAwareScrollView>
 
         {/* Bottom Primary Publish CTA */}
         <View
@@ -1284,12 +1276,6 @@ function CreatePostSheetContent({
             setGymInput(nextGym ?? '');
           }}
           onClose={() => setGymPickerOpen(false)}
-        />
-
-        <GymInfoDialog
-          visible={gymInfoOpen}
-          zIndex={112}
-          onClose={() => setGymInfoOpen(false)}
         />
       </View>
   );
@@ -1465,9 +1451,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.sm,
   },
+  photoThumbContainer: {
+    position: 'relative',
+    flexShrink: 0,
+  },
   photoThumbWrap: {
-    width: 48,
-    height: 48,
+    width: 52,
+    height: 52,
     borderRadius: radii.input,
     ...continuousCurve,
     overflow: 'hidden',
@@ -1476,26 +1466,21 @@ const styles = StyleSheet.create({
     width: '100%',
     height: '100%',
   },
+  photoCornerBadge: {
+    position: 'absolute',
+    right: -3,
+    bottom: -3,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   photoMetaCol: {
     flex: 1,
     minWidth: 0,
     gap: 2,
-  },
-  photoSmallBtn: {
-    minHeight: touchTargets.min,
-    paddingHorizontal: spacing.md,
-    borderRadius: radii.pill,
-    ...continuousCurve,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  photoIconBtn: {
-    width: touchTargets.min,
-    height: touchTargets.min,
-    borderRadius: touchTargets.min / 2,
-    ...continuousCurve,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   addPhotoBtn: {
     minHeight: touchTargets.sessionControl,

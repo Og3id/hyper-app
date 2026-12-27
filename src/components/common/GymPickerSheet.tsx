@@ -5,15 +5,21 @@ import {
   Keyboard,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import MapView, { Marker, type Region } from 'react-native-maps';
 
 import { AppSymbol } from '@/components/ui/AppSymbol';
+import {
+  InfoHintButton,
+  type InfoHintPoint,
+} from '@/components/ui/InfoHintButton';
+import {
+  KeyboardAwareScrollView,
+  KeyboardAwareTextInput,
+} from '@/components/ui/KeyboardAwareScrollView';
 import { LiquidGlassSurface } from '@/components/ui/LiquidGlassSurface';
 import { MonoText } from '@/components/ui/MonoText';
 import {
@@ -93,224 +99,23 @@ function computeSearchRadiusFromRegion(region: Region): number {
   return Math.max(1500, Math.min(15000, Math.round(halfHeightMeters)));
 }
 
-export interface GymHelpButtonProps {
-  readonly onPress: () => void;
-  readonly accessibilityLabel?: string;
-}
-
-/**
- * Compact `?` info button (min 36×36 touch area) placed next to Gym labels
- * and inside the GymPickerSheet header.
- */
-export function GymHelpButton({
-  onPress,
-  accessibilityLabel = 'Come funziona la palestra',
-}: GymHelpButtonProps) {
-  const { theme } = useAppTheme();
-
-  return (
-    <Pressable
-      onPress={onPress}
-      hitSlop={6}
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
-      style={({ pressed }) => [
-        styles.helpIconButton,
-        {
-          backgroundColor: theme.surface.cardSubtle,
-          opacity: pressed ? 0.7 : 1,
-        },
-      ]}
-    >
-      <AppSymbol
-        name="questionmark.circle"
-        size={16}
-        color={theme.text.secondary}
-        weight="semibold"
-      />
-    </Pressable>
-  );
-}
-
-export interface GymInfoDialogProps {
-  readonly visible: boolean;
-  readonly zIndex?: number;
-  readonly onClose: () => void;
-}
-
-/**
- * Clean centered info dialog (`variant="center"` with thin perimeter borders)
- * explaining how verified gyms, `Palestra da casa`, and privacy work.
- */
-export function GymInfoDialog({
-  visible,
-  zIndex = 115,
-  onClose,
-}: GymInfoDialogProps) {
-  const { theme } = useAppTheme();
-
-  return (
-    <RootSheetPortal
-      visible={visible}
-      variant="center"
-      zIndex={zIndex}
-      maxWidth={390}
-      onRequestClose={onClose}
-      backdropAccessibilityLabel="Chiudi informazioni palestra"
-    >
-      {visible ? (
-        <View style={styles.infoDialogBody}>
-          <View style={styles.infoDialogHeader}>
-            <View
-              style={[
-                styles.infoDialogIconCircle,
-                { backgroundColor: theme.brand.soft },
-              ]}
-            >
-              <AppSymbol
-                name="mappin.and.ellipse"
-                size={18}
-                color={theme.brand.accentText}
-                weight="semibold"
-              />
-            </View>
-            <Text
-              style={[
-                typography.h2,
-                styles.infoDialogTitle,
-                { color: theme.text.primary },
-              ]}
-            >
-              Come funziona la palestra
-            </Text>
-          </View>
-
-          <View style={styles.infoPointsList}>
-            <View style={styles.infoPointRow}>
-              <View
-                style={[
-                  styles.infoPointIconWrap,
-                  { backgroundColor: theme.accent.positiveSoft },
-                ]}
-              >
-                <AppSymbol
-                  name="checkmark.seal.fill"
-                  size={15}
-                  color={theme.accent.positive}
-                  weight="semibold"
-                />
-              </View>
-              <Text
-                style={[
-                  typography.caption,
-                  styles.infoPointText,
-                  { color: theme.text.secondary },
-                ]}
-              >
-                Puoi scegliere solo{' '}
-                <Text
-                  style={[styles.infoPointStrong, { color: theme.text.primary }]}
-                >
-                  palestre verificate
-                </Text>{' '}
-                nelle vicinanze o sulla mappa oppure{' '}
-                <Text
-                  style={[styles.infoPointStrong, { color: theme.text.primary }]}
-                >
-                  Palestra da casa
-                </Text>{' '}
-                (non negozi o altri luoghi).
-              </Text>
-            </View>
-
-            <View style={styles.infoPointRow}>
-              <View
-                style={[
-                  styles.infoPointIconWrap,
-                  { backgroundColor: theme.surface.cardSubtle },
-                ]}
-              >
-                <AppSymbol
-                  name="lock.shield.fill"
-                  size={15}
-                  color={theme.text.primary}
-                  weight="semibold"
-                />
-              </View>
-              <Text
-                style={[
-                  typography.caption,
-                  styles.infoPointText,
-                  { color: theme.text.secondary },
-                ]}
-              >
-                La tua palestra è{' '}
-                <Text
-                  style={[styles.infoPointStrong, { color: theme.text.primary }]}
-                >
-                  privata di default
-                </Text>
-                : viene mostrata online solo se decidi di pubblicare una seduta
-                o un post con visibilità Amici o Pubblica e l&apos;opzione
-                palestra attiva.
-              </Text>
-            </View>
-
-            <View style={styles.infoPointRow}>
-              <View
-                style={[
-                  styles.infoPointIconWrap,
-                  { backgroundColor: theme.brand.soft },
-                ]}
-              >
-                <AppSymbol
-                  name="trophy.fill"
-                  size={15}
-                  color={theme.brand.accentText}
-                  weight="semibold"
-                />
-              </View>
-              <Text
-                style={[
-                  typography.caption,
-                  styles.infoPointText,
-                  { color: theme.text.secondary },
-                ]}
-              >
-                Servirà per le future funzioni online: classifiche locali, sfide
-                e amici che si allenano nella tua stessa palestra.
-              </Text>
-            </View>
-          </View>
-
-          <Pressable
-            onPress={onClose}
-            accessibilityRole="button"
-            accessibilityLabel="Chiudi spiegazione palestra"
-            style={({ pressed }) => [
-              styles.infoDialogPrimaryBtn,
-              {
-                backgroundColor: theme.button.primaryBg,
-                opacity: pressed ? 0.84 : 1,
-                transform: [{ scale: pressed ? 0.985 : 1 }],
-              },
-            ]}
-          >
-            <Text
-              style={[
-                typography.body,
-                styles.infoDialogPrimaryText,
-                { color: theme.button.primaryText },
-              ]}
-            >
-              Ho capito
-            </Text>
-          </Pressable>
-        </View>
-      ) : null}
-    </RootSheetPortal>
-  );
-}
+export const GYM_INFO_HINT_POINTS: readonly InfoHintPoint[] = [
+  {
+    icon: 'checkmark.seal.fill',
+    tone: 'positive',
+    text: 'Puoi selezionare solo palestre reali verificate nelle vicinanze o sulla mappa, oppure Palestra da casa.',
+  },
+  {
+    icon: 'lock.shield.fill',
+    tone: 'neutral',
+    text: 'La tua palestra è privata di default e viene mostrata online solo se scegli di condividerla in un post o seduta pubblica.',
+  },
+  {
+    icon: 'trophy.fill',
+    tone: 'brand',
+    text: 'Servirà per le future funzioni community come classifiche locali, sfide e amici nella tua stessa palestra.',
+  },
+] as const;
 
 export interface GymPickerSheetProps {
   readonly visible: boolean;
@@ -324,16 +129,16 @@ export interface GymPickerSheetProps {
 interface GymPickerSheetContentProps {
   readonly selectedGymName: string | null;
   readonly hapticsEnabled: boolean;
+  readonly zIndex: number;
   readonly onSelectGym: (gymName: string | null) => void;
-  readonly onOpenInfo: () => void;
   readonly onClose: () => void;
 }
 
 function GymPickerSheetContent({
   selectedGymName,
   hapticsEnabled,
+  zIndex,
   onSelectGym,
-  onOpenInfo,
   onClose,
 }: GymPickerSheetContentProps) {
   const { theme, isHighContrast } = useAppTheme();
@@ -354,6 +159,7 @@ function GymPickerSheetContent({
 
   const [nearbyGyms, setNearbyGyms] = useState<readonly GymPlace[]>([]);
   const [isLoadingNearby, setIsLoadingNearby] = useState(false);
+  const [nearbyError, setNearbyError] = useState<string | null>(null);
 
   const [searchResults, setSearchResults] = useState<readonly GymPlace[]>([]);
   const [hasSearchedQuery, setHasSearchedQuery] = useState(false);
@@ -364,6 +170,7 @@ function GymPickerSheetContent({
   const [mapMovedDirty, setMapMovedDirty] = useState(false);
   const [mapGyms, setMapGyms] = useState<readonly GymPlace[]>([]);
   const [isLoadingMapArea, setIsLoadingMapArea] = useState(false);
+  const [mapError, setMapError] = useState<string | null>(null);
   const [selectedMapPin, setSelectedMapPin] = useState<GymPlace | null>(null);
 
   const recentGyms = getRecentGymsList([
@@ -477,6 +284,8 @@ function GymPickerSheetContent({
     Keyboard.dismiss();
     triggerLightHaptic(hapticsEnabled);
     setLocationNotice(null);
+    setNearbyError(null);
+    setMapError(null);
     setSearchError(null);
     setIsLocating(true);
 
@@ -509,22 +318,57 @@ function GymPickerSheetContent({
         );
         setNearbyGyms(gyms);
         setMapGyms(gyms);
+        setNearbyError(null);
         if (gyms.length === 0) {
           setLocationNotice(
-            'Nessuna palestra trovata entro 5 km. Puoi cercarla per nome o città oppure scegliere Palestra da casa.',
+            'Nessuna palestra reale trovata entro 5 km. Cerca per nome o città oppure scegli Palestra da casa.',
           );
         }
-      } catch (err) {
-        setLocationNotice(
-          err instanceof Error
-            ? err.message
-            : 'Impossibile caricare le palestre vicine al momento.',
+      } catch {
+        setNearbyGyms([]);
+        setNearbyError(
+          'Controlla la connessione internet e riprova, oppure seleziona Palestra da casa.',
         );
       } finally {
         setIsLoadingNearby(false);
       }
     } finally {
       setIsLocating(false);
+    }
+  };
+
+  const handleRetryNearby = async () => {
+    if (!userCoords) {
+      await handleUseCurrentLocation();
+      return;
+    }
+    if (isLoadingNearby) {
+      return;
+    }
+    triggerLightHaptic(hapticsEnabled);
+    setNearbyError(null);
+    setLocationNotice(null);
+    setIsLoadingNearby(true);
+    try {
+      const gyms = await searchNearbyGyms(
+        userCoords.latitude,
+        userCoords.longitude,
+        5000,
+      );
+      setNearbyGyms(gyms);
+      setMapGyms(gyms);
+      if (gyms.length === 0) {
+        setLocationNotice(
+          'Nessuna palestra reale trovata entro 5 km. Cerca per nome o città oppure scegli Palestra da casa.',
+        );
+      }
+    } catch {
+      setNearbyGyms([]);
+      setNearbyError(
+        'Controlla la connessione internet e riprova, oppure seleziona Palestra da casa.',
+      );
+    } finally {
+      setIsLoadingNearby(false);
     }
   };
 
@@ -536,6 +380,7 @@ function GymPickerSheetContent({
     triggerLightHaptic(hapticsEnabled);
     setIsLoadingMapArea(true);
     setSearchError(null);
+    setMapError(null);
     setSelectedMapPin(null);
 
     try {
@@ -549,16 +394,16 @@ function GymPickerSheetContent({
       setMapMovedDirty(false);
       if (gyms.length === 0) {
         setLocationNotice(
-          'Nessuna palestra verificata in questa zona. Sposta la mappa o scegli Palestra da casa.',
+          'Nessuna palestra reale trovata in questa zona. Sposta la mappa o scegli Palestra da casa.',
         );
       } else {
         setLocationNotice(null);
       }
-    } catch (err) {
-      setLocationNotice(
-        err instanceof Error
-          ? err.message
-          : 'Impossibile cercare palestre in questa zona.',
+    } catch {
+      setMapGyms([]);
+      setLocationNotice(null);
+      setMapError(
+        'Controlla la connessione internet e riprova, oppure seleziona Palestra da casa.',
       );
     } finally {
       setIsLoadingMapArea(false);
@@ -723,43 +568,43 @@ function GymPickerSheetContent({
         </View>
 
         <View style={styles.headerRow}>
-          <Text style={[typography.h2, { color: theme.text.primary }]}>
-            Seleziona palestra
-          </Text>
-
-          <View style={styles.headerRightActions}>
-            <GymHelpButton
-              onPress={() => {
-                Keyboard.dismiss();
-                triggerLightHaptic(hapticsEnabled);
-                onOpenInfo();
-              }}
+          <View style={styles.headerTitleGroup}>
+            <Text style={[typography.h2, { color: theme.text.primary }]}>
+              Seleziona palestra
+            </Text>
+            <InfoHintButton
+              title="Come funziona la palestra"
+              headerIcon="mappin.and.ellipse"
+              points={GYM_INFO_HINT_POINTS}
+              hapticsEnabled={hapticsEnabled}
+              zIndex={zIndex + 12}
+              accessibilityLabel="Come funziona la palestra"
             />
-
-            <Pressable
-              onPress={() => {
-                Keyboard.dismiss();
-                triggerLightHaptic(hapticsEnabled);
-                onClose();
-              }}
-              accessibilityRole="button"
-              accessibilityLabel="Chiudi selettore palestra"
-              style={({ pressed }) => [
-                styles.closeButton,
-                {
-                  backgroundColor: theme.surface.cardSubtle,
-                  opacity: pressed ? 0.72 : 1,
-                },
-              ]}
-            >
-              <AppSymbol
-                name="xmark"
-                size={14}
-                color={theme.text.secondary}
-                weight="bold"
-              />
-            </Pressable>
           </View>
+
+          <Pressable
+            onPress={() => {
+              Keyboard.dismiss();
+              triggerLightHaptic(hapticsEnabled);
+              onClose();
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Chiudi selettore palestra"
+            style={({ pressed }) => [
+              styles.closeButton,
+              {
+                backgroundColor: theme.surface.cardSubtle,
+                opacity: pressed ? 0.72 : 1,
+              },
+            ]}
+          >
+            <AppSymbol
+              name="xmark"
+              size={14}
+              color={theme.text.secondary}
+              weight="bold"
+            />
+          </Pressable>
         </View>
 
         {/* Mode Selector: Lista | Mappa */}
@@ -888,10 +733,9 @@ function GymPickerSheetContent({
 
       {/* BODY: LISTA MODE */}
       {mode === 'list' ? (
-        <ScrollView
+        <KeyboardAwareScrollView
           scrollEnabled={!isSegmentedInteracting}
-          keyboardDismissMode="on-drag"
-          keyboardShouldPersistTaps="handled"
+          keyboardPaddingMode="sheet"
           showsVerticalScrollIndicator={false}
           style={styles.listScroll}
           contentContainerStyle={styles.listScrollContent}
@@ -913,7 +757,7 @@ function GymPickerSheetContent({
               color={theme.text.secondary}
               weight="semibold"
             />
-            <TextInput
+            <KeyboardAwareTextInput
               value={query}
               onChangeText={handleChangeQuery}
               onSubmitEditing={handleSubmitQuery}
@@ -1063,7 +907,7 @@ function GymPickerSheetContent({
                       { color: theme.text.primary },
                     ]}
                   >
-                    Ricerca non disponibile
+                    Impossibile caricare le palestre reali
                   </Text>
                   <Text
                     style={[
@@ -1072,8 +916,40 @@ function GymPickerSheetContent({
                       { color: theme.text.secondary },
                     ]}
                   >
-                    {searchError}
+                    Controlla la connessione e riprova, oppure scegli Palestra da
+                    casa.
                   </Text>
+                  <Pressable
+                    onPress={() => void runQuerySearch(trimmedQuery, userCoords)}
+                    disabled={isSearchingQuery}
+                    accessibilityRole="button"
+                    accessibilityLabel="Riprova ricerca palestre reali"
+                    style={({ pressed }) => [
+                      styles.retryButton,
+                      {
+                        backgroundColor: theme.button.secondaryBg,
+                        borderColor: theme.button.secondaryBorder,
+                        borderWidth: theme.surface.borderWidth,
+                        opacity: pressed ? 0.75 : 1,
+                      },
+                    ]}
+                  >
+                    <AppSymbol
+                      name="arrow.counterclockwise"
+                      size={13}
+                      color={theme.button.secondaryText}
+                      weight="semibold"
+                    />
+                    <Text
+                      style={[
+                        typography.caption,
+                        styles.retryButtonLabel,
+                        { color: theme.button.secondaryText },
+                      ]}
+                    >
+                      Riprova
+                    </Text>
+                  </Pressable>
                 </View>
               ) : hasSearchedQuery && searchResults.length === 0 ? (
                 <View
@@ -1099,7 +975,7 @@ function GymPickerSheetContent({
                       { color: theme.text.primary },
                     ]}
                   >
-                    Nessuna palestra trovata
+                    Nessuna palestra reale trovata
                   </Text>
                   <Text
                     style={[
@@ -1108,7 +984,7 @@ function GymPickerSheetContent({
                       { color: theme.text.secondary },
                     ]}
                   >
-                    Sono ammesse solo palestre verificate o Palestra da casa.
+                    Verifica il nome o seleziona una palestra sulla mappa.
                   </Text>
                 </View>
               ) : (
@@ -1118,6 +994,76 @@ function GymPickerSheetContent({
                   )}
                 </View>
               )}
+            </View>
+          ) : null}
+
+          {/* Nearby Network Error State (Honest — Never Shows Fake Gyms) */}
+          {nearbyError ? (
+            <View
+              style={[
+                styles.emptyStateBox,
+                {
+                  backgroundColor: theme.surface.cardSubtle,
+                  borderColor: theme.surface.border,
+                  borderWidth: theme.surface.borderWidth,
+                },
+              ]}
+            >
+              <AppSymbol
+                name="wifi.exclamationmark"
+                size={22}
+                color={theme.accent.warning}
+                weight="semibold"
+              />
+              <Text
+                style={[
+                  typography.body,
+                  styles.emptyStateTitle,
+                  { color: theme.text.primary },
+                ]}
+              >
+                Impossibile caricare le palestre reali
+              </Text>
+              <Text
+                style={[
+                  typography.caption,
+                  styles.emptyStateSub,
+                  { color: theme.text.secondary },
+                ]}
+              >
+                {nearbyError}
+              </Text>
+              <Pressable
+                onPress={() => void handleRetryNearby()}
+                disabled={isLoadingNearby || isLocating}
+                accessibilityRole="button"
+                accessibilityLabel="Riprova caricamento palestre vicine"
+                style={({ pressed }) => [
+                  styles.retryButton,
+                  {
+                    backgroundColor: theme.button.secondaryBg,
+                    borderColor: theme.button.secondaryBorder,
+                    borderWidth: theme.surface.borderWidth,
+                    opacity: pressed ? 0.75 : 1,
+                  },
+                ]}
+              >
+                <AppSymbol
+                  name="arrow.counterclockwise"
+                  size={13}
+                  color={theme.button.secondaryText}
+                  weight="semibold"
+                />
+                <Text
+                  style={[
+                    typography.caption,
+                    styles.retryButtonLabel,
+                    { color: theme.button.secondaryText },
+                  ]}
+                >
+                  Riprova
+                </Text>
+              </Pressable>
             </View>
           ) : null}
 
@@ -1155,7 +1101,7 @@ function GymPickerSheetContent({
               </View>
             </View>
           ) : null}
-        </ScrollView>
+        </KeyboardAwareScrollView>
       ) : (
         /* BODY: MAPPA MODE (Filtered Exclusively to Verified Gyms) */
         <View style={styles.mapModeWrap}>
@@ -1386,6 +1332,66 @@ function GymPickerSheetContent({
                     </Pressable>
                   </View>
                 </View>
+              ) : mapError ? (
+                <View style={styles.mapConfirmCardWrap}>
+                  <View
+                    style={[
+                      styles.mapConfirmCard,
+                      {
+                        backgroundColor: theme.overlay.sheetSurface,
+                        borderColor: theme.surface.border,
+                        borderWidth: theme.surface.borderWidth,
+                      },
+                    ]}
+                  >
+                    <View style={styles.mapErrorRow}>
+                      <View style={styles.mapErrorMeta}>
+                        <Text
+                          style={[
+                            typography.caption,
+                            styles.gymRowTitle,
+                            { color: theme.text.primary },
+                          ]}
+                        >
+                          Impossibile caricare le palestre reali
+                        </Text>
+                        <Text
+                          style={[
+                            typography.microSubtle,
+                            { color: theme.text.secondary },
+                          ]}
+                        >
+                          {mapError}
+                        </Text>
+                      </View>
+                      <Pressable
+                        onPress={() => void handleSearchVisibleMapArea()}
+                        disabled={isLoadingMapArea}
+                        accessibilityRole="button"
+                        accessibilityLabel="Riprova ricerca sulla mappa"
+                        style={({ pressed }) => [
+                          styles.retryButton,
+                          {
+                            backgroundColor: theme.button.secondaryBg,
+                            borderColor: theme.button.secondaryBorder,
+                            borderWidth: theme.surface.borderWidth,
+                            opacity: pressed ? 0.75 : 1,
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            typography.caption,
+                            styles.retryButtonLabel,
+                            { color: theme.button.secondaryText },
+                          ]}
+                        >
+                          Riprova
+                        </Text>
+                      </Pressable>
+                    </View>
+                  </View>
+                </View>
               ) : locationNotice ? (
                 <View style={styles.mapConfirmCardWrap}>
                   <View
@@ -1430,39 +1436,29 @@ export function GymPickerSheet({
   onSelectGym,
   onClose,
 }: GymPickerSheetProps) {
-  const [infoOpen, setInfoOpen] = useState(false);
-
   return (
-    <>
-      <RootSheetPortal
-        visible={visible}
-        variant="sheet"
-        avoidKeyboard
-        maxHeight="90%"
-        zIndex={zIndex}
-        onRequestClose={() => {
-          Keyboard.dismiss();
-          onClose();
-        }}
-        backdropAccessibilityLabel="Chiudi selettore palestra"
-      >
-        {visible ? (
-          <GymPickerSheetContent
-            selectedGymName={selectedGymName}
-            hapticsEnabled={hapticsEnabled}
-            onSelectGym={onSelectGym}
-            onOpenInfo={() => setInfoOpen(true)}
-            onClose={onClose}
-          />
-        ) : null}
-      </RootSheetPortal>
-
-      <GymInfoDialog
-        visible={infoOpen}
-        zIndex={zIndex + 12}
-        onClose={() => setInfoOpen(false)}
-      />
-    </>
+    <RootSheetPortal
+      visible={visible}
+      variant="sheet"
+      avoidKeyboard
+      maxHeight="90%"
+      zIndex={zIndex}
+      onRequestClose={() => {
+        Keyboard.dismiss();
+        onClose();
+      }}
+      backdropAccessibilityLabel="Chiudi selettore palestra"
+    >
+      {visible ? (
+        <GymPickerSheetContent
+          selectedGymName={selectedGymName}
+          hapticsEnabled={hapticsEnabled}
+          zIndex={zIndex}
+          onSelectGym={onSelectGym}
+          onClose={onClose}
+        />
+      ) : null}
+    </RootSheetPortal>
   );
 }
 
@@ -1492,18 +1488,11 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: spacing.sm,
   },
-  headerRightActions: {
+  headerTitleGroup: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xs + 2,
-  },
-  helpIconButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    ...continuousCurve,
-    alignItems: 'center',
-    justifyContent: 'center',
+    flexShrink: 1,
   },
   closeButton: {
     width: touchTargets.min,
@@ -1761,63 +1750,29 @@ const styles = StyleSheet.create({
   mapConfirmPrimaryText: {
     fontWeight: '700',
   },
-  // Info Dialog Styles
-  infoDialogBody: {
-    width: '100%',
-    padding: spacing.xl,
-    gap: spacing.lg,
-  },
-  infoDialogHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm + 2,
-  },
-  infoDialogIconCircle: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    ...continuousCurve,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-  },
-  infoDialogTitle: {
-    flex: 1,
-  },
-  infoPointsList: {
-    gap: spacing.md,
-  },
-  infoPointRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: spacing.sm + 2,
-  },
-  infoPointIconWrap: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    ...continuousCurve,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-    marginTop: 1,
-  },
-  infoPointText: {
-    flex: 1,
-    lineHeight: 19,
-  },
-  infoPointStrong: {
-    fontWeight: '700',
-  },
-  infoDialogPrimaryBtn: {
-    minHeight: touchTargets.sessionControl,
+  retryButton: {
+    marginTop: spacing.xs,
+    minHeight: 38,
+    paddingHorizontal: spacing.md + 2,
     borderRadius: radii.pill,
     ...continuousCurve,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: spacing.xl,
+    gap: 6,
   },
-  infoDialogPrimaryText: {
-    fontWeight: '700',
+  retryButtonLabel: {
+    fontWeight: '600',
+  },
+  mapErrorRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  mapErrorMeta: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
   },
 });

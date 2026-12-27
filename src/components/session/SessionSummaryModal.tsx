@@ -3,10 +3,8 @@ import {
   ActivityIndicator,
   Keyboard,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   useWindowDimensions,
   View,
 } from 'react-native';
@@ -22,6 +20,10 @@ import {
   type ShareCardPayload,
 } from '@/components/share/ShareCardPreviewSheet';
 import { AppSymbol } from '@/components/ui/AppSymbol';
+import {
+  KeyboardAwareScrollView,
+  KeyboardAwareTextInput,
+} from '@/components/ui/KeyboardAwareScrollView';
 import { MonoText } from '@/components/ui/MonoText';
 import {
   RootSheetDragHeader,
@@ -396,40 +398,44 @@ export function SessionSummaryModal({
     Keyboard.dismiss();
     setPhotoError(null);
 
-    promptWorkoutPhotoSource((source) => {
-      isSharingRef.current = true;
-      shareGuardUntilMsRef.current = Number.POSITIVE_INFINITY;
-      setIsUpdatingPhoto(true);
-      void pickWorkoutPhotoFromSource(source)
-        .then(async (result) => {
-          if (result.status === 'picked') {
-            const persistedUri = await persistWorkoutPhotoFile(
-              result.uri,
-              summary.id,
-            );
-            onUpdateMetadata(summary.id, { photoUri: persistedUri });
-            if (hasPublishedFeedPost) {
-              void useSocialStore.getState().syncWorkoutPostForSession({
-                summary: { ...summary, notes: notesDraft, photoUri: persistedUri },
-                visibility: normalizeSessionVisibility(summary.visibility),
-                publishToFeed: true,
-                gymName: summary.gymName ?? null,
-                photoUri: persistedUri,
-              });
+    promptWorkoutPhotoSource({
+      hasPhoto: Boolean(summary.photoUri),
+      onSelect: (source) => {
+        isSharingRef.current = true;
+        shareGuardUntilMsRef.current = Number.POSITIVE_INFINITY;
+        setIsUpdatingPhoto(true);
+        void pickWorkoutPhotoFromSource(source)
+          .then(async (result) => {
+            if (result.status === 'picked') {
+              const persistedUri = await persistWorkoutPhotoFile(
+                result.uri,
+                summary.id,
+              );
+              onUpdateMetadata(summary.id, { photoUri: persistedUri });
+              if (hasPublishedFeedPost) {
+                void useSocialStore.getState().syncWorkoutPostForSession({
+                  summary: { ...summary, notes: notesDraft, photoUri: persistedUri },
+                  visibility: normalizeSessionVisibility(summary.visibility),
+                  publishToFeed: true,
+                  gymName: summary.gymName ?? null,
+                  photoUri: persistedUri,
+                });
+              }
+              setPhotoError(null);
+            } else if (result.status === 'denied' || result.status === 'error') {
+              setPhotoError(result.message);
             }
-            setPhotoError(null);
-          } else if (result.status === 'denied' || result.status === 'error') {
-            setPhotoError(result.message);
-          }
-        })
-        .catch(() => {
-          setPhotoError('Impossibile salvare la foto allenamento.');
-        })
-        .finally(() => {
-          setIsUpdatingPhoto(false);
-          isSharingRef.current = false;
-          shareGuardUntilMsRef.current = Date.now() + SHARE_DISMISS_GUARD_MS;
-        });
+          })
+          .catch(() => {
+            setPhotoError('Impossibile salvare la foto allenamento.');
+          })
+          .finally(() => {
+            setIsUpdatingPhoto(false);
+            isSharingRef.current = false;
+            shareGuardUntilMsRef.current = Date.now() + SHARE_DISMISS_GUARD_MS;
+          });
+      },
+      onRemove: handleRemoveSummaryPhoto,
     });
   };
 
@@ -648,17 +654,16 @@ export function SessionSummaryModal({
           </View>
         </RootSheetDragHeader>
 
-        <ScrollView
+        <KeyboardAwareScrollView
           bounces={false}
           alwaysBounceVertical={false}
           overScrollMode="never"
+          keyboardPaddingMode="sheet"
           style={styles.summaryScroll}
           contentContainerStyle={[
             styles.summaryScrollContent,
             !isKeyboardVisible && styles.summaryScrollContentExpanded,
           ]}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.metricsGrid}>
@@ -787,27 +792,50 @@ export function SessionSummaryModal({
             </View>
           </View>
 
-          {/* Compact Workout Photo Strip (add / change / remove before sharing) */}
+          {/* Compact Workout Photo Strip (tap photo directly for ActionSheetIOS) */}
           {onUpdateMetadata ? (
             <View style={styles.summaryPhotoBlock}>
               {summary.photoUri ? (
-                <View
-                  style={[
+                <Pressable
+                  onPress={handlePickOrReplacePhoto}
+                  disabled={isUpdatingPhoto}
+                  accessibilityRole="button"
+                  accessibilityLabel="Gestisci foto seduta"
+                  style={({ pressed }) => [
                     styles.summaryPhotoRow,
                     {
                       backgroundColor: theme.surface.cardSubtle,
                       borderColor: theme.surface.border,
                       borderWidth: theme.surface.borderWidth,
+                      opacity: pressed || isUpdatingPhoto ? 0.78 : 1,
                     },
                   ]}
                 >
-                  <View style={styles.summaryPhotoThumbWrap}>
-                    <ProgressPhotoImage
-                      uri={summary.photoUri}
-                      resizeMode="cover"
-                      fallbackCompact
-                      style={styles.summaryPhotoThumb}
-                    />
+                  <View style={styles.summaryPhotoThumbContainer}>
+                    <View style={styles.summaryPhotoThumbWrap}>
+                      <ProgressPhotoImage
+                        uri={summary.photoUri}
+                        resizeMode="cover"
+                        fallbackCompact
+                        style={styles.summaryPhotoThumb}
+                      />
+                    </View>
+                    <View
+                      style={[
+                        styles.summaryPhotoCornerBadge,
+                        {
+                          backgroundColor: theme.brand.primary,
+                          borderColor: theme.surface.cardSubtle,
+                        },
+                      ]}
+                    >
+                      <AppSymbol
+                        name="camera.fill"
+                        size={9}
+                        color={theme.brand.onPrimary}
+                        weight="semibold"
+                      />
+                    </View>
                   </View>
 
                   <View style={styles.summaryPhotoTextCol}>
@@ -828,68 +856,14 @@ export function SessionSummaryModal({
                         { color: theme.text.secondary },
                       ]}
                     >
-                      Inclusa nella card condivisibile
+                      Tocca la foto per sostituirla o rimuoverla
                     </Text>
                   </View>
 
-                  <View style={styles.summaryPhotoActions}>
-                    <Pressable
-                      onPress={handlePickOrReplacePhoto}
-                      disabled={isUpdatingPhoto}
-                      accessibilityRole="button"
-                      accessibilityLabel="Cambia foto seduta"
-                      style={({ pressed }) => [
-                        styles.summaryPhotoActionPill,
-                        {
-                          backgroundColor: theme.button.secondaryBg,
-                          borderColor: theme.surface.border,
-                          borderWidth: theme.surface.borderWidth,
-                          opacity: pressed || isUpdatingPhoto ? 0.72 : 1,
-                        },
-                      ]}
-                    >
-                      {isUpdatingPhoto ? (
-                        <ActivityIndicator
-                          size="small"
-                          color={theme.text.primary}
-                        />
-                      ) : (
-                        <Text
-                          style={[
-                            typography.micro,
-                            styles.summaryPhotoActionText,
-                            { color: theme.text.primary },
-                          ]}
-                        >
-                          Cambia
-                        </Text>
-                      )}
-                    </Pressable>
-
-                    <Pressable
-                      onPress={handleRemoveSummaryPhoto}
-                      disabled={isUpdatingPhoto}
-                      accessibilityRole="button"
-                      accessibilityLabel="Rimuovi foto seduta"
-                      style={({ pressed }) => [
-                        styles.summaryPhotoRemoveBtn,
-                        {
-                          backgroundColor: theme.surface.card,
-                          borderColor: theme.surface.border,
-                          borderWidth: theme.surface.borderWidth,
-                          opacity: pressed || isUpdatingPhoto ? 0.72 : 1,
-                        },
-                      ]}
-                    >
-                      <AppSymbol
-                        name="trash"
-                        size={13}
-                        color={theme.accent.danger}
-                        weight="semibold"
-                      />
-                    </Pressable>
-                  </View>
-                </View>
+                  {isUpdatingPhoto ? (
+                    <ActivityIndicator size="small" color={theme.text.primary} />
+                  ) : null}
+                </Pressable>
               ) : (
                 <Pressable
                   onPress={handlePickOrReplacePhoto}
@@ -923,7 +897,7 @@ export function SessionSummaryModal({
                       { color: theme.text.primary },
                     ]}
                   >
-                    {isUpdatingPhoto ? 'Salvataggio foto...' : '+ Aggiungi foto'}
+                    {isUpdatingPhoto ? 'Salvataggio foto...' : 'Aggiungi foto'}
                   </Text>
                 </Pressable>
               )}
@@ -1187,7 +1161,7 @@ export function SessionSummaryModal({
               </Text>
             </View>
 
-            <TextInput
+            <KeyboardAwareTextInput
               value={notesDraft}
               onChangeText={(text) =>
                 setNotesState({ sessionId: summary.id, text })
@@ -1266,7 +1240,7 @@ export function SessionSummaryModal({
             </Pressable>
           ) : null}
 
-        </ScrollView>
+        </KeyboardAwareScrollView>
 
         <View style={styles.footerContainer}>
           <View style={styles.footerActionsRow}>
@@ -1467,17 +1441,31 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.sm,
   },
+  summaryPhotoThumbContainer: {
+    position: 'relative',
+    flexShrink: 0,
+  },
   summaryPhotoThumbWrap: {
-    width: 42,
-    height: 42,
+    width: 46,
+    height: 46,
     borderRadius: radii.badge + 2,
     ...continuousCurve,
     overflow: 'hidden',
-    flexShrink: 0,
   },
   summaryPhotoThumb: {
     width: '100%',
     height: '100%',
+  },
+  summaryPhotoCornerBadge: {
+    position: 'absolute',
+    right: -3,
+    bottom: -3,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   summaryPhotoTextCol: {
     flex: 1,
@@ -1486,32 +1474,6 @@ const styles = StyleSheet.create({
   },
   summaryPhotoTitle: {
     fontWeight: '600',
-  },
-  summaryPhotoActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  summaryPhotoActionPill: {
-    minHeight: 34,
-    paddingHorizontal: spacing.sm + 2,
-    borderRadius: radii.pill,
-    ...continuousCurve,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  summaryPhotoActionText: {
-    fontWeight: '700',
-    textTransform: 'none',
-    letterSpacing: 0,
-  },
-  summaryPhotoRemoveBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: radii.pill,
-    ...continuousCurve,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   summaryAddPhotoBtn: {
     minHeight: touchTargets.min,

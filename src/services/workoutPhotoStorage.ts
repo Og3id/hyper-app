@@ -165,44 +165,81 @@ export async function pickWorkoutPhotoFromSource(
   }
 }
 
+export interface PromptWorkoutPhotoOptions {
+  readonly hasPhoto?: boolean;
+  readonly onSelect: (source: 'camera' | 'library') => void;
+  readonly onRemove?: () => void;
+}
+
 /**
  * Opens native iOS ActionSheetIOS (or cross-platform Alert fallback) to let the user
- * choose between `Scatta foto` and `Scegli dalla libreria`, requesting permissions
- * strictly on demand.
+ * choose between `Scatta foto`, `Scegli dalla libreria`, and (when a photo is already
+ * attached) destructive `Rimuovi foto`.
  */
 export function promptWorkoutPhotoSource(
-  onSelect: (source: 'camera' | 'library') => void,
+  onSelectOrOptions:
+    | ((source: 'camera' | 'library') => void)
+    | PromptWorkoutPhotoOptions,
 ): void {
+  const optionsObj: PromptWorkoutPhotoOptions =
+    typeof onSelectOrOptions === 'function'
+      ? { onSelect: onSelectOrOptions, hasPhoto: false }
+      : onSelectOrOptions;
+
+  const showRemove = Boolean(optionsObj.hasPhoto && optionsObj.onRemove);
+
   if (Platform.OS === 'ios') {
+    const options = showRemove
+      ? ['Annulla', 'Scatta foto', 'Scegli dalla libreria', 'Rimuovi foto']
+      : ['Annulla', 'Scatta foto', 'Scegli dalla libreria'];
+
     ActionSheetIOS.showActionSheetWithOptions(
       {
         title: 'Foto allenamento',
-        options: ['Annulla', 'Scatta foto', 'Scegli dalla libreria'],
+        options,
         cancelButtonIndex: 0,
+        ...(showRemove ? { destructiveButtonIndex: 3 } : {}),
       },
       (buttonIndex) => {
         if (buttonIndex === 1) {
-          onSelect('camera');
+          optionsObj.onSelect('camera');
         } else if (buttonIndex === 2) {
-          onSelect('library');
+          optionsObj.onSelect('library');
+        } else if (showRemove && buttonIndex === 3) {
+          optionsObj.onRemove?.();
         }
       },
     );
     return;
   }
 
-  Alert.alert('Foto allenamento', 'Scegli come aggiungere una foto alla seduta.', [
-    {
-      text: 'Scatta foto',
-      onPress: () => onSelect('camera'),
-    },
-    {
-      text: 'Scegli dalla libreria',
-      onPress: () => onSelect('library'),
-    },
-    {
-      text: 'Annulla',
-      style: 'cancel',
-    },
-  ]);
+  Alert.alert(
+    'Foto allenamento',
+    showRemove
+      ? 'Gestisci la foto della seduta.'
+      : 'Scegli come aggiungere una foto alla seduta.',
+    [
+      {
+        text: 'Scatta foto',
+        onPress: () => optionsObj.onSelect('camera'),
+      },
+      {
+        text: 'Scegli dalla libreria',
+        onPress: () => optionsObj.onSelect('library'),
+      },
+      ...(showRemove
+        ? [
+            {
+              text: 'Rimuovi foto',
+              style: 'destructive' as const,
+              onPress: () => optionsObj.onRemove?.(),
+            },
+          ]
+        : []),
+      {
+        text: 'Annulla',
+        style: 'cancel',
+      },
+    ],
+  );
 }

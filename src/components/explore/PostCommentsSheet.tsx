@@ -489,8 +489,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   scroll: {
-    minHeight: 220,
+    minHeight: 110,
     maxHeight: 420,
+    flexShrink: 1,
   },
   scrollContent: {
     paddingHorizontal: spacing.lg,

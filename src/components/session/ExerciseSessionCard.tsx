@@ -144,7 +144,8 @@ export interface ExerciseSessionCardProps {
   toolbarSync: ToolbarDraftSync | null;
   onFocusInput: (input: Omit<FocusedSessionInput, 'focusToken'>) => number;
   onBlurInput: (target: BlurFieldTarget) => void;
-  onFocusNoteInput?: () => void;
+  onFocusNoteInput?: (target?: unknown) => void;
+  onNoteContentSizeChange?: (target?: unknown) => void;
   onDraftChange: (setId: string, field: SessionInputField, text: string) => void;
   onOpenExerciseDetail: (exerciseId: string) => void;
   onOpenPlateCalculator: (sessionExerciseId: string) => void;
@@ -1891,7 +1892,8 @@ interface ExerciseNoteSwipeRowProps {
   readonly noteIndex: number;
   readonly disabled: boolean;
   readonly inputRef: (ref: ComponentRef<typeof TextInput> | null) => void;
-  readonly onFocusNote?: () => void;
+  readonly onFocusNote?: (target?: unknown) => void;
+  readonly onNoteContentSizeChange?: (target?: unknown) => void;
   readonly onPressTypeIcon: () => void;
   readonly onChangeText: (text: string) => void;
   readonly onRequestDelete: () => void;
@@ -1904,6 +1906,7 @@ const ExerciseNoteSwipeRow = memo(function ExerciseNoteSwipeRow({
   disabled,
   inputRef,
   onFocusNote,
+  onNoteContentSizeChange,
   onPressTypeIcon,
   onChangeText,
   onRequestDelete,
@@ -2056,9 +2059,12 @@ const ExerciseNoteSwipeRow = memo(function ExerciseNoteSwipeRow({
             ref={inputRef}
             value={slot.text}
             onChangeText={onChangeText}
-            onFocus={() => {
+            onFocus={(event) => {
               closeAllOpenSwipeRows();
-              onFocusNote?.();
+              onFocusNote?.(event);
+            }}
+            onContentSizeChange={(event) => {
+              onNoteContentSizeChange?.(event);
             }}
             editable={!disabled}
             placeholder={scopeLabel}
@@ -2091,6 +2097,7 @@ export const ExerciseSessionCard = memo(function ExerciseSessionCard({
   onFocusInput,
   onBlurInput,
   onFocusNoteInput,
+  onNoteContentSizeChange,
   onDraftChange,
   onOpenExerciseDetail,
   onOpenPlateCalculator,
@@ -2838,7 +2845,14 @@ export const ExerciseSessionCard = memo(function ExerciseSessionCard({
                     inputRef={(ref) => {
                       noteInputRefs.current[slot.id] = ref;
                     }}
-                    onFocusNote={onFocusNoteInput}
+                    onFocusNote={(event) =>
+                      onFocusNoteInput?.(noteInputRefs.current[slot.id] ?? event)
+                    }
+                    onNoteContentSizeChange={(event) =>
+                      onNoteContentSizeChange?.(
+                        noteInputRefs.current[slot.id] ?? event,
+                      )
+                    }
                     onPressTypeIcon={() =>
                       onOpenNoteTypeSheet(item.id, slot.id, slot.scope, (nextScope) =>
                         handleChangeNoteSlotScope(slot.id, nextScope),

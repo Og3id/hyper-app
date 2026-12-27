@@ -7,20 +7,22 @@ import {
   Keyboard,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Switch,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 
 import {
-  GymHelpButton,
-  GymInfoDialog,
+  GYM_INFO_HINT_POINTS,
   GymPickerSheet,
 } from '@/components/common/GymPickerSheet';
 import { AppSymbol } from '@/components/ui/AppSymbol';
+import { InfoHintButton } from '@/components/ui/InfoHintButton';
+import {
+  KeyboardAwareScrollView,
+  KeyboardAwareTextInput,
+} from '@/components/ui/KeyboardAwareScrollView';
 import { MonoText } from '@/components/ui/MonoText';
 import {
   RootSheetDragHeader,
@@ -138,7 +140,6 @@ function EditProfileSheetContent({
     Partial<Record<'displayName' | 'username' | 'bio', string>>
   >({});
   const [gymPickerOpen, setGymPickerOpen] = useState(false);
-  const [gymInfoOpen, setGymInfoOpen] = useState(false);
   const [isPickingAvatar, setIsPickingAvatar] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -405,21 +406,22 @@ function EditProfileSheetContent({
       </RootSheetDragHeader>
 
       {/* Scrollable Body */}
-      <ScrollView
+      <KeyboardAwareScrollView
         scrollEnabled={!isSegmentedInteracting}
-        keyboardDismissMode="on-drag"
-        keyboardShouldPersistTaps="handled"
+        keyboardPaddingMode="sheet"
         showsVerticalScrollIndicator={false}
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
       >
-        {/* Avatar Section */}
+        {/* Avatar Section — tap avatar directly to manage photo via ActionSheetIOS */}
         <View style={styles.avatarSection}>
           <Pressable
             onPress={handlePressAvatarActions}
             disabled={isPickingAvatar || isSaving}
             accessibilityRole="button"
-            accessibilityLabel="Cambia foto profilo"
+            accessibilityLabel={
+              hasVisibleAvatar ? 'Gestisci foto profilo' : 'Aggiungi foto profilo'
+            }
             style={({ pressed }) => [
               styles.avatarPickerWrap,
               { opacity: pressed ? 0.84 : 1 },
@@ -477,84 +479,12 @@ function EditProfileSheetContent({
             >
               <AppSymbol
                 name="camera.fill"
-                size={13}
+                size={12}
                 color={theme.brand.onPrimary}
                 weight="semibold"
               />
             </View>
           </Pressable>
-
-          <View style={styles.avatarActionsRow}>
-            <Pressable
-              onPress={handlePressAvatarActions}
-              disabled={isPickingAvatar || isSaving}
-              accessibilityRole="button"
-              accessibilityLabel="Cambia foto profilo"
-              style={({ pressed }) => [
-                styles.avatarActionPill,
-                {
-                  backgroundColor: theme.surface.cardSubtle,
-                  borderColor: theme.surface.border,
-                  borderWidth: theme.surface.borderWidth,
-                  opacity: pressed ? 0.76 : 1,
-                },
-              ]}
-            >
-              <AppSymbol
-                name="photo.on.rectangle"
-                size={13}
-                color={theme.brand.accentText}
-                weight="semibold"
-              />
-              <Text
-                style={[
-                  typography.caption,
-                  styles.avatarActionLabel,
-                  { color: theme.brand.accentText },
-                ]}
-              >
-                {hasVisibleAvatar ? 'Cambia foto' : 'Aggiungi foto'}
-              </Text>
-            </Pressable>
-
-            {hasVisibleAvatar ? (
-              <Pressable
-                onPress={() => {
-                  triggerLightHaptic(hapticsEnabled);
-                  setAvatarUri(null);
-                  setAvatarFailedUri(null);
-                }}
-                disabled={isPickingAvatar || isSaving}
-                accessibilityRole="button"
-                accessibilityLabel="Rimuovi foto profilo"
-                style={({ pressed }) => [
-                  styles.avatarActionPill,
-                  {
-                    backgroundColor: theme.accent.dangerSoft,
-                    borderColor: theme.surface.border,
-                    borderWidth: theme.surface.borderWidth,
-                    opacity: pressed ? 0.76 : 1,
-                  },
-                ]}
-              >
-                <AppSymbol
-                  name="trash"
-                  size={13}
-                  color={theme.accent.danger}
-                  weight="semibold"
-                />
-                <Text
-                  style={[
-                    typography.caption,
-                    styles.avatarActionLabel,
-                    { color: theme.accent.danger },
-                  ]}
-                >
-                  Rimuovi foto
-                </Text>
-              </Pressable>
-            ) : null}
-          </View>
         </View>
 
         {/* Nome */}
@@ -567,7 +497,7 @@ function EditProfileSheetContent({
               {displayName.trim().length}/{MAX_DISPLAY_NAME_LENGTH}
             </MonoText>
           </View>
-          <TextInput
+          <KeyboardAwareTextInput
             value={displayName}
             onChangeText={(text) => {
               setDisplayName(text);
@@ -634,7 +564,7 @@ function EditProfileSheetContent({
             >
               @
             </Text>
-            <TextInput
+            <KeyboardAwareTextInput
               value={username}
               onChangeText={(text) => {
                 setUsername(text.replace(/^@+/, ''));
@@ -689,7 +619,7 @@ function EditProfileSheetContent({
               {bio.trim().length}/{MAX_BIO_LENGTH}
             </MonoText>
           </View>
-          <TextInput
+          <KeyboardAwareTextInput
             value={bio}
             onChangeText={(text) => {
               setBio(text);
@@ -733,12 +663,13 @@ function EditProfileSheetContent({
               <Text style={[typography.micro, { color: theme.text.secondary }]}>
                 PALESTRA ABITUALE
               </Text>
-              <GymHelpButton
-                onPress={() => {
-                  Keyboard.dismiss();
-                  triggerLightHaptic(hapticsEnabled);
-                  setGymInfoOpen(true);
-                }}
+              <InfoHintButton
+                title="Come funziona la palestra"
+                headerIcon="mappin.and.ellipse"
+                points={GYM_INFO_HINT_POINTS}
+                hapticsEnabled={hapticsEnabled}
+                zIndex={112}
+                accessibilityLabel="Come funziona la palestra abituale"
               />
             </View>
           </View>
@@ -958,7 +889,7 @@ function EditProfileSheetContent({
             </Text>
           </View>
         ) : null}
-      </ScrollView>
+      </KeyboardAwareScrollView>
 
       {/* Primary Save Footer */}
       <View
@@ -1017,12 +948,6 @@ function EditProfileSheetContent({
           }
         }}
         onClose={() => setGymPickerOpen(false)}
-      />
-
-      <GymInfoDialog
-        visible={gymInfoOpen}
-        zIndex={112}
-        onClose={() => setGymInfoOpen(false)}
       />
     </View>
   );
@@ -1147,34 +1072,14 @@ const styles = StyleSheet.create({
   },
   avatarCameraBadge: {
     position: 'absolute',
-    right: -2,
-    bottom: -2,
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    borderWidth: 2.5,
+    right: -1,
+    bottom: -1,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  avatarActionsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
-  },
-  avatarActionPill: {
-    minHeight: touchTargets.min,
-    paddingHorizontal: spacing.md,
-    borderRadius: radii.pill,
-    ...continuousCurve,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-  },
-  avatarActionLabel: {
-    fontWeight: '600',
   },
   fieldGroup: {
     gap: spacing.xs + 2,

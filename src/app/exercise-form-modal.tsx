@@ -5,11 +5,9 @@ import {
   Keyboard,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Switch,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -19,6 +17,10 @@ import type { SFSymbol } from 'sf-symbols-typescript';
 
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import type { WheelPickerOption } from '@/components/ui/IOSWheelPicker';
+import {
+  KeyboardAwareScrollView,
+  KeyboardAwareTextInput,
+} from '@/components/ui/KeyboardAwareScrollView';
 import { LiquidGlassButton } from '@/components/ui/LiquidGlassButton';
 import { MonoText } from '@/components/ui/MonoText';
 import {
@@ -604,13 +606,13 @@ export default function ExerciseFormModal() {
             </View>
           </View>
 
-          <ScrollView
+          <KeyboardAwareScrollView
             scrollEnabled={!isSegmentedInteracting}
+            keyboardPaddingMode="sheet"
             bounces={false}
             alwaysBounceVertical={false}
             overScrollMode="never"
             contentContainerStyle={styles.scrollBody}
-            keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
           >
             {errorMessage ? (
@@ -646,7 +648,7 @@ export default function ExerciseFormModal() {
 
               <SurfaceCard padded={false} radius={24}>
                 <View style={styles.inputRow}>
-                  <TextInput
+                  <KeyboardAwareTextInput
                     value={name}
                     onChangeText={(value) => {
                       setName(value);
@@ -863,7 +865,7 @@ export default function ExerciseFormModal() {
                   >
                     Istruzioni esecuzione (una riga per passaggio)
                   </Text>
-                  <TextInput
+                  <KeyboardAwareTextInput
                     value={instructionsText}
                     onChangeText={setInstructionsText}
                     multiline
@@ -887,7 +889,7 @@ export default function ExerciseFormModal() {
                   >
                     Consigli tecnici
                   </Text>
-                  <TextInput
+                  <KeyboardAwareTextInput
                     value={tipsText}
                     onChangeText={setTipsText}
                     multiline
@@ -904,7 +906,7 @@ export default function ExerciseFormModal() {
                 </View>
               </SurfaceCard>
             </View>
-          </ScrollView>
+          </KeyboardAwareScrollView>
 
           {/* Bottom Primary White Pill Button */}
           <Animated.View style={[styles.footer, footerStyle]}>

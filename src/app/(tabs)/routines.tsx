@@ -560,28 +560,6 @@ export default function RoutinesScreen() {
     }));
   };
 
-  const hasMultipleCollapsibleItems = routines.length > 1 || folders.length > 1;
-  const allItemsExpanded =
-    folders.every((f) => isFolderExpanded(f.id)) &&
-    routines.every((r) => isRoutineExpanded(r.id));
-
-  const handleToggleExpandCollapseAll = () => {
-    if (hapticsEnabled && Platform.OS !== 'web') {
-      Haptics.selectionAsync().catch(() => {});
-    }
-    const nextExpanded = !allItemsExpanded;
-    const nextFolders: Record<string, boolean> = {};
-    for (const f of folders) {
-      nextFolders[f.id] = nextExpanded;
-    }
-    const nextRoutines: Record<string, boolean> = {};
-    for (const r of routines) {
-      nextRoutines[r.id] = nextExpanded;
-    }
-    setExpandedFolderOverrides(nextFolders);
-    setExpandedRoutineOverrides(nextRoutines);
-  };
-
   const renderRoutineCard = (routine: RoutineSummary) => (
     <CollapsibleRoutineCard
       key={routine.id}
@@ -863,46 +841,6 @@ export default function RoutinesScreen() {
                 </Pressable>
               </View>
 
-              {hasMultipleCollapsibleItems ? (
-                <View style={styles.collapseToggleRow}>
-                  <Pressable
-                    onPress={handleToggleExpandCollapseAll}
-                    hitSlop={6}
-                    accessibilityRole="button"
-                    accessibilityLabel={
-                      allItemsExpanded
-                        ? 'Riduci tutte le schede'
-                        : 'Espandi tutte le schede'
-                    }
-                    style={({ pressed }) => [
-                      styles.collapseTogglePill,
-                      {
-                        backgroundColor: theme.surface.cardSubtle,
-                        borderColor: theme.surface.border,
-                        borderWidth: theme.surface.borderWidth,
-                        opacity: pressed ? 0.72 : 1,
-                      },
-                    ]}
-                  >
-                    <AppSymbol
-                      name="chevron.up.chevron.down"
-                      size={11}
-                      color={theme.text.secondary}
-                      weight="semibold"
-                    />
-                    <Text
-                      style={[
-                        typography.microSubtle,
-                        styles.collapseToggleLabel,
-                        { color: theme.text.secondary },
-                      ]}
-                    >
-                      {allItemsExpanded ? 'Riduci tutte' : 'Espandi tutte'}
-                    </Text>
-                  </Pressable>
-                </View>
-              ) : null}
-
               {/* Program / Folder Sections */}
               {folders.map((folder, index) => {
                 const folderRoutines = routinesByFolderId.get(folder.id) ?? [];
@@ -1089,25 +1027,6 @@ const styles = StyleSheet.create({
   },
   sectionsStack: {
     gap: spacing.md + 2,
-  },
-  collapseToggleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-    marginTop: -spacing.xs,
-  },
-  collapseTogglePill: {
-    minHeight: 32,
-    paddingHorizontal: spacing.sm + 4,
-    paddingVertical: 4,
-    borderRadius: radii.pill,
-    ...continuousCurve,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-  },
-  collapseToggleLabel: {
-    fontWeight: '600',
   },
   folderSection: {
     gap: spacing.sm + 2,

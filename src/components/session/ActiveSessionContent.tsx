@@ -43,6 +43,7 @@ import { AnimatedVolumeCounter } from '@/components/session/AnimatedVolumeCounte
 import { ExerciseSessionCard } from '@/components/session/ExerciseSessionCard';
 import { NoteTypeSheet } from '@/components/session/NoteTypeSheet';
 import { ReorderExercisesList } from '@/components/session/ReorderExercisesList';
+import { useKeyboardScrollController } from '@/components/ui/KeyboardAwareScrollView';
 import {
   SessionKeyboardAccessory,
   type BlurFieldTarget,
@@ -653,6 +654,10 @@ export const ActiveSessionContent = memo(function ActiveSessionContent({
   const normalScrollYRef = useRef(0);
   const normalViewportHeightRef = useRef(0);
   const normalContentHeightRef = useRef(0);
+  const noteKeyboardScroll = useKeyboardScrollController({
+    scrollViewRef: normalScrollViewRef,
+    scrollYRef: normalScrollYRef,
+  });
   const [finishConfirmState, setFinishConfirmState] = useState<{
     readonly completedCount: number;
     readonly incompleteCount: number;
@@ -1953,7 +1958,13 @@ export const ActiveSessionContent = memo(function ActiveSessionContent({
                         toolbarSync={cardToolbarSync}
                         onFocusInput={handleFocusInput}
                         onBlurInput={handleBlurInput}
-                        onFocusNoteInput={clearFocusedInputNow}
+                        onFocusNoteInput={(target) => {
+                          clearFocusedInputNow();
+                          noteKeyboardScroll.handleInputFocus(target);
+                        }}
+                        onNoteContentSizeChange={(target) => {
+                          noteKeyboardScroll.handleInputContentSizeChange(target);
+                        }}
                         onDraftChange={handleDraftChange}
                         onOpenExerciseDetail={handleOpenExerciseDetail}
                         onOpenPlateCalculator={handleOpenPlateCalculator}

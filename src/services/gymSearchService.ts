@@ -2,8 +2,10 @@ import * as Location from 'expo-location';
 
 import {
   buildOsmTagsFromNominatim,
+  buildOsmTagsFromPhoton,
   deduplicateAndSortGyms,
   formatOsmAddress,
+  hasRealGymName,
   isHomeGymName,
   isValidGymPlace,
   normalizeGymKey,
@@ -15,10 +17,12 @@ import {
 const OVERPASS_ENDPOINTS = [
   'https://overpass-api.de/api/interpreter',
   'https://overpass.kumi.systems/api/interpreter',
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
 ] as const;
 
+const PHOTON_SEARCH_URL = 'https://photon.komoot.io/api/';
 const NOMINATIM_SEARCH_URL = 'https://nominatim.openstreetmap.org/search';
-const REQUEST_TIMEOUT_MS = 8000;
+const REQUEST_TIMEOUT_MS = 9000;
 const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
 const MAX_RECENT_GYMS = 8;
 
@@ -66,6 +70,34 @@ interface OverpassResponse {
   readonly elements?: readonly OverpassElement[];
 }
 
+interface PhotonFeatureProperties {
+  readonly osm_id?: number;
+  readonly osm_type?: string;
+  readonly osm_key?: string;
+  readonly osm_value?: string;
+  readonly type?: string;
+  readonly name?: string;
+  readonly street?: string;
+  readonly housenumber?: string;
+  readonly city?: string;
+  readonly town?: string;
+  readonly village?: string;
+  readonly locality?: string;
+  readonly county?: string;
+  readonly state?: string;
+}
+
+interface PhotonFeature {
+  readonly geometry?: {
+    readonly coordinates?: readonly [number, number];
+  };
+  readonly properties?: PhotonFeatureProperties;
+}
+
+interface PhotonResponse {
+  readonly features?: readonly PhotonFeature[];
+}
+
 interface NominatimAddress {
   readonly road?: string;
   readonly pedestrian?: string;
@@ -90,6 +122,7 @@ interface NominatimItem {
   readonly display_name?: string;
   readonly address?: NominatimAddress;
   readonly extratags?: Record<string, unknown> | null;
+  readonly namedetails?: Record<string, unknown> | null;
 }
 
 function getCachedValue<T>(
@@ -154,14 +187,18 @@ async function queryOverpassElements(
 
   for (const endpoint of OVERPASS_ENDPOINTS) {
     try {
-      const response = await fetchWithTimeout(endpoint, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
-          Accept: 'application/json',
+      const response = await fetchWithTimeout(
+        endpoint,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+            Accept: 'application/json',
+          },
+          body: `data=${encodeURIComponent(overpassQl)}`,
         },
-        body: `data=${encodeURIComponent(overpassQl)}`,
-      });
+        REQUEST_TIMEOUT_MS,
+      );
 
       if (!response.ok) {
         lastError = new Error(`Overpass HTTP ${response.status}`);
@@ -177,7 +214,7 @@ async function queryOverpassElements(
 
   throw lastError instanceof Error
     ? lastError
-    : new Error('Servizio ricerca palestre momentaneamente non raggiungibile.');
+    : new Error('Impossibile caricare le palestre reali. Controlla la connessione e riprova.');
 }
 
 function mapOverpassElementToGym(element: OverpassElement): GymPlace | null {
@@ -187,7 +224,7 @@ function mapOverpassElementToGym(element: OverpassElement): GymPlace | null {
   }
 
   const rawName = typeof tags.name === 'string' ? tags.name.trim() : '';
-  if (rawName.length === 0) {
+  if (!hasRealGymName(rawName)) {
     return null;
   }
 
@@ -272,9 +309,47 @@ function isNominatimLocality(item: NominatimItem): boolean {
   return false;
 }
 
+function isPhotonLocality(props: PhotonFeatureProperties): boolean {
+  const key = (props.osm_key ?? '').trim().toLowerCase();
+  const value = (props.osm_value ?? '').trim().toLowerCase();
+  const type = (props.type ?? '').trim().toLowerCase();
+  if (key === 'boundary' && value === 'administrative') {
+    return true;
+  }
+  if (
+    key === 'place' ||
+    type === 'city' ||
+    type === 'town' ||
+    type === 'village' ||
+    type === 'municipality' ||
+    type === 'district' ||
+    type === 'locality' ||
+    type === 'county'
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function resolveNominatimName(item: NominatimItem): string {
+  const fromNameDetails =
+    item.namedetails && typeof item.namedetails.name === 'string'
+      ? item.namedetails.name
+      : '';
+  const candidate =
+    (typeof item.name === 'string' && item.name.trim().length > 0
+      ? item.name
+      : fromNameDetails.trim().length > 0
+        ? fromNameDetails
+        : item.display_name?.split(',')[0] ?? '');
+  return candidate.trim().replace(/\s+/g, ' ');
+}
+
 /**
- * Searches OpenStreetMap Overpass exclusively for verified gyms/fitness centres
- * around `(lat, lon)` within `radiusMeters` (default 5 km), cached for 5 min.
+ * Searches OpenStreetMap Overpass (3 mirrors in sequence) exclusively for real,
+ * named, verified gyms/fitness centres (`node`, `way`, `relation`) around
+ * `(lat, lon)` within `radiusMeters` (default 5 km), cached for 5 min.
+ * Never returns hardcoded or invented fallback gyms.
  */
 export async function searchNearbyGyms(
   lat: number,
@@ -293,12 +368,15 @@ export async function searchNearbyGyms(
 
   const ql = `[out:json][timeout:8];
 (
-  node["leisure"="fitness_centre"](around:${safeRadius},${lat},${lon});
-  way["leisure"="fitness_centre"](around:${safeRadius},${lat},${lon});
-  node["amenity"="gym"](around:${safeRadius},${lat},${lon});
-  way["amenity"="gym"](around:${safeRadius},${lat},${lon});
-  node["sport"~"fitness|weightlifting|bodybuilding|crossfit|powerlifting|calisthenics",i](around:${safeRadius},${lat},${lon});
-  way["sport"~"fitness|weightlifting|bodybuilding|crossfit|powerlifting|calisthenics",i](around:${safeRadius},${lat},${lon});
+  node["leisure"="fitness_centre"]["name"](around:${safeRadius},${lat},${lon});
+  way["leisure"="fitness_centre"]["name"](around:${safeRadius},${lat},${lon});
+  relation["leisure"="fitness_centre"]["name"](around:${safeRadius},${lat},${lon});
+  node["amenity"="gym"]["name"](around:${safeRadius},${lat},${lon});
+  way["amenity"="gym"]["name"](around:${safeRadius},${lat},${lon});
+  relation["amenity"="gym"]["name"](around:${safeRadius},${lat},${lon});
+  node["sport"~"fitness|weightlifting|bodybuilding|crossfit|powerlifting|calisthenics",i]["name"](around:${safeRadius},${lat},${lon});
+  way["sport"~"fitness|weightlifting|bodybuilding|crossfit|powerlifting|calisthenics",i]["name"](around:${safeRadius},${lat},${lon});
+  relation["sport"~"fitness|weightlifting|bodybuilding|crossfit|powerlifting|calisthenics",i]["name"](around:${safeRadius},${lat},${lon});
 );
 out center tags 80;`;
 
@@ -329,10 +407,13 @@ async function searchOverpassGymsByNameNear(
 (
   node["leisure"="fitness_centre"]["name"~"${escaped}",i](around:${radius},${nearCoords.latitude},${nearCoords.longitude});
   way["leisure"="fitness_centre"]["name"~"${escaped}",i](around:${radius},${nearCoords.latitude},${nearCoords.longitude});
+  relation["leisure"="fitness_centre"]["name"~"${escaped}",i](around:${radius},${nearCoords.latitude},${nearCoords.longitude});
   node["amenity"="gym"]["name"~"${escaped}",i](around:${radius},${nearCoords.latitude},${nearCoords.longitude});
   way["amenity"="gym"]["name"~"${escaped}",i](around:${radius},${nearCoords.latitude},${nearCoords.longitude});
+  relation["amenity"="gym"]["name"~"${escaped}",i](around:${radius},${nearCoords.latitude},${nearCoords.longitude});
   node["sport"~"fitness|weightlifting|bodybuilding|crossfit|powerlifting|calisthenics",i]["name"~"${escaped}",i](around:${radius},${nearCoords.latitude},${nearCoords.longitude});
   way["sport"~"fitness|weightlifting|bodybuilding|crossfit|powerlifting|calisthenics",i]["name"~"${escaped}",i](around:${radius},${nearCoords.latitude},${nearCoords.longitude});
+  relation["sport"~"fitness|weightlifting|bodybuilding|crossfit|powerlifting|calisthenics",i]["name"~"${escaped}",i](around:${radius},${nearCoords.latitude},${nearCoords.longitude});
 );
 out center tags 40;`;
 
@@ -347,15 +428,49 @@ out center tags 40;`;
   return mapped;
 }
 
+async function queryPhotonRaw(
+  query: string,
+  nearCoords?: GeoCoords | null,
+): Promise<readonly PhotonFeature[]> {
+  const params = new URLSearchParams({
+    q: query,
+    limit: '15',
+  });
+
+  if (nearCoords) {
+    params.set('lat', nearCoords.latitude.toFixed(4));
+    params.set('lon', nearCoords.longitude.toFixed(4));
+  }
+
+  const response = await fetchWithTimeout(
+    `${PHOTON_SEARCH_URL}?${params.toString()}`,
+    {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+      },
+    },
+    REQUEST_TIMEOUT_MS,
+  );
+
+  if (!response.ok) {
+    throw new Error(`Photon HTTP ${response.status}`);
+  }
+
+  const json = (await response.json()) as PhotonResponse;
+  return Array.isArray(json.features) ? json.features : [];
+}
+
 async function queryNominatimRaw(
   query: string,
   nearCoords?: GeoCoords | null,
 ): Promise<readonly NominatimItem[]> {
   const params = new URLSearchParams({
     q: query,
-    format: 'jsonv2',
+    format: 'json',
     addressdetails: '1',
     extratags: '1',
+    namedetails: '1',
     limit: '15',
   });
 
@@ -378,6 +493,7 @@ async function queryNominatimRaw(
         'User-Agent': 'HYPER-Fitness-App/1.0',
       },
     },
+    REQUEST_TIMEOUT_MS,
   );
 
   if (!response.ok) {
@@ -389,9 +505,10 @@ async function queryNominatimRaw(
 }
 
 /**
- * Searches verified gyms by gym name or city name.
- * Non-gym brands/places (e.g. supermarkets, cafes, pharmacies, shops) are strictly
- * rejected by `isValidGymPlace`, returning 0 results.
+ * Searches real, verified gyms by gym name or city name using Photon + Nominatim
+ * fallback (+ Overpass local name match and city-area lookup).
+ * Non-gym places (supermarkets, cafes, bars, shops, offices) and unnamed/generic
+ * entries are strictly rejected by `isValidGymPlace`. Never returns fake data.
  */
 export async function searchGymsByQuery(
   query: string,
@@ -416,9 +533,9 @@ export async function searchGymsByQuery(
   let localityMatch: GeoCoords | null = null;
   let hadAnySuccess = false;
 
-  // Run Nominatim + optional Overpass local name match in parallel
-  const [nominatimSettled, overpassSettled] = await Promise.allSettled([
-    queryNominatimRaw(trimmed, nearCoords),
+  // 1. Primary text search via Photon + optional Overpass local name match in parallel
+  const [photonSettled, overpassSettled] = await Promise.allSettled([
+    queryPhotonRaw(trimmed, nearCoords),
     nearCoords
       ? searchOverpassGymsByNameNear(trimmed, nearCoords)
       : Promise.resolve<GymPlace[]>([]),
@@ -429,29 +546,27 @@ export async function searchGymsByQuery(
     collected.push(...overpassSettled.value);
   }
 
-  if (nominatimSettled.status === 'fulfilled') {
+  if (photonSettled.status === 'fulfilled') {
     hadAnySuccess = true;
-    const items = nominatimSettled.value;
-    for (const item of items) {
-      const osmTags = buildOsmTagsFromNominatim(item);
-      const lat = item.lat ? Number.parseFloat(item.lat) : Number.NaN;
-      const lon = item.lon ? Number.parseFloat(item.lon) : Number.NaN;
+    for (const feature of photonSettled.value) {
+      const props = feature.properties;
+      if (!props) {
+        continue;
+      }
+      const coords = feature.geometry?.coordinates;
+      const lon = coords && typeof coords[0] === 'number' ? coords[0] : Number.NaN;
+      const lat = coords && typeof coords[1] === 'number' ? coords[1] : Number.NaN;
       const hasCoords = Number.isFinite(lat) && Number.isFinite(lon);
 
-      if (isValidGymPlace(osmTags, item.name ?? item.display_name)) {
-        const cleanName = (
-          item.name ??
-          item.display_name?.split(',')[0] ??
-          ''
-        )
-          .trim()
-          .replace(/\s+/g, ' ');
-        if (cleanName.length > 0) {
+      const osmTags = buildOsmTagsFromPhoton(props);
+      if (isValidGymPlace(osmTags, props.name)) {
+        const cleanName = (props.name ?? '').trim().replace(/\s+/g, ' ');
+        if (hasRealGymName(cleanName)) {
           collected.push({
-            id: `nom_${item.osm_type ?? 'p'}_${item.osm_id ?? item.place_id ?? cleanName}`,
+            id: `ph_${props.osm_type ?? 'p'}_${props.osm_id ?? cleanName}`,
             name: cleanName,
             category: resolveGymCategory(osmTags),
-            address: formatNominatimAddress(item),
+            address: formatOsmAddress(osmTags),
             latitude: hasCoords ? lat : undefined,
             longitude: hasCoords ? lon : undefined,
             isVerifiedGym: true,
@@ -460,14 +575,52 @@ export async function searchGymsByQuery(
             centerCoords = { latitude: lat, longitude: lon };
           }
         }
-      } else if (!localityMatch && hasCoords && isNominatimLocality(item)) {
+      } else if (!localityMatch && hasCoords && isPhotonLocality(props)) {
         localityMatch = { latitude: lat, longitude: lon };
       }
     }
   }
 
-  // If the user typed a city/municipality name (and no direct gym name matched),
-  // load verified gyms in that city so searching "Milano" or "Roma" works cleanly.
+  // 2. Fallback to Nominatim when Photon failed or produced no direct gym matches
+  if (photonSettled.status === 'rejected' || collected.length === 0) {
+    try {
+      const items = await queryNominatimRaw(trimmed, nearCoords);
+      hadAnySuccess = true;
+      for (const item of items) {
+        const cleanName = resolveNominatimName(item);
+        const osmTags = buildOsmTagsFromNominatim({
+          ...item,
+          name: cleanName || item.name,
+        });
+        const lat = item.lat ? Number.parseFloat(item.lat) : Number.NaN;
+        const lon = item.lon ? Number.parseFloat(item.lon) : Number.NaN;
+        const hasCoords = Number.isFinite(lat) && Number.isFinite(lon);
+
+        if (isValidGymPlace(osmTags, cleanName)) {
+          if (hasRealGymName(cleanName)) {
+            collected.push({
+              id: `nom_${item.osm_type ?? 'p'}_${item.osm_id ?? item.place_id ?? cleanName}`,
+              name: cleanName,
+              category: resolveGymCategory(osmTags),
+              address: formatNominatimAddress(item),
+              latitude: hasCoords ? lat : undefined,
+              longitude: hasCoords ? lon : undefined,
+              isVerifiedGym: true,
+            });
+            if (!centerCoords && hasCoords) {
+              centerCoords = { latitude: lat, longitude: lon };
+            }
+          }
+        } else if (!localityMatch && hasCoords && isNominatimLocality(item)) {
+          localityMatch = { latitude: lat, longitude: lon };
+        }
+      }
+    } catch {
+      // Handled below if no provider succeeded
+    }
+  }
+
+  // 3. City/locality lookup: center on the city and query Overpass for real gyms inside it
   if (collected.length === 0 && localityMatch) {
     centerCoords = localityMatch;
     try {
@@ -477,14 +630,17 @@ export async function searchGymsByQuery(
         5000,
       );
       collected.push(...cityGyms);
-    } catch {
-      // Keep graceful empty result if Overpass fails
+    } catch (error) {
+      // Surface honest network error if Overpass cannot load real gyms in that city
+      throw error instanceof Error
+        ? error
+        : new Error('Impossibile caricare le palestre reali in questa città.');
     }
   }
 
   if (!hadAnySuccess && collected.length === 0) {
     throw new Error(
-      'Impossibile contattare il servizio di ricerca palestre. Controlla la connessione e riprova.',
+      'Impossibile caricare le palestre reali. Controlla la connessione e riprova.',
     );
   }
 
@@ -577,7 +733,7 @@ export function rememberRecentGym(place: GymPlace): void {
     return;
   }
   const cleanName = place.name.trim().replace(/\s+/g, ' ');
-  if (!cleanName || isHomeGymName(cleanName)) {
+  if (!hasRealGymName(cleanName) || isHomeGymName(cleanName)) {
     return;
   }
   const key = normalizeGymKey(cleanName);
@@ -611,7 +767,7 @@ export function getRecentGymsList(
       continue;
     }
     const clean = raw.trim().replace(/\s+/g, ' ');
-    if (!clean || isHomeGymName(clean)) {
+    if (!hasRealGymName(clean) || isHomeGymName(clean)) {
       continue;
     }
     const key = normalizeGymKey(clean);

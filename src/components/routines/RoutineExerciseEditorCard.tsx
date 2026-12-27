@@ -5,7 +5,6 @@ import {
   Pressable,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 
@@ -15,6 +14,7 @@ import {
   type ActionSheetOption,
 } from '@/components/routines/routineHelpers';
 import { AppSymbol } from '@/components/ui/AppSymbol';
+import { KeyboardAwareTextInput } from '@/components/ui/KeyboardAwareScrollView';
 import { MonoText } from '@/components/ui/MonoText';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
 import {
@@ -851,7 +851,7 @@ export function RoutineExerciseEditorCard({
 
       {/* Optional Recurring Technical Notes */}
       {showNotesField ? (
-        <TextInput
+        <KeyboardAwareTextInput
           value={item.recurringNotes ?? ''}
           onChangeText={(text) =>
             onUpdateNotes(text.length > 0 ? text : null)
@@ -912,7 +912,7 @@ export function RoutineExerciseEditorCard({
                 trackingMode === 'dumbbell' ||
                 trackingMode === 'bodyweight' ? (
                   <>
-                    <TextInput
+                    <KeyboardAwareTextInput
                       value={getFieldText(setItem, 'weight')}
                       onChangeText={(text) =>
                         handleWeightChange(setItem, badgeLabel, text)
@@ -942,7 +942,7 @@ export function RoutineExerciseEditorCard({
                       ]}
                     />
 
-                    <TextInput
+                    <KeyboardAwareTextInput
                       value={getFieldText(setItem, 'reps')}
                       onChangeText={(text) =>
                         handleRepsChange(setItem, badgeLabel, text)
@@ -970,7 +970,7 @@ export function RoutineExerciseEditorCard({
                   </>
                 ) : trackingMode === 'timed' ? (
                   <>
-                    <TextInput
+                    <KeyboardAwareTextInput
                       value={getFieldText(setItem, 'duration')}
                       onChangeText={(text) =>
                         handleDurationChange(setItem, badgeLabel, text)
@@ -996,7 +996,7 @@ export function RoutineExerciseEditorCard({
                       ]}
                     />
 
-                    <TextInput
+                    <KeyboardAwareTextInput
                       value={getFieldText(setItem, 'weight')}
                       onChangeText={(text) =>
                         handleWeightChange(setItem, badgeLabel, text)
@@ -1024,7 +1024,7 @@ export function RoutineExerciseEditorCard({
                   </>
                 ) : (
                   <>
-                    <TextInput
+                    <KeyboardAwareTextInput
                       value={getFieldText(setItem, 'duration')}
                       onChangeText={(text) =>
                         handleDurationChange(setItem, badgeLabel, text)
@@ -1050,7 +1050,7 @@ export function RoutineExerciseEditorCard({
                       ]}
                     />
 
-                    <TextInput
+                    <KeyboardAwareTextInput
                       value={getFieldText(setItem, 'distance')}
                       onChangeText={(text) =>
                         handleDistanceChange(setItem, badgeLabel, text)

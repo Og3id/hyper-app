@@ -1,10 +1,20 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
+vi.mock('expo-location', () => ({
+  Accuracy: { Balanced: 3 },
+  requestForegroundPermissionsAsync: vi.fn(),
+  getLastKnownPositionAsync: vi.fn(),
+  getCurrentPositionAsync: vi.fn(),
+}));
+
+import * as gymFilterModule from '@/domain/gymFilter';
 import {
   buildOsmTagsFromNominatim,
+  buildOsmTagsFromPhoton,
   deduplicateAndSortGyms,
   formatDistanceItalian,
   formatOsmAddress,
+  hasRealGymName,
   haversineDistanceMeters,
   HOME_GYM_PRESET,
   isHomeGymName,
@@ -13,6 +23,7 @@ import {
   resolveGymCategory,
   type GymPlace,
 } from '@/domain/gymFilter';
+import * as gymSearchServiceModule from '@/services/gymSearchService';
 
 describe('HOME_GYM_PRESET', () => {
   it('exposes the canonical Palestra da casa preset', () => {
@@ -168,6 +179,69 @@ describe('isValidGymPlace', () => {
     expect(isValidGymPlace({})).toBe(false);
   });
 
+  it('strictly rejects elements without a real gym name (missing, empty, or generic placeholder)', () => {
+    expect(hasRealGymName(null)).toBe(false);
+    expect(hasRealGymName(undefined)).toBe(false);
+    expect(hasRealGymName('')).toBe(false);
+    expect(hasRealGymName('   ')).toBe(false);
+    expect(hasRealGymName('A')).toBe(false);
+    expect(hasRealGymName('12345')).toBe(false);
+    expect(hasRealGymName('Palestra')).toBe(false);
+    expect(hasRealGymName('gym')).toBe(false);
+    expect(hasRealGymName('Fitness')).toBe(false);
+    expect(hasRealGymName('Fitness Centre')).toBe(false);
+    expect(hasRealGymName('Centro Fitness')).toBe(false);
+    expect(hasRealGymName('Centro Sportivo')).toBe(false);
+    expect(hasRealGymName('Unnamed')).toBe(false);
+    expect(hasRealGymName('Palestra Comunale')).toBe(false);
+
+    // Valid OSM gym tags MUST still be rejected when name is missing/blank/generic
+    expect(isValidGymPlace({ leisure: 'fitness_centre' })).toBe(false);
+    expect(isValidGymPlace({ leisure: 'fitness_centre', name: '' })).toBe(false);
+    expect(isValidGymPlace({ leisure: 'fitness_centre', name: '   ' })).toBe(
+      false,
+    );
+    expect(isValidGymPlace({ leisure: 'fitness_centre', name: 'Palestra' })).toBe(
+      false,
+    );
+    expect(isValidGymPlace({ amenity: 'gym', name: 'Gym' })).toBe(false);
+    expect(isValidGymPlace({ amenity: 'gym', name: 'Fitness Centre' })).toBe(
+      false,
+    );
+    expect(
+      isValidGymPlace({ sport: 'crossfit', name: 'Centro Fitness' }),
+    ).toBe(false);
+    expect(
+      isValidGymPlace({ leisure: 'fitness_centre', name: 'Senza nome' }),
+    ).toBe(false);
+
+    // Photon feature mapping enforces the exact same real-name + whitelist rules
+    const photonGym = buildOsmTagsFromPhoton({
+      osm_key: 'leisure',
+      osm_value: 'fitness_centre',
+      name: 'Palestra Athena',
+      street: 'Via Garibaldi',
+      housenumber: '10',
+      city: 'Bologna',
+    });
+    expect(isValidGymPlace(photonGym)).toBe(true);
+    expect(formatOsmAddress(photonGym)).toBe('Via Garibaldi 10, Bologna');
+
+    const photonGeneric = buildOsmTagsFromPhoton({
+      osm_key: 'leisure',
+      osm_value: 'fitness_centre',
+      name: 'Fitness',
+    });
+    expect(isValidGymPlace(photonGeneric)).toBe(false);
+
+    const photonSupermarket = buildOsmTagsFromPhoton({
+      osm_key: 'shop',
+      osm_value: 'supermarket',
+      name: 'Conad Superstore',
+    });
+    expect(isValidGymPlace(photonSupermarket)).toBe(false);
+  });
+
   it('rejects Nominatim supermarkets while accepting Nominatim fitness centres', () => {
     const esselungaTags = buildOsmTagsFromNominatim({
       class: 'shop',
@@ -279,5 +353,35 @@ describe('formatDistanceItalian, deduplication, and proximity sorting', () => {
     ).toBe('Via Roma 12, Milano');
     expect(formatOsmAddress({ 'addr:city': 'Torino' })).toBe('Torino');
     expect(formatOsmAddress({})).toBe('Palestra verificata');
+  });
+});
+
+describe('zero mock/invented gyms guarantee', () => {
+  it('exports no mock or hardcoded gym lists from gymFilter.ts and allows only HOME_GYM_PRESET as static preset', () => {
+    const exportedObjects = Object.entries(gymFilterModule).filter(
+      ([, value]) => typeof value === 'object' && value !== null,
+    );
+
+    // No static gym arrays are exported at all
+    const exportedArrays = exportedObjects.filter(([, value]) =>
+      Array.isArray(value),
+    );
+    expect(exportedArrays).toEqual([]);
+
+    // The ONLY static preset object exported is HOME_GYM_PRESET ("Palestra da casa")
+    expect(exportedObjects.map(([key]) => key)).toEqual(['HOME_GYM_PRESET']);
+    expect(HOME_GYM_PRESET.name).toBe('Palestra da casa');
+    expect(HOME_GYM_PRESET.category).toBe('home');
+  });
+
+  it('exports no mock or fallback gym lists from gymSearchService.ts and returns zero default gyms', () => {
+    const exportedNonFunctions = Object.entries(gymSearchServiceModule).filter(
+      ([, value]) => typeof value !== 'function',
+    );
+    expect(exportedNonFunctions).toEqual([]);
+    expect(gymSearchServiceModule.getRecentGymsList()).toEqual([]);
+    expect(gymSearchServiceModule.getRecentGymsList(['Palestra', 'Gym', ''])).toEqual(
+      [],
+    );
   });
 });

@@ -12,7 +12,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import Animated, {
@@ -41,6 +40,10 @@ import {
 import { ReorderExercisesList } from '@/components/session/ReorderExercisesList';
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import type { WheelPickerOption } from '@/components/ui/IOSWheelPicker';
+import {
+  KeyboardAwareScrollView,
+  KeyboardAwareTextInput,
+} from '@/components/ui/KeyboardAwareScrollView';
 import { LiquidGlassButton } from '@/components/ui/LiquidGlassButton';
 import { PickerDrawer } from '@/components/ui/PickerDrawer';
 import {
@@ -1090,8 +1093,9 @@ export default function RoutineEditorScreen() {
             }
             style={[styles.stageLayer, animatedNormalLayerStyle]}
           >
-            <ScrollView
-              ref={normalScrollViewRef}
+            <KeyboardAwareScrollView
+              scrollRef={normalScrollViewRef}
+              keyboardPaddingMode="sheet"
               bounces={false}
               alwaysBounceVertical={false}
               overScrollMode="never"
@@ -1124,7 +1128,7 @@ export default function RoutineEditorScreen() {
                 >
                   NOME SEDUTA
                 </Text>
-                <TextInput
+                <KeyboardAwareTextInput
                   value={name}
                   onChangeText={(text) => {
                     updateEditorDraft((prev) => ({
@@ -1210,7 +1214,7 @@ export default function RoutineEditorScreen() {
                 >
                   NOTA SEDUTA (OPZIONALE)
                 </Text>
-                <TextInput
+                <KeyboardAwareTextInput
                   value={notes}
                   onChangeText={(text) => {
                     updateEditorDraft((prev) => ({
@@ -1427,7 +1431,7 @@ export default function RoutineEditorScreen() {
               </Text>
             </Pressable>
           </View>
-            </ScrollView>
+            </KeyboardAwareScrollView>
           </Animated.View>
 
           {isReorderOverlayMounted ? (

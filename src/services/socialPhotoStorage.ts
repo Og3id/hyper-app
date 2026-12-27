@@ -140,39 +140,76 @@ export async function pickSocialPhotoFromSource(
   }
 }
 
+export interface PromptSocialPhotoOptions {
+  readonly hasPhoto?: boolean;
+  readonly onSelect: (source: 'camera' | 'library') => void;
+  readonly onRemove?: () => void;
+}
+
 export function promptSocialPhotoSource(
-  onSelect: (source: 'camera' | 'library') => void,
+  onSelectOrOptions:
+    | ((source: 'camera' | 'library') => void)
+    | PromptSocialPhotoOptions,
 ): void {
+  const optionsObj: PromptSocialPhotoOptions =
+    typeof onSelectOrOptions === 'function'
+      ? { onSelect: onSelectOrOptions, hasPhoto: false }
+      : onSelectOrOptions;
+
+  const showRemove = Boolean(optionsObj.hasPhoto && optionsObj.onRemove);
+
   if (Platform.OS === 'ios') {
+    const options = showRemove
+      ? ['Annulla', 'Scatta foto', 'Scegli dalla libreria', 'Rimuovi foto']
+      : ['Annulla', 'Scatta foto', 'Scegli dalla libreria'];
+
     ActionSheetIOS.showActionSheetWithOptions(
       {
-        title: 'Aggiungi foto',
-        options: ['Annulla', 'Fotocamera', 'Libreria foto'],
+        title: showRemove ? 'Foto del post' : 'Aggiungi foto',
+        options,
         cancelButtonIndex: 0,
+        ...(showRemove ? { destructiveButtonIndex: 3 } : {}),
       },
       (buttonIndex) => {
         if (buttonIndex === 1) {
-          onSelect('camera');
+          optionsObj.onSelect('camera');
         } else if (buttonIndex === 2) {
-          onSelect('library');
+          optionsObj.onSelect('library');
+        } else if (showRemove && buttonIndex === 3) {
+          optionsObj.onRemove?.();
         }
       },
     );
     return;
   }
 
-  Alert.alert('Aggiungi foto', 'Scegli come allegare una foto al post.', [
-    {
-      text: 'Fotocamera',
-      onPress: () => onSelect('camera'),
-    },
-    {
-      text: 'Libreria foto',
-      onPress: () => onSelect('library'),
-    },
-    {
-      text: 'Annulla',
-      style: 'cancel',
-    },
-  ]);
+  Alert.alert(
+    showRemove ? 'Foto del post' : 'Aggiungi foto',
+    showRemove
+      ? 'Gestisci la foto allegata al post.'
+      : 'Scegli come allegare una foto al post.',
+    [
+      {
+        text: 'Scatta foto',
+        onPress: () => optionsObj.onSelect('camera'),
+      },
+      {
+        text: 'Scegli dalla libreria',
+        onPress: () => optionsObj.onSelect('library'),
+      },
+      ...(showRemove
+        ? [
+            {
+              text: 'Rimuovi foto',
+              style: 'destructive' as const,
+              onPress: () => optionsObj.onRemove?.(),
+            },
+          ]
+        : []),
+      {
+        text: 'Annulla',
+        style: 'cancel',
+      },
+    ],
+  );
 }

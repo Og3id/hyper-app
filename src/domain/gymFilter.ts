@@ -82,6 +82,57 @@ const GYM_NAME_HINT_REGEX =
 const NON_GYM_SPORT_NAME_REGEX =
   /\b(tennis|padel|calcio|calcetto|soccer|football|nuoto|piscina|swimming|golf|equitazione|maneggio|basket|pallacanestro|volley|pallavolo|rugby|bocce|bowling|ippica|vela|sci|pattinaggio|arrampicata|climbing|biliardo|tiro\s+con\s+l'arco|tiro\s+a\s+segno|poligono|circolo\s+tennis)\b/i;
 
+const GENERIC_PLACEHOLDER_GYM_NAMES = new Set<string>([
+  'gym',
+  'palestra',
+  'fitness',
+  'fitness centre',
+  'fitness center',
+  'centro fitness',
+  'centro sportivo',
+  'sports centre',
+  'sports center',
+  'workout',
+  'sala pesi',
+  'area fitness',
+  'palestra comunale',
+  'palestra civica',
+  'unnamed',
+  'unknown',
+  'senza nome',
+  'nessun nome',
+  'n a',
+  'na',
+  'test',
+  'demo',
+  'mock',
+  'example',
+  'sample',
+]);
+
+/**
+ * Validates that a gym has a real, non-empty, non-generic display name.
+ * Rejects missing/blank names, purely numeric/punctuation strings, and generic
+ * OSM placeholders like "Palestra", "Gym", "Fitness Centre", or "Unnamed".
+ */
+export function hasRealGymName(name: string | null | undefined): boolean {
+  if (typeof name !== 'string') {
+    return false;
+  }
+  const normalized = normalizeGymKey(name);
+  if (normalized.length < 2) {
+    return false;
+  }
+  const compact = normalized.replace(/\s+/g, '');
+  if (compact.length < 2 || /^\d+$/.test(compact)) {
+    return false;
+  }
+  if (GENERIC_PLACEHOLDER_GYM_NAMES.has(normalized)) {
+    return false;
+  }
+  return true;
+}
+
 function readTag(
   tags: Readonly<Record<string, unknown>>,
   key: string,
@@ -154,6 +205,14 @@ export function isValidGymPlace(
     return false;
   }
 
+  // 0. Mandatory real, non-generic gym name
+  const candidateName =
+    readRawTag(osmTags, 'name') ??
+    (typeof fallbackName === 'string' ? fallbackName.trim() : null);
+  if (!hasRealGymName(candidateName)) {
+    return false;
+  }
+
   // 1. Strict BLACKLIST — never allow shops, commercial non-gym amenities, tourism, or offices
   const shop = readTag(osmTags, 'shop');
   if (shop !== null) {
@@ -213,11 +272,8 @@ export function isValidGymPlace(
     if (sportTokens.length > 0) {
       return false;
     }
-    const candidateName =
-      readRawTag(osmTags, 'name') ??
-      (typeof fallbackName === 'string' ? fallbackName.trim() : '');
     if (
-      candidateName.length > 0 &&
+      candidateName !== null &&
       GYM_NAME_HINT_REGEX.test(candidateName) &&
       !NON_GYM_SPORT_NAME_REGEX.test(candidateName)
     ) {
@@ -289,6 +345,56 @@ export function buildOsmTagsFromNominatim(item: {
     }
   }
 
+  return tags;
+}
+
+/**
+ * Converts a Photon GeoJSON feature `properties` object into an OSM-compatible
+ * tag dictionary so it passes through the exact same `isValidGymPlace` filter.
+ */
+export function buildOsmTagsFromPhoton(properties: {
+  readonly osm_key?: string;
+  readonly osm_value?: string;
+  readonly name?: string;
+  readonly street?: string;
+  readonly housenumber?: string;
+  readonly city?: string;
+  readonly town?: string;
+  readonly village?: string;
+  readonly locality?: string;
+  readonly county?: string;
+}): Record<string, unknown> {
+  const tags: Record<string, unknown> = {};
+  const osmKey = (properties.osm_key ?? '').trim().toLowerCase();
+  const osmValue = (properties.osm_value ?? '').trim().toLowerCase();
+
+  if (osmKey && osmValue) {
+    tags[osmKey] = osmValue;
+  }
+  if (typeof properties.name === 'string' && properties.name.trim().length > 0) {
+    tags.name = properties.name.trim();
+  }
+  if (
+    typeof properties.street === 'string' &&
+    properties.street.trim().length > 0
+  ) {
+    tags['addr:street'] = properties.street.trim();
+  }
+  if (
+    typeof properties.housenumber === 'string' &&
+    properties.housenumber.trim().length > 0
+  ) {
+    tags['addr:housenumber'] = properties.housenumber.trim();
+  }
+  const city =
+    properties.city ??
+    properties.town ??
+    properties.village ??
+    properties.locality ??
+    properties.county;
+  if (typeof city === 'string' && city.trim().length > 0) {
+    tags['addr:city'] = city.trim();
+  }
   return tags;
 }
 
@@ -428,6 +534,9 @@ export function deduplicateAndSortGyms(
       continue;
     }
     const cleanName = gym.name.trim().replace(/\s+/g, ' ');
+    if (gym.category !== 'home' && !hasRealGymName(cleanName)) {
+      continue;
+    }
     if (cleanName.length === 0) {
       continue;
     }

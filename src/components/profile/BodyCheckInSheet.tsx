@@ -9,15 +9,17 @@ import {
   Keyboard,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 
 import { ProgressPhotoImage } from '@/components/profile/ProgressPhotoImage';
 import { AppSymbol } from '@/components/ui/AppSymbol';
+import {
+  KeyboardAwareScrollView,
+  KeyboardAwareTextInput,
+} from '@/components/ui/KeyboardAwareScrollView';
 import { MonoText } from '@/components/ui/MonoText';
 import {
   RootSheetDragHeader,
@@ -694,7 +696,7 @@ function BodyCheckInSheetContent({
         ActionSheetIOS.showActionSheetWithOptions(
           {
             title: `Foto ${poseLabel}`,
-            options: ['Annulla', 'Scatta foto', 'Scegli da libreria'],
+            options: ['Annulla', 'Scatta foto', 'Scegli dalla libreria'],
             cancelButtonIndex: 0,
           },
           (buttonIndex) => {
@@ -711,9 +713,9 @@ function BodyCheckInSheetContent({
             title: `Foto ${poseLabel}`,
             options: [
               'Annulla',
-              'Scatta nuova foto',
-              'Scegli da libreria',
-              hasPending ? 'Rimuovi foto' : 'Elimina foto salvata',
+              'Scatta foto',
+              'Scegli dalla libreria',
+              'Rimuovi foto',
             ],
             cancelButtonIndex: 0,
             destructiveButtonIndex: 3,
@@ -741,7 +743,7 @@ function BodyCheckInSheetContent({
           },
         },
         {
-          text: 'Scegli da libreria',
+          text: 'Scegli dalla libreria',
           onPress: () => {
             pickImageForPose(pose, 'library').catch(() => {});
           },
@@ -751,19 +753,19 @@ function BodyCheckInSheetContent({
     } else {
       Alert.alert(`Foto ${poseLabel}`, 'Gestisci lo scatto selezionato', [
         {
-          text: 'Scatta nuova foto',
+          text: 'Scatta foto',
           onPress: () => {
             pickImageForPose(pose, 'camera', replaceId).catch(() => {});
           },
         },
         {
-          text: 'Scegli da libreria',
+          text: 'Scegli dalla libreria',
           onPress: () => {
             pickImageForPose(pose, 'library', replaceId).catch(() => {});
           },
         },
         {
-          text: hasPending ? 'Rimuovi foto' : 'Elimina foto salvata',
+          text: 'Rimuovi foto',
           style: 'destructive',
           onPress: () => handleRemoveSlot(pose, savedPhoto),
         },
@@ -1011,17 +1013,16 @@ function BodyCheckInSheetContent({
                   </View>
       </RootSheetDragHeader>
 
-              <ScrollView
+              <KeyboardAwareScrollView
                 bounces={false}
                 alwaysBounceVertical={false}
                 overScrollMode="never"
+                keyboardPaddingMode="sheet"
                 style={styles.formScroll}
                 contentContainerStyle={[
                   styles.formContent,
                   { paddingBottom: bottomPadding },
                 ]}
-                keyboardShouldPersistTaps="handled"
-                keyboardDismissMode="on-drag"
                 showsVerticalScrollIndicator={false}
               >
                 {errorMessage ? (
@@ -1326,7 +1327,7 @@ function BodyCheckInSheetContent({
                   >
                     PESO CORPOREO ({weightUnit.toUpperCase()}) · OPZIONALE
                   </Text>
-                  <TextInput
+                  <KeyboardAwareTextInput
                     value={weightText}
                     onChangeText={makeDecimalHandler(setWeightText)}
                     keyboardType="decimal-pad"
@@ -1448,49 +1449,33 @@ function BodyCheckInSheetContent({
                             )}
 
                             {hasPhoto ? (
-                              <View style={styles.slotBottomOverlay}>
-                                <View style={styles.slotPoseBadge}>
-                                  <Text
-                                    numberOfLines={1}
-                                    style={[
-                                      typography.microSubtle,
-                                      styles.slotPoseBadgeText,
-                                    ]}
-                                  >
-                                    {extraCount > 0
-                                      ? `${option.label} +${extraCount}`
-                                      : option.label}
-                                  </Text>
+                              <>
+                                <View style={styles.slotCameraCornerBadge}>
+                                  <AppSymbol
+                                    name="camera.fill"
+                                    size={10}
+                                    color="#FFFFFF"
+                                    weight="semibold"
+                                  />
                                 </View>
-                              </View>
+                                <View style={styles.slotBottomOverlay}>
+                                  <View style={styles.slotPoseBadge}>
+                                    <Text
+                                      numberOfLines={1}
+                                      style={[
+                                        typography.microSubtle,
+                                        styles.slotPoseBadgeText,
+                                      ]}
+                                    >
+                                      {extraCount > 0
+                                        ? `${option.label} +${extraCount}`
+                                        : option.label}
+                                    </Text>
+                                  </View>
+                                </View>
+                              </>
                             ) : null}
                           </Pressable>
-
-                          {hasPhoto ? (
-                            <Pressable
-                              onPress={() =>
-                                handleRemoveSlot(pose, savedPhoto)
-                              }
-                              hitSlop={8}
-                              accessibilityRole="button"
-                              accessibilityLabel={
-                                pendingUri
-                                  ? `Rimuovi foto ${option.label}`
-                                  : `Elimina foto salvata ${option.label}`
-                              }
-                              style={({ pressed }) => [
-                                styles.slotRemoveBadge,
-                                { opacity: pressed ? 0.7 : 1 },
-                              ]}
-                            >
-                              <AppSymbol
-                                name={pendingUri ? 'xmark' : 'trash'}
-                                size={11}
-                                color="#FFFFFF"
-                                weight="bold"
-                              />
-                            </Pressable>
-                          ) : null}
                         </View>
                       );
                     })}
@@ -1575,7 +1560,7 @@ function BodyCheckInSheetContent({
                           >
                             Massa grassa (%)
                           </Text>
-                          <TextInput
+                          <KeyboardAwareTextInput
                             value={bodyFatText}
                             onChangeText={makeDecimalHandler(setBodyFatText)}
                             keyboardType="decimal-pad"
@@ -1597,7 +1582,7 @@ function BodyCheckInSheetContent({
                           >
                             {`Vita (${lengthUnit})`}
                           </Text>
-                          <TextInput
+                          <KeyboardAwareTextInput
                             value={waistText}
                             onChangeText={makeDecimalHandler(setWaistText)}
                             keyboardType="decimal-pad"
@@ -1619,7 +1604,7 @@ function BodyCheckInSheetContent({
                           >
                             {`Petto (${lengthUnit})`}
                           </Text>
-                          <TextInput
+                          <KeyboardAwareTextInput
                             value={chestText}
                             onChangeText={makeDecimalHandler(setChestText)}
                             keyboardType="decimal-pad"
@@ -1641,7 +1626,7 @@ function BodyCheckInSheetContent({
                           >
                             {`Spalle (${lengthUnit})`}
                           </Text>
-                          <TextInput
+                          <KeyboardAwareTextInput
                             value={shouldersText}
                             onChangeText={makeDecimalHandler(setShouldersText)}
                             keyboardType="decimal-pad"
@@ -1663,7 +1648,7 @@ function BodyCheckInSheetContent({
                           >
                             {`Fianchi (${lengthUnit})`}
                           </Text>
-                          <TextInput
+                          <KeyboardAwareTextInput
                             value={hipsText}
                             onChangeText={makeDecimalHandler(setHipsText)}
                             keyboardType="decimal-pad"
@@ -1685,7 +1670,7 @@ function BodyCheckInSheetContent({
                           >
                             {`Braccio (${lengthUnit})`}
                           </Text>
-                          <TextInput
+                          <KeyboardAwareTextInput
                             value={armText}
                             onChangeText={makeDecimalHandler(setArmText)}
                             keyboardType="decimal-pad"
@@ -1707,7 +1692,7 @@ function BodyCheckInSheetContent({
                           >
                             {`Coscia (${lengthUnit})`}
                           </Text>
-                          <TextInput
+                          <KeyboardAwareTextInput
                             value={thighText}
                             onChangeText={makeDecimalHandler(setThighText)}
                             keyboardType="decimal-pad"
@@ -1731,7 +1716,7 @@ function BodyCheckInSheetContent({
                   >
                     NOTA BREVE (OPZIONALE)
                   </Text>
-                  <TextInput
+                  <KeyboardAwareTextInput
                     value={noteText}
                     onChangeText={(text) => {
                       setNoteText(text);
@@ -1782,7 +1767,7 @@ function BodyCheckInSheetContent({
                     </Text>
                   </Pressable>
                 ) : null}
-              </ScrollView>
+              </KeyboardAwareScrollView>
     </View>
   );
 }
@@ -2109,14 +2094,14 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontWeight: '700',
   },
-  slotRemoveBadge: {
+  slotCameraCornerBadge: {
     position: 'absolute',
     top: 6,
     right: 6,
-    width: 26,
-    height: 26,
-    borderRadius: radii.pill,
-    backgroundColor: 'rgba(0, 0, 0, 0.72)',
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: 'rgba(0, 0, 0, 0.68)',
     alignItems: 'center',
     justifyContent: 'center',
   },
