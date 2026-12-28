@@ -71,6 +71,36 @@ function safeNonNegNumber(value: number | null | undefined, fallback = 0): numbe
   return Math.max(0, value);
 }
 
+export interface StandardRestPresetOptions {
+  readonly includeOff?: boolean;
+}
+
+/**
+ * Canonical rest timer duration presets shared across all rest pickers in HYPER:
+ * - Optional `0` ("Disattivato / Off") when `includeOff: true`
+ * - `15s` steps from `15s` (`0:15`) up to `300s` (`5:00`)
+ * - `30s` steps from `330s` (`5:30`) up to `600s` (`10:00`)
+ */
+export function buildStandardRestPresetSeconds(
+  options?: StandardRestPresetOptions,
+): number[] {
+  const presets: number[] = [];
+
+  if (options?.includeOff) {
+    presets.push(0);
+  }
+
+  for (let sec = 15; sec <= 300; sec += 15) {
+    presets.push(sec);
+  }
+
+  for (let sec = 330; sec <= 600; sec += 30) {
+    presets.push(sec);
+  }
+
+  return presets;
+}
+
 export function createInitialClockState(params?: {
   sessionId?: string | null;
   defaultTimerSec?: number;

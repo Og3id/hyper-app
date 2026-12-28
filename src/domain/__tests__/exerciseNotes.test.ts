@@ -230,6 +230,85 @@ describe('exerciseNotes — "Ultima volta" previous session notes extraction', (
   });
 });
 
+describe('exerciseNotes — routine editor scope rules (pinned + template only, no session)', () => {
+  it('initializes pinned + template notes without session notes, adds template by default, and switches cleanly between template and pinned', () => {
+    const initial = buildScopedExerciseNotes({
+      pinnedNotes: 'Panca inclinata 30°',
+      templateNotes: 'Progressione 3x8-10 RIR 1',
+      sessionNotes: null,
+      allowTemplateScope: true,
+      idPrefix: 'routine-',
+    });
+
+    expect(initial.map((n) => `${n.scope}:${n.text}`)).toEqual([
+      'pinned:Panca inclinata 30°',
+      'template:Progressione 3x8-10 RIR 1',
+    ]);
+    expect(initial.some((n) => n.scope === 'session')).toBe(false);
+
+    // New note added in routine editor defaults to 'template'
+    const addedRes = addScopedNote(initial, {
+      id: 'routine-new-1',
+      text: 'Fermo 1s in buca',
+      scope: 'template',
+      allowTemplateScope: true,
+    });
+    expect(addedRes.added).toBe(true);
+    expect(addedRes.notes).toHaveLength(3);
+    expect(addedRes.notes[2]).toEqual({
+      id: 'routine-new-1',
+      scope: 'template',
+      text: 'Fermo 1s in buca',
+    });
+
+    // User switches the new template note to pinned (Nota fissa)
+    const switched = changeScopedNoteType(
+      addedRes.notes,
+      'routine-new-1',
+      'pinned',
+      { allowTemplateScope: true },
+    );
+    expect(switched.changed).toBe(true);
+
+    const serialized = splitScopedNotesForStorage(switched.notes, {
+      allowTemplateScope: true,
+    });
+    expect(parseRawNotesList(serialized.pinnedNotes)).toEqual([
+      'Panca inclinata 30°',
+      'Fermo 1s in buca',
+    ]);
+    expect(parseRawNotesList(serialized.templateNotes)).toEqual([
+      'Progressione 3x8-10 RIR 1',
+    ]);
+    expect(serialized.sessionNotes).toBeNull();
+  });
+
+  it('enforces the max 5 notes limit across pinned + template in routine editor', () => {
+    const initial = buildScopedExerciseNotes({
+      pinnedNotes: JSON.stringify(['P1', 'P2']),
+      templateNotes: JSON.stringify(['T1', 'T2', 'T3']),
+      sessionNotes: null,
+      allowTemplateScope: true,
+    });
+
+    expect(initial).toHaveLength(MAX_EXERCISE_NOTES);
+    expect(canAddScopedNote(initial)).toBe(false);
+
+    const blocked = addScopedNote(initial, {
+      id: 'routine-extra',
+      text: 'T4',
+      scope: 'template',
+      allowTemplateScope: true,
+    });
+    expect(blocked.added).toBe(false);
+    expect(blocked.reason).toBe('limit_reached');
+
+    const afterDelete = removeScopedNote(initial, initial[2].id);
+    expect(afterDelete).toHaveLength(4);
+    expect(canAddScopedNote(afterDelete)).toBe(true);
+  });
+});
+
 describe('backup validation — backward compatibility with pinned_notes and template_notes', () => {
   const basePayload = {
     format: BACKUP_FORMAT,

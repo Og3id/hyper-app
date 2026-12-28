@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   adjustRestTimer,
+  buildStandardRestPresetSeconds,
   createInitialClockState,
   formatStopwatchCentiseconds,
   getStopwatchElapsedMs,
@@ -541,6 +542,47 @@ describe('resolveAutoStartRest rules', () => {
           isWarning: true,
         }),
       ).toBe('neutral');
+    });
+  });
+
+  describe('buildStandardRestPresetSeconds (R40 canonical rest scale)', () => {
+    const EXPECTED_WITHOUT_OFF = [
+      15, 30, 45, 60, 75, 90, 105, 120, 135, 150, 165, 180, 195, 210, 225, 240,
+      255, 270, 285, 300, 330, 360, 390, 420, 450, 480, 510, 540, 570, 600,
+    ];
+
+    it('generates exact 15s steps from 15s to 300s (5:00) and 30s steps from 330s to 600s (10:00) without Off', () => {
+      const defaultScale = buildStandardRestPresetSeconds();
+      const explicitNoOff = buildStandardRestPresetSeconds({ includeOff: false });
+
+      expect(defaultScale).toEqual(EXPECTED_WITHOUT_OFF);
+      expect(explicitNoOff).toEqual(EXPECTED_WITHOUT_OFF);
+      expect(defaultScale).toHaveLength(30);
+      expect(defaultScale[0]).toBe(15);
+      expect(defaultScale[19]).toBe(300);
+      expect(defaultScale[20]).toBe(330);
+      expect(defaultScale[defaultScale.length - 1]).toBe(600);
+
+      for (let i = 1; i <= 19; i += 1) {
+        expect(defaultScale[i] - defaultScale[i - 1]).toBe(15);
+      }
+      for (let i = 20; i < defaultScale.length; i += 1) {
+        expect(defaultScale[i] - defaultScale[i - 1]).toBe(30);
+      }
+    });
+
+    it('prepends 0 (Off) when includeOff is true and returns a fresh array on each call', () => {
+      const withOff = buildStandardRestPresetSeconds({ includeOff: true });
+      const withOffSecond = buildStandardRestPresetSeconds({ includeOff: true });
+
+      expect(withOff).toEqual([0, ...EXPECTED_WITHOUT_OFF]);
+      expect(withOff).toHaveLength(31);
+      expect(withOff[0]).toBe(0);
+      expect(withOff[1]).toBe(15);
+      expect(withOff[withOff.length - 1]).toBe(600);
+
+      withOff.push(999);
+      expect(withOffSecond).toHaveLength(31);
     });
   });
 });

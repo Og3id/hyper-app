@@ -1,10 +1,11 @@
 import * as Haptics from 'expo-haptics';
-import { useState } from 'react';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
   Platform,
   Pressable,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 
@@ -13,10 +14,26 @@ import {
   showNativeActionMenu,
   type ActionSheetOption,
 } from '@/components/routines/routineHelpers';
+import { ExerciseNoteSwipeRow } from '@/components/session/ExerciseNoteSwipeRow';
 import { AppSymbol } from '@/components/ui/AppSymbol';
-import { KeyboardAwareTextInput } from '@/components/ui/KeyboardAwareScrollView';
+import {
+  KeyboardAwareTextInput,
+  useKeyboardFocusScroll,
+} from '@/components/ui/KeyboardAwareScrollView';
 import { MonoText } from '@/components/ui/MonoText';
+import { NoteTypeIcon } from '@/components/ui/NoteTypeIcon';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
+import {
+  MAX_EXERCISE_NOTES,
+  addScopedNote,
+  buildScopedExerciseNotes,
+  changeScopedNoteType,
+  removeScopedNote,
+  splitScopedNotesForStorage,
+  updateScopedNoteText,
+  type ExerciseNoteScope,
+  type ScopedExerciseNote,
+} from '@/domain/exerciseNotes';
 import {
   formatRepsRangeDisplay,
   formatRoutineDistanceDisplay,
@@ -27,7 +44,6 @@ import {
   validateRoutineWeightDraft,
 } from '@/domain/routines';
 import {
-  formatRestDurationCompact,
   formatWeightInputDisplay,
   type SupersetBadgeInfo,
 } from '@/domain/sessionTools';
@@ -51,11 +67,7 @@ import {
   touchTargets,
   typography,
 } from '@/theme/tokens';
-import {
-  getMuscleLabel,
-  type Exercise,
-  type RoutineTargetSet,
-} from '@/types/domain';
+import type { Exercise, RoutineTargetSet } from '@/types/domain';
 
 export interface RoutineDraftExercise {
   readonly id: string;
@@ -66,6 +78,7 @@ export interface RoutineDraftExercise {
   readonly myoRestSec: number;
   readonly weightUnitOverride: WeightUnit | null;
   readonly recurringNotes: string | null;
+  readonly pinnedNotes?: string | null;
   readonly targetSets: readonly RoutineTargetSet[];
   readonly exercise: Exercise;
 }
@@ -75,9 +88,6 @@ export type RoutineSetInputField = 'weight' | 'reps' | 'duration' | 'distance';
 export interface RoutineExerciseEditorCardProps {
   item: RoutineDraftExercise;
   exerciseNumber?: number;
-  isFirst: boolean;
-  isLast: boolean;
-  canReorder?: boolean;
   canLinkSuperset: boolean;
   supersetBadge?: SupersetBadgeInfo;
   globalWeightUnit: WeightUnit;
@@ -85,13 +95,18 @@ export interface RoutineExerciseEditorCardProps {
   userBodyWeightKg: number | null;
   onOpenExerciseDetail: (exerciseId: string) => void;
   onOpenRestPicker: (draftExerciseId: string) => void;
+  onOpenNoteTypeSheet: (
+    noteId: string,
+    currentScope: ExerciseNoteScope,
+    onSelectScope: (nextScope: ExerciseNoteScope) => void,
+  ) => void;
   onRequestLinkSuperset: (draftExerciseId: string) => void;
   onUnlinkSuperset: (draftExerciseId: string) => void;
-  onEnterReorderMode?: () => void;
-  onMoveUp: () => void;
-  onMoveDown: () => void;
   onRemoveExercise: () => void;
-  onUpdateNotes: (notes: string | null) => void;
+  onUpdateScopedNotes: (
+    pinnedNotes: string | null,
+    templateNotes: string | null,
+  ) => void;
   onAddSet: () => void;
   onRemoveSet: (setId: string) => void;
   onUpdateSet: (setId: string, patch: Partial<RoutineTargetSet>) => void;
@@ -173,30 +188,19 @@ function computeSetBadgeLabels(targetSets: readonly RoutineTargetSet[]): string[
   return labels;
 }
 
-function getTrackingBadge(exercise: Exercise): string | null {
-  if (exercise.trackingMode === 'dumbbell') {
-    return exercise.dumbbellWeightMode === 'total_pair'
-      ? 'Manubri Coppia'
-      : 'Manubri ×2';
+function formatRestClockLabel(restSec: number): string {
+  const safe = Number.isFinite(restSec) ? Math.max(0, Math.round(restSec)) : 0;
+  if (safe === 0) {
+    return 'Off';
   }
-  if (exercise.trackingMode === 'bodyweight') {
-    return 'Corpo Libero';
-  }
-  if (exercise.trackingMode === 'timed') {
-    return 'A Tempo';
-  }
-  if (exercise.trackingMode === 'cardio') {
-    return 'Cardio';
-  }
-  return null;
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
 export function RoutineExerciseEditorCard({
   item,
   exerciseNumber,
-  isFirst,
-  isLast,
-  canReorder = false,
   canLinkSuperset,
   supersetBadge,
   globalWeightUnit,
@@ -204,13 +208,11 @@ export function RoutineExerciseEditorCard({
   userBodyWeightKg,
   onOpenExerciseDetail,
   onOpenRestPicker,
+  onOpenNoteTypeSheet,
   onRequestLinkSuperset,
   onUnlinkSuperset,
-  onEnterReorderMode,
-  onMoveUp,
-  onMoveDown,
   onRemoveExercise,
-  onUpdateNotes,
+  onUpdateScopedNotes,
   onAddSet,
   onRemoveSet,
   onUpdateSet,
@@ -220,18 +222,141 @@ export function RoutineExerciseEditorCard({
   onFieldErrorChange,
 }: RoutineExerciseEditorCardProps) {
   const { theme } = useAppTheme();
+  const { handleInputFocus, handleInputContentSizeChange } =
+    useKeyboardFocusScroll();
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-  const [showNotesField, setShowNotesField] = useState(
-    Boolean(item.recurringNotes && item.recurringNotes.trim().length > 0),
+
+  type NoteInputHandle = ComponentRef<typeof TextInput>;
+  const itemPinnedNotes =
+    item.pinnedNotes !== undefined
+      ? item.pinnedNotes
+      : (item.exercise.pinnedNotes ?? null);
+  const itemTemplateNotes = item.recurringNotes ?? null;
+
+  const nextNoteKeyRef = useRef(0);
+  const lastPersistedScopeNotesRef = useRef<{
+    pinned: string | null;
+    template: string | null;
+  }>({
+    pinned: itemPinnedNotes,
+    template: itemTemplateNotes,
+  });
+  const noteInputRefs = useRef<Record<string, NoteInputHandle | null>>({});
+  const pendingFocusNoteIdRef = useRef<string | null>(null);
+  const [noteSlots, setNoteSlots] = useState<ScopedExerciseNote[]>(() =>
+    buildScopedExerciseNotes({
+      pinnedNotes: itemPinnedNotes,
+      templateNotes: itemTemplateNotes,
+      sessionNotes: null,
+      allowTemplateScope: true,
+      idPrefix: 'init-',
+    }),
   );
+
+  useEffect(() => {
+    const prev = lastPersistedScopeNotesRef.current;
+    if (
+      itemPinnedNotes === prev.pinned &&
+      itemTemplateNotes === prev.template
+    ) {
+      return;
+    }
+    lastPersistedScopeNotesRef.current = {
+      pinned: itemPinnedNotes,
+      template: itemTemplateNotes,
+    };
+    const prefix = `ext-${nextNoteKeyRef.current++}-`;
+    setNoteSlots(
+      buildScopedExerciseNotes({
+        pinnedNotes: itemPinnedNotes,
+        templateNotes: itemTemplateNotes,
+        sessionNotes: null,
+        allowTemplateScope: true,
+        idPrefix: prefix,
+      }),
+    );
+  }, [itemPinnedNotes, itemTemplateNotes]);
+
+  useEffect(() => {
+    const focusId = pendingFocusNoteIdRef.current;
+    if (!focusId) {
+      return;
+    }
+    const handle = noteInputRefs.current[focusId];
+    if (handle) {
+      pendingFocusNoteIdRef.current = null;
+      handle.focus();
+    }
+  }, [noteSlots]);
+
+  const isNotesLimitReached = noteSlots.length >= MAX_EXERCISE_NOTES;
+
+  const persistScopedSlots = (nextSlots: readonly ScopedExerciseNote[]) => {
+    const serialized = splitScopedNotesForStorage(nextSlots, {
+      allowTemplateScope: true,
+    });
+    lastPersistedScopeNotesRef.current = {
+      pinned: serialized.pinnedNotes,
+      template: serialized.templateNotes,
+    };
+    onUpdateScopedNotes(serialized.pinnedNotes, serialized.templateNotes);
+  };
+
+  const handleAddNoteSlot = () => {
+    if (noteSlots.length >= MAX_EXERCISE_NOTES) {
+      return;
+    }
+    triggerLightHaptic();
+    const newId = `note-${nextNoteKeyRef.current++}`;
+    pendingFocusNoteIdRef.current = newId;
+    setNoteSlots((prev) => {
+      const res = addScopedNote(prev, {
+        id: newId,
+        text: '',
+        scope: 'template',
+        allowTemplateScope: true,
+      });
+      return res.added ? res.notes : prev;
+    });
+  };
+
+  const handleChangeNoteSlot = (slotId: string, rawText: string) => {
+    const nextSlots = updateScopedNoteText(noteSlots, slotId, rawText);
+    setNoteSlots(nextSlots);
+    persistScopedSlots(nextSlots);
+  };
+
+  const handleRemoveNoteSlot = (slotId: string) => {
+    triggerLightHaptic();
+    const nextSlots = removeScopedNote(noteSlots, slotId);
+    setNoteSlots(nextSlots);
+    delete noteInputRefs.current[slotId];
+    persistScopedSlots(nextSlots);
+  };
+
+  const handleChangeNoteSlotScope = (
+    slotId: string,
+    nextScope: ExerciseNoteScope,
+  ) => {
+    if (nextScope === 'session') {
+      return;
+    }
+    const result = changeScopedNoteType(noteSlots, slotId, nextScope, {
+      allowTemplateScope: true,
+    });
+    if (!result.changed) {
+      return;
+    }
+    setNoteSlots(result.notes);
+    persistScopedSlots(result.notes);
+  };
 
   const unit = resolveExerciseWeightUnit(
     item.weightUnitOverride,
     globalWeightUnit,
   );
   const trackingMode = item.exercise.trackingMode;
-  const trackingBadge = getTrackingBadge(item.exercise);
   const isBodyweight = trackingMode === 'bodyweight';
   const allowSignedLoad = isBodyweight || trackingMode === 'timed';
 
@@ -581,12 +706,7 @@ export function RoutineExerciseEditorCard({
 
   const handleOpenExerciseMenu = () => {
     triggerLightHaptic();
-    const options: ActionSheetOption[] = [
-      {
-        label: `Imposta recupero (${formatRestDurationCompact(item.restSec)})`,
-        onPress: () => onOpenRestPicker(item.id),
-      },
-    ];
+    const options: ActionSheetOption[] = [];
 
     if (item.supersetGroupId) {
       options.push({
@@ -597,32 +717,6 @@ export function RoutineExerciseEditorCard({
       options.push({
         label: 'Collega in Superserie',
         onPress: () => onRequestLinkSuperset(item.id),
-      });
-    }
-
-    options.push({
-      label: showNotesField ? 'Nascondi nota esercizio' : 'Aggiungi nota esercizio',
-      onPress: () => setShowNotesField((prev) => !prev),
-    });
-
-    if (canReorder && onEnterReorderMode) {
-      options.push({
-        label: 'Sposta / Riordina',
-        onPress: onEnterReorderMode,
-      });
-    }
-
-    if (!isFirst) {
-      options.push({
-        label: 'Sposta su',
-        onPress: onMoveUp,
-      });
-    }
-
-    if (!isLast) {
-      options.push({
-        label: 'Sposta giù',
-        onPress: onMoveDown,
       });
     }
 
@@ -761,51 +855,9 @@ export function RoutineExerciseEditorCard({
               </Text>
             </View>
           </View>
-
-          <View style={styles.metaLine}>
-            <Text style={[typography.caption, { color: theme.text.secondary }]}>
-              {getMuscleLabel(item.exercise.primaryMuscle)}
-            </Text>
-            {trackingBadge ? (
-              <>
-                <Text style={[typography.caption, { color: theme.text.muted }]}>
-                  ·
-                </Text>
-                <Text style={[typography.caption, { color: theme.text.muted }]}>
-                  {trackingBadge}
-                </Text>
-              </>
-            ) : null}
-          </View>
         </Pressable>
 
         <View style={styles.headerActions}>
-          <Pressable
-            onPress={() => {
-              triggerLightHaptic();
-              onOpenRestPicker(item.id);
-            }}
-            accessibilityRole="button"
-            accessibilityLabel={`Recupero ${formatRestDurationCompact(item.restSec)}`}
-            style={({ pressed }) => [
-              styles.restPill,
-              {
-                backgroundColor: theme.surface.cardSubtle,
-                opacity: pressed ? 0.72 : 1,
-              },
-            ]}
-          >
-            <AppSymbol
-              name="timer"
-              size={13}
-              color={theme.accent.rest}
-              weight="semibold"
-            />
-            <MonoText variant="caption" color={theme.text.primary}>
-              {formatRestDurationCompact(item.restSec)}
-            </MonoText>
-          </Pressable>
-
           <Pressable
             onPress={handleOpenExerciseMenu}
             accessibilityRole="button"
@@ -828,27 +880,117 @@ export function RoutineExerciseEditorCard({
         </View>
       </View>
 
-      {/* Optional Recurring Technical Notes */}
-      {showNotesField ? (
-        <KeyboardAwareTextInput
-          value={item.recurringNotes ?? ''}
-          onChangeText={(text) =>
-            onUpdateNotes(text.length > 0 ? text : null)
-          }
-          placeholder="Nota ricorrente (es. fermo 1s al petto, presa larga...)"
-          placeholderTextColor={theme.text.muted}
-          maxLength={240}
-          accessibilityLabel={`Note per ${item.exercise.name}`}
-          style={[
-            typography.caption,
-            styles.notesInput,
+      {/* Compact Quick Controls below title: Rest Time + Add Note */}
+      <View style={styles.quickControlsRow}>
+        <Pressable
+          onPress={() => {
+            triggerLightHaptic();
+            onOpenRestPicker(item.id);
+          }}
+          hitSlop={{ top: 9, bottom: 9, left: 4, right: 4 }}
+          accessibilityRole="button"
+          accessibilityLabel={`Recupero esercizio ${formatRestClockLabel(item.restSec)}, tocca per modificare`}
+          style={({ pressed }) => [
+            styles.quickControlPill,
             {
               backgroundColor: theme.surface.cardSubtle,
               borderColor: theme.surface.border,
-              color: theme.text.primary,
+              opacity: pressed ? 0.72 : 1,
             },
           ]}
-        />
+        >
+          <AppSymbol
+            name="timer"
+            size={12}
+            color={theme.accent.rest}
+            weight="semibold"
+          />
+          <MonoText
+            variant="micro"
+            color={theme.text.primary}
+            style={styles.quickControlText}
+          >
+            {formatRestClockLabel(item.restSec)}
+          </MonoText>
+        </Pressable>
+
+        <Pressable
+          onPress={handleAddNoteSlot}
+          disabled={isNotesLimitReached}
+          hitSlop={{ top: 9, bottom: 9, left: 4, right: 4 }}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: isNotesLimitReached }}
+          accessibilityLabel={
+            isNotesLimitReached
+              ? `Limite massimo di ${MAX_EXERCISE_NOTES} note raggiunto`
+              : 'Aggiungi nota esercizio'
+          }
+          style={({ pressed }) => [
+            styles.quickControlPill,
+            {
+              backgroundColor: theme.surface.cardSubtle,
+              borderColor: theme.surface.border,
+              opacity: isNotesLimitReached ? 0.42 : pressed ? 0.72 : 1,
+            },
+          ]}
+        >
+          <NoteTypeIcon
+            variant="add"
+            size={14}
+            surfaceTone="pill"
+            color={
+              isNotesLimitReached ? theme.text.muted : theme.text.secondary
+            }
+          />
+          <Text
+            numberOfLines={1}
+            style={[
+              styles.quickControlText,
+              {
+                color: isNotesLimitReached
+                  ? theme.text.muted
+                  : theme.text.secondary,
+              },
+            ]}
+          >
+            {isNotesLimitReached
+              ? `Nota (${MAX_EXERCISE_NOTES}/${MAX_EXERCISE_NOTES})`
+              : 'Nota'}
+          </Text>
+        </Pressable>
+      </View>
+
+      {/* Borderless Swipe-to-Delete Exercise Notes (pinned + template, max 5) */}
+      {noteSlots.length > 0 ? (
+        <View style={styles.notesListSection}>
+          {noteSlots.map((slot, noteIdx) => (
+            <ExerciseNoteSwipeRow
+              key={slot.id}
+              swipeKey={`routine-note:${item.id}:${slot.id}`}
+              slot={slot}
+              noteIndex={noteIdx}
+              disabled={false}
+              inputRef={(ref) => {
+                noteInputRefs.current[slot.id] = ref;
+              }}
+              onFocusNote={(event) =>
+                handleInputFocus(noteInputRefs.current[slot.id] ?? event)
+              }
+              onNoteContentSizeChange={(event) =>
+                handleInputContentSizeChange(
+                  noteInputRefs.current[slot.id] ?? event,
+                )
+              }
+              onPressTypeIcon={() =>
+                onOpenNoteTypeSheet(slot.id, slot.scope, (nextScope) =>
+                  handleChangeNoteSlotScope(slot.id, nextScope),
+                )
+              }
+              onChangeText={(text) => handleChangeNoteSlot(slot.id, text)}
+              onRequestDelete={() => handleRemoveNoteSlot(slot.id)}
+            />
+          ))}
+        </View>
       ) : null}
 
       {/* Planned Sets Table */}
@@ -1163,7 +1305,7 @@ const styles = StyleSheet.create({
   },
   headerRow: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     justifyContent: 'space-between',
     gap: spacing.sm,
   },
@@ -1171,7 +1313,6 @@ const styles = StyleSheet.create({
     flex: 1,
     minHeight: touchTargets.min,
     justifyContent: 'center',
-    gap: 3,
   },
   titleRow: {
     flexDirection: 'row',
@@ -1210,27 +1351,10 @@ const styles = StyleSheet.create({
   exerciseTitle: {
     flexShrink: 1,
   },
-  metaLine: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 5,
-  },
   headerActions: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-  },
-  restPill: {
-    minHeight: touchTargets.min,
-    minWidth: touchTargets.min,
-    paddingHorizontal: 11,
-    borderRadius: radii.pill,
-    ...continuousCurve,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 5,
   },
   menuButton: {
     width: touchTargets.min,
@@ -1240,13 +1364,30 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  notesInput: {
-    minHeight: touchTargets.min,
-    borderRadius: radii.input,
+  quickControlsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  quickControlPill: {
+    alignSelf: 'flex-start',
+    height: 27,
+    paddingHorizontal: 9,
+    borderRadius: radii.pill,
     ...continuousCurve,
     borderWidth: 0.5,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs + 2,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+  },
+  quickControlText: {
+    fontSize: 11.5,
+    lineHeight: 14,
+    fontWeight: '600',
+  },
+  notesListSection: {
+    gap: 2,
   },
   tableWrap: {
     gap: 3,

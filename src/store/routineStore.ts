@@ -38,6 +38,7 @@ export interface RoutineEditorExerciseDraft {
   readonly myoRestSec: number;
   readonly weightUnitOverride: WeightUnit | null;
   readonly recurringNotes: string | null;
+  readonly pinnedNotes?: string | null;
   readonly targetSets: readonly RoutineTargetSet[];
   readonly exercise: Exercise;
 }
@@ -303,6 +304,7 @@ export const useRoutineStore = create<RoutineStoreState>((set, get) => ({
         myoRestSec: ex.myoRestSec,
         weightUnitOverride: ex.weightUnitOverride,
         recurringNotes: ex.recurringNotes,
+        pinnedNotes: ex.exercise.pinnedNotes ?? null,
         targetSets: ex.targetSets,
         exercise: ex.exercise,
       }),
@@ -351,6 +353,13 @@ export const useRoutineStore = create<RoutineStoreState>((set, get) => ({
       return;
     }
 
+    const existingPinnedByExerciseId = new Map<string, string | null>();
+    for (const ex of current.exercises) {
+      if (ex.pinnedNotes !== undefined) {
+        existingPinnedByExerciseId.set(ex.exerciseId, ex.pinnedNotes);
+      }
+    }
+
     const added: RoutineEditorExerciseDraft[] = [];
     for (const exerciseId of ids) {
       const meta = getExerciseById(exerciseId);
@@ -366,6 +375,9 @@ export const useRoutineStore = create<RoutineStoreState>((set, get) => ({
         myoRestSec: 15,
         weightUnitOverride: null,
         recurringNotes: null,
+        pinnedNotes: existingPinnedByExerciseId.has(meta.id)
+          ? (existingPinnedByExerciseId.get(meta.id) ?? null)
+          : (meta.pinnedNotes ?? null),
         targetSets: createDefaultTargetSets(
           meta.trackingMode,
           meta.isUnilateral,

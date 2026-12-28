@@ -37,7 +37,9 @@ import {
   showNativeActionMenu,
   type ActionSheetOption,
 } from '@/components/routines/routineHelpers';
+import { NoteTypeSheet } from '@/components/session/NoteTypeSheet';
 import { ReorderExercisesList } from '@/components/session/ReorderExercisesList';
+import { closeAllOpenSwipeRows } from '@/components/session/SetRowItem';
 import { SetTypeSheet } from '@/components/session/SetTypeSheet';
 import { AppSymbol } from '@/components/ui/AppSymbol';
 import type { WheelPickerOption } from '@/components/ui/IOSWheelPicker';
@@ -53,6 +55,9 @@ import {
 } from '@/components/ui/RootSheetPortal';
 import { ScreenBackground } from '@/components/ui/ScreenBackground';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
+import { updateExercisePinnedNotes } from '@/db/repositories/exerciseRepository';
+import { buildStandardRestPresetSeconds } from '@/domain/clock';
+import type { ExerciseNoteScope } from '@/domain/exerciseNotes';
 import { validateRoutineExercisesForSave } from '@/domain/routines';
 import {
   clampScrollOffsetForViewport,
@@ -70,6 +75,7 @@ import {
   validateRestSec,
 } from '@/domain/validation';
 import { useActiveSessionStore } from '@/store/activeSessionStore';
+import { useExerciseStore } from '@/store/exerciseStore';
 import { useRoutineStore } from '@/store/routineStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useAppTheme } from '@/store/themeStore';
@@ -89,9 +95,8 @@ import {
 } from '@/types/domain';
 import { generateUuidV4 } from '@/utils/uuid';
 
-const BASE_REST_PRESETS_SEC = [
-  0, 30, 45, 60, 75, 90, 105, 120, 150, 180, 210, 240, 300,
-] as const;
+const BASE_REST_PRESETS_SEC: readonly number[] =
+  buildStandardRestPresetSeconds({ includeOff: true });
 
 function buildRestPickerOptions(
   currentRestSec: number,
@@ -202,6 +207,15 @@ export default function RoutineEditorScreen() {
     readonly setId: string;
     readonly currentSetType: SetType;
   } | null>(null);
+  const [noteTypeSheetTarget, setNoteTypeSheetTarget] = useState<{
+    readonly draftExerciseId: string;
+    readonly exerciseName: string;
+    readonly noteId: string;
+    readonly currentScope: ExerciseNoteScope;
+  } | null>(null);
+  const noteTypeSelectCallbackRef = useRef<
+    ((nextScope: ExerciseNoteScope) => void) | null
+  >(null);
   const [folderOverlayVisible, setFolderOverlayVisible] = useState(false);
   const [isReorderMode, setIsReorderMode] = useState(false);
   const [isReorderOverlayMounted, setIsReorderOverlayMounted] = useState(false);
@@ -389,9 +403,12 @@ export default function RoutineEditorScreen() {
       return;
     }
     Keyboard.dismiss();
+    closeAllOpenSwipeRows();
     setRestPickerExerciseId(null);
     setSupersetSourceExerciseId(null);
     setSetTypeSheetTarget(null);
+    setNoteTypeSheetTarget(null);
+    noteTypeSelectCallbackRef.current = null;
     configureReorderModeLayoutAnimation(reduceMotion);
     if (Platform.OS !== 'web') {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
@@ -467,6 +484,11 @@ export default function RoutineEditorScreen() {
       }
       if (setTypeSheetTarget) {
         setSetTypeSheetTarget(null);
+        return true;
+      }
+      if (noteTypeSheetTarget) {
+        noteTypeSelectCallbackRef.current = null;
+        setNoteTypeSheetTarget(null);
         return true;
       }
       if (supersetSourceExerciseId) {
@@ -563,23 +585,6 @@ export default function RoutineEditorScreen() {
     });
   };
 
-  const handleMoveExercise = (draftId: string, direction: 'up' | 'down') => {
-    updateEditorDraft((prev) => {
-      const index = prev.exercises.findIndex((ex) => ex.id === draftId);
-      if (index < 0) {
-        return prev;
-      }
-      const targetIndex = direction === 'up' ? index - 1 : index + 1;
-      if (targetIndex < 0 || targetIndex >= prev.exercises.length) {
-        return prev;
-      }
-      const next = [...prev.exercises];
-      const [moved] = next.splice(index, 1);
-      next.splice(targetIndex, 0, moved);
-      return { ...prev, exercises: next, isDirty: true };
-    });
-  };
-
   const handleRemoveExercise = (draftId: string) => {
     updateEditorDraft((prev) => ({
       ...prev,
@@ -605,14 +610,66 @@ export default function RoutineEditorScreen() {
     }));
   };
 
-  const handleUpdateExerciseNotes = (draftId: string, text: string | null) => {
-    updateEditorDraft((prev) => ({
-      ...prev,
-      exercises: prev.exercises.map((ex) =>
-        ex.id === draftId ? { ...ex, recurringNotes: text } : ex,
-      ),
-      isDirty: true,
-    }));
+  const handleUpdateExerciseScopedNotes = (
+    draftId: string,
+    pinnedNotes: string | null,
+    templateNotes: string | null,
+  ) => {
+    updateEditorDraft((prev) => {
+      const target = prev.exercises.find((ex) => ex.id === draftId);
+      if (!target) {
+        return prev;
+      }
+      return {
+        ...prev,
+        exercises: prev.exercises.map((ex) => {
+          if (ex.id === draftId) {
+            return {
+              ...ex,
+              recurringNotes: templateNotes,
+              pinnedNotes,
+            };
+          }
+          if (ex.exerciseId === target.exerciseId) {
+            return {
+              ...ex,
+              pinnedNotes,
+            };
+          }
+          return ex;
+        }),
+        isDirty: true,
+      };
+    });
+  };
+
+  const handleOpenNoteTypeSheet = (
+    draftExerciseId: string,
+    exerciseName: string,
+    noteId: string,
+    currentScope: ExerciseNoteScope,
+    onSelectScope: (nextScope: ExerciseNoteScope) => void,
+  ) => {
+    Keyboard.dismiss();
+    setRestPickerExerciseId(null);
+    setSupersetSourceExerciseId(null);
+    setSetTypeSheetTarget(null);
+    noteTypeSelectCallbackRef.current = onSelectScope;
+    setNoteTypeSheetTarget({
+      draftExerciseId,
+      exerciseName,
+      noteId,
+      currentScope,
+    });
+  };
+
+  const handleSelectNoteScope = (nextScope: ExerciseNoteScope) => {
+    const callback = noteTypeSelectCallbackRef.current;
+    noteTypeSelectCallbackRef.current = null;
+    setNoteTypeSheetTarget(null);
+    if (nextScope !== 'session') {
+      callback?.(nextScope);
+    }
   };
 
   const handleLinkSuperset = (exerciseAId: string, exerciseBId: string) => {
@@ -973,9 +1030,26 @@ export default function RoutineEditorScreen() {
           myoRestSec: ex.myoRestSec,
           weightUnitOverride: ex.weightUnitOverride,
           recurringNotes: ex.recurringNotes,
+          templateNotes: ex.recurringNotes,
           targetSets: ex.targetSets,
         })),
       });
+
+      const pinnedUpdatesByExerciseId = new Map<string, string | null>();
+      for (const ex of exercises) {
+        const originalPinned = ex.exercise.pinnedNotes ?? null;
+        const nextPinned =
+          ex.pinnedNotes !== undefined ? ex.pinnedNotes : originalPinned;
+        if (nextPinned !== originalPinned) {
+          pinnedUpdatesByExerciseId.set(ex.exerciseId, nextPinned);
+        }
+      }
+      if (pinnedUpdatesByExerciseId.size > 0) {
+        for (const [exerciseId, nextPinned] of pinnedUpdatesByExerciseId) {
+          updateExercisePinnedNotes(exerciseId, nextPinned);
+        }
+        useExerciseStore.getState().refreshExercises();
+      }
 
       if (Platform.OS !== 'web') {
         Haptics.notificationAsync(
@@ -1176,6 +1250,9 @@ export default function RoutineEditorScreen() {
               scrollEventThrottle={32}
               onScroll={(event) => {
                 normalScrollYRef.current = event.nativeEvent.contentOffset.y;
+              }}
+              onScrollBeginDrag={() => {
+                closeAllOpenSwipeRows();
               }}
               onLayout={(event) => {
                 normalViewportHeightRef.current =
@@ -1403,9 +1480,6 @@ export default function RoutineEditorScreen() {
                         key={item.id}
                         item={item}
                         exerciseNumber={globalIndex + 1}
-                        isFirst={globalIndex === 0}
-                        isLast={globalIndex === exercises.length - 1}
-                        canReorder={exercises.length >= 2}
                         canLinkSuperset={exercises.length >= 2}
                         supersetBadge={supersetBadges[item.id]}
                         globalWeightUnit={globalWeightUnit}
@@ -1413,14 +1487,28 @@ export default function RoutineEditorScreen() {
                         userBodyWeightKg={userBodyWeightKg}
                         onOpenExerciseDetail={handleOpenExerciseDetail}
                         onOpenRestPicker={setRestPickerExerciseId}
+                        onOpenNoteTypeSheet={(
+                          noteId,
+                          currentScope,
+                          onSelectScope,
+                        ) =>
+                          handleOpenNoteTypeSheet(
+                            item.id,
+                            item.exercise.name,
+                            noteId,
+                            currentScope,
+                            onSelectScope,
+                          )
+                        }
                         onRequestLinkSuperset={setSupersetSourceExerciseId}
                         onUnlinkSuperset={handleUnlinkSuperset}
-                        onEnterReorderMode={handleEnterReorderMode}
-                        onMoveUp={() => handleMoveExercise(item.id, 'up')}
-                        onMoveDown={() => handleMoveExercise(item.id, 'down')}
                         onRemoveExercise={() => handleRemoveExercise(item.id)}
-                        onUpdateNotes={(text) =>
-                          handleUpdateExerciseNotes(item.id, text)
+                        onUpdateScopedNotes={(pinnedNotes, templateNotes) =>
+                          handleUpdateExerciseScopedNotes(
+                            item.id,
+                            pinnedNotes,
+                            templateNotes,
+                          )
                         }
                         onAddSet={() => handleAddSet(item.id)}
                         onRemoveSet={(setId) => handleRemoveSet(item.id, setId)}
@@ -1728,6 +1816,20 @@ export default function RoutineEditorScreen() {
           setSetTypeSheetTarget(null);
         }}
         onClose={() => setSetTypeSheetTarget(null)}
+      />
+
+      {/* Exercise Note Scope Picker Sheet (pinned + template only, no session scope) */}
+      <NoteTypeSheet
+        visible={noteTypeSheetTarget !== null}
+        exerciseName={noteTypeSheetTarget?.exerciseName ?? ''}
+        currentScope={noteTypeSheetTarget?.currentScope ?? 'template'}
+        canUseTemplateScope={true}
+        allowSessionScope={false}
+        onSelectScope={handleSelectNoteScope}
+        onClose={() => {
+          noteTypeSelectCallbackRef.current = null;
+          setNoteTypeSheetTarget(null);
+        }}
       />
 
       {/* Quick Create Folder Overlay */}

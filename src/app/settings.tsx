@@ -29,6 +29,7 @@ import {
   type SlidingSegmentedOption,
 } from '@/components/ui/SlidingSegmentedControl';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
+import { buildStandardRestPresetSeconds } from '@/domain/clock';
 import {
   getBarbellTareForUnit,
   getBarbellTarePresetsForUnit,
@@ -85,9 +86,8 @@ import {
 
 const WEEKLY_GOAL_DAY_OPTIONS: readonly number[] = [1, 2, 3, 4, 5, 6, 7];
 
-const WORKING_REST_PRESETS_SEC: readonly number[] = [
-  30, 45, 60, 75, 90, 105, 120, 150, 180, 210, 240, 300,
-];
+const WORKING_REST_PRESETS_SEC: readonly number[] =
+  buildStandardRestPresetSeconds({ includeOff: false });
 const WARMUP_REST_PRESETS_SEC: readonly number[] = [
   0, 15, 30, 45, 60, 75, 90, 120, 150, 180,
 ];

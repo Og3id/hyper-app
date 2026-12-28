@@ -73,6 +73,7 @@ import {
 } from '@/components/ui/RootSheetPortal';
 import { ScreenBackground } from '@/components/ui/ScreenBackground';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
+import { buildStandardRestPresetSeconds } from '@/domain/clock';
 import type { ExerciseNoteScope } from '@/domain/exerciseNotes';
 import { resolveMesocycleWeekState } from '@/domain/mesocycle';
 import {
@@ -109,9 +110,8 @@ import {
 } from '@/theme/tokens';
 import { getMuscleLabel } from '@/types/domain';
 
-const REST_PRESET_SECONDS: readonly number[] = [
-  0, 30, 45, 60, 75, 90, 105, 120, 150, 180, 210, 240, 300,
-];
+const REST_PRESET_SECONDS: readonly number[] =
+  buildStandardRestPresetSeconds({ includeOff: true });
 
 function buildRestPickerOptions(currentRestSec: number): WheelPickerOption<number>[] {
   const unique = Array.from(

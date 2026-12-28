@@ -38,6 +38,7 @@ import {
   type SlidingSegmentedOption,
 } from '@/components/ui/SlidingSegmentedControl';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
+import { buildStandardRestPresetSeconds } from '@/domain/clock';
 import {
   getCompatibleEquipment,
   isTrackingEquipmentCompatible,
@@ -180,10 +181,9 @@ function deriveDisciplineForStorage(
   return 'free_weights';
 }
 
-const BASE_REST_STEPS: readonly number[] = Array.from(
-  { length: 21 },
-  (_, index) => index * 15,
-); // 0s to 300s in 15s steps
+const BASE_REST_STEPS: readonly number[] = buildStandardRestPresetSeconds({
+  includeOff: true,
+});
 
 function formatRestDuration(seconds: number): string {
   const safe = Math.max(0, Math.round(seconds));

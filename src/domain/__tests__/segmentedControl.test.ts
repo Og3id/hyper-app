@@ -167,5 +167,30 @@ describe('segmentedControl pure geometry helpers', () => {
       expect(resolveSegmentIndexFromTouchX(150, 4, 100, 1)).toBe(0);
       expect(resolveSegmentIndexFromTouchX(150, 4, 100, 0)).toBe(0);
     });
+
+    it('round-trips every slot center between first-tap touchX and drag offset snap for 2, 3, and 4 options', () => {
+      for (const count of [2, 3, 4]) {
+        const geo = computeSegmentGeometry(328, count, 4);
+        for (let idx = 0; idx < count; idx += 1) {
+          const slotCenterTouchX =
+            geo.padding + geo.offsets[idx] + geo.segmentWidth / 2;
+          expect(
+            resolveSegmentIndexFromTouchX(
+              slotCenterTouchX,
+              geo.padding,
+              geo.segmentWidth,
+              count,
+            ),
+          ).toBe(idx);
+          expect(
+            resolveSegmentIndexFromOffset(
+              geo.offsets[idx],
+              geo.segmentWidth,
+              count,
+            ),
+          ).toBe(idx);
+        }
+      }
+    });
   });
 });

@@ -31,6 +31,7 @@ export interface NoteTypeSheetProps {
   readonly exerciseName: string;
   readonly currentScope: ExerciseNoteScope;
   readonly canUseTemplateScope: boolean;
+  readonly allowSessionScope?: boolean;
   readonly onSelectScope: (scope: ExerciseNoteScope) => void;
   readonly onClose: () => void;
 }
@@ -77,11 +78,15 @@ export function NoteTypeSheet({
   exerciseName,
   currentScope,
   canUseTemplateScope,
+  allowSessionScope = true,
   onSelectScope,
   onClose,
 }: NoteTypeSheetProps) {
   const { theme, isHighContrast } = useAppTheme();
   const insets = useSafeAreaInsets();
+  const visibleOptions = allowSessionScope
+    ? NOTE_TYPE_OPTIONS
+    : NOTE_TYPE_OPTIONS.filter((option) => option.scope !== 'session');
 
   const handleDismiss = () => {
     triggerLightHaptic();
@@ -155,7 +160,7 @@ export function NoteTypeSheet({
             style={styles.optionsScroll}
             contentContainerStyle={styles.optionsList}
           >
-            {NOTE_TYPE_OPTIONS.map((option) => {
+            {visibleOptions.map((option) => {
               const isSelected = currentScope === option.scope;
               const isDisabled =
                 option.scope === 'template' && !canUseTemplateScope;
