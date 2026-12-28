@@ -47,7 +47,6 @@ import {
   validateRestSec,
 } from '@/domain/validation';
 import { useExerciseStore } from '@/store/exerciseStore';
-import { useIsSegmentedInteracting } from '@/store/gestureLockStore';
 import { useAppTheme } from '@/store/themeStore';
 import { useUiPreviewStore } from '@/store/uiPreviewStore';
 import {
@@ -325,7 +324,6 @@ export default function ExerciseFormModal() {
   const { isKeyboardOpen, containerStyle, footerStyle } =
     useFormSheetKeyboardStyles(insets.bottom);
   const { theme } = useAppTheme();
-  const isSegmentedInteracting = useIsSegmentedInteracting();
   const params = useLocalSearchParams<{ id?: string }>();
 
   const editId = typeof params.id === 'string' ? params.id : '';
@@ -607,7 +605,6 @@ export default function ExerciseFormModal() {
           </View>
 
           <KeyboardAwareScrollView
-            scrollEnabled={!isSegmentedInteracting}
             keyboardPaddingMode="sheet"
             bounces={false}
             alwaysBounceVertical={false}

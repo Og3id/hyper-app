@@ -59,7 +59,6 @@ import {
   requestTimerNotificationPermission,
 } from '@/services/timerFeedback';
 import { useActiveSessionStore } from '@/store/activeSessionStore';
-import { useIsSegmentedInteracting } from '@/store/gestureLockStore';
 import {
   useSettingsStore,
   type RestWarningThresholdSec,
@@ -189,7 +188,6 @@ export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
   const { mode, colorBlindMode, theme, setMode, setColorBlindMode } =
     useAppTheme();
-  const isSegmentedInteracting = useIsSegmentedInteracting();
 
   const settings = useSettingsStore((state) => state.settings);
   const setWeightUnit = useSettingsStore((state) => state.setWeightUnit);
@@ -588,7 +586,6 @@ export default function SettingsScreen() {
         </View>
 
         <ScrollView
-          scrollEnabled={!isSegmentedInteracting}
           bounces={false}
           alwaysBounceVertical={false}
           overScrollMode="never"

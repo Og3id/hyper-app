@@ -28,7 +28,6 @@ import {
   type SocialRoutinePayload,
 } from '@/domain/socialFeed';
 import { useExerciseStore } from '@/store/exerciseStore';
-import { useIsSegmentedInteracting } from '@/store/gestureLockStore';
 import { useRoutineStore } from '@/store/routineStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useSocialStore } from '@/store/socialStore';
@@ -57,7 +56,6 @@ export function ExploreFeedView({
   onOpenRoutines,
 }: ExploreFeedViewProps) {
   const { theme } = useAppTheme();
-  const isSegmentedInteracting = useIsSegmentedInteracting();
   const hapticsEnabled = useSettingsStore(
     (state) => state.settings.haptics_enabled,
   );
@@ -271,7 +269,6 @@ export function ExploreFeedView({
   return (
     <>
       <ScrollView
-        scrollEnabled={!isSegmentedInteracting}
         showsVerticalScrollIndicator={false}
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"

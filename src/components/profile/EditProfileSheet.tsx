@@ -52,7 +52,6 @@ import {
   pickAvatarFromSource,
   promptAvatarActionSheet,
 } from '@/services/avatarStorage';
-import { useIsSegmentedInteracting } from '@/store/gestureLockStore';
 import { useProfileStore } from '@/store/profileStore';
 import { useAppTheme } from '@/store/themeStore';
 import { useUiPreviewStore } from '@/store/uiPreviewStore';
@@ -109,7 +108,6 @@ function EditProfileSheetContent({
   onRegisterDismissAttempt,
 }: EditProfileSheetContentProps) {
   const { theme } = useAppTheme();
-  const isSegmentedInteracting = useIsSegmentedInteracting();
   const saveProfile = useProfileStore((state) => state.saveProfile);
   const showToast = useUiPreviewStore((state) => state.showToast);
 
@@ -408,7 +406,6 @@ function EditProfileSheetContent({
 
       {/* Scrollable Body */}
       <KeyboardAwareScrollView
-        scrollEnabled={!isSegmentedInteracting}
         keyboardPaddingMode="sheet"
         showsVerticalScrollIndicator={false}
         style={styles.scrollView}

@@ -40,7 +40,6 @@ import {
 import { formatWeight, resolveExerciseWeightUnit } from '@/domain/units';
 import { useActiveSessionStore } from '@/store/activeSessionStore';
 import { useExerciseStore } from '@/store/exerciseStore';
-import { useIsSegmentedInteracting } from '@/store/gestureLockStore';
 import { useAppTheme } from '@/store/themeStore';
 import { useUiPreviewStore } from '@/store/uiPreviewStore';
 import {
@@ -71,7 +70,6 @@ export default function ExerciseDetailModal() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { theme } = useAppTheme();
-  const isSegmentedInteracting = useIsSegmentedInteracting();
   const params = useLocalSearchParams<{
     id?: string;
     fromSessionId?: string;
@@ -382,7 +380,6 @@ export default function ExerciseDetailModal() {
         />
 
         <ScrollView
-          scrollEnabled={!isSegmentedInteracting}
           bounces={false}
           alwaysBounceVertical={false}
           overScrollMode="never"

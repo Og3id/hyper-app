@@ -45,7 +45,6 @@ import {
   searchGymsByQuery,
   searchNearbyGyms,
 } from '@/services/gymSearchService';
-import { useIsSegmentedInteracting } from '@/store/gestureLockStore';
 import { useProfileStore } from '@/store/profileStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useAppTheme } from '@/store/themeStore';
@@ -142,7 +141,6 @@ function GymPickerSheetContent({
   onClose,
 }: GymPickerSheetContentProps) {
   const { theme, isHighContrast } = useAppTheme();
-  const isSegmentedInteracting = useIsSegmentedInteracting();
   const profileHomeGym = useProfileStore((state) => state.profile.homeGym);
   const lastGymName = useSettingsStore((state) => state.settings.last_gym_name);
 
@@ -734,7 +732,6 @@ function GymPickerSheetContent({
       {/* BODY: LISTA MODE */}
       {mode === 'list' ? (
         <KeyboardAwareScrollView
-          scrollEnabled={!isSegmentedInteracting}
           keyboardPaddingMode="sheet"
           showsVerticalScrollIndicator={false}
           style={styles.listScroll}

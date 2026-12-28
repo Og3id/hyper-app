@@ -46,7 +46,6 @@ import {
   pickWorkoutPhotoFromSource,
   promptWorkoutPhotoSource,
 } from '@/services/workoutPhotoStorage';
-import { useIsSegmentedInteracting } from '@/store/gestureLockStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useAppTheme } from '@/store/themeStore';
 import {
@@ -156,7 +155,6 @@ function FinishSessionSheetContent({
 }) {
   const { theme, isHighContrast } = useAppTheme();
   const insets = useSafeAreaInsets();
-  const isSegmentedInteracting = useIsSegmentedInteracting();
   const lastGymName = useSettingsStore((state) => state.settings.last_gym_name);
   const setLastGymName = useSettingsStore((state) => state.setLastGymName);
 
@@ -398,7 +396,6 @@ function FinishSessionSheetContent({
       </RootSheetDragHeader>
 
       <KeyboardAwareScrollView
-        scrollEnabled={!isSegmentedInteracting}
         keyboardPaddingMode="sheet"
         bounces={false}
         alwaysBounceVertical={false}

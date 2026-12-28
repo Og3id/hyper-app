@@ -49,7 +49,6 @@ import {
 } from '@/domain/history';
 import { formatVolumeCompact } from '@/domain/profileStats';
 import { useActiveSessionStore } from '@/store/activeSessionStore';
-import { useIsSegmentedInteracting } from '@/store/gestureLockStore';
 import { useAppTheme } from '@/store/themeStore';
 import {
   continuousCurve,
@@ -81,7 +80,6 @@ export default function HistoryScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { theme } = useAppTheme();
-  const isSegmentedInteracting = useIsSegmentedInteracting();
 
   const globalWeightUnit = useActiveSessionStore(
     (state) => state.globalWeightUnit,
@@ -468,7 +466,6 @@ export default function HistoryScreen() {
       ) : null}
 
       <ScrollView
-        scrollEnabled={!isSegmentedInteracting}
         contentContainerStyle={[
           styles.scrollContent,
           {

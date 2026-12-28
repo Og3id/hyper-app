@@ -57,7 +57,6 @@ import {
   pickSocialPhotoFromSource,
   promptSocialPhotoSource,
 } from '@/services/socialPhotoStorage';
-import { useIsSegmentedInteracting } from '@/store/gestureLockStore';
 import { useProfileStore } from '@/store/profileStore';
 import { useRoutineStore } from '@/store/routineStore';
 import { useSettingsStore } from '@/store/settingsStore';
@@ -148,7 +147,6 @@ function CreatePostSheetContent({
   readonly onPublished?: () => void;
 }) {
   const { theme, isHighContrast } = useAppTheme();
-  const isSegmentedInteracting = useIsSegmentedInteracting();
   const profile = useProfileStore((state) => state.profile);
   const weightUnit = useSettingsStore((state) => state.settings.weight_unit);
   const hapticsEnabled = useSettingsStore(
@@ -519,7 +517,6 @@ function CreatePostSheetContent({
         </RootSheetDragHeader>
 
         <KeyboardAwareScrollView
-          scrollEnabled={!isSegmentedInteracting}
           keyboardPaddingMode="sheet"
           style={styles.scroll}
           contentContainerStyle={styles.scrollContent}

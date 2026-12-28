@@ -49,7 +49,6 @@ import type {
 import { useExerciseFilters } from '@/hooks/useExerciseFilters';
 import { useActiveSessionStore } from '@/store/activeSessionStore';
 import { useExerciseStore } from '@/store/exerciseStore';
-import { useIsSegmentedInteracting } from '@/store/gestureLockStore';
 import { useMesocycleStore } from '@/store/mesocycleStore';
 import { useRoutineStore } from '@/store/routineStore';
 import { useSettingsStore } from '@/store/settingsStore';
@@ -106,7 +105,6 @@ export default function RoutinesScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { theme } = useAppTheme();
-  const isSegmentedInteracting = useIsSegmentedInteracting();
 
   const [segment, setSegment] = useState<RoutinesSegment>('routines');
   const [mesocycleSheetOpen, setMesocycleSheetOpen] = useState(false);
@@ -647,7 +645,6 @@ export default function RoutinesScreen() {
         />
       ) : (
         <ScrollView
-          scrollEnabled={!isSegmentedInteracting}
           contentContainerStyle={[
             styles.scrollContent,
             { paddingBottom: bottomPadding },
